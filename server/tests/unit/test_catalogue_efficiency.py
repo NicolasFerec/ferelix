@@ -261,3 +261,97 @@ async def test_storage_and_refresh_settings_are_admin_scoped(
     )
     assert response.status_code == 200
     assert response.json()["metadata_refresh_days"] == -1 and response.json()["compact_stills"]
+
+
+@pytest.mark.parametrize("first_kind", ["movie", "collection"])
+async def test_collection_refresh_reserves_all_members(catalogue_session, monkeypatch, first_kind):
+    session = catalogue_session
+    saga = MediaItem(kind="collection", title="Saga", provider_ids={"tmdb": "1"})
+    session.add(saga)
+    await session.flush()
+    movies = [
+        MediaItem(kind="movie", title=str(n), collection_id=saga.id, provider_ids={"tmdb": str(n)}) for n in (2, 3)
+    ]
+    unrelated = MediaItem(kind="movie", title="Other")
+    ordered = [saga, *movies] if first_kind == "collection" else [*movies, saga]
+    for item in [*ordered, unrelated]:
+        await queue_new(session, item)
+    await session.commit()
+    factory = async_sessionmaker(session.bind, expire_on_commit=False)
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def fetch(claim, client, factory):
+        if claim.item.id == ordered[0].id:
+            started.set()
+            await release.wait()
+        return MetadataProposal(claim.item.kind, {"title": claim.item.title})
+
+    monkeypatch.setattr(engine, "_fetch_claimed", fetch)
+    task = asyncio.create_task(engine.process_metadata_jobs(session_factory=factory))
+    try:
+        await asyncio.wait_for(started.wait(), 3)
+        assert await engine.process_metadata_jobs(session_factory=factory) == 1
+        done = await session.scalar(select(MetadataJob.item_id).where(MetadataJob.status == "done"))
+        assert done == unrelated.id
+    finally:
+        release.set()
+        await task
+    assert await engine.process_metadata_jobs(limit=2, session_factory=factory) == 2
+
+
+@pytest.mark.parametrize("mode", ["unlocked", "missing"])
+async def test_retained_still_cancels_superseded_download(catalogue_session, tmp_path, monkeypatch, mode):
+    monkeypatch.setenv("FERELIX_METADATA_DIR", str(tmp_path))
+    session = catalogue_session
+    root = MediaItem(kind="series", title="Show")
+    session.add(root)
+    await session.flush()
+    episode = MetadataProposal(
+        "episode", {"title": "Test", "season_number": 1, "episode_number": 1}, deferred_still="B"
+    )
+    proposal = MetadataProposal(
+        "series", children=[MetadataProposal("season", {"title": "One", "season_number": 1}, children=[episode])]
+    )
+    await _save_children(session, root, proposal, root.id)
+    await session.commit()
+    job = await session.scalar(select(EpisodeArtworkJob))
+    path = tmp_path / "artwork/episode.webp"
+    path.parent.mkdir()
+    path.touch()
+    session.add(Artwork(item_id=job.item_id, role="backdrop", source="A", path="artwork/episode.webp", sha256="a"))
+    await session.commit()
+    session.expunge(job)
+    episode.deferred_still = "A" if mode == "unlocked" else "C"
+    await _save_children(session, root, proposal, root.id, mode)
+    await session.commit()
+    assert await session.get(EpisodeArtworkJob, job.item_id) is None
+    monkeypatch.setattr(engine, "_one_artwork", AsyncMock(return_value=("artwork/b.webp", "b", "B")))
+    await engine._episode_image(job, async_sessionmaker(session.bind, expire_on_commit=False))
+    assert await session.scalar(select(Artwork.source)) == "A"
+
+
+async def test_collection_discovered_during_download_requeues_full_movie(catalogue_session, monkeypatch):
+    session = catalogue_session
+    movie = MediaItem(kind="movie", title="Film", provider_ids={"tmdb": "1"})
+    await queue_new(session, movie)
+    await session.commit()
+    factory = async_sessionmaker(session.bind, expire_on_commit=False)
+
+    async def fetch(claim, client, factory):
+        # A concurrent movie import links this previously ungrouped title.
+        if claim.item.collection_id is None:
+            collection = MediaItem(kind="collection", title="Saga")
+            session.add(collection)
+            await session.flush()
+            movie.collection_id = collection.id
+            movie.revision += 1
+            await session.commit()
+        return MetadataProposal("movie", {"title": "Detailed film"})
+
+    monkeypatch.setattr(engine, "_fetch_claimed", fetch)
+    assert await engine.process_metadata_jobs(session_factory=factory) == 0
+    assert await session.scalar(select(MetadataJob.status)) == "pending"
+    assert await engine.process_metadata_jobs(session_factory=factory) == 1
+    await session.refresh(movie)
+    assert movie.title == "Detailed film"

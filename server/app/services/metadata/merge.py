@@ -68,6 +68,7 @@ async def _save_proposal(
     *,
     manual: bool = False,
     existing_still: str | None = None,
+    pending_still: EpisodeArtworkJob | None = None,
 ) -> None:
     values = merge_proposal(item, proposal, mode)
     if item.locked and item.kind in {"series", "season", "collection"} and "order" not in (item.locked_fields or []):
@@ -96,6 +97,9 @@ async def _save_proposal(
     elif item.generation != generation or item.revision != revision:
         raise MetadataConflict("Item changed during metadata refresh")
     if existing_still and (existing_still == proposal.deferred_still or mode == "missing"):
+        # A no-op keeps the revision, so explicitly revoke an older download's claim.
+        if pending_still and pending_still.mode != "export":
+            await session.delete(pending_still)
         return
     if proposal.deferred_still and not item.locked and "backdrop" not in item.locked_fields:
         await session.merge(
@@ -126,17 +130,18 @@ async def _save_children(
     if "order" in (parent.locked_fields or []):
         return
     existing = list(await session.scalars(select(MediaItem).where(MediaItem.parent_id == parent.id)))
-    stills: dict[int, str] = {}
+    stills: dict[int, tuple[str, EpisodeArtworkJob | None]] = {}
     if existing and any(child.deferred_still for child in proposal.children):
         rows = (
             await session.execute(
-                select(Artwork.item_id, Artwork.source, Artwork.path)
+                select(Artwork.item_id, Artwork.source, Artwork.path, EpisodeArtworkJob)
                 .join(MediaItem, MediaItem.id == Artwork.item_id)
+                .outerjoin(EpisodeArtworkJob, EpisodeArtworkJob.item_id == Artwork.item_id)
                 .where(MediaItem.parent_id == parent.id, Artwork.role == "backdrop")
             )
         ).all()
         stills = await asyncio.to_thread(
-            lambda: {key: source for key, source, path in rows if artwork_path(path).is_file()}
+            lambda: {key: (source, pending) for key, source, path, pending in rows if artwork_path(path).is_file()}
         )
     for child in proposal.children:
         identifiers = child.fields.get("provider_ids", {})
@@ -182,6 +187,7 @@ async def _save_children(
             session.add(match)
             await session.flush()
             existing.append(match)
+        still, pending = stills.get(match.id, (None, None))
         await _save_proposal(
             session,
             match,
@@ -190,7 +196,8 @@ async def _save_children(
             match.revision,
             mode,
             manual=manual,
-            existing_still=stills.get(match.id),
+            existing_still=still,
+            pending_still=pending,
         )
         await _save_artwork(session, match, child.prepared_artwork, mode)
         if child.children:

@@ -136,8 +136,10 @@ async def _claim(session_factory: Any) -> ClaimedMetadata | None:
         order = (MetadataJob.manual.desc(), MetadataJob.next_attempt_at, MetadataJob.id)
         head = select(MetadataJob.id).order_by(*order).limit(1).correlate(None)
         if _active:
-            # A series and its children share one merge and NFO scope.
-            busy = select(MediaItem.id).where(or_(MediaItem.id.in_(_active), MediaItem.series_id.in_(_active)))
+            # A movie can also merge its entire collection. Reserve the shared root.
+            busy = select(MediaItem.id).where(
+                or_(MediaItem.id.in_(_active), MediaItem.series_id.in_(_active), MediaItem.collection_id.in_(_active))
+            )
             head = head.where(MetadataJob.item_id.not_in(busy))
         candidates = [head.where(condition).scalar_subquery() for condition in (pending, expired)]
         job = await session.scalar(select(MetadataJob).where(MetadataJob.id.in_(candidates)).order_by(*order).limit(1))
@@ -210,7 +212,7 @@ async def process_metadata_jobs(
                 claimed = await _claim(session_factory)
             if not claimed:
                 break
-            scope = claimed.item.series_id or claimed.item.id
+            scope = claimed.item.series_id or claimed.item.collection_id or claimed.item.id
             _active.add(scope)
         try:
             completed += await _process_claim(claimed, session_factory, http)
@@ -495,6 +497,20 @@ async def _record_failure(session_factory: Any, job_id: int, snapshot: MediaItem
         job = await session.get(MetadataJob, job_id)
         item = await session.get(MediaItem, snapshot.id)
         if not job:
+            return
+        # On first import the common collection may only become known after
+        # both downloads started. Retry under its scope, unless superseded.
+        if (
+            isinstance(error, MetadataConflict)
+            and item is not None
+            and item.kind == "movie"
+            and item.generation == snapshot.generation
+            and snapshot.collection_id is None
+            and item.collection_id is not None
+        ):
+            job.status, job.next_attempt_at, job.lease_until = "pending", utcnow(), None
+            job.attempts = max(0, job.attempts - 1)
+            await session.commit()
             return
         stale = isinstance(error, MetadataConflict) or item is None or item.generation != snapshot.generation
         if not stale and isinstance(error, ProviderPaused):
