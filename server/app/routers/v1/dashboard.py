@@ -45,6 +45,7 @@ from app.services.jobs import (
     get_job_state,
     get_job_states,
 )
+from app.services.library_storage import ImageUsage, image_usage
 from app.services.logging_config import LogsConfigResponse, LogsResponse, logs_config, read_logs, tail_logs
 from app.services.profile_images import delete_profile_image, save_profile_image
 from app.services.recommendation_row import validate_filter_criteria
@@ -120,6 +121,8 @@ async def create_library(
         enabled=library_data.enabled,
         metadata_locale=library_data.metadata_locale,
         metadata_profile=library_data.metadata_profile,
+        compact_stills=library_data.compact_stills,
+        metadata_refresh_days=library_data.metadata_refresh_days,
         metadata_export_nfo=library_data.metadata_export_nfo,
     )
     session.add(library_path)
@@ -221,6 +224,11 @@ async def update_library(
 
     if update_data.enabled is not None:
         library_path.enabled = update_data.enabled
+
+    if update_data.compact_stills is not None:
+        library_path.compact_stills = update_data.compact_stills
+    if update_data.metadata_refresh_days is not None:
+        library_path.metadata_refresh_days = update_data.metadata_refresh_days
 
     metadata_changed = False
     for field in ("metadata_locale", "metadata_profile", "metadata_export_nfo"):
@@ -1647,6 +1655,11 @@ async def get_hardware_transcoding_status(
     transcoder = get_transcoder()
     transcoder.set_hardware_device(settings.hardware_transcoding_device if settings else "auto")
     return await asyncio.to_thread(transcoder.refresh_hardware_status) if refresh else transcoder.hardware_status()
+
+
+@router.get("/image-storage")
+async def get_image_usage() -> ImageUsage:
+    return await asyncio.to_thread(image_usage)
 
 
 @router.get("/settings", response_model=SettingsSchema)

@@ -4,7 +4,7 @@ import { settings } from "@/api/client";
 import SettingsPanel from "@/components/SettingsPanel.vue";
 
 vi.mock("@/api/client", () => ({
-    settings: { getSettings: vi.fn(), updateSettings: vi.fn(), getHardwareTranscodingStatus: vi.fn() },
+    settings: { getImageUsage: vi.fn().mockResolvedValue({ artwork_bytes: 2000000, thumbnail_bytes: 3000000 }), getSettings: vi.fn(), updateSettings: vi.fn(), getHardwareTranscodingStatus: vi.fn() },
 }));
 vi.mock("@/composables/useToast", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 it("persists only changed watch threshold and next-up retention", async () => {
@@ -26,6 +26,7 @@ it("persists only changed watch threshold and next-up retention", async () => {
     } as never);
     const view = mount(SettingsPanel);
     await flushPromises();
+    expect(view.get("section[aria-live] strong").text()).toContain("5");
     expect(view.get<HTMLInputElement>("#watched-threshold").element.value).toBe("90");
     await view.get("#watched-threshold").setValue("95");
     await view.get("#next-up-retention").setValue("180");

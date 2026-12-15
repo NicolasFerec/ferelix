@@ -5476,6 +5476,60 @@
         }
       }
     },
+    "/api/v1/dashboard/image-storage": {
+      "get": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Get Image Usage",
+        "operationId": "get_image_usage_api_v1_dashboard_image_storage_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageUsage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard/settings": {
       "get": {
         "tags": [
@@ -8180,6 +8234,24 @@
         ],
         "title": "IdentifyRequest"
       },
+      "ImageUsage": {
+        "properties": {
+          "artwork_bytes": {
+            "type": "integer",
+            "title": "Artwork Bytes"
+          },
+          "thumbnail_bytes": {
+            "type": "integer",
+            "title": "Thumbnail Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "artwork_bytes",
+          "thumbnail_bytes"
+        ],
+        "title": "ImageUsage"
+      },
       "ItemCardSchema": {
         "properties": {
           "id": {
@@ -8912,6 +8984,24 @@
             "title": "Metadata Profile",
             "default": "standard"
           },
+          "compact_stills": {
+            "type": "boolean",
+            "title": "Compact Stills",
+            "default": false
+          },
+          "metadata_refresh_days": {
+            "type": "integer",
+            "enum": [
+              -1,
+              0,
+              1,
+              7,
+              30,
+              90
+            ],
+            "title": "Metadata Refresh Days",
+            "default": 0
+          },
           "metadata_export_nfo": {
             "type": "boolean",
             "title": "Metadata Export Nfo",
@@ -8966,6 +9056,24 @@
             "type": "string",
             "title": "Metadata Profile",
             "default": "standard"
+          },
+          "compact_stills": {
+            "type": "boolean",
+            "title": "Compact Stills",
+            "default": false
+          },
+          "metadata_refresh_days": {
+            "type": "integer",
+            "enum": [
+              -1,
+              0,
+              1,
+              7,
+              30,
+              90
+            ],
+            "title": "Metadata Refresh Days",
+            "default": 0
           },
           "metadata_export_nfo": {
             "type": "boolean",
@@ -9068,6 +9176,36 @@
               }
             ],
             "title": "Metadata Profile"
+          },
+          "compact_stills": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compact Stills"
+          },
+          "metadata_refresh_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  -1,
+                  0,
+                  1,
+                  7,
+                  30,
+                  90
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata Refresh Days"
           },
           "metadata_export_nfo": {
             "anyOf": [

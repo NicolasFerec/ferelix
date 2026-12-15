@@ -3,9 +3,11 @@
 import asyncio
 import gzip
 import io
+import json
 import os
 import re
 import unicodedata
+from datetime import UTC, datetime, timedelta
 from itertools import batched
 from typing import Any
 from urllib.parse import urlencode
@@ -46,7 +48,7 @@ class TMDB:
         self.http = http
         self.token = token if token is not None else tmdb_token()
 
-    async def get(self, path: str, **params: Any) -> dict[str, Any]:
+    async def get(self, path: str, *, archive: str = "", **params: Any) -> dict[str, Any]:
         if not self.token:
             raise ProviderUnavailable("Configure FERELIX_TMDB_TOKEN to retrieve TMDB metadata")
         headers = None
@@ -55,7 +57,7 @@ class TMDB:
         else:
             headers = {"Authorization": f"Bearer {self.token}"}
         url = f"https://api.themoviedb.org/3/{path}?{urlencode(params)}"
-        result = await self.http.json(url, "tmdb", headers=headers, days=1)
+        result = await self.http.json(url, "tmdb", headers=headers, days=30 if archive else 1, version=archive)
         if not isinstance(result, dict) or result.get("success") is False:
             raise ProviderUnavailable("TMDB returned an invalid response")
         return result
@@ -75,7 +77,7 @@ class TMDB:
                     row.get("original_title") or row.get("original_name", ""),
                     released.year if released else None,
                     row.get("overview", ""),
-                    image_url(row.get("poster_path")),
+                    image_url(row.get("poster_path"), size="w342"),
                 )
             )
         return results
@@ -114,12 +116,24 @@ class TMDB:
             seasons = data.get("seasons")
             if not isinstance(seasons, list) or len(seasons) > 200:
                 raise ProviderUnavailable("TMDB did not return a supported season catalogue")
+            # A subsequent season must already have aired. Changes to the season
+            # summary (including episode count) invalidate the longer-lived cache.
+            cutoff = datetime.now(UTC).date() - timedelta(days=30)
+            mature = max(
+                (s["season_number"] for s in seasons if (air := parse_date(s.get("air_date"))) and air < cutoff),
+                default=0,
+            )
             for batch in batched(seasons, 3):
                 numbers_in_batch = [season["season_number"] for season in batch]
                 responses = await asyncio.gather(
                     *(
-                        self.get(f"tv/{identifier}/season/{number}", language=locale, append_to_response="translations")
-                        for number in numbers_in_batch
+                        self.get(
+                            f"tv/{identifier}/season/{season['season_number']}",
+                            language=locale,
+                            append_to_response="translations",
+                            archive=json.dumps(season, sort_keys=True) if 0 < season["season_number"] < mature else "",
+                        )
+                        for season in batch
                     )
                 )
                 for number, details in zip(numbers_in_batch, responses, strict=True):
@@ -164,8 +178,8 @@ class TMDB:
         return result
 
 
-def image_url(path: Any) -> str | None:
-    return f"https://image.tmdb.org/t/p/w780{path}" if isinstance(path, str) and path.startswith("/") else None
+def image_url(path: Any, *, size: str = "w780") -> str | None:
+    return f"https://image.tmdb.org/t/p/{size}{path}" if isinstance(path, str) and path.startswith("/") else None
 
 
 def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataProposal:  # ruff: ignore[complex-structure]

@@ -6,6 +6,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Settings
+from app.services.library_storage import maintain_storage
 from app.services.metadata_jobs import metadata_tick
 from app.services.scan_workers import video_budget
 from app.services.scanner import cleanup_deleted_media, scan_all_libraries
@@ -19,6 +20,11 @@ async def scan_all_libraries_job():
 
     scheduler_instance = get_scheduler()
     return await scan_all_libraries(scheduler_instance)
+
+
+async def database_maintenance(grace_period_days: int) -> int:
+    await maintain_storage(grace_period_days)
+    return await cleanup_deleted_media(grace_period_days)
 
 
 async def cleanup_transcode_files_job():
@@ -83,7 +89,7 @@ def initialize_scheduler_jobs(scheduler: AsyncIOScheduler, settings: Settings) -
 
     # Schedule cleanup job
     scheduler.add_job(
-        cleanup_deleted_media,
+        database_maintenance,
         "cron",
         hour=settings.cleanup_schedule_hour,
         minute=settings.cleanup_schedule_minute,

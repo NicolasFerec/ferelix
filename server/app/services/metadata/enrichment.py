@@ -107,6 +107,13 @@ async def _fetch_remote(
             match = select_match(await tmdb.search(item.title, item.kind, item.metadata_locale), item.title, year)
             ids["tmdb"] = match.provider_id
     remote = await tmdb.fetch(ids["tmdb"], item.kind, item.metadata_locale, include_collection=include_collection)
+    if library and library.compact_stills and item.kind == "series":
+        for season in remote.children:
+            for episode in season.children:
+                if still := episode.artwork.get("backdrop"):
+                    episode.artwork["backdrop"] = still.replace(
+                        "https://image.tmdb.org/t/p/w780/", "https://image.tmdb.org/t/p/w300/", 1
+                    )
     if imdb_lookup is not None:
         identifiers = remote.fields.setdefault("provider_ids", {})
         if identifiers.get("imdb", imdb_lookup) != imdb_lookup:

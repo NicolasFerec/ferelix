@@ -1598,6 +1598,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/image-storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Image Usage */
+        get: operations["get_image_usage_api_v1_dashboard_image_storage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/settings": {
         parameters: {
             query?: never;
@@ -2344,6 +2361,13 @@ export interface components {
             /** Provider Id */
             provider_id: string;
         };
+        /** ImageUsage */
+        ImageUsage: {
+            /** Artwork Bytes */
+            artwork_bytes: number;
+            /** Thumbnail Bytes */
+            thumbnail_bytes: number;
+        };
         /**
          * ItemCardSchema
          * @description Bounded projection used by catalogue, search and viewing rows.
@@ -2633,6 +2657,17 @@ export interface components {
              */
             metadata_profile: string;
             /**
+             * Compact Stills
+             * @default false
+             */
+            compact_stills: boolean;
+            /**
+             * Metadata Refresh Days
+             * @default 0
+             * @enum {integer}
+             */
+            metadata_refresh_days: -1 | 0 | 1 | 7 | 30 | 90;
+            /**
              * Metadata Export Nfo
              * @default false
              */
@@ -2670,6 +2705,17 @@ export interface components {
              */
             metadata_profile: string;
             /**
+             * Compact Stills
+             * @default false
+             */
+            compact_stills: boolean;
+            /**
+             * Metadata Refresh Days
+             * @default 0
+             * @enum {integer}
+             */
+            metadata_refresh_days: -1 | 0 | 1 | 7 | 30 | 90;
+            /**
              * Metadata Export Nfo
              * @default false
              */
@@ -2699,6 +2745,10 @@ export interface components {
             metadata_locale?: string | null;
             /** Metadata Profile */
             metadata_profile?: string | null;
+            /** Compact Stills */
+            compact_stills?: boolean | null;
+            /** Metadata Refresh Days */
+            metadata_refresh_days?: (-1 | 0 | 1 | 7 | 30 | 90) | null;
             /** Metadata Export Nfo */
             metadata_export_nfo?: boolean | null;
         };
@@ -6572,6 +6622,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HardwareAccelerationStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_image_usage_api_v1_dashboard_image_storage_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageUsage"];
                 };
             };
             /** @description Validation Error */

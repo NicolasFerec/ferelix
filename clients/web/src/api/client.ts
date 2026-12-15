@@ -1246,6 +1246,11 @@ export const playbackSessions = {
 
 // Export settings-related functions
 export const settings = {
+    async getImageUsage() {
+        const { data, error } = await client.GET("/api/v1/dashboard/image-storage");
+        if (error || !data) throw new Error("Cannot load image storage");
+        return data;
+    },
     /**
      * Get application settings (admin only)
      */

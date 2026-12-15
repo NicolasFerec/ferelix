@@ -17,6 +17,7 @@ from app.database import async_session_maker
 from app.models import Artwork, MediaFile, MediaItem, MediaItemFile, MetadataJob
 from app.models.metadata import EpisodeArtworkJob
 from app.services.catalogue import visible_media_filter
+from app.services.image_cache import reuse_image
 from app.services.metadata.files import artwork_path
 from app.services.metadata.http import utcnow
 from app.services.scan_workers import BACKGROUND_PREFIX, video_budget
@@ -72,7 +73,7 @@ def generate_video_thumbnail(
         return None
 
     output_path = thumbnail_path_for_media(source_path)
-    if output_path.is_file() and output_path.stat().st_size > 0 and not force:
+    if not force and reuse_image(output_path):
         return str(output_path)
 
     descriptor, temporary_name = tempfile.mkstemp(suffix=".webp", dir=output_path.parent)

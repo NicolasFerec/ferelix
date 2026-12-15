@@ -1,0 +1,263 @@
+"""Integration boundaries for catalogue work, cache freshness and safe retention."""
+
+import asyncio
+import json
+import os
+from collections import Counter
+from datetime import timedelta
+from unittest.mock import AsyncMock
+
+import pytest
+from sqlalchemy import event, func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.models import Artwork, Base, Library, MediaFile, MediaItem, MediaItemFile, MetadataCache, MetadataJob
+from app.models.metadata import EpisodeArtworkJob, ManagedImage
+from app.services import item_discovery, library_storage, metadata_jobs
+from app.services.metadata import engine, enrichment, http, queue
+from app.services.metadata.http import utcnow
+from app.services.metadata.merge import _save_children
+from app.services.metadata.providers import TMDB
+from app.services.metadata.types import MetadataProposal
+
+
+@pytest.fixture
+async def catalogue_session(tmp_path):
+    # Concurrent workers use separate connections, as in the Docker deployment.
+    database = create_async_engine(f"sqlite+aiosqlite:///{tmp_path}/catalogue.db")
+    try:
+        async with database.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        async with async_sessionmaker(database, expire_on_commit=False)() as session:
+            yield session
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.parametrize("kind", ["movie", "tv_show"])
+async def test_batch_discovery(catalogue_session, kind, tmp_path):
+    factory = async_sessionmaker(catalogue_session.bind, expire_on_commit=False)
+    catalogue_session.add(Library(name="library", library_type=kind, path=str(tmp_path)))
+    for i in range(100):
+        name = f"Show {i // 20:03d}/Show.S01E{i % 20 + 1:02d}.mkv" if kind == "tv_show" else f"Movie {i:03d}.mkv"
+        catalogue_session.add(
+            MediaFile(file_path=str(tmp_path / name), file_name=name, file_extension=".mkv", file_size=10)
+        )
+    await catalogue_session.commit()
+    counts = Counter()
+
+    def record(conn, cur, sql, *_):
+        counts[sql.split()[0]] += 1
+
+    bind = catalogue_session.bind.sync_engine
+    event.listen(bind, "before_cursor_execute", record)
+    try:
+        assert await item_discovery.discover_items(session_factory=factory) == 100
+    finally:
+        event.remove(bind, "before_cursor_execute", record)
+    assert 0 < counts["SELECT"] <= 25
+    assert await catalogue_session.scalar(select(func.count()).select_from(MediaItemFile)) == 100
+    assert await catalogue_session.scalar(select(func.count()).select_from(MetadataJob)) == (
+        5 if kind == "tv_show" else 100
+    )
+    assert await item_discovery.discover_items(session_factory=factory) == 0
+
+
+async def test_four_network_slots_isolate_related_items(catalogue_session, monkeypatch):
+    factory = async_sessionmaker(catalogue_session.bind, expire_on_commit=False)
+    show = MediaItem(kind="series", title="Show")
+    await queue_new(catalogue_session, show)
+    episode = MediaItem(kind="episode", title="Child", series_id=show.id)
+    await queue_new(catalogue_session, episode)
+    for i in range(4):
+        await queue_new(catalogue_session, MediaItem(kind="movie", title=str(i)))
+    await catalogue_session.commit()
+    running = set()
+    release = asyncio.Event()
+    ready = asyncio.Event()
+
+    async def fetch(claim, client, factory):
+        running.add(claim.item.title)
+        if len(running) == 4:
+            ready.set()
+        await release.wait()
+        return MetadataProposal(claim.item.kind, {"title": claim.item.title})
+
+    monkeypatch.setattr(engine, "_fetch_claimed", fetch)
+    tasks = [asyncio.create_task(engine.process_metadata_jobs(session_factory=factory)) for _ in range(5)]
+    try:
+        await asyncio.wait_for(ready.wait(), 3)
+        assert running == {"Show", "0", "1", "2"}
+    finally:
+        release.set()
+        results = await asyncio.gather(*tasks)
+    assert sum(results) == 4
+    assert not engine._active
+
+
+async def queue_new(session, item):
+    session.add(item)
+    await queue.enqueue_metadata(session, item)
+
+
+async def test_unchanged_hierarchy_does_not_rewrite_or_requeue_stills(catalogue_session, tmp_path, monkeypatch):
+    monkeypatch.setenv("FERELIX_METADATA_DIR", str(tmp_path))
+    root = MediaItem(kind="series", title="Series")
+    catalogue_session.add(root)
+    await catalogue_session.flush()
+    episode = MetadataProposal(
+        "episode", {"title": "Test", "season_number": 1, "episode_number": 1}, deferred_still="still"
+    )
+    proposal = MetadataProposal(
+        "series", children=[MetadataProposal("season", {"title": "One", "season_number": 1}, children=[episode])]
+    )
+    await _save_children(catalogue_session, root, proposal, root.id)
+    await catalogue_session.commit()
+    child = await catalogue_session.scalar(select(MediaItem).where(MediaItem.kind == "episode"))
+    revision = child.revision
+    job = await catalogue_session.get(EpisodeArtworkJob, child.id)
+    assert job.source == "still"
+    await catalogue_session.delete(job)
+    path = tmp_path / "artwork/episode.webp"
+    path.parent.mkdir()
+    path.touch()
+    catalogue_session.add(
+        Artwork(item_id=child.id, role="backdrop", source="still", path="artwork/episode.webp", sha256="hash")
+    )
+    await catalogue_session.commit()
+    await _save_children(catalogue_session, root, proposal, root.id)
+    await catalogue_session.refresh(child)
+    assert child.revision == revision and await catalogue_session.get(EpisodeArtworkJob, child.id) is None
+    episode.provenance = {"title": {"source": "local"}}
+    await _save_children(catalogue_session, root, proposal, root.id)
+    assert child.revision == revision + 1
+    path.unlink()
+    await _save_children(catalogue_session, root, proposal, root.id)
+    assert (await catalogue_session.get(EpisodeArtworkJob, child.id)).source == "still"
+
+
+async def test_archive_cache_and_manual_refresh(catalogue_session, monkeypatch):
+    factory = async_sessionmaker(catalogue_session.bind, expire_on_commit=False)
+    calls = Counter()
+    summary = {"season_number": 1, "episode_count": 20}
+
+    async def get(fetch, url, *args):
+        await asyncio.sleep(0)
+        key = url.split("?")[0].split("/")[-1]
+        calls[key] += 1
+        data = (
+            {"id": 45, "name": "Show", "seasons": [summary, {"season_number": 2, "air_date": "2020-01-01"}]}
+            if key == "45"
+            else {"id": int(key), "episodes": []}
+        )
+        return json.dumps(data).encode()
+
+    monkeypatch.setattr(http, "paced_download", get)
+    tmdb = TMDB(http.CachedHTTP(factory), "test")
+    await tmdb.fetch("45", "series", "fr-FR")
+    now = utcnow()
+    monkeypatch.setattr(http, "utcnow", lambda: now + timedelta(days=2))
+    await tmdb.fetch("45", "series", "fr-FR")
+    assert calls == {"45": 2, "1": 1, "2": 2}
+    summary["episode_count"] = 21
+    monkeypatch.setattr(http, "utcnow", lambda: now + timedelta(days=4))
+    await tmdb.fetch("45", "series", "fr-FR")
+    assert calls["1"] == 2
+    await TMDB(http.CachedHTTP(factory, fresh=True), "test").fetch("45", "series", "fr-FR")
+    assert calls == {"45": 4, "1": 3, "2": 4}
+
+
+async def test_library_policy(catalogue_session, monkeypatch):
+    factory = async_sessionmaker(catalogue_session.bind, expire_on_commit=False)
+    monkeypatch.setattr(metadata_jobs, "async_session_maker", factory)
+    for days in [-1, 0, 1, 7, 30, 90]:
+        lib = Library(name=str(days), path=f"/{days}", metadata_refresh_days=days)
+        catalogue_session.add(lib)
+        await catalogue_session.flush()
+        catalogue_session.add(
+            MediaItem(
+                title=str(days), kind="movie", metadata_library_id=lib.id, updated_at=utcnow() - timedelta(days=10)
+            )
+        )
+    await catalogue_session.commit()
+    assert await metadata_jobs.enqueue_due_metadata() == 3
+    assert set(await catalogue_session.scalars(select(MediaItem.title).join(MetadataJob))) == {"0", "1", "7"}
+
+
+async def test_retention_and_usage(catalogue_session, monkeypatch, tmp_path):
+    monkeypatch.setenv("FERELIX_THUMBNAIL_DIR", str(tmp_path))
+    monkeypatch.setenv("FERELIX_METADATA_DIR", str(tmp_path))
+    factory = async_sessionmaker(catalogue_session.bind, expire_on_commit=False)
+    old = utcnow() - timedelta(days=40)
+    for provider in ("anidb", "tmdb"):
+        catalogue_session.add(MetadataCache(key=provider, provider=provider, payload={}, expires_at=old))
+    thumb = tmp_path / ("b" * 64 + ".webp")
+    unrelated = tmp_path / ("c" * 64 + ".webp")
+    for path in (thumb, unrelated):
+        path.write_bytes(b"webp")
+        os.utime(path, (1, 1))
+    file = MediaFile(
+        file_name="Movie", file_path="/movie.mkv", file_size=1, file_extension=".mkv", thumbnail_path=str(thumb)
+    )
+    catalogue_session.add(file)
+    await catalogue_session.commit()
+    assert library_storage.image_usage().thumbnail_bytes == 8
+    await library_storage.maintain_storage(7, factory)
+    assert await catalogue_session.get(MetadataCache, "anidb")
+    assert not await catalogue_session.get(MetadataCache, "tmdb")
+    file.thumbnail_path = None
+    await catalogue_session.commit()
+    await library_storage.maintain_storage(7, factory)
+    assert thumb.is_file()
+    tracked = await catalogue_session.get(ManagedImage, str(thumb))
+    assert tracked.unused_since
+    tracked.unused_since = old
+    await catalogue_session.commit()
+    await library_storage.maintain_storage(7, factory)
+    assert not thumb.exists() and unrelated.exists()
+
+
+async def test_compact_stills_are_opt_in(test_library, monkeypatch):
+    row = MediaItem(title="Show", kind="series", provider_data={}, metadata_locale="fr-FR")
+    ep = MetadataProposal("episode", artwork={"backdrop": "https://image.tmdb.org/t/p/w780/x.jpg"})
+    proposal = MetadataProposal("series", children=[MetadataProposal("season", children=[ep])])
+    monkeypatch.setattr(TMDB, "fetch", AsyncMock(return_value=proposal))
+    for enabled in (False, True):
+        test_library.compact_stills = enabled
+        await enrichment._fetch_remote(row, test_library, {"tmdb": "1"}, http.CachedHTTP(), [])
+        assert ep.artwork["backdrop"].endswith("/w300/x.jpg" if enabled else "/w780/x.jpg")
+
+
+def test_sweep_rejects_symlinks_library_files_and_reused_images(tmp_path, monkeypatch):
+    from app.services.image_cache import reuse_image
+
+    monkeypatch.setenv("FERELIX_THUMBNAIL_DIR", str(tmp_path))
+    path = tmp_path / ("a" * 64 + ".webp")
+    path.write_bytes(b"image")
+    os.utime(path, (1, 1))
+    link = tmp_path / ("b" * 64 + ".webp")
+    link.symlink_to(path)
+    assert not library_storage._discard(link, [], 100)
+    assert not library_storage._discard(path, [tmp_path], 100)
+    assert reuse_image(path)
+    assert not library_storage._discard(path, [], 100)
+    assert path.read_bytes() == b"image" and link.is_symlink()
+
+
+async def test_storage_and_refresh_settings_are_admin_scoped(
+    client, admin_auth_headers, test_library, monkeypatch, tmp_path
+):
+    monkeypatch.setenv("FERELIX_METADATA_DIR", str(tmp_path))
+    monkeypatch.setenv("FERELIX_THUMBNAIL_DIR", str(tmp_path))
+    url = "/api/v1/dashboard/image-storage"
+    assert (await client.get(url)).status_code in (401, 403)
+    assert (await client.get(url, headers=admin_auth_headers)).json() == {"artwork_bytes": 0, "thumbnail_bytes": 0}
+    endpoint = f"/api/v1/dashboard/libraries/{test_library.id}"
+    assert (
+        await client.patch(endpoint, headers=admin_auth_headers, json={"metadata_refresh_days": -2})
+    ).status_code == 422
+    response = await client.patch(
+        endpoint, headers=admin_auth_headers, json={"metadata_refresh_days": -1, "compact_stills": True}
+    )
+    assert response.status_code == 200
+    assert response.json()["metadata_refresh_days"] == -1 and response.json()["compact_stills"]

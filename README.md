@@ -65,6 +65,10 @@ Movie posters and episode stills take precedence over video captures. A black ca
 
 TMDB requests have no fixed rate cap. HTTP 429 pauses requests to the affected host according to Retry-After (one second by default). Short waits allow one immediate retry. Manual refreshes and identifications take priority over queued background work, including deferred episode stills. Running tasks finish normally. Uncached episode stills have a separate persistent queue. Automatic refresh checks ongoing series daily, ended or cancelled series every 30 days, movies released over a year ago every 90 days and newer movies every week. Items needing identification back off to 1, 7, 14 and 30 days. Fully locked items skip scheduled refreshes.
 
+Four independent metadata workers share one API process. A series and its children are processed together, and catalogue merges are serialized. Manual refreshes bypass cached TMDB JSON. Automatic refreshes reuse stable older season details for up to 30 days. Each library can use the adaptive schedule, a fixed interval or manual refresh only. TV libraries can opt into smaller 300 px TMDB stills.
+
+Settings shows the disk space occupied by managed WebP artwork and video captures. Daily database maintenance removes expired provider data and tracks unused images. Only previously catalogued files in the cache directories are eligible for removal, after the configured grace period (at least seven days). See [metadata operations and measurements](docs/catalogue-performance.md).
+
 Hardware transcoding is detected automatically from the devices visible to the Ferelix process. The Docker image includes `vainfo` and Mesa VAAPI drivers so AMD/Intel devices can report their codec capabilities from inside the container. Expose the host GPU first:
 
 ```bash

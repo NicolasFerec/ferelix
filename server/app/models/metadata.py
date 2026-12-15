@@ -245,3 +245,11 @@ Index(
     EpisodeArtworkJob.item_id,
 )
 Index("ix_metadata_queue", MetadataJob.status, MetadataJob.manual.desc(), MetadataJob.next_attempt_at, MetadataJob.id)
+
+
+class ManagedImage(Base):
+    """Only paths previously referenced by Ferelix qualify for garbage collection."""
+
+    __tablename__ = "managed_image"
+    path: Mapped[str] = mapped_column(String, primary_key=True)
+    unused_since: Mapped[datetime | None] = mapped_column(DateTime)
