@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { auth, getAccessToken, type Library, libraries as libraryApi } from "@/api/client";
+import ActivityIndicator from "./ActivityIndicator.vue";
 import InlineSearch from "@/components/InlineSearch.vue";
 import { useUser } from "@/composables/useUser";
 
@@ -44,7 +45,7 @@ watch(() => route.fullPath, () => closeMenus());
 
 <template>
   <header class="sticky top-0 z-50 border-b border-white/5 bg-background/95 backdrop-blur-md">
-    <div class="mx-auto flex h-18 max-w-[1600px] items-center gap-5 px-5 sm:px-8 lg:px-12">
+    <div class="mx-auto flex h-18 max-w-[1600px] items-center gap-2 px-3 sm:gap-5 sm:px-8 lg:px-12">
       <RouterLink to="/" class="shrink-0">
         <img src="/assets/brand/ferelix-wordmark.svg" alt="Ferelix" width="110" height="35" class="block h-auto w-27.5" />
       </RouterLink>
@@ -53,9 +54,10 @@ watch(() => route.fullPath, () => closeMenus());
         <RouterLink to="/watchlist" class="shrink-0 rounded-lg px-3 py-2 text-sm transition-colors" :class="route.name === 'watchlist' ? 'bg-white/8 text-white' : 'text-muted hover:text-white'">{{ $t('watchlist.title') }}</RouterLink>
         <RouterLink v-for="library in libraries" :key="library.id" :to="`/library/${library.id}`" class="max-w-48 shrink-0 truncate rounded-lg px-3 py-2 text-sm transition-colors" :class="activeLibrary === library.id ? 'bg-white/8 text-white' : 'text-muted hover:text-white'">{{ library.name }}</RouterLink>
       </nav>
-      <div class="ml-auto flex shrink-0 items-center gap-3">
+      <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-3">
         <InlineSearch />
         <RouterLink v-if="isAdmin" to="/dashboard" class="hidden rounded-lg px-3 py-2 text-sm text-muted hover:bg-white/5 hover:text-white lg:block">{{ $t('common.dashboard') }}</RouterLink>
+        <ActivityIndicator v-if="isAdmin" />
         <details ref="userMenu" class="relative">
           <summary class="flex size-10 cursor-pointer list-none items-center justify-center overflow-hidden rounded-full border border-outline bg-surface text-sm font-semibold text-gray-200 hover:border-primary-400 [&::-webkit-details-marker]:hidden" :aria-label="$t('common.userMenu')">
             <img v-if="avatar" :src="avatar" alt="" width="40" height="40" class="size-full object-cover" /><span v-else>{{ user?.username?.slice(0, 2).toUpperCase() || '…' }}</span>

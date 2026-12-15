@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useCatalogueRefresh } from "@/composables/useActivity";
 import { onMounted, onUnmounted, type Ref, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { type HomepageRow, type ItemCard, items, libraries as libraryApi, type MediaCardInfo, watchlist } from "@/api/client";
@@ -32,7 +33,7 @@ function getDisplayName(row: HomepageRow): string {
   return row.display_name;
 }
 
-async function loadRows(): Promise<void> {
+async function loadRows(background=false): Promise<void> {
   request?.abort();
   const controller=new AbortController();request=controller;
   loading.value = !loaded;
@@ -52,7 +53,7 @@ async function loadRows(): Promise<void> {
     watchlistItems.value = savedItems;
     nextUpItems.value=nextItems;
   } catch (err) {
-    if(controller.signal.aborted)return;
+    if(controller.signal.aborted || background)return;
     console.error("Failed to load homepage rows:", err);
     error.value = t("home.loadFailed");
   } finally {
@@ -60,6 +61,7 @@ async function loadRows(): Promise<void> {
   }
 }
 
+useCatalogueRefresh(() => { if (loaded) void loadRows(true); }, loading);
 onMounted(async () => {
   await loadRows();
 });
@@ -79,7 +81,7 @@ onMounted(async () => {
         <p class="text-red-400 mb-4">{{ error }}</p>
         <button
           type="button"
-          @click="loadRows"
+          @click="loadRows()"
           class="px-4 py-2 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-md"
         >
           {{ $t('common.retry') }}

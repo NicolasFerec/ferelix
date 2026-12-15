@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useCatalogueRefresh } from "@/composables/useActivity";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
@@ -27,10 +28,13 @@ function displayName(row: HomepageRow) {
   return row.name.startsWith("Recently Added") ? t("recommendationRows.recentlyAdded") : row.display_name;
 }
 
-watch(() => [libraryId.value, activeTab.value, page.value, revision.value], async (_, _previous, onCleanup) => {
+const live = ref(0);
+useCatalogueRefresh(() => { if (!error.value) live.value++; }, loading);
+watch(() => [libraryId.value, activeTab.value, page.value, revision.value, live.value], async (next, previous, onCleanup) => {
+  const background = previous && next[4] !== previous[4] && next.slice(0,4).every((v,i)=>v===previous[i]);
   const controller = new AbortController();
   onCleanup(() => controller.abort());
-  loading.value = true;
+  loading.value = !background;
   error.value = "";
   try {
     if (!Number.isSafeInteger(libraryId.value) || libraryId.value <= 0) throw new Error(t("library.invalidId"));
@@ -53,7 +57,7 @@ watch(() => [libraryId.value, activeTab.value, page.value, revision.value], asyn
       items.value = response.slice(0, pageSize);
     }
   } catch (cause) {
-    if (!controller.signal.aborted) error.value = cause instanceof Error ? cause.message : t("library.loadFailed");
+    if (!background && !controller.signal.aborted) error.value = cause instanceof Error ? cause.message : t("library.loadFailed");
   } finally {
     if (!controller.signal.aborted) loading.value = false;
   }

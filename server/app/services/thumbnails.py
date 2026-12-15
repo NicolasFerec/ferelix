@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.database import async_session_maker
 from app.models import Artwork, MediaFile, MediaItem, MediaItemFile, MetadataJob
 from app.models.metadata import EpisodeArtworkJob
+from app.services import activity
 from app.services.catalogue import visible_media_filter
 from app.services.image_cache import reuse_image
 from app.services.metadata.files import artwork_path
@@ -220,23 +221,26 @@ async def _capture_and_save(factory: async_sessionmaker[AsyncSession], media_id:
         if file is None:
             return None
         await session.commit()
-        generated = await _capture(file)
-        # A rescan may have replaced the file during extraction.
-        saved = await session.scalar(
-            update(MediaFile)
-            .where(
-                MediaFile.id == media_id,
-                MediaFile.file_path == file.file_path,
-                MediaFile.file_size == file.file_size,
-                MediaFile.file_modified_at == file.file_modified_at,
-                _eligible(),
+        with activity.track("thumbnail", file_id=media_id):
+            generated = await _capture(file)
+            # A rescan may have replaced the file during extraction.
+            saved = await session.scalar(
+                update(MediaFile)
+                .where(
+                    MediaFile.id == media_id,
+                    MediaFile.file_path == file.file_path,
+                    MediaFile.file_size == file.file_size,
+                    MediaFile.file_modified_at == file.file_modified_at,
+                    _eligible(),
+                )
+                .values(
+                    thumbnail_path=generated, thumbnail_retry_at=None if generated else utcnow() + timedelta(hours=6)
+                )
+                .returning(MediaFile.id)
+                .execution_options(synchronize_session=False)
             )
-            .values(thumbnail_path=generated, thumbnail_retry_at=None if generated else utcnow() + timedelta(hours=6))
-            .returning(MediaFile.id)
-            .execution_options(synchronize_session=False)
-        )
-        await session.commit()
-        return Path(generated) if saved and generated else None
+            await session.commit()
+            return Path(generated) if saved and generated else None
 
 
 _cursor = 0

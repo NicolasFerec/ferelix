@@ -516,3 +516,8 @@ async def cancel_all_running_jobs() -> None:
                 logger.warning(f"Error cancelling job {job_id}: {exc}", exc_info=True)
 
     _RUNNING_JOB_TASKS.clear()
+
+
+def running_jobs() -> list[JobState]:
+    """Read live state without querying the scheduler or returning job history."""
+    return [state for state in _JOB_STATES.values() if state.status == "running"]

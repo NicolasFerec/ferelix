@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useCatalogueRefresh } from "@/composables/useActivity";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
@@ -41,7 +42,10 @@ watch(searchInput, value => {
   debouncing.value = true;
   debounce = setTimeout(changeQuery, 300);
 });
-watch(() => [route.name, query.value, page.value, revision.value], async (_, _old, onCleanup) => {
+const live = ref(0);
+useCatalogueRefresh(() => { if (!error.value && searchInput.value.trim()===query.value) live.value++; }, loading);
+watch(() => [route.name, query.value, page.value, revision.value, live.value], async (next, previous, onCleanup) => {
+  const background = previous && next[4] !== previous[4] && next.slice(0,4).every((v,i)=>v===previous[i]);
   clearTimeout(debounce);
   debouncing.value = false;
   searchInput.value = query.value;
@@ -55,7 +59,7 @@ watch(() => [route.name, query.value, page.value, revision.value], async (_, _ol
     hasNext.value = false;
     return;
   }
-  fetching.value = true;
+  fetching.value = !background;
   try {
     const cards = isSearch.value
       ? await itemApi.list({q:query.value,skip:(page.value-1)*48,limit:49},controller.signal)
@@ -64,7 +68,7 @@ watch(() => [route.name, query.value, page.value, revision.value], async (_, _ol
     hasNext.value = cards.length > 48;
     items.value = cards.slice(0, 48);
   } catch {
-    if (!controller.signal.aborted) error.value = t(isSearch.value ? "discovery.searchFailed" : "watchlist.loadFailed");
+    if (!background && !controller.signal.aborted) error.value = t(isSearch.value ? "discovery.searchFailed" : "watchlist.loadFailed");
   } finally {
     if (!controller.signal.aborted) fetching.value = false;
   }
