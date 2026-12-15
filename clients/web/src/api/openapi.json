@@ -3848,7 +3848,7 @@
           "dashboard"
         ],
         "summary": "Get Job History Endpoint",
-        "description": "Get recent executions newest first, optionally before an exclusive execution ID.",
+        "description": "Get recent job execution history (admin only).\n\nReturns:\n    List of job execution records (most recent first)",
         "operationId": "get_job_history_endpoint_api_v1_dashboard_jobs_history_get",
         "security": [
           {
@@ -3856,35 +3856,6 @@
           }
         ],
         "parameters": [
-          {
-            "name": "before",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer",
-                  "minimum": 1
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Before"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "default": 20,
-              "title": "Limit"
-            }
-          },
           {
             "name": "api_key",
             "in": "query",
@@ -8677,10 +8648,6 @@
       },
       "JobExecutionSchema": {
         "properties": {
-          "execution_id": {
-            "type": "integer",
-            "title": "Execution Id"
-          },
           "job_id": {
             "type": "string",
             "title": "Job Id"
@@ -8772,7 +8739,6 @@
         },
         "type": "object",
         "required": [
-          "execution_id",
           "job_id",
           "job_name",
           "job_type",

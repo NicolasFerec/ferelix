@@ -350,7 +350,6 @@ class JobExecutionSchema(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    execution_id: int
     job_id: str
     job_name: str
     name_key: str | None = None
@@ -366,7 +365,6 @@ class JobExecutionSchema(BaseModel):
     @classmethod
     def from_record(cls, record: JobExecutionRecord) -> JobExecutionSchema:
         return cls(
-            execution_id=record.execution_id,
             job_id=record.job_id,
             job_name=record.job_name,
             name_key=record.name_key,
@@ -538,12 +536,13 @@ async def cancel_job(
 
 
 @router.get("/jobs/history", response_model=list[JobExecutionSchema])
-async def get_job_history_endpoint(
-    before: Annotated[int | None, Query(ge=1)] = None,
-    limit: Annotated[int, Query(ge=1, le=100)] = 20,
-) -> list[JobExecutionSchema]:
-    """Get recent executions newest first, optionally before an exclusive execution ID."""
-    history = get_job_history(before=before, limit=limit)
+async def get_job_history_endpoint() -> list[JobExecutionSchema]:
+    """Get recent job execution history (admin only).
+
+    Returns:
+        List of job execution records (most recent first)
+    """
+    history = get_job_history()
     return [JobExecutionSchema.from_record(record) for record in history]
 
 
