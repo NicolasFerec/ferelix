@@ -277,3 +277,104 @@ async def test_manual_still_overtakes_pending_images(db_session, monkeypatch):
     monkeypatch.setattr(engine, "_episode_image", run)
     assert await engine.process_episode_images(factory) == 3
     assert [call.args[0].source for call in run.call_args_list] == ["3", "0", "1"]
+
+
+async def test_shared_episode_file_captures_only_for_uncovered_episode(db_session, tmp_path, monkeypatch):
+    monkeypatch.setenv("FERELIX_METADATA_DIR", str(tmp_path))
+    file, first = await linked(db_session, tmp_path, "episode")
+    second = MediaItem(
+        kind="episode", title="Second", series_id=first.series_id, metadata_library_id=first.metadata_library_id
+    )
+    db_session.add(second)
+    await db_session.flush()
+    db_session.add(MediaItemFile(media_file_id=file.id, item_id=second.id, position=1))
+    (tmp_path / "artwork").mkdir()
+    (tmp_path / "artwork/first.webp").touch()
+    db_session.add(Artwork(item_id=first.id, role="backdrop", path="artwork/first.webp", sha256="first", source="tmdb"))
+    pending = EpisodeArtworkJob(item_id=second.id, generation=0, revision=0, source="pending", mode="unlocked")
+    db_session.add(pending)
+    await db_session.commit()
+    assert await thumbnails.thumbnail_for_file(db_session, file.id) is None
+    await db_session.delete(pending)
+    await db_session.commit()
+    fallback = tmp_path / "fallback.webp"
+    fallback.touch()
+    monkeypatch.setattr(thumbnails, "generate_video_thumbnail", lambda *_: str(fallback))
+    assert await thumbnails.thumbnail_for_file(db_session, file.id) == fallback
+    await db_session.refresh(file)
+    cards = await item_cards(db_session, 1, [first.id, second.id])
+    assert cards[0].poster_url == f"/api/v1/items/{first.id}/images/backdrop?v=first"
+    assert cards[1].poster_url == f"/api/v1/media/{file.id}/thumbnail"
+    assert await thumbnails.thumbnail_for_file(db_session, file.id) == fallback
+
+
+async def test_long_tmdb_pause_defers_queued_work_without_sleeping_or_charging_attempts(db_session, monkeypatch):
+    gate = http.RequestGate()
+    monkeypatch.setitem(http._tmdb, "api.themoviedb.org", gate)
+    gate.throttle("600")
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    item = MediaItem(kind="movie", title="Queued")
+    db_session.add(item)
+    job = await queue.enqueue_metadata(db_session, item)
+    job.attempts = 4
+    await db_session.commit()
+
+    async def fetch(*args, **kwargs):
+        return await http.paced_download(lambda _: pytest.fail("TMDB paused"), "https://api.themoviedb.org/3/movie/1")
+
+    with pytest.raises(http.ProviderPaused):
+        await asyncio.wait_for(fetch(), 1)
+    monkeypatch.setattr(engine, "_fetch", fetch)
+    assert await asyncio.wait_for(engine.process_metadata_jobs(session_factory=factory), 2) == 0
+    await db_session.refresh(job)
+    assert job.status == "pending" and job.attempts == 4
+    assert 590 < (job.next_attempt_at - utcnow()).total_seconds() <= 600
+
+
+async def test_image_pause_defers_still_and_poster(db_session, tmp_path, monkeypatch):
+    _, episode = await linked(db_session, tmp_path, "episode")
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    still = EpisodeArtworkJob(item_id=episode.id, generation=0, revision=0, source="still", mode="unlocked", attempts=4)
+    movie = MediaItem(kind="movie", title="Poster")
+    db_session.add_all([still, movie])
+    job = await queue.enqueue_metadata(db_session, movie)
+    await db_session.commit()
+    deadline = utcnow() + timedelta(minutes=10)
+    monkeypatch.setattr(engine, "_one_artwork", AsyncMock(side_effect=http.ProviderPaused(deadline)))
+    proposal = engine.MetadataProposal("movie", {"title": "Poster"}, artwork={"poster": "image"})
+    monkeypatch.setattr(engine, "_fetch", AsyncMock(return_value=proposal))
+    await engine.process_metadata_jobs(session_factory=factory)
+    await engine.process_episode_images(factory)
+    await db_session.refresh(job)
+    await db_session.refresh(still)
+    assert job.next_attempt_at == still.next_attempt_at == deadline
+    assert job.status == "pending" and job.attempts == 0 and still.attempts == 4
+
+
+async def test_deferred_episode_export_survives_failed_write_without_redownloading(db_session, tmp_path, monkeypatch):
+    monkeypatch.setenv("FERELIX_METADATA_DIR", str(tmp_path))
+    _, item = await linked(db_session, tmp_path, "episode")
+    library = await db_session.get(Library, item.metadata_library_id)
+    library.metadata_export_nfo = True
+    job = EpisodeArtworkJob(item_id=item.id, generation=0, revision=0, source="still", mode="unlocked", manual=True)
+    db_session.add(job)
+    await db_session.commit()
+    download = AsyncMock(return_value=("artwork/still.webp", "hash", "tmdb"))
+    monkeypatch.setattr(engine, "_one_artwork", download)
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    assert await engine.process_episode_images(factory) == 1
+    await db_session.refresh(job)
+    assert job.mode == "export" and job.manual
+    assert await db_session.scalar(select(Artwork.id))
+    await db_session.commit()
+    with monkeypatch.context() as patch:
+        patch.setattr(engine, "export_metadata_nfo", AsyncMock(side_effect=OSError("share offline")))
+        assert await engine.process_episode_images(factory) == 1
+    await db_session.refresh(job)
+    assert job.attempts == 1 and job.next_attempt_at > utcnow()
+    job.next_attempt_at = utcnow()
+    await db_session.commit()
+    assert await engine.process_episode_images(factory) == 1
+    assert "artwork/still.webp" in (tmp_path / "file.nfo").read_text()
+    assert await db_session.scalar(select(EpisodeArtworkJob.item_id)) is None
+    download.assert_awaited_once()

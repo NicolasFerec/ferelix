@@ -19,7 +19,7 @@ from app.database import async_session_maker
 from app.models.metadata import MetadataCache
 
 from .files import parse_xml
-from .types import ProviderUnavailable
+from .types import ProviderPaused, ProviderUnavailable
 
 _HOSTS = frozenset({
     "api.themoviedb.org",
@@ -82,7 +82,10 @@ class RequestGate:
         self.next_request = 0.0
 
     async def wait(self) -> None:
+        deadline = time.monotonic() + 10
         while (delay := self.next_request - time.monotonic()) > 0:
+            if self.next_request > deadline:
+                raise ProviderPaused(utcnow() + timedelta(seconds=delay))
             await asyncio.sleep(delay)
 
     def throttle(self, header: str | None) -> None:
@@ -114,7 +117,10 @@ async def paced_download(fetch: Callable[..., bytes], url: str, *args: Any) -> b
                 raise
             gate.throttle(cause.headers.get("Retry-After") if cause.headers else None)
             # Leave long waits and repeated refusals to the persistent job retry policy.
-            if retried or gate.next_request - time.monotonic() > 10:
+            remaining = gate.next_request - time.monotonic()
+            if remaining > 10:
+                raise ProviderPaused(utcnow() + timedelta(seconds=remaining)) from error
+            if retried:
                 raise
             retried = True
 

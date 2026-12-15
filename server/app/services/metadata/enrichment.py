@@ -8,7 +8,7 @@ from app.models.metadata import MediaItem
 from .files import find_nfo, metadata_directory, read_nfo
 from .http import CachedHTTP
 from .providers import TMDB, AniBridge, AniDB, select_match
-from .types import IdentificationRequired, MetadataProposal, ProviderUnavailable
+from .types import IdentificationRequired, MetadataProposal, ProviderPaused, ProviderUnavailable
 
 
 async def _fetch(
@@ -47,6 +47,8 @@ async def _fetch(
         remote = await _fetch_remote(
             item, library, ids, http, absolute_numbers or [], include_collection=include_collection
         )
+    except ProviderPaused:
+        raise
     except (ProviderUnavailable, IdentificationRequired) as error:
         if local and (local.locked or isinstance(error, ProviderUnavailable)):
             return local

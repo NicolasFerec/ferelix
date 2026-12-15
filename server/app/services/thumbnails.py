@@ -141,36 +141,36 @@ def _image_filter():
     return or_(Artwork.role == "poster", and_(MediaItem.kind == "episode", Artwork.role.in_(("backdrop", "still"))))
 
 
-def _eligible():
-    # A series job supplies its episodes. Don't race it or an independent image retry.
-    associated = select(MediaItemFile.item_id).where(MediaItemFile.media_file_id == MediaFile.id)
-    blocked = (
+def _uncovered(media_id, *, ready=False):
+    # A single physical file can supply several independently illustrated episodes.
+    query = (
         select(MediaItemFile.item_id)
         .join(MediaItem, MediaItem.id == MediaItemFile.item_id)
+        .correlate(MediaFile)
         .where(
-            MediaItemFile.media_file_id == MediaFile.id,
-            or_(
-                select(Artwork.id).where(Artwork.item_id == MediaItem.id, _image_filter()).exists(),
-                select(EpisodeArtworkJob.item_id).where(EpisodeArtworkJob.item_id == MediaItem.id).exists(),
-                select(MetadataJob.id)
-                .where(
-                    or_(
-                        MetadataJob.item_id == MediaItem.id,
-                        MetadataJob.item_id == MediaItem.series_id,
-                        MetadataJob.item_id == MediaItem.parent_id,
-                    ),
-                    MetadataJob.mode != "export",
-                    MetadataJob.status.in_(("pending", "running")),
-                )
-                .exists(),
-            ),
+            MediaItemFile.media_file_id == media_id,
+            ~select(Artwork.id).where(Artwork.item_id == MediaItem.id, _image_filter()).exists(),
         )
     )
+    if ready:
+        query = query.where(
+            ~select(EpisodeArtworkJob.item_id).where(EpisodeArtworkJob.item_id == MediaItem.id).exists(),
+            ~select(MetadataJob.id)
+            .where(
+                MetadataJob.item_id.in_([MediaItem.id, MediaItem.series_id, MediaItem.parent_id]),
+                MetadataJob.mode != "export",
+                MetadataJob.status.in_(("pending", "running")),
+            )
+            .exists(),
+        )
+    return query.exists()
+
+
+def _eligible():
     return and_(
         visible_media_filter(),
         MediaFile.scan_error.is_(None),
-        associated.exists(),
-        ~blocked.exists(),
+        _uncovered(MediaFile.id, ready=True),
         or_(MediaFile.thumbnail_retry_at.is_(None), MediaFile.thumbnail_retry_at <= utcnow()),
     )
 
@@ -191,7 +191,7 @@ async def thumbnail_for_file(session: AsyncSession, media_id: int) -> Path | Non
         select(Artwork)
         .join(MediaItem, MediaItem.id == Artwork.item_id)
         .join(MediaItemFile, MediaItemFile.item_id == MediaItem.id)
-        .where(MediaItemFile.media_file_id == media_id, _image_filter())
+        .where(MediaItemFile.media_file_id == media_id, _image_filter(), ~_uncovered(media_id))
         .order_by(MediaItemFile.position, (Artwork.role == "backdrop").desc())
         .limit(1)
     )

@@ -22,7 +22,14 @@ from .files import artwork_path, export_managed_nfo, metadata_directory, store_a
 from .http import CachedHTTP, download, paced_download, utcnow
 from .merge import _save_artwork, _save_children, _save_collection, _save_proposal
 from .providers import TMDB, AniDB
-from .types import IdentificationRequired, MatchCandidate, MetadataConflict, MetadataProposal, ProviderUnavailable
+from .types import (
+    IdentificationRequired,
+    MatchCandidate,
+    MetadataConflict,
+    MetadataProposal,
+    ProviderPaused,
+    ProviderUnavailable,
+)
 
 logger = logging.getLogger(__name__)
 _worker = asyncio.Lock()
@@ -84,6 +91,8 @@ async def _prepare_artwork(
         try:
             results[role] = await _one_artwork(source, path, http, episode=episode)
         except (ProviderUnavailable, ValueError, OSError, SyntaxError, Image.DecompressionBombError) as error:
+            if isinstance(error, ProviderPaused):
+                proposal.artwork_retry_at = max(proposal.artwork_retry_at or error.retry_at, error.retry_at)
             proposal.artwork_errors.append(f"{role}: {error}")
 
     if proposal.artwork:
@@ -91,12 +100,12 @@ async def _prepare_artwork(
             for role, source in proposal.artwork.items():
                 group.create_task(prepare(role, source))
     proposal.prepared_artwork = results
-    for child in proposal.children:
+    children = proposal.children + ([proposal.collection] if proposal.collection else [])
+    for child in children:
         await _prepare_artwork(child, path, http)
         proposal.artwork_errors.extend(child.artwork_errors)
-    if proposal.collection:
-        await _prepare_artwork(proposal.collection, path, http)
-        proposal.artwork_errors.extend(proposal.collection.artwork_errors)
+        if child.artwork_retry_at:
+            proposal.artwork_retry_at = max(proposal.artwork_retry_at or child.artwork_retry_at, child.artwork_retry_at)
     return results
 
 
@@ -362,7 +371,10 @@ async def _apply_downloaded(
         await _save_artwork(session, current, assets, mode)
         if job:
             job.status, job.error, job.lease_until = "done", None, None
-            if proposal.artwork_errors:
+            if proposal.artwork_retry_at:
+                _postpone(job, ProviderPaused(proposal.artwork_retry_at))
+                current.metadata_status = "partial"
+            elif proposal.artwork_errors:
                 job.status = "pending" if job.attempts < 5 else "failed"
                 job.error = "; ".join(proposal.artwork_errors)[:500]
                 job.next_attempt_at = utcnow() + timedelta(seconds=min(3600, 60 * 2 ** min(job.attempts, 6)))
@@ -450,6 +462,14 @@ async def export_metadata_nfo(
     return written
 
 
+def _postpone(job: MetadataJob, pause: ProviderPaused) -> None:
+    job.status = "pending"
+    job.attempts = max(0, job.attempts - 1)
+    job.next_attempt_at = pause.retry_at
+    job.lease_until = None
+    job.error = str(pause)
+
+
 async def _record_failure(session_factory: Any, job_id: int, snapshot: MediaItem, error: Exception) -> None:
     async with session_factory() as session:
         job = await session.get(MetadataJob, job_id)
@@ -457,6 +477,10 @@ async def _record_failure(session_factory: Any, job_id: int, snapshot: MediaItem
         if not job:
             return
         stale = isinstance(error, MetadataConflict) or item is None or item.generation != snapshot.generation
+        if not stale and isinstance(error, ProviderPaused):
+            _postpone(job, error)
+            await session.commit()
+            return
         needs_match = isinstance(error, IdentificationRequired)
         job.status = (
             "cancelled"
@@ -481,58 +505,90 @@ async def _record_failure(session_factory: Any, job_id: int, snapshot: MediaItem
         logger.info("Metadata job %s: %s", job_id, job.error)
 
 
+def _same_image_job(job: EpisodeArtworkJob):
+    return (
+        EpisodeArtworkJob.item_id == job.item_id,
+        EpisodeArtworkJob.generation == job.generation,
+        EpisodeArtworkJob.revision == job.revision,
+        EpisodeArtworkJob.source == job.source,
+        EpisodeArtworkJob.mode == job.mode,
+    )
+
+
+async def _export_episode_image(job: EpisodeArtworkJob, session_factory: Any) -> None:
+    # Keep the export durable across cancellation and restart. Never delete a replacement job.
+    async with session_factory() as session:
+        current = await session.scalar(
+            select(MediaItem.id).where(
+                MediaItem.id == job.item_id, MediaItem.generation == job.generation, MediaItem.revision == job.revision
+            )
+        )
+    async with session_factory() as session:
+        try:
+            if current is not None:
+                async with asyncio.timeout(60):
+                    await export_metadata_nfo(job.item_id, session_factory, recursive=False)
+        except (OSError, ValueError) as error:
+            logger.warning("Cannot export episode NFO %s: %s", job.item_id, error)
+            await session.execute(
+                update(EpisodeArtworkJob)
+                .where(*_same_image_job(job))
+                .values(
+                    attempts=job.attempts + 1,
+                    next_attempt_at=utcnow() + timedelta(seconds=min(3600, 60 * 2 ** min(job.attempts, 6))),
+                )
+            )
+        else:
+            await session.execute(delete(EpisodeArtworkJob).where(*_same_image_job(job)))
+        await session.commit()
+
+
 async def _episode_image(job: EpisodeArtworkJob, session_factory: Any) -> None:
+    if job.mode == "export":
+        await _export_episode_image(job, session_factory)
+        return
+    pause = None
     try:
         asset = await _one_artwork(job.source, None, CachedHTTP(session_factory), episode=True)
+    except ProviderPaused as exc:
+        asset, pause = None, exc
     except (ProviderUnavailable, ValueError, OSError, SyntaxError, Image.DecompressionBombError) as exc:
         asset = None
         logger.warning("Cannot fetch episode image %s: %s", job.item_id, exc)
     async with session_factory() as session:
         # Claim only after network I/O. A newer refresh may have replaced this request.
         owned = await session.scalar(
-            delete(EpisodeArtworkJob)
-            .where(
-                EpisodeArtworkJob.item_id == job.item_id,
-                EpisodeArtworkJob.generation == job.generation,
-                EpisodeArtworkJob.revision == job.revision,
-                EpisodeArtworkJob.source == job.source,
-            )
-            .returning(EpisodeArtworkJob.item_id)
+            update(EpisodeArtworkJob)
+            .where(*_same_image_job(job))
+            .values(attempts=EpisodeArtworkJob.attempts + 1)
+            .returning(EpisodeArtworkJob)
         )
         if owned is None:
             return
         item = await session.get(MediaItem, job.item_id, with_for_update=True)
-        export = False
         if (
-            item
-            and item.revision == job.revision
-            and item.generation == job.generation
-            and not item.locked
-            and "backdrop" not in item.locked_fields
+            not item
+            or item.revision != job.revision
+            or item.generation != job.generation
+            or item.locked
+            or "backdrop" in item.locked_fields
         ):
-            if asset:
-                await _save_artwork(session, item, {"backdrop": asset}, job.mode)
-                export = bool(
-                    await session.scalar(
-                        select(Library.metadata_export_nfo).where(Library.id == item.metadata_library_id)
-                    )
-                )
-            elif job.attempts < 4:
-                session.add(
-                    EpisodeArtworkJob(
-                        item_id=item.id,
-                        generation=item.generation,
-                        revision=item.revision,
-                        mode=job.mode,
-                        source=job.source,
-                        manual=job.manual,
-                        attempts=job.attempts + 1,
-                        next_attempt_at=utcnow() + timedelta(seconds=60 * 2**job.attempts),
-                    )
-                )
+            await session.delete(owned)
+        elif asset:
+            await _save_artwork(session, item, {"backdrop": asset}, job.mode)
+            if await session.scalar(select(Library.metadata_export_nfo).where(Library.id == item.metadata_library_id)):
+                # Commit the image and the remaining NFO work together.
+                owned.mode, owned.attempts, owned.next_attempt_at = "export", 0, utcnow()
+            else:
+                await session.delete(owned)
+        elif pause:
+            owned.attempts = job.attempts
+            owned.next_attempt_at = pause.retry_at
+        elif owned.attempts < 5:
+            owned.next_attempt_at = utcnow() + timedelta(seconds=60 * 2**job.attempts)
+        else:
+            await session.delete(owned)
         await session.commit()
-    if export:
-        await export_metadata_nfo(job.item_id, session_factory, recursive=False)
 
 
 async def process_episode_images(session_factory: Any = async_session_maker) -> int:
