@@ -46,7 +46,10 @@ async def test_library_scan_does_not_delete_sibling_media(db_session: AsyncSessi
     ]
     db_session.add_all([library, *media])
     await db_session.commit()
-    with patch("app.services.scanner.extract_video_metadata"), patch("app.services.scanner.generate_video_thumbnail"):
+    with (
+        patch("app.services.scanner.extract_video_metadata"),
+        patch("app.services.thumbnails.generate_video_thumbnail"),
+    ):
         stats = await scan_library_path(db_session, library)
     assert stats["deleted"] == 0
     for item in media:

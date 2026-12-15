@@ -53,7 +53,17 @@ export FERELIX_TRANSCODE_DIR=/tmp/ferelix-transcode
 export FERELIX_THUMBNAIL_DIR=/tmp/ferelix-thumbnails
 ```
 
-The player uses DirectPlay when possible, HLS remux for compatible streams in unsupported containers, audio-only transcode when only audio is incompatible, and full HLS transcode as the fallback. Library scans also use ffmpeg to extract a representative thumbnail screenshot for each media card.
+The player uses DirectPlay when possible, HLS remux for compatible streams in unsupported containers, audio-only transcode when only audio is incompatible, and full HLS transcode as the fallback.
+
+### Large libraries
+
+The dashboard's library scanner setting controls the combined number of concurrent ffprobe analyses and FFmpeg captures across all libraries and thumbnail requests. Automatic mode uses CPU affinity, physical cores where available and the cgroup v2 CPU quota. The manual range is 1–8. While Ferelix detects active playback, the limit is halved, rounded down to at least one. On systems with `nice`, these subprocesses run at reduced priority.
+
+A scan indexes technical data first. `scanned_at` records the last successful technical scan for existing media, so unchanged files keep their position in recommendations. `last_scan_at` on the library records a completed filesystem traversal. Discovery, metadata and episode images continue independently. A completed scan can therefore leave items waiting for artwork.
+
+Movie posters and episode stills take precedence over video captures. A black card reserves space while artwork is pending. When artwork is unavailable, Ferelix uses FFmpeg with libwebp to create a 480 × 270 WebP at quality 75. Docker stores new captures in `/config/thumbnails` by default. Existing JPEGs remain readable. Set `FERELIX_THUMBNAIL_DIR` to change the cache directory. No GPU is required for library analysis.
+
+TMDB API and image requests share a limit of eight starts per second with backoff on HTTP 429. Uncached episode stills have a separate persistent queue. Automatic refresh checks ongoing series daily, ended or cancelled series every 30 days, movies released over a year ago every 90 days and newer movies every week. Items needing identification back off to 1, 7, 14 and 30 days. Fully locked items skip scheduled refreshes.
 
 Hardware transcoding is detected automatically from the devices visible to the Ferelix process. The Docker image includes `vainfo` and Mesa VAAPI drivers so AMD/Intel devices can report their codec capabilities from inside the container. Expose the host GPU first:
 

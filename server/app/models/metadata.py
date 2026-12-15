@@ -221,3 +221,16 @@ class MetadataJobSchema(BaseModel):
     error: str | None
     next_attempt_at: datetime
     updated_at: datetime
+
+
+class EpisodeArtworkJob(Base):
+    """Single API worker consumes these idempotently; rows survive process restarts."""
+
+    __tablename__ = "episode_artwork_job"
+    item_id: Mapped[int] = mapped_column(ForeignKey("media_item.id", ondelete="CASCADE"), primary_key=True)
+    source: Mapped[str] = mapped_column(String)
+    generation: Mapped[int]
+    revision: Mapped[int]
+    mode: Mapped[str]
+    attempts: Mapped[int] = mapped_column(default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), index=True)

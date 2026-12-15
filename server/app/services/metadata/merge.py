@@ -2,13 +2,13 @@
 
 import hashlib
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.metadata import Artwork, MediaItem, MediaItemFile, UserItemState
+from app.models.metadata import Artwork, EpisodeArtworkJob, MediaItem, MediaItemFile, UserItemState
 from app.models.playback_session import PlaybackSession
 
 from .types import EDITABLE_FIELDS, IdentificationRequired, MetadataConflict, MetadataProposal
@@ -46,6 +46,8 @@ def merge_proposal(item: MediaItem, proposal: MetadataProposal, mode: str = "unl
     values["metadata_status"] = "ready"
     values["provider_data"] = {
         **(item.provider_data or {}),
+        "unmatched_count": 0,
+        **({"series_ended": proposal.series_ended} if proposal.series_ended is not None else {}),
         "last_proposal": {
             "fields": json.loads(json.dumps(proposal.fields, default=str)),
             "provenance": proposal.provenance,
@@ -82,6 +84,18 @@ async def _save_proposal(
     if result.scalar_one_or_none() is None:
         raise MetadataConflict("Discarded metadata fetched before an administrator change")
     await session.refresh(item)
+    if proposal.deferred_still and not item.locked and "backdrop" not in item.locked_fields:
+        await session.merge(
+            EpisodeArtworkJob(
+                item_id=item.id,
+                source=proposal.deferred_still,
+                generation=item.generation,
+                revision=item.revision,
+                mode=mode,
+                attempts=0,
+                next_attempt_at=datetime.now(UTC).replace(tzinfo=None),
+            )
+        )
 
 
 async def _save_children(

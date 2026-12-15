@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { type ItemCard as Card, items } from "@/api/client";
 import WatchStateMenu from "@/components/WatchStateMenu.vue";
@@ -9,6 +9,7 @@ const {locale}=useI18n();
 const props=defineProps<{item:Card;returnTo?:string; hideWatchActions?: boolean}>();
 const emit=defineEmits<{changed:[]}>();
 const failed=ref(false);
+watch(() => props.item.poster_url, () => { failed.value = false; });
 const poster=computed(()=>failed.value ? null : items.artworkUrl(props.item.poster_url));
 const progress=computed(()=>Math.min(100,Math.max(0,props.item.progress_percent || 0)));
 const destination=computed(()=>({name:"item-detail",params:{id:String(props.item.id)},query:props.returnTo ? {returnTo:props.returnTo} : {}}));
@@ -17,9 +18,8 @@ const destination=computed(()=>({name:"item-detail",params:{id:String(props.item
 <template>
   <article class="item-card relative min-w-0">
     <RouterLink :to="destination" class="group block rounded-sm" :aria-label="item.watched ? `${item.title} · ${$t('mediaDetail.watched')}` : item.title">
-      <div class="relative aspect-2/3 overflow-hidden rounded-sm bg-surface">
+      <div class="relative overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
         <img v-if="poster" :src="poster" alt="" width="480" height="720" loading="lazy" decoding="async" class="size-full object-cover" @error="failed=true" />
-        <div v-else class="flex size-full items-center justify-center bg-linear-to-br from-gray-800 to-background px-5 text-center text-sm text-muted">{{ item.title }}</div>
         <span v-if="item.resume_active" aria-hidden="true" class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
           <span class="flex size-11 items-center justify-center rounded-full bg-white/95 text-background shadow-lg">
             <svg class="size-6" viewBox="0 0 24 24" fill="currentColor"><path d="M9 5v14l11-7z" /></svg>

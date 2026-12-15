@@ -6,7 +6,10 @@ import hashlib
 import io
 import json
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
+from http.client import HTTPException
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
@@ -68,8 +71,48 @@ def download(url: str, headers: dict[str, str] | None = None, maximum: int = 20_
             return content
     except HTTPError as error:
         raise ProviderUnavailable(f"Provider HTTP {error.code}") from error
-    except (URLError, TimeoutError, OSError) as error:
+    except (URLError, TimeoutError, OSError, HTTPException) as error:
         raise ProviderUnavailable("Provider request failed") from error
+
+
+class RequestGate:
+    """Space uncached requests, including concurrent searches and background workers."""
+
+    def __init__(self) -> None:
+        self.lock = asyncio.Lock()
+        self.next_request = 0.0
+
+    async def wait(self) -> None:
+        async with self.lock:
+            while (delay := self.next_request - time.monotonic()) > 0:
+                await asyncio.sleep(delay)
+            self.next_request = time.monotonic() + 0.125
+
+    def throttle(self, header: str | None) -> None:
+        try:
+            delay = int(header or "60")
+        except ValueError:
+            try:
+                delay = int(parsedate_to_datetime(header or "").timestamp() - time.time()) + 1
+            except TypeError, ValueError, OverflowError:
+                delay = 60
+        self.next_request = max(self.next_request, time.monotonic() + max(1, delay))
+
+
+_tmdb = RequestGate()
+
+
+async def paced_download(fetch: Callable[..., bytes], url: str, *args: Any) -> bytes:
+    limited = urlparse(url).hostname in {"api.themoviedb.org", "image.tmdb.org"}
+    if limited:
+        await _tmdb.wait()
+    try:
+        return await asyncio.to_thread(fetch, url, *args)
+    except ProviderUnavailable as error:
+        cause = error.__cause__
+        if limited and isinstance(cause, HTTPError) and cause.code == 429:
+            _tmdb.throttle(cause.headers.get("Retry-After") if cause.headers else None)
+        raise
 
 
 class CachedHTTP:
@@ -109,7 +152,7 @@ class CachedHTTP:
         cached = await self.cached(key)
         if cached is not None:
             return cached
-        raw = await asyncio.to_thread(download, url, headers, maximum)
+        raw = await paced_download(download, url, headers, maximum)
         try:
             result = json.loads(raw)
         except (ValueError, UnicodeError) as error:

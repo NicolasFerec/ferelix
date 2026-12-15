@@ -151,7 +151,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
           <div class="page-shell relative">
             <RouterLink :to="backLocation" class="mb-7 inline-flex items-center gap-2 text-sm text-muted hover:text-white">← {{ $t('common.back') }}</RouterLink>
             <div class="flex flex-col gap-8 md:flex-row">
-              <div class="w-40 shrink-0 sm:w-48 md:w-56"><div class="aspect-2/3 overflow-hidden rounded-sm bg-surface"><img v-if="poster" :src="poster" :alt="item.title" width="480" height="720" class="size-full object-cover" /><div v-else class="flex size-full items-center justify-center p-5 text-center text-muted">{{ item.title }}</div></div></div>
+              <div class="w-40 shrink-0 sm:w-48 md:w-56"><div class="overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'"><img v-if="poster" :src="poster" :alt="item.title" width="480" height="720" class="size-full object-cover" /></div></div>
               <div class="min-w-0 flex-1 space-y-5">
                 <p class="text-xs uppercase tracking-widest text-muted">{{ $t(`items.kind.${item.kind}`) }}<span v-if="item.kind==='episode'"> · {{ $t('items.episodeNumber',{season:item.season_number ?? '?',episode:item.episode_number ?? '?'}) }}</span></p>
                 <h1 class="page-heading">{{ item.title }}</h1>

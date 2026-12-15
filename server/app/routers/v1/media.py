@@ -1,7 +1,5 @@
 """API endpoints for managing media library and files (v1 with authentication)."""
 
-import asyncio
-from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -44,7 +42,7 @@ from app.services.media_access import require_owned_playback_session
 from app.services.playback_preferences import resolve_playback_tracks
 from app.services.playback_session import ClientContext, PlaybackSessionService
 from app.services.stream_builder import StreamBuilder, select_video_track
-from app.services.thumbnails import generate_video_thumbnail
+from app.services.thumbnails import thumbnail_for_file
 from app.services.viewing import apply_file_progress_patch, set_file_watch_state
 from app.services.watchlist import add_to_watchlist, remove_from_watchlist
 
@@ -398,28 +396,13 @@ async def get_media_thumbnail(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> FileResponse:
     """Serve or lazily generate a screenshot thumbnail for a media file."""
-    media_file = await session.get(MediaFile, media_id)
-    if not media_file or media_file.deleted_at is not None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media file not found")
-
-    source_path = Path(media_file.file_path)
-    if not (await asyncio.to_thread(source_path.exists)):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media file not found on disk")
-
-    thumbnail_path = Path(media_file.thumbnail_path) if media_file.thumbnail_path else None
-    if not thumbnail_path or not thumbnail_path.exists():
-        generated_path = await asyncio.to_thread(generate_video_thumbnail, source_path, media_file.duration)
-        if not generated_path:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Thumbnail not available")
-
-        media_file.thumbnail_path = generated_path
-        await session.commit()
-        thumbnail_path = Path(generated_path)
-
+    thumbnail_path = await thumbnail_for_file(session, media_id)
+    if not thumbnail_path:
+        raise HTTPException(status_code=404, detail="Thumbnail not available")
     return FileResponse(
         thumbnail_path,
-        media_type="image/jpeg",
-        headers={"Cache-Control": "public, max-age=86400"},
+        media_type="image/webp" if thumbnail_path.suffix.lower() == ".webp" else "image/jpeg",
+        headers={"Cache-Control": "private, max-age=3600"},
     )
 
 

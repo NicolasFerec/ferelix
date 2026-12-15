@@ -27,6 +27,16 @@ async def enqueue_metadata(
     )
     if existing:
         return existing
+    if item.generation:
+        await session.execute(
+            update(MetadataJob)
+            .where(
+                MetadataJob.item_id == item.id,
+                MetadataJob.generation < item.generation,
+                MetadataJob.status == "pending",
+            )
+            .values(status="cancelled", error="Superseded metadata generation")
+        )
     job = MetadataJob(
         item_id=item.id, generation=item.generation, mode=mode, status="pending", attempts=0, next_attempt_at=utcnow()
     )

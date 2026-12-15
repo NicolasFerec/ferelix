@@ -12,6 +12,7 @@ const i18n = createI18n({
     messages: {
         en: {
             // Add minimal translations for tests
+            settings: { libraryScanner: { autoWorkers: "Automatic ({count})" } },
             common: {
                 loading: "Loading...",
                 error: "Error",

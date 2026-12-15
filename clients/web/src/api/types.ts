@@ -1165,10 +1165,7 @@ export interface paths {
         };
         /**
          * Get Job History Endpoint
-         * @description Get recent job execution history (admin only).
-         *
-         *     Returns:
-         *         List of job execution records (most recent first)
+         * @description Get recent executions newest first, optionally before an exclusive execution ID.
          */
         get: operations["get_job_history_endpoint_api_v1_dashboard_jobs_history_get"];
         put?: never;
@@ -2546,6 +2543,8 @@ export interface components {
          * @description Schema for job execution history.
          */
         JobExecutionSchema: {
+            /** Execution Id */
+            execution_id: number;
             /** Job Id */
             job_id: string;
             /** Job Name */
@@ -2680,6 +2679,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Last Scan At */
+            last_scan_at?: string | null;
         };
         /**
          * LibraryUpdate
@@ -2798,6 +2799,8 @@ export interface components {
             id: number;
             /** Item Id */
             item_id?: number | null;
+            /** Item Kind */
+            item_kind?: string | null;
             /** Title */
             title?: string | null;
             /** Year */
@@ -2851,6 +2854,8 @@ export interface components {
             id: number;
             /** Item Id */
             item_id?: number | null;
+            /** Item Kind */
+            item_kind?: string | null;
             /** Title */
             title?: string | null;
             /** Year */
@@ -3436,6 +3441,13 @@ export interface components {
         SettingsSchema: {
             /** Id */
             id: number;
+            /**
+             * Scan Workers
+             * @default 0
+             */
+            scan_workers: number;
+            /** Automatic Scan Workers */
+            automatic_scan_workers?: number;
             /** Library Scan Interval Minutes */
             library_scan_interval_minutes: number;
             /** Cleanup Schedule Hour */
@@ -3462,6 +3474,8 @@ export interface components {
          * @description Schema for updating settings.
          */
         SettingsUpdate: {
+            /** Scan Workers */
+            scan_workers?: number | null;
             /** Library Scan Interval Minutes */
             library_scan_interval_minutes?: number | null;
             /** Cleanup Schedule Hour */
@@ -5798,6 +5812,8 @@ export interface operations {
     get_job_history_endpoint_api_v1_dashboard_jobs_history_get: {
         parameters: {
             query?: {
+                before?: number | null;
+                limit?: number;
                 api_key?: string | null;
             };
             header?: never;

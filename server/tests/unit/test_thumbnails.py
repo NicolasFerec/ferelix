@@ -23,4 +23,4 @@ def test_thumbnail_path_is_deterministic(monkeypatch, tmp_path: Path) -> None:
 
     assert first_path == second_path
     assert first_path.parent == tmp_path
-    assert first_path.suffix == ".jpg"
+    assert first_path.suffix == ".webp"

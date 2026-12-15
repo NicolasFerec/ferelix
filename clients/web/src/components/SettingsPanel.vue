@@ -22,6 +22,7 @@ const hardwareError = ref("");
 const originalSettings = ref<Settings | null>(null);
 const hardwareStatus = ref<HardwareAccelerationStatus | null>(null);
 const formData = ref({
+  scan_workers: 0,
   library_scan_interval_minutes: 120,
   cleanup_schedule_hour: 3,
   cleanup_schedule_minute: 0,
@@ -35,6 +36,7 @@ const hasChanges = computed(() => {
   if (!originalSettings.value) return false;
 
   return (
+    formData.value.scan_workers !== (originalSettings.value.scan_workers ?? 0) ||
     formData.value.library_scan_interval_minutes !==
       originalSettings.value.library_scan_interval_minutes ||
     formData.value.cleanup_schedule_hour !== originalSettings.value.cleanup_schedule_hour ||
@@ -86,6 +88,7 @@ async function loadSettings() {
     const settings = await settingsApi.getSettings();
     originalSettings.value = { ...settings };
     formData.value = {
+      scan_workers: settings.scan_workers ?? 0,
       library_scan_interval_minutes: settings.library_scan_interval_minutes,
       cleanup_schedule_hour: settings.cleanup_schedule_hour,
       cleanup_schedule_minute: settings.cleanup_schedule_minute,
@@ -122,6 +125,9 @@ async function saveSettings() {
 
   try {
     const updateData: SettingsUpdate = {};
+    if (formData.value.scan_workers !== (originalSettings.value.scan_workers ?? 0)) {
+      updateData.scan_workers = formData.value.scan_workers;
+    }
 
     if (
       formData.value.library_scan_interval_minutes !==
@@ -223,6 +229,14 @@ onMounted(() => {
             <p class="mt-1 text-xs text-gray-500">
               {{ $t('settings.libraryScanner.intervalHint') }}
             </p>
+          </div>
+          <div>
+            <label for="scan-workers" class="field-label mb-2">{{ t('settings.libraryScanner.workers') }}</label>
+            <select id="scan-workers" v-model.number="formData.scan_workers" class="field-input" :disabled="saving" aria-describedby="scan-workers-hint">
+              <option :value="0">{{ t('settings.libraryScanner.autoWorkers', { count: originalSettings?.automatic_scan_workers }) }}</option>
+              <option v-for="n in 8" :key="n" :value="n">{{ n }}</option>
+            </select>
+            <p id="scan-workers-hint" class="mt-1 text-xs text-gray-400">{{ t('settings.libraryScanner.workersHint') }}</p>
           </div>
         </div>
       </div>

@@ -80,6 +80,9 @@
         "saveSuccess": "Settings saved successfully",
         "saving": "Saving",
         "libraryScanner": {
+            "workers": "Concurrent scans",
+            "autoWorkers": "Automatic ({count})",
+            "workersHint": "Video probes and thumbnail captures share this limit across all libraries. Lower it if playback slows down.",
             "title": "Library Scanner",
             "description": "Configure how often the system automatically scans libraries for new media files.",
             "interval": "Scan Interval",

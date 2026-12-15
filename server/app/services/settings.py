@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Settings
 from app.services.metadata_jobs import metadata_tick
+from app.services.scan_workers import video_budget
 from app.services.scanner import cleanup_deleted_media, scan_all_libraries
 
 logger = logging.getLogger(__name__)
@@ -61,10 +62,11 @@ def initialize_scheduler_jobs(scheduler: AsyncIOScheduler, settings: Settings) -
         scheduler: APScheduler instance
         settings: Settings instance
     """
+    video_budget.configure(settings.scan_workers)
     scheduler.add_job(
         metadata_tick,
         "interval",
-        seconds=15,
+        seconds=60,
         id="metadata_catalogue",
         replace_existing=True,
         max_instances=1,
@@ -114,6 +116,7 @@ def update_scheduler_jobs(scheduler: AsyncIOScheduler, settings: Settings) -> No
         scheduler: APScheduler instance
         settings: Updated settings instance
     """
+    video_budget.configure(settings.scan_workers)
     # Update library scanner job - reschedule with new interval
     job = scheduler.get_job("library_scanner")
     if job:

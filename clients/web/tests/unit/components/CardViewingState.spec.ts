@@ -73,3 +73,13 @@ it("shows actual rewatch progress on physical recommendation cards", () => {
     expect(view.get("a").attributes("aria-label")).toBe("Film · mediaDetail.watched");
     view.unmount();
 });
+
+it("keeps films black without an image request and uses landscape episode slots", () => {
+    const view = mount(MediaCard, { props: { mediaFile: { id: 8, file_name: "New.mkv" } as never }, global });
+    expect(view.find("img").exists()).toBe(false);
+    expect(view.get(".bg-black").classes()).toContain("aspect-2/3");
+    view.unmount();
+    const episode = mount(ItemCard, { props: { item: { id: 1, title: "Test", kind: "episode" } as never }, global });
+    expect(episode.get(".bg-black").classes()).toContain("aspect-video");
+    episode.unmount();
+});

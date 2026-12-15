@@ -45,6 +45,8 @@ class MetadataProposal:
     prepared_artwork: dict[str, tuple[str, str, str]] = field(default_factory=dict)
     absolute_placements: dict[int, tuple[int, int]] = field(default_factory=dict)
     artwork_errors: list[str] = field(default_factory=list)
+    series_ended: bool | None = None
+    deferred_still: str | None = None
     internal_export: bool = False
     artwork_base: Path | None = None
 

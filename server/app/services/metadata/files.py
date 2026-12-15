@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from .types import LOCKABLE_FIELDS, MetadataProposal, parse_date
 
@@ -206,7 +206,7 @@ def artwork_path(path: str) -> Path:
     return candidate
 
 
-def store_artwork(payload: bytes) -> tuple[str, str]:
+def store_artwork(payload: bytes, episode: bool = False) -> tuple[str, str]:
     if len(payload) > 20_000_000:
         raise ValueError("Artwork is too large")
     with Image.open(io.BytesIO(payload)) as picture:
@@ -214,7 +214,9 @@ def store_artwork(payload: bytes) -> tuple[str, str]:
             raise ValueError("Unsupported artwork")
         picture.load()
         output = io.BytesIO()
-        picture.convert("RGB").save(output, format="WEBP", quality=88)
+        if episode:
+            picture = ImageOps.pad(picture, (480, 270), method=Image.Resampling.LANCZOS, color="black")
+        picture.convert("RGB").save(output, format="WEBP", quality=75 if episode else 88)
     content = output.getvalue()
     digest = hashlib.sha256(content).hexdigest()
     relative = f"artwork/{digest[:2]}/{digest}.webp"

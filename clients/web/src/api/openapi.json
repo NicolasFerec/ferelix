@@ -3848,7 +3848,7 @@
           "dashboard"
         ],
         "summary": "Get Job History Endpoint",
-        "description": "Get recent job execution history (admin only).\n\nReturns:\n    List of job execution records (most recent first)",
+        "description": "Get recent executions newest first, optionally before an exclusive execution ID.",
         "operationId": "get_job_history_endpoint_api_v1_dashboard_jobs_history_get",
         "security": [
           {
@@ -3856,6 +3856,35 @@
           }
         ],
         "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
           {
             "name": "api_key",
             "in": "query",
@@ -8648,6 +8677,10 @@
       },
       "JobExecutionSchema": {
         "properties": {
+          "execution_id": {
+            "type": "integer",
+            "title": "Execution Id"
+          },
           "job_id": {
             "type": "string",
             "title": "Job Id"
@@ -8739,6 +8772,7 @@
         },
         "type": "object",
         "required": [
+          "execution_id",
           "job_id",
           "job_name",
           "job_type",
@@ -8942,6 +8976,18 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "last_scan_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Scan At"
           }
         },
         "type": "object",
@@ -9278,6 +9324,17 @@
             ],
             "title": "Item Id"
           },
+          "item_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Kind"
+          },
           "title": {
             "anyOf": [
               {
@@ -9442,6 +9499,17 @@
               }
             ],
             "title": "Item Id"
+          },
+          "item_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Kind"
           },
           "title": {
             "anyOf": [
@@ -10982,6 +11050,15 @@
             "type": "integer",
             "title": "Id"
           },
+          "scan_workers": {
+            "type": "integer",
+            "title": "Scan Workers",
+            "default": 0
+          },
+          "automatic_scan_workers": {
+            "type": "integer",
+            "title": "Automatic Scan Workers"
+          },
           "library_scan_interval_minutes": {
             "type": "integer",
             "title": "Library Scan Interval Minutes"
@@ -11027,6 +11104,19 @@
       },
       "SettingsUpdate": {
         "properties": {
+          "scan_workers": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 8.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scan Workers"
+          },
           "library_scan_interval_minutes": {
             "anyOf": [
               {

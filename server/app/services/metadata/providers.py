@@ -6,6 +6,7 @@ import io
 import os
 import re
 import unicodedata
+from itertools import batched
 from typing import Any
 from urllib.parse import urlencode
 
@@ -113,31 +114,35 @@ class TMDB:
             seasons = data.get("seasons")
             if not isinstance(seasons, list) or len(seasons) > 200:
                 raise ProviderUnavailable("TMDB did not return a supported season catalogue")
-            for season in seasons:
-                number = season["season_number"]
-                details = await self.get(
-                    f"tv/{identifier}/season/{number}", language=locale, append_to_response="translations"
+            for batch in batched(seasons, 3):
+                numbers_in_batch = [season["season_number"] for season in batch]
+                responses = await asyncio.gather(
+                    *(
+                        self.get(f"tv/{identifier}/season/{number}", language=locale, append_to_response="translations")
+                        for number in numbers_in_batch
+                    )
                 )
-                child = tmdb_proposal(details, "season", locale)
-                child.fields["season_number"] = number
-                episodes = details.get("episodes")
-                if not isinstance(episodes, list) or len(episodes) > 5000:
-                    raise ProviderUnavailable("TMDB did not return a complete episode catalogue")
-                numbers = [episode.get("episode_number") for episode in episodes]
-                if any(type(number) is not int or number < 0 for number in numbers) or len(set(numbers)) != len(
-                    numbers
-                ):
-                    raise ProviderUnavailable("TMDB returned ambiguous episode numbers")
-                for episode in episodes:
-                    ep = tmdb_proposal(episode, "episode", locale)
-                    ep.fields["season_number"] = number
-                    ep.fields["episode_number"] = episode["episode_number"]
-                    ep.order_confirmed = True
-                    ep.hierarchy_complete = True
-                    child.children.append(ep)
-                child.hierarchy_complete = True
-                child.order_confirmed = True
-                proposal.children.append(child)
+                for number, details in zip(numbers_in_batch, responses, strict=True):
+                    child = tmdb_proposal(details, "season", locale)
+                    child.fields["season_number"] = number
+                    episodes = details.get("episodes")
+                    if not isinstance(episodes, list) or len(episodes) > 5000:
+                        raise ProviderUnavailable("TMDB did not return a complete episode catalogue")
+                    numbers = [episode.get("episode_number") for episode in episodes]
+                    if any(type(number) is not int or number < 0 for number in numbers) or len(set(numbers)) != len(
+                        numbers
+                    ):
+                        raise ProviderUnavailable("TMDB returned ambiguous episode numbers")
+                    for episode in episodes:
+                        ep = tmdb_proposal(episode, "episode", locale)
+                        ep.fields["season_number"] = number
+                        ep.fields["episode_number"] = episode["episode_number"]
+                        ep.order_confirmed = True
+                        ep.hierarchy_complete = True
+                        child.children.append(ep)
+                    child.hierarchy_complete = True
+                    child.order_confirmed = True
+                    proposal.children.append(child)
             proposal.hierarchy_complete = True
             proposal.order_confirmed = True
         return proposal
@@ -165,6 +170,8 @@ def image_url(path: Any) -> str | None:
 
 def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataProposal:  # ruff: ignore[complex-structure]
     result = MetadataProposal(kind)
+    if kind == "series" and data.get("status"):
+        result.series_ended = data["status"] in ("Ended", "Canceled")
     fields: dict[str, Any] = {
         "title": data.get("title") or data.get("name", ""),
         "original_title": data.get("original_title") or data.get("original_name"),

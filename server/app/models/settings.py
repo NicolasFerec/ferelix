@@ -4,6 +4,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.services.scan_workers import automatic_workers
+
 from .base import Base
 
 
@@ -13,6 +15,7 @@ class Settings(Base):
     __tablename__ = "settings"
 
     id: Mapped[int] = mapped_column(primary_key=True, default=1)
+    scan_workers: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # Library scanner settings
     library_scan_interval_minutes: Mapped[int] = mapped_column(Integer, default=120)  # Default: 2 hours
     # Cleanup job settings
@@ -31,6 +34,8 @@ class SettingsSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    scan_workers: int = 0
+    automatic_scan_workers: int = Field(default_factory=automatic_workers)
     library_scan_interval_minutes: int
     cleanup_schedule_hour: int
     cleanup_schedule_minute: int
@@ -43,6 +48,7 @@ class SettingsSchema(BaseModel):
 class SettingsUpdate(BaseModel):
     """Schema for updating settings."""
 
+    scan_workers: int | None = Field(default=None, ge=0, le=8)
     library_scan_interval_minutes: int | None = None
     cleanup_schedule_hour: int | None = None
     cleanup_schedule_minute: int | None = None

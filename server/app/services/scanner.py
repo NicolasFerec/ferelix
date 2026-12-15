@@ -7,17 +7,18 @@ import os
 import subprocess
 import uuid
 from datetime import UTC, datetime, timedelta
+from itertools import batched
 from pathlib import Path
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import async_session_maker
 from app.models import AudioTrack, Library, MediaFile, SubtitleTrack, VideoTrack
-from app.services.jobs import is_cancellation_requested
+from app.services.jobs import is_cancellation_requested, mark_job_cancelled, update_job_progress
 from app.services.library_paths import library_file_filter
-from app.services.thumbnails import generate_video_thumbnail
+from app.services.scan_workers import BACKGROUND_PREFIX, video_budget
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,8 @@ VIDEO_EXTENSIONS = {".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v", ".flv", ".w
 # The scheduler runs in one server process. Coalesce requests for the same library
 # while allowing independent libraries to scan concurrently.
 _RUNNING_LIBRARY_SCANS: dict[int, str | None] = {}
+_active_roots: set[Path] = set()
+_roots_changed = asyncio.Condition()
 
 
 class MetadataExtractionError(RuntimeError):
@@ -154,7 +157,10 @@ def extract_video_metadata(file_path: Path) -> dict:  # ruff: ignore[complex-str
     try:
         result = subprocess.run(
             [
+                *BACKGROUND_PREFIX,
                 "ffprobe",
+                "-threads",
+                "1",
                 "-v",
                 "quiet",
                 "-print_format",
@@ -278,7 +284,7 @@ def extract_video_metadata(file_path: Path) -> dict:  # ruff: ignore[complex-str
         raise MetadataExtractionError(f"ffprobe metadata extraction failed ({type(exc).__name__})") from exc
 
 
-async def _update_media_tracks(session: AsyncSession, media_file: MediaFile, metadata: dict) -> None:
+def _add_tracks(session: AsyncSession, media_file: MediaFile, metadata: dict) -> None:
     """Create or update track records for a media file.
 
     Args:
@@ -286,21 +292,6 @@ async def _update_media_tracks(session: AsyncSession, media_file: MediaFile, met
         media_file: MediaFile instance
         metadata: Metadata dictionary with video_tracks, audio_tracks, subtitle_tracks
     """
-    # Delete existing tracks
-    video_tracks_to_delete = await session.scalars(select(VideoTrack).where(VideoTrack.media_file_id == media_file.id))
-    for track in video_tracks_to_delete:
-        await session.delete(track)
-
-    audio_tracks_to_delete = await session.scalars(select(AudioTrack).where(AudioTrack.media_file_id == media_file.id))
-    for track in audio_tracks_to_delete:
-        await session.delete(track)
-
-    subtitle_tracks_to_delete = await session.scalars(
-        select(SubtitleTrack).where(SubtitleTrack.media_file_id == media_file.id)
-    )
-    for track in subtitle_tracks_to_delete:
-        await session.delete(track)
-
     # Create video tracks
     for track_data in metadata.get("video_tracks", []):
         video_track = VideoTrack(
@@ -360,241 +351,189 @@ async def _update_media_tracks(session: AsyncSession, media_file: MediaFile, met
         session.add(subtitle_track)
 
 
-async def scan_library_path(  # ruff: ignore[complex-structure]
+def _stat_batch(entries: list[tuple[Path, str, str]]) -> dict[Path, os.stat_result]:
+    result = {}
+    for path, _, _ in entries:
+        try:
+            result[path] = path.stat()
+        except OSError:
+            logger.warning("Cannot stat %s, preserving existing record", path, exc_info=True)
+    return result
+
+
+async def _probe(path: Path) -> tuple[Path, dict | MetadataExtractionError]:
+    try:
+        return path, await video_budget.run(extract_video_metadata, path)
+    except MetadataExtractionError as error:
+        return path, error
+
+
+async def _persist_batch(session: AsyncSession, rows: list[tuple[MediaFile, dict | None, bool]]) -> None:
+    if not rows:
+        return
+    session.add_all([row for row, _, _ in rows])
+    await session.flush()
+    changed = [row.id for row, metadata, new in rows if metadata is not None and not new]
+    if changed:
+        for track in (VideoTrack, AudioTrack, SubtitleTrack):
+            await session.execute(delete(track).where(track.media_file_id.in_(changed)))
+    for row, metadata, _ in rows:
+        if metadata is not None:
+            _add_tracks(session, row, metadata)
+    await session.commit()
+    rows.clear()
+
+
+async def scan_library_path(
     session: AsyncSession, library_path: Library, job_id: str | None = None
 ) -> dict[str, int | bool]:
-    """Scan a library path for video files and update the database.
-
-    Args:
-        session: Database session
-        library_path: Library to scan
-        job_id: Optional job ID for progress tracking and cancellation
-
-    Returns:
-        Statistics about the scan: new, updated, deleted, restored files, and cancelled flag
-    """
-    from app.services.jobs import (
-        is_cancellation_requested,
-        mark_job_cancelled,
-        update_job_progress,
-    )
-
+    """Only the coordinator touches the ORM. Never hold a write lock over disk I/O or probes."""
     path = Path(library_path.path)
-    if not (await asyncio.to_thread(path.exists)) or not (await asyncio.to_thread(path.is_dir)):
-        logger.warning(f"Library path does not exist or is not a directory: {path}")
-        return {"new": 0, "updated": 0, "deleted": 0, "restored": 0, "cancelled": False, "failed": 0}
-
-    new_files_count = 0
-    updated_files_count = 0
-    restored_files_count = 0
-    failed_files_count = 0
-    scanned_paths: set[str] = set()
-    batch_size = 10  # Commit every 10 files
-    pending_changes = 0
-    was_cancelled = False
-
-    logger.info(f"Scanning library path: {path}")
-
-    # A failed directory enumeration must never look like deleted media.
-    logger.info("Counting video files...")
-    video_files = await asyncio.to_thread(_collect_video_files, path, job_id)
-    if video_files is None:
+    stats: dict[str, int | bool] = {
+        "new": 0,
+        "updated": 0,
+        "deleted": 0,
+        "restored": 0,
+        "cancelled": False,
+        "failed": 0,
+    }
+    if not await asyncio.to_thread(path.is_dir):
+        logger.warning("Unavailable library: %s", path)
+        return stats
+    entries = await asyncio.to_thread(_collect_video_files, path, job_id)
+    if entries is None:
         if job_id:
             mark_job_cancelled(job_id)
-        return {"new": 0, "updated": 0, "deleted": 0, "restored": 0, "cancelled": True, "failed": 0}
-
-    files_total = len(video_files)
-    logger.info(f"Found {files_total} video files to process")
-
-    # Update progress with total count
+        stats["cancelled"] = True
+        return stats
     if job_id:
-        update_job_progress(job_id, files_total=files_total, files_processed=0)
-
-    # Second pass: Process video files with progress tracking
-    for idx, (file_path, file_name, file_extension) in enumerate(video_files):
-        # Check for cancellation before processing each file
+        update_job_progress(job_id, files_total=len(entries), files_processed=0)
+    seen = {str(p) for p, _, _ in entries}
+    for batch in batched(entries, 500):
         if job_id and is_cancellation_requested(job_id):
-            logger.info(f"Cancellation requested at file {idx + 1}/{files_total}")
-            was_cancelled = True
-            # Commit any pending changes before exiting
-            if pending_changes > 0:
-                await session.commit()
-                logger.info(f"Committed {pending_changes} pending changes before cancellation")
-            if job_id:
-                mark_job_cancelled(job_id)
             break
-
-        file_path_str = str(file_path)
-        scanned_paths.add(file_path_str)
-        file_stat = await asyncio.to_thread(file_path.stat)
-        modified_at = _file_modified_at(file_stat)
-
-        # Update progress with current file
-        if job_id:
-            update_job_progress(job_id, files_processed=idx, current_file=file_path_str)
-
-        # Check if file already exists in database
-        existing_file = await session.scalar(select(MediaFile).where(MediaFile.file_path == file_path_str))
-
-        file_changed = existing_file is not None and _has_file_changed(existing_file, file_stat, modified_at)
-        needs_metadata_scan = (
-            existing_file is None
-            or file_changed
-            or bool(existing_file.scan_error)
-            or not _has_scanned_metadata(existing_file)
+        await _scan_batch(session, list(batch), stats, job_id)
+    stats.pop("processed", None)
+    if job_id and is_cancellation_requested(job_id):
+        stats.pop("io_error", None)
+        mark_job_cancelled(job_id)
+        stats["cancelled"] = True
+        return stats
+    # Incomplete directory/stat reads must not turn into mass deletions.
+    if not stats.pop("io_error", False):
+        records = await session.execute(
+            select(MediaFile.id, MediaFile.file_path).where(
+                library_file_filter(str(path)), MediaFile.deleted_at.is_(None)
+            )
         )
-        metadata: dict = {}
-        thumbnail_path = None
-        attempted_at = None
-        if needs_metadata_scan:
-            # Release both pending writes and the read transaction before slow
-            # subprocesses. SQLite otherwise blocks playback progress/heartbeats
-            # for the duration of up to ten ffprobe/thumbnail operations.
-            await session.commit()
-            pending_changes = 0
-            attempted_at = datetime.now(UTC)
-            try:
-                metadata = await asyncio.to_thread(extract_video_metadata, file_path)
-            except MetadataExtractionError as exc:
-                # Preserve tracks, thumbnail, modification fingerprint and last
-                # successful scan. A later scan retries even if the file is unchanged.
-                failed_file = existing_file or MediaFile(
-                    file_path=file_path_str,
-                    file_name=file_name,
-                    file_size=file_stat.st_size,
-                    file_extension=file_extension,
-                )
-                failed_file.last_scan_attempt_at = attempted_at
-                failed_file.scan_error = str(exc)[:500]
-                failed_file.deleted_at = None
-                session.add(failed_file)
-                await session.commit()
-                failed_files_count += 1
-                logger.warning("Keeping previous metadata for %s: %s", file_path, exc)
-                continue
-            thumbnail_path = await asyncio.to_thread(
-                generate_video_thumbnail, file_path, metadata.get("duration"), force=file_changed
-            )
-
-        if existing_file:
-            was_restored = existing_file.deleted_at is not None
-
-            # Check if file was previously marked as deleted (restored!)
-            if was_restored:
-                logger.info(f"File restored: {file_path}")
-                existing_file.deleted_at = None
-                restored_files_count += 1
-
-            if needs_metadata_scan:
-                existing_file.last_scan_attempt_at = attempted_at
-                existing_file.scan_error = None
-                logger.info(f"Processing updated file: {file_path}")
-                await _update_media_tracks(session, existing_file, metadata)
-                _update_media_file_metadata(existing_file, metadata, file_stat, modified_at)
-
-                if thumbnail_path:
-                    existing_file.thumbnail_path = thumbnail_path
-
-                if not was_restored:
-                    updated_files_count += 1
-            else:
-                existing_file.file_size = file_stat.st_size
-                existing_file.file_modified_at = modified_at
-
-            # Update scanned_at timestamp
-            existing_file.scanned_at = datetime.now(UTC)
-            session.add(existing_file)
-            pending_changes += 1
-        else:
-            # Extract metadata for new file
-            logger.info(f"Processing new file: {file_path}")
-
-            # Create new MediaFile entry
-            media_file = MediaFile(
-                file_path=file_path_str,
-                file_name=file_name,
-                file_size=file_stat.st_size,
-                file_extension=file_extension,
-                thumbnail_path=thumbnail_path,
-                file_modified_at=modified_at,
-                last_scan_attempt_at=attempted_at,
-                duration=metadata.get("duration"),
-                width=metadata.get("width"),
-                height=metadata.get("height"),
-                codec=metadata.get("codec"),
-                bitrate=metadata.get("bitrate"),
-            )
-
-            session.add(media_file)
-            # Flush to get the ID
-            await session.flush()
-
-            # Create tracks
-            await _update_media_tracks(session, media_file, metadata)
-
-            new_files_count += 1
-            pending_changes += 1
-
-        # Persist extracted results immediately; keep cheap unchanged-file
-        # timestamp updates batched without retaining a lock during extraction.
-        if needs_metadata_scan or pending_changes >= batch_size:
-            await session.commit()
-            logger.debug(f"Batch commit: {pending_changes} changes committed")
-            pending_changes = 0
-
-    # Update final progress
-    if job_id and not was_cancelled:
-        update_job_progress(job_id, files_processed=files_total, current_file=None)
-
-    # Commit any remaining changes
-    if pending_changes > 0:
+        missing = [row.id for row in records if row.file_path not in seen]
+        for ids in batched(missing, 500):
+            await session.execute(update(MediaFile).where(MediaFile.id.in_(ids)).values(deleted_at=datetime.now(UTC)))
+        stats["deleted"] = len(missing)
+        library_path.last_scan_at = datetime.now(UTC).replace(tzinfo=None)
+        session.add(library_path)
         await session.commit()
-        logger.debug(f"Final commit: {pending_changes} changes committed")
-
-    # Find files in database that weren't scanned (soft delete them).
-    # Only do this if scan wasn't cancelled
-    deleted_files_count = 0
-    if not was_cancelled:
-        library_files = await session.scalars(
-            select(MediaFile).where(
-                library_file_filter(str(path)),
-                MediaFile.deleted_at.is_(None),
-            )
-        )
-
-        now = datetime.now(UTC)
-        for db_file in library_files:
-            if db_file.file_path not in scanned_paths:
-                logger.info(f"File missing, marking as deleted: {db_file.file_path}")
-                db_file.deleted_at = now
-                session.add(db_file)
-                deleted_files_count += 1
-
-        # Final commit for deletions
-        if deleted_files_count > 0:
-            await session.commit()
-
-    stats = {
-        "new": new_files_count,
-        "updated": updated_files_count,
-        "deleted": deleted_files_count,
-        "restored": restored_files_count,
-        "cancelled": was_cancelled,
-        "failed": failed_files_count,
-    }
-
-    if was_cancelled:
-        logger.info(
-            f"Scan cancelled for {path}: {new_files_count} new, {updated_files_count} updated, "
-            f"{restored_files_count} restored (before cancellation)"
-        )
-    else:
-        logger.info(
-            f"Scan complete for {path}: {new_files_count} new, {updated_files_count} updated, "
-            f"{deleted_files_count} deleted, {restored_files_count} restored"
-        )
-
+    if job_id:
+        update_job_progress(job_id, files_processed=len(entries), current_file=None)
     return stats
+
+
+def _apply_probe(
+    path: Path,
+    info: os.stat_result,
+    row: MediaFile | None,
+    result: dict | MetadataExtractionError,
+    stats: dict[str, int | bool],
+) -> tuple[MediaFile, dict | None, bool]:
+    new = row is None
+    if row is None:
+        row = MediaFile(
+            file_path=str(path),
+            file_name=path.name,
+            file_extension=path.suffix.lower(),
+            file_size=info.st_size,
+        )
+    elif row.deleted_at is not None:
+        stats["restored"] += 1
+    restored = row.deleted_at is not None
+    row.deleted_at = None
+    attempted_at = datetime.now(UTC).replace(tzinfo=None)
+    row.last_scan_attempt_at = attempted_at
+    if isinstance(result, MetadataExtractionError):
+        stats["failed"] += 1
+        row.scan_error = str(result)[:500]
+        return row, None, new
+    else:
+        if new or not restored:
+            stats["new" if new else "updated"] += 1
+        if not new and _has_file_changed(row, info, _file_modified_at(info)):
+            row.thumbnail_path = None
+            row.thumbnail_retry_at = None
+        _update_media_file_metadata(row, result, info, _file_modified_at(info))
+        row.scan_error = None
+        row.scanned_at = attempted_at
+        return row, result, new
+
+
+async def _scan_batch(
+    session: AsyncSession, entries: list[tuple[Path, str, str]], stats: dict[str, int | bool], job_id: str | None
+) -> None:
+    files = await asyncio.to_thread(_stat_batch, entries)
+    if len(files) != len(entries):
+        stats["failed"] += len(entries) - len(files)
+        stats["io_error"] = True
+    existing = {
+        row.file_path: row
+        for row in await session.scalars(select(MediaFile).where(MediaFile.file_path.in_([str(p) for p in files])))
+    }
+    await session.commit()
+    rows: list[tuple[MediaFile, dict | None, bool]] = []
+    probes = []
+    for path, info in files.items():
+        row = existing.get(str(path))
+        modified = _file_modified_at(info)
+        if row is None or row.scan_error or _has_file_changed(row, info, modified) or not _has_scanned_metadata(row):
+            probes.append(path)
+            continue
+        if row.deleted_at is not None or row.file_modified_at is None:
+            if row.deleted_at is not None:
+                stats["restored"] += 1
+                row.deleted_at = None
+            row.file_modified_at = modified
+            rows.append((row, None, False))
+        stats["processed"] = stats.get("processed", 0) + 1
+    if job_id:
+        update_job_progress(job_id, files_processed=int(stats.get("processed", 0)))
+    await _persist_batch(session, rows)
+    remaining = iter(probes)
+    pending = set()
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 1
+    async with asyncio.TaskGroup() as group:
+        while True:
+            while len(pending) < video_budget.limit and not (job_id and is_cancellation_requested(job_id)):
+                path = next(remaining, None)
+                if path is None:
+                    break
+                pending.add(group.create_task(_probe(path)))
+            if not pending:
+                break
+            done, pending = await asyncio.wait(
+                pending, timeout=max(0, deadline - loop.time()) if rows else None, return_when=asyncio.FIRST_COMPLETED
+            )
+            for task in done:
+                path, result = task.result()
+                rows.append(_apply_probe(path, files[path], existing.get(str(path)), result, stats))
+                stats["processed"] = stats.get("processed", 0) + 1
+                if job_id:
+                    update_job_progress(job_id, files_processed=int(stats["processed"]), current_file=str(path))
+                if len(rows) >= 25:
+                    await _persist_batch(session, rows)
+                    deadline = loop.time() + 1
+            if loop.time() >= deadline:
+                await _persist_batch(session, rows)
+                deadline = loop.time() + 1
+    await _persist_batch(session, rows)
 
 
 def _raise_walk_error(error: OSError) -> None:
@@ -684,10 +623,32 @@ async def scan_library_job(
             if not library:
                 raise ValueError(f"Library {library_id} not found")
 
-            logger.info(f"Starting scan job for library {library_id}: {library.path}")
-            stats = await scan_library_path(session, library, job_id)
-            logger.info(f"Library scan job completed: {stats}")
-            return stats
+            root = await asyncio.to_thread(Path(library.path).resolve)
+            await session.commit()
+            # Nested libraries share unique file paths. Don't let both insert the same batch.
+            async with _roots_changed:
+                while any(root.is_relative_to(active) or active.is_relative_to(root) for active in _active_roots):
+                    if job_id and is_cancellation_requested(job_id):
+                        mark_job_cancelled(job_id)
+                        return {"cancelled": True}
+                    try:
+                        await asyncio.wait_for(_roots_changed.wait(), 1)
+                    except TimeoutError:
+                        continue
+                _active_roots.add(root)
+            try:
+                await session.refresh(library)
+                if await asyncio.to_thread(Path(library.path).resolve) != root:
+                    return {"skipped": True}
+                await session.commit()
+                logger.info("Starting scan job for library %s: %s", library_id, library.path)
+                stats = await scan_library_path(session, library, job_id)
+                logger.info("Library scan job completed: %s", stats)
+                return stats
+            finally:
+                async with _roots_changed:
+                    _active_roots.remove(root)
+                    _roots_changed.notify_all()
     finally:
         _RUNNING_LIBRARY_SCANS.pop(library_id, None)
 

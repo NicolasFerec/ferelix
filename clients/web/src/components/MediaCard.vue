@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { items, type MediaCardInfo, media } from "@/api/client";
+import { items, type MediaCardInfo } from "@/api/client";
 import { getMediaTitleInfo } from "@/services/mediaDisplay";
 import WatchStateMenu from "./WatchStateMenu.vue";
 
@@ -9,6 +9,8 @@ const props = defineProps<{ mediaFile: MediaCardInfo; returnTo?: string; sourceL
 const emit=defineEmits<{changed:[]}>();
 const { t } = useI18n();
 const thumbnailFailed = ref(false);
+const poster = computed(() => thumbnailFailed.value ? null : items.artworkUrl(props.mediaFile.poster_url));
+watch(() => props.mediaFile.poster_url, () => { thumbnailFailed.value = false; });
 const displayInfo = computed(() => props.mediaFile.title ? {title:props.mediaFile.title,year:props.mediaFile.year} : getMediaTitleInfo(props.mediaFile.file_name));
 const destination = computed(() => ({ name: props.mediaFile.item_id ? "item-detail" : "media-detail", params: { id: String(props.mediaFile.item_id || props.mediaFile.id) }, query: {...(props.sourceLibraryId ? { libraryId: String(props.sourceLibraryId) } : {}), ...(props.returnTo ? {returnTo:props.returnTo} : {})} }));
 const progress = computed(() => {
@@ -26,9 +28,8 @@ const durationLabel = computed(() => {
 <template>
   <article class="relative min-w-0">
   <RouterLink :to="destination" class="media-card group block min-w-0 rounded-sm" :aria-label="(mediaFile.watched ?? mediaFile.user_view?.watched) ? `${displayInfo.title} · ${$t('mediaDetail.watched')}` : displayInfo.title">
-    <div class="relative aspect-2/3 overflow-hidden rounded-sm bg-surface">
-      <img v-if="!thumbnailFailed" :src="items.artworkUrl(mediaFile.poster_url) || media.getThumbnailUrl(mediaFile.id)" alt="" width="480" height="720" class="size-full object-cover" loading="lazy" decoding="async" @error="thumbnailFailed = true" />
-      <div v-else class="flex size-full items-center justify-center bg-linear-to-br from-gray-800 to-background px-6 text-center text-sm font-medium text-muted">{{ displayInfo.title }}</div>
+    <div class="relative overflow-hidden rounded-sm bg-black" :class="mediaFile.item_kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
+      <img v-if="poster" :src="poster" alt="" width="480" height="720" class="size-full object-cover" loading="lazy" decoding="async" @error="thumbnailFailed = true" />
       <div class="pointer-events-none absolute inset-0 bg-black/20 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"></div>
       <span class="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true">
         <span class="flex size-11 items-center justify-center rounded-full bg-white/95 text-background shadow-lg">

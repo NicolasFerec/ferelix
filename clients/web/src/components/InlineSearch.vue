@@ -12,7 +12,7 @@ const expanded = ref(false);
 const query = ref("");
 const items = ref<ItemCard[]>([]);
 const suggestions = computed(() => items.value.map(item => ({
-  id: item.id, title: item.title, year: item.year, poster: itemApi.artworkUrl(item.poster_url),
+  id: item.id, kind: item.kind, title: item.title, year: item.year, poster: itemApi.artworkUrl(item.poster_url),
 })));
 const loading = ref(false);
 const failed = ref(false);
@@ -90,8 +90,8 @@ onUnmounted(() => document.removeEventListener("pointerdown", outside));
         <ul>
           <li v-for="item in suggestions" :key="item.id">
             <RouterLink data-search-result @click="close()" :to="{name:'item-detail', params:{id:item.id}, query:{returnTo:router.resolve(resultsLocation).fullPath}}" class="flex items-center gap-3 rounded-sm p-2 hover:bg-white/5 focus-visible:bg-white/5">
-              <img v-if="item.poster" :src="item.poster" alt="" width="40" height="60" class="h-15 w-10 shrink-0 rounded-sm bg-background object-cover" />
-              <span v-else aria-hidden="true" class="h-15 w-10 shrink-0 rounded-sm bg-background"></span>
+              <img v-if="item.poster" :src="item.poster" alt="" width="40" height="60" class="w-10 shrink-0 rounded-sm bg-black object-cover" :class="item.kind === 'episode' ? 'aspect-video' : 'h-15'" />
+              <span v-else aria-hidden="true" class="w-10 shrink-0 rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'h-15'"></span>
               <span class="min-w-0"><span class="block truncate text-sm font-medium text-white">{{ item.title }}</span><span class="text-xs text-muted">{{ item.year }}</span></span>
             </RouterLink>
           </li>

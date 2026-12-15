@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from itertools import count, islice
 from typing import Any, Literal
 
 from apscheduler.events import (
@@ -75,10 +76,14 @@ class JobState:
         }
 
 
+_execution_ids = count(1)
+
+
 @dataclass
 class JobExecutionRecord:
     """Historical record of a job execution."""
 
+    execution_id: int = field(default_factory=lambda: next(_execution_ids), init=False)
     job_id: str
     job_name: str
     job_type: JobType
@@ -94,6 +99,7 @@ class JobExecutionRecord:
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            "execution_id": self.execution_id,
             "job_id": self.job_id,
             "job_name": self.job_name,
             "name_key": self.name_key,
@@ -403,9 +409,10 @@ def mark_manual_run(job_id: str, status: JobStatus) -> JobState:
     return state
 
 
-def get_job_history() -> list[JobExecutionRecord]:
+def get_job_history(*, before: int | None = None, limit: int = 100) -> list[JobExecutionRecord]:
     """Get recent job execution history (most recent first)."""
-    return list(reversed(_JOB_EXECUTION_HISTORY))
+    records = (record for record in reversed(_JOB_EXECUTION_HISTORY) if before is None or record.execution_id < before)
+    return list(islice(records, limit))
 
 
 def update_job_progress(

@@ -570,6 +570,23 @@ class TestSettingsManagement:
 
         assert response.status_code == 200
         assert response.json()["hardware_transcoding_device"] == "auto"
+        assert response.json()["scan_workers"] == 0
+        assert 1 <= response.json()["automatic_scan_workers"] <= 8
+
+    async def test_scan_worker_limits(self, client, admin_auth_headers, monkeypatch):
+        from app.services.scan_workers import video_budget
+
+        monkeypatch.setattr(video_budget, "configured", video_budget.configured)
+        for value in (9, -1, 2, 0):
+            response = await client.patch(
+                "/api/v1/dashboard/settings", headers=admin_auth_headers, json={"scan_workers": value}
+            )
+            if value in (9, -1):
+                assert response.status_code == 422
+            else:
+                assert response.status_code == 200
+                assert response.json()["scan_workers"] == value
+                assert video_budget.limit == (value or response.json()["automatic_scan_workers"])
 
     @pytest.mark.asyncio
     async def test_update_hardware_transcoding_device(
