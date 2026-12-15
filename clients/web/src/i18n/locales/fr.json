@@ -339,8 +339,8 @@
         }
     },
     "jobs": {
-        "title": "Tâches planifiées",
         "scheduled": "Tâches planifiées",
+        "historyPage": "Page {page}",
         "history": "Historique des tâches",
         "name": "Nom",
         "typeLabel": "Type",
@@ -662,20 +662,6 @@
         "standard": "Standard",
         "anime": "Anime",
         "exportNfo": "Exporter les métadonnées NFO à côté des fichiers médias",
-        "jobs": "Tâches de métadonnées",
-        "jobsFailed": "Impossible de charger les tâches de métadonnées.",
-        "allJobs": "Tous les états",
-        "noJobs": "Aucune tâche ne correspond à ce filtre.",
-        "jobItem": "Titre n° {id}",
-        "attempts": "Tentatives : {count}",
-        "jobStatus": {
-            "pending": "En attente",
-            "running": "En cours",
-            "failed": "Échec",
-            "cancelled": "Annulée",
-            "needs_identification": "Identification nécessaire",
-            "done": "Terminée"
-        },
         "fields": {
             "title": "Titre",
             "original_title": "Titre original",

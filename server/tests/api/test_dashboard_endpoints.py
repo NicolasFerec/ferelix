@@ -1,6 +1,8 @@
 """API tests for dashboard endpoints."""
 
 import asyncio
+from collections import deque
+from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
 
@@ -12,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import AudioTrack, Library, MediaFile, MediaView, PlaybackSession, RefreshToken, TranscodingJob, User
 from app.models.playback_session import PlaybackSessionStatus
 from app.models.transcoding import TranscodingJobStatus, TranscodingJobType
-from app.services import profile_images
+from app.services import jobs, profile_images
 from app.services.transcoding.hardware import HardwareAccelerationStatus, HardwareDeviceInfo
 
 
@@ -806,3 +808,20 @@ class TestJobsManagement:
 
         assert response.status_code == 200
         assert isinstance(response.json(), list)
+
+    @pytest.mark.asyncio
+    async def test_history_cursor_survives_new_runs(
+        self, client: AsyncClient, admin_auth_headers: dict[str, str], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        now = datetime.now(UTC)
+        runs = deque(jobs.JobExecutionRecord("scan", "Scan", "scheduled", now) for _ in range(25))
+        monkeypatch.setattr(jobs, "_JOB_EXECUTION_HISTORY", runs)
+        url = "/api/v1/dashboard/jobs/history"
+        first = await client.get(url, headers=admin_auth_headers)
+        assert len(first.json()) == 20
+        cursor = first.json()[-1]["execution_id"]
+        runs.append(jobs.JobExecutionRecord("scan", "Scan", "scheduled", now))
+        second = await client.get(url, params={"before": cursor, "limit": 2}, headers=admin_auth_headers)
+        assert [row["execution_id"] for row in second.json()] == [runs[4].execution_id, runs[3].execution_id]
+        for params in ({"limit": 0}, {"limit": 101}, {"before": -1}):
+            assert (await client.get(url, params=params, headers=admin_auth_headers)).status_code == 422

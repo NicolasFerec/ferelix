@@ -134,6 +134,9 @@
     h3 {
         text-wrap: balance;
     }
+    html:has(.dashboard) {
+        scrollbar-gutter: stable;
+    }
     html {
         scroll-padding-top: 6rem;
     }
