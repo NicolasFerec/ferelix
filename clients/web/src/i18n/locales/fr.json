@@ -80,6 +80,9 @@
         "saveSuccess": "Paramètres enregistrés avec succès",
         "saving": "Enregistrement",
         "libraryScanner": {
+            "workers": "Analyses simultanées",
+            "autoWorkers": "Automatique ({count})",
+            "workersHint": "Les analyses vidéo et les captures partagent cette limite entre toutes les bibliothèques. Réduisez-la si la lecture ralentit.",
             "title": "Analyseur de bibliothèque",
             "description": "Configurez la fréquence à laquelle le système analyse automatiquement les bibliothèques pour les nouveaux fichiers multimédias.",
             "interval": "Intervalle d'analyse",

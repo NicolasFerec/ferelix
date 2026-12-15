@@ -2,13 +2,13 @@
 
 import hashlib
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.metadata import Artwork, MediaItem, MediaItemFile, UserItemState
+from app.models.metadata import Artwork, EpisodeArtworkJob, MediaItem, MediaItemFile, UserItemState
 from app.models.playback_session import PlaybackSession
 
 from .types import EDITABLE_FIELDS, IdentificationRequired, MetadataConflict, MetadataProposal
@@ -46,6 +46,8 @@ def merge_proposal(item: MediaItem, proposal: MetadataProposal, mode: str = "unl
     values["metadata_status"] = "ready"
     values["provider_data"] = {
         **(item.provider_data or {}),
+        "unmatched_count": 0,
+        **({"series_ended": proposal.series_ended} if proposal.series_ended is not None else {}),
         "last_proposal": {
             "fields": json.loads(json.dumps(proposal.fields, default=str)),
             "provenance": proposal.provenance,
@@ -61,6 +63,8 @@ async def _save_proposal(
     generation: int,
     revision: int,
     mode: str = "unlocked",
+    *,
+    manual: bool = False,
 ) -> None:
     values = merge_proposal(item, proposal, mode)
     if item.locked and item.kind in {"series", "season", "collection"} and "order" not in (item.locked_fields or []):
@@ -82,6 +86,19 @@ async def _save_proposal(
     if result.scalar_one_or_none() is None:
         raise MetadataConflict("Discarded metadata fetched before an administrator change")
     await session.refresh(item)
+    if proposal.deferred_still and not item.locked and "backdrop" not in item.locked_fields:
+        await session.merge(
+            EpisodeArtworkJob(
+                item_id=item.id,
+                source=proposal.deferred_still,
+                manual=manual,
+                generation=item.generation,
+                revision=item.revision,
+                mode=mode,
+                attempts=0,
+                next_attempt_at=datetime.now(UTC).replace(tzinfo=None),
+            )
+        )
 
 
 async def _save_children(
@@ -92,6 +109,8 @@ async def _save_children(
     mode: str = "unlocked",
     placeholders: list[MediaItem] | None = None,
     placements: dict[int, tuple[int, int]] | None = None,
+    *,
+    manual: bool = False,
 ) -> None:
     if "order" in (parent.locked_fields or []):
         return
@@ -140,10 +159,10 @@ async def _save_children(
             session.add(match)
             await session.flush()
             existing.append(match)
-        await _save_proposal(session, match, child, match.generation, match.revision, mode)
+        await _save_proposal(session, match, child, match.generation, match.revision, mode, manual=manual)
         await _save_artwork(session, match, child.prepared_artwork, mode)
         if child.children:
-            await _save_children(session, match, child, series_id, mode, placeholders, placements)
+            await _save_children(session, match, child, series_id, mode, placeholders, placements, manual=manual)
 
 
 async def _adopt_absolute(

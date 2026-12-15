@@ -1,7 +1,7 @@
 """Provider-neutral metadata. Providers propose changes; only the merge service writes them."""
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +12,14 @@ class MetadataConflict(ValueError):
 
 class ProviderUnavailable(RuntimeError):
     """A provider is unconfigured, temporarily unavailable, or refusing requests."""
+
+
+class ProviderPaused(ProviderUnavailable):
+    """Retry at the provider deadline without charging an ordinary failure."""
+
+    def __init__(self, retry_at: datetime):
+        self.retry_at = retry_at
+        super().__init__(f"TMDB requests paused until {retry_at.isoformat()} UTC")
 
 
 class IdentificationRequired(ValueError):
@@ -45,6 +53,9 @@ class MetadataProposal:
     prepared_artwork: dict[str, tuple[str, str, str]] = field(default_factory=dict)
     absolute_placements: dict[int, tuple[int, int]] = field(default_factory=dict)
     artwork_errors: list[str] = field(default_factory=list)
+    artwork_retry_at: datetime | None = None
+    series_ended: bool | None = None
+    deferred_still: str | None = None
     internal_export: bool = False
     artwork_base: Path | None = None
 

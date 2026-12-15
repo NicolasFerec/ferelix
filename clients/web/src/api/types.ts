@@ -2679,6 +2679,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Last Scan At */
+            last_scan_at?: string | null;
         };
         /**
          * LibraryUpdate
@@ -2797,6 +2799,8 @@ export interface components {
             id: number;
             /** Item Id */
             item_id?: number | null;
+            /** Item Kind */
+            item_kind?: string | null;
             /** Title */
             title?: string | null;
             /** Year */
@@ -2850,6 +2854,8 @@ export interface components {
             id: number;
             /** Item Id */
             item_id?: number | null;
+            /** Item Kind */
+            item_kind?: string | null;
             /** Title */
             title?: string | null;
             /** Year */
@@ -3435,6 +3441,13 @@ export interface components {
         SettingsSchema: {
             /** Id */
             id: number;
+            /**
+             * Scan Workers
+             * @default 0
+             */
+            scan_workers: number;
+            /** Automatic Scan Workers */
+            automatic_scan_workers?: number;
             /** Library Scan Interval Minutes */
             library_scan_interval_minutes: number;
             /** Cleanup Schedule Hour */
@@ -3461,6 +3474,8 @@ export interface components {
          * @description Schema for updating settings.
          */
         SettingsUpdate: {
+            /** Scan Workers */
+            scan_workers?: number | null;
             /** Library Scan Interval Minutes */
             library_scan_interval_minutes?: number | null;
             /** Cleanup Schedule Hour */

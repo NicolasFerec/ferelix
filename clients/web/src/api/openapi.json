@@ -8976,6 +8976,18 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "last_scan_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Scan At"
           }
         },
         "type": "object",
@@ -9312,6 +9324,17 @@
             ],
             "title": "Item Id"
           },
+          "item_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Kind"
+          },
           "title": {
             "anyOf": [
               {
@@ -9476,6 +9499,17 @@
               }
             ],
             "title": "Item Id"
+          },
+          "item_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Kind"
           },
           "title": {
             "anyOf": [
@@ -11016,6 +11050,15 @@
             "type": "integer",
             "title": "Id"
           },
+          "scan_workers": {
+            "type": "integer",
+            "title": "Scan Workers",
+            "default": 0
+          },
+          "automatic_scan_workers": {
+            "type": "integer",
+            "title": "Automatic Scan Workers"
+          },
           "library_scan_interval_minutes": {
             "type": "integer",
             "title": "Library Scan Interval Minutes"
@@ -11061,6 +11104,19 @@
       },
       "SettingsUpdate": {
         "properties": {
+          "scan_workers": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 8.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scan Workers"
+          },
           "library_scan_interval_minutes": {
             "anyOf": [
               {

@@ -28,6 +28,7 @@ class Library(Base):
     metadata_export_nfo: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
 
+    last_scan_at: Mapped[datetime | None] = mapped_column(DateTime)
     # Relationship
     recommendation_rows: Mapped[list[RecommendationRow]] = relationship(
         "RecommendationRow", back_populates="library", cascade="all, delete-orphan"
@@ -48,6 +49,7 @@ class LibrarySchema(BaseModel):
     metadata_profile: str = "standard"
     metadata_export_nfo: bool = False
     created_at: datetime
+    last_scan_at: datetime | None = None
 
 
 class LibraryCreate(BaseModel):

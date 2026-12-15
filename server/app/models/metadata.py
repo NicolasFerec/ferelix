@@ -88,6 +88,7 @@ class MetadataJob(Base):
     status: Mapped[str] = mapped_column(String, default="pending", index=True)
     mode: Mapped[str] = mapped_column(String, default="unlocked", server_default="unlocked")
     recursive: Mapped[bool | None] = mapped_column(Boolean)
+    manual: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), index=True)
     lease_until: Mapped[datetime | None] = mapped_column(DateTime)
@@ -221,3 +222,26 @@ class MetadataJobSchema(BaseModel):
     error: str | None
     next_attempt_at: datetime
     updated_at: datetime
+
+
+class EpisodeArtworkJob(Base):
+    """Single API worker consumes these idempotently; rows survive process restarts."""
+
+    __tablename__ = "episode_artwork_job"
+    item_id: Mapped[int] = mapped_column(ForeignKey("media_item.id", ondelete="CASCADE"), primary_key=True)
+    source: Mapped[str] = mapped_column(String)
+    generation: Mapped[int]
+    revision: Mapped[int]
+    mode: Mapped[str]
+    manual: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    attempts: Mapped[int] = mapped_column(default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), index=True)
+
+
+Index(
+    "ix_episode_artwork_queue",
+    EpisodeArtworkJob.manual.desc(),
+    EpisodeArtworkJob.next_attempt_at,
+    EpisodeArtworkJob.item_id,
+)
+Index("ix_metadata_queue", MetadataJob.status, MetadataJob.manual.desc(), MetadataJob.next_attempt_at, MetadataJob.id)

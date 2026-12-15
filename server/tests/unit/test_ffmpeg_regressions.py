@@ -197,7 +197,10 @@ def test_thumbnail_for_short_limited_range_video(tmp_path: Path, monkeypatch) ->
     monkeypatch.setenv("FERELIX_THUMBNAIL_DIR", str(tmp_path / "thumbnails"))
     output = generate_video_thumbnail(source, 1.0)
     assert output is not None
-    assert Path(output).read_bytes().startswith(b"\xff\xd8")
+    from PIL import Image
+
+    with Image.open(output) as image:
+        assert image.format == "WEBP" and image.size == (480, 270)
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="FFmpeg is not installed")

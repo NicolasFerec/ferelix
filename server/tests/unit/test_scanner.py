@@ -81,7 +81,7 @@ async def test_scan_skips_metadata_and_thumbnail_for_unchanged_existing_file(
 
     with (
         patch("app.services.scanner.extract_video_metadata") as extract_metadata,
-        patch("app.services.scanner.generate_video_thumbnail") as generate_thumbnail,
+        patch("app.services.thumbnails.generate_video_thumbnail") as generate_thumbnail,
     ):
         stats = await scan_library_path(db_session, library)
 
@@ -94,7 +94,7 @@ async def test_scan_skips_metadata_and_thumbnail_for_unchanged_existing_file(
 
 
 @pytest.mark.asyncio
-async def test_scan_reextracts_metadata_and_regenerates_thumbnail_for_changed_file(
+async def test_scan_reextracts_metadata_and_invalidates_thumbnail_for_changed_file(
     db_session: AsyncSession, tmp_path: Path
 ) -> None:
     media_path = tmp_path / "movie.mkv"
@@ -121,7 +121,7 @@ async def test_scan_reextracts_metadata_and_regenerates_thumbnail_for_changed_fi
     with (
         patch("app.services.scanner.extract_video_metadata", return_value=metadata) as extract_metadata,
         patch(
-            "app.services.scanner.generate_video_thumbnail", return_value=str(tmp_path / "new.jpg")
+            "app.services.thumbnails.generate_video_thumbnail", return_value=str(tmp_path / "new.jpg")
         ) as generate_thumbnail,
     ):
         stats = await scan_library_path(db_session, library)
@@ -130,14 +130,14 @@ async def test_scan_reextracts_metadata_and_regenerates_thumbnail_for_changed_fi
 
     assert stats["updated"] == 1
     extract_metadata.assert_called_once_with(media_path)
-    generate_thumbnail.assert_called_once_with(media_path, 240.0, force=True)
+    generate_thumbnail.assert_not_called()
     assert media_file.file_size == media_path.stat().st_size
     assert media_file.duration == pytest.approx(240.0)
     assert media_file.width == 3840
     assert media_file.height == 2160
     assert media_file.codec == "hevc"
     assert media_file.bitrate == 8_000_000
-    assert media_file.thumbnail_path == str(tmp_path / "new.jpg")
+    assert media_file.thumbnail_path is None
 
 
 @pytest.mark.asyncio
@@ -167,7 +167,7 @@ async def test_scan_processes_existing_file_without_metadata(db_session: AsyncSe
 
     with (
         patch("app.services.scanner.extract_video_metadata", return_value=metadata) as extract_metadata,
-        patch("app.services.scanner.generate_video_thumbnail", return_value=None) as generate_thumbnail,
+        patch("app.services.thumbnails.generate_video_thumbnail", return_value=None) as generate_thumbnail,
     ):
         stats = await scan_library_path(db_session, library)
 
@@ -175,7 +175,7 @@ async def test_scan_processes_existing_file_without_metadata(db_session: AsyncSe
 
     assert stats["updated"] == 1
     extract_metadata.assert_called_once_with(media_path)
-    generate_thumbnail.assert_called_once_with(media_path, 90.0, force=False)
+    generate_thumbnail.assert_not_called()
     assert media_file.duration == pytest.approx(90.0)
 
 
@@ -213,7 +213,7 @@ async def test_failed_rescan_keeps_tracks_and_retries(db_session: AsyncSession, 
     scanned_at = media_file.scanned_at
     with (
         patch("app.services.scanner.extract_video_metadata", side_effect=MetadataExtractionError("temporary failure")),
-        patch("app.services.scanner.generate_video_thumbnail") as thumbnail,
+        patch("app.services.thumbnails.generate_video_thumbnail") as thumbnail,
     ):
         stats = await scan_library_path(db_session, library)
     await db_session.refresh(media_file)
@@ -231,7 +231,7 @@ async def test_failed_rescan_keeps_tracks_and_retries(db_session: AsyncSession, 
     metadata = {"duration": 240, "video_tracks": [{"stream_index": 0, "codec": "hevc"}]}
     with (
         patch("app.services.scanner.extract_video_metadata", return_value=metadata),
-        patch("app.services.scanner.generate_video_thumbnail", return_value=None),
+        patch("app.services.thumbnails.generate_video_thumbnail", return_value=None),
     ):
         retried = await scan_library_path(db_session, library)
     await db_session.refresh(media_file)
@@ -256,7 +256,7 @@ async def test_failed_new_file_is_diagnosable_and_other_files_continue(
 
     with (
         patch("app.services.scanner.extract_video_metadata", side_effect=probe),
-        patch("app.services.scanner.generate_video_thumbnail", return_value=None),
+        patch("app.services.thumbnails.generate_video_thumbnail", return_value=None),
     ):
         stats = await scan_library_path(db_session, library)
     assert stats["failed"] == 1
@@ -266,3 +266,33 @@ async def test_failed_new_file_is_diagnosable_and_other_files_continue(
     assert failed.scan_error == "unreadable"
     assert failed.last_scan_attempt_at is not None
     assert failed.duration is None
+
+
+async def test_batch_scan_preserves_scan_time_and_skips_track_reads(db_session, tmp_path, monkeypatch):
+    from sqlalchemy import event
+
+    from app.services import scanner
+
+    library = await _create_library(db_session, tmp_path)
+    for n in range(52):
+        (tmp_path / f"{n}.mkv").touch()
+    queries = []
+
+    def record(conn, cursor, statement, *args):
+        queries.append(statement.lower())
+
+    event.listen(db_session.bind.sync_engine, "before_cursor_execute", record)
+    monkeypatch.setattr(
+        scanner, "extract_video_metadata", lambda _: {"duration": 10, "video_tracks": [{"codec": "hevc"}]}
+    )
+    try:
+        assert (await scan_library_path(db_session, library))["new"] == 52
+        assert not any("track" in q for q in queries if q.startswith("select"))
+        before = await db_session.scalar(select(MediaFile.scanned_at).order_by(MediaFile.id))
+        assert library.last_scan_at is not None
+        queries.clear()
+        assert (await scan_library_path(db_session, library))["updated"] == 0
+        assert not any(q.startswith("update mediafile") for q in queries)
+        assert before == await db_session.scalar(select(MediaFile.scanned_at).order_by(MediaFile.id))
+    finally:
+        event.remove(db_session.bind.sync_engine, "before_cursor_execute", record)

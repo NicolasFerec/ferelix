@@ -20,6 +20,7 @@ class MediaFile(Base):
     file_name: Mapped[str] = mapped_column(String)
     file_size: Mapped[int] = mapped_column(Integer)
     file_extension: Mapped[str] = mapped_column(String)
+    thumbnail_retry_at: Mapped[datetime | None] = mapped_column(DateTime)
     thumbnail_path: Mapped[str | None] = mapped_column(String, nullable=True)
     file_modified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
@@ -64,6 +65,7 @@ class MediaCardSchema(BaseModel):
 
     id: int
     item_id: int | None = None
+    item_kind: str | None = None
     title: str | None = None
     year: int | None = None
     poster_url: str | None = None

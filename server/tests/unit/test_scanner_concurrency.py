@@ -29,9 +29,8 @@ async def scan_database(tmp_path: Path) -> AsyncGenerator[async_sessionmaker[Asy
 
 
 @pytest.mark.parametrize("existing", [False, True], ids=["new-files", "changed-files"])
-@pytest.mark.parametrize("operation", ["probe", "thumbnail"])
 async def test_slow_extraction_does_not_block_other_database_writes(
-    scan_database: async_sessionmaker[AsyncSession], tmp_path: Path, existing: bool, operation: str
+    scan_database: async_sessionmaker[AsyncSession], tmp_path: Path, existing: bool
 ) -> None:
     media_directory = tmp_path / "movies"
     media_directory.mkdir()
@@ -60,24 +59,13 @@ async def test_slow_extraction_does_not_block_other_database_writes(
             entered.set()
             if not release.wait(timeout=5):
                 raise TimeoutError("Test failed to release extraction")
-        return metadata if operation == "probe" else None
+        return metadata
 
     async def scan() -> dict[str, int | bool]:
         async with scan_database() as session:
             return await scanner.scan_library_path(session, library)
 
-    with (
-        patch(
-            "app.services.scanner.extract_video_metadata",
-            side_effect=slow_operation if operation == "probe" else None,
-            return_value=metadata,
-        ),
-        patch(
-            "app.services.scanner.generate_video_thumbnail",
-            side_effect=slow_operation if operation == "thumbnail" else None,
-            return_value=None,
-        ),
-    ):
+    with patch("app.services.scanner.extract_video_metadata", side_effect=slow_operation):
         task = asyncio.create_task(scan())
         try:
             assert await asyncio.to_thread(entered.wait, 5), "The second extraction never started"

@@ -6,7 +6,10 @@ import hashlib
 import io
 import json
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
+from http.client import HTTPException
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
@@ -16,7 +19,7 @@ from app.database import async_session_maker
 from app.models.metadata import MetadataCache
 
 from .files import parse_xml
-from .types import ProviderUnavailable
+from .types import ProviderPaused, ProviderUnavailable
 
 _HOSTS = frozenset({
     "api.themoviedb.org",
@@ -68,8 +71,58 @@ def download(url: str, headers: dict[str, str] | None = None, maximum: int = 20_
             return content
     except HTTPError as error:
         raise ProviderUnavailable(f"Provider HTTP {error.code}") from error
-    except (URLError, TimeoutError, OSError) as error:
+    except (URLError, TimeoutError, OSError, HTTPException) as error:
         raise ProviderUnavailable("Provider request failed") from error
+
+
+class RequestGate:
+    """Share a server-requested pause across callers on the same event loop."""
+
+    def __init__(self) -> None:
+        self.next_request = 0.0
+
+    async def wait(self) -> None:
+        deadline = time.monotonic() + 10
+        while (delay := self.next_request - time.monotonic()) > 0:
+            if self.next_request > deadline:
+                raise ProviderPaused(utcnow() + timedelta(seconds=delay))
+            await asyncio.sleep(delay)
+
+    def throttle(self, header: str | None) -> None:
+        try:
+            delay = int(header or "1")
+        except ValueError:
+            try:
+                delay = parsedate_to_datetime(header or "").timestamp() - time.time()
+            except TypeError, ValueError, OverflowError, OSError:
+                delay = 1
+        self.next_request = max(self.next_request, time.monotonic() + max(1, delay))
+
+
+_tmdb = {host: RequestGate() for host in ("api.themoviedb.org", "image.tmdb.org")}
+
+
+async def paced_download(fetch: Callable[..., bytes], url: str, *args: Any) -> bytes:
+    gate = _tmdb.get(urlparse(url).hostname or "")
+    if gate is None:
+        return await asyncio.to_thread(fetch, url, *args)
+    retried = False
+    while True:
+        await gate.wait()
+        try:
+            return await asyncio.to_thread(fetch, url, *args)
+        except ProviderUnavailable as error:
+            cause = error.__cause__
+            if not isinstance(cause, HTTPError) or cause.code != 429:
+                raise
+            gate.throttle(cause.headers.get("Retry-After") if cause.headers else None)
+            # Leave long waits and repeated refusals to the persistent job retry policy.
+            remaining = gate.next_request - time.monotonic()
+            if remaining > 10:
+                raise ProviderPaused(utcnow() + timedelta(seconds=remaining)) from error
+            if retried:
+                raise
+            retried = True
 
 
 class CachedHTTP:
@@ -109,7 +162,7 @@ class CachedHTTP:
         cached = await self.cached(key)
         if cached is not None:
             return cached
-        raw = await asyncio.to_thread(download, url, headers, maximum)
+        raw = await paced_download(download, url, headers, maximum)
         try:
             result = json.loads(raw)
         except (ValueError, UnicodeError) as error:

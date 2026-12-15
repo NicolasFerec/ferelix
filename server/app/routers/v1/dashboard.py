@@ -1697,7 +1697,8 @@ async def update_settings(
         await session.commit()
         await session.refresh(settings)
 
-    # Update fields if provided
+    if update_data.scan_workers is not None:
+        settings.scan_workers = update_data.scan_workers
     if update_data.library_scan_interval_minutes is not None:
         if update_data.library_scan_interval_minutes < 1:
             raise HTTPException(

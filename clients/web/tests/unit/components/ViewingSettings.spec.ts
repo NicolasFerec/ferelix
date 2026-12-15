@@ -39,3 +39,17 @@ it("persists only changed watch threshold and next-up retention", async () => {
     });
     view.unmount();
 });
+
+it("shows the detected budget and saves a shared scan limit", async () => {
+    const original = { scan_workers: 0, automatic_scan_workers: 3, hardware_transcoding_device: "auto" };
+    vi.mocked(settings.getSettings).mockResolvedValue(original as never);
+    vi.mocked(settings.updateSettings).mockResolvedValue({ ...original, scan_workers: 2 } as never);
+    const view = mount(SettingsPanel);
+    await flushPromises();
+    expect(view.get("#scan-workers option").text()).toContain("3");
+    await view.get("#scan-workers").setValue("2");
+    await view.findAll("button").find(button => button.text() === "Save")?.trigger("click");
+    await flushPromises();
+    expect(settings.updateSettings).toHaveBeenLastCalledWith({ scan_workers: 2 });
+    view.unmount();
+});

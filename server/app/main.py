@@ -1,5 +1,6 @@
 """Main FastAPI application with scheduled media scanning."""
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -16,6 +17,7 @@ from app.dependencies import set_scheduler
 from app.routers.v1 import auth, dashboard, items, media, metadata, metadata_associations, streaming, users, viewing
 from app.services.jobs import init_job_tracking
 from app.services.logging_config import configure_logging, protect_access_logs
+from app.services.metadata_jobs import start_consumers
 from app.services.settings import cleanup_stalled_jobs_job, get_or_create_settings, initialize_scheduler_jobs
 from app.services.setup import router as setup_router
 
@@ -59,7 +61,13 @@ async def lifespan(app: FastAPI):
         except Exception:
             logger.exception("Failed to cleanup stalled jobs at startup")
 
-        yield
+        consumers = start_consumers()
+        try:
+            yield
+        finally:
+            for task in consumers:
+                task.cancel()
+            await asyncio.gather(*consumers, return_exceptions=True)
     finally:
         # Shutdown
         logger.info("Shutting down Ferelix Server...")

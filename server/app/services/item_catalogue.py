@@ -131,6 +131,7 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
             .scalar_subquery()
             .label("link_count"),
             MediaFile.id.label("file_id"),
+            MediaFile.thumbnail_path,
             MediaFile.duration,
             MediaView.position_seconds,
             MediaView.duration_seconds,
@@ -158,7 +159,7 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
     artwork = {
         (art.item_id, art.role): art
         for art in await session.scalars(
-            select(Artwork).where(Artwork.item_id.in_(art_ids), Artwork.role.in_(("poster", "still")))
+            select(Artwork).where(Artwork.item_id.in_(art_ids), Artwork.role.in_(("poster", "still", "backdrop")))
         )
     }
     containers = [item.id for item in items if item.kind in ("series", "season", "collection")]
@@ -200,7 +201,12 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
             ),
             None,
         )
-        poster = poster or artwork.get((item.id, "still"))
+        if item.kind == "episode":
+            poster = (
+                artwork.get((item.id, "backdrop"))
+                or artwork.get((item.id, "still"))
+                or artwork.get((item.id, "poster"))
+            )
         total, seen, revision = aggregate.get(item.id, (0, 0, 0))
         position = (file.position_seconds or 0) if file else 0
         duration = (file.duration_seconds or file.duration) if file else None
@@ -230,7 +236,9 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
             collection_id=item.collection_id,
             season_number=item.season_number,
             episode_number=item.episode_number,
-            poster_url=artwork_url(poster) if poster else (f"/api/v1/media/{file.file_id}/thumbnail" if file else None),
+            poster_url=artwork_url(poster)
+            if poster
+            else (f"/api/v1/media/{file.file_id}/thumbnail" if file and file.thumbnail_path else None),
             availability=availability,
             playable_file_id=file.file_id if file else None,
             watched=(total > 0 and total == seen) if item.id in aggregate else bool(state and state.watched),
@@ -313,7 +321,7 @@ async def enrich_file_cards[Card: MediaCardSchema](
     """One bounded extra query for legacy file cards, never fetch full editorial payloads."""
     if not cards:
         return cards
-    own_art, parent_art, series_art = aliased(Artwork), aliased(Artwork), aliased(Artwork)
+    own_art, still, fallback = aliased(Artwork), aliased(Artwork), aliased(Artwork)
     rows = await session.execute(
         select(
             MediaItemFile.media_file_id,
@@ -323,14 +331,19 @@ async def enrich_file_cards[Card: MediaCardSchema](
             MediaItem.provider_data["discovery"]["year"].as_integer(),
             UserItemState.watched,
             UserItemState.state_revision,
-            func.coalesce(own_art.item_id, parent_art.item_id, series_art.item_id),
-            func.coalesce(own_art.sha256, parent_art.sha256, series_art.sha256),
+            MediaItem.kind,
+            func.coalesce(still.role, fallback.role, own_art.role),
+            func.coalesce(still.sha256, fallback.sha256, own_art.sha256),
+            MediaFile.thumbnail_path,
         )
         .join(MediaItem, MediaItem.id == MediaItemFile.item_id)
         .outerjoin(UserItemState, and_(UserItemState.item_id == MediaItem.id, UserItemState.user_id == user_id))
         .outerjoin(own_art, and_(own_art.item_id == MediaItem.id, own_art.role == "poster"))
-        .outerjoin(parent_art, and_(parent_art.item_id == MediaItem.parent_id, parent_art.role == "poster"))
-        .outerjoin(series_art, and_(series_art.item_id == MediaItem.series_id, series_art.role == "poster"))
+        .outerjoin(still, and_(still.item_id == MediaItem.id, MediaItem.kind == "episode", still.role == "backdrop"))
+        .outerjoin(
+            fallback, and_(fallback.item_id == MediaItem.id, MediaItem.kind == "episode", fallback.role == "still")
+        )
+        .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
         .where(MediaItemFile.media_file_id.in_([card.id for card in cards]))
         .order_by(MediaItemFile.media_file_id, MediaItemFile.position, MediaItem.id)
     )
@@ -340,12 +353,15 @@ async def enrich_file_cards[Card: MediaCardSchema](
     for card in cards:
         row = linked.get(card.id)
         if row:
-            _, item_id, title, released, year, watched, revision, art_id, digest = row
+            _, item_id, title, released, year, watched, revision, kind, role, digest, thumbnail = row
+            card.item_kind = kind
             card.item_id, card.title, card.year = item_id, title, released.year if released else year
             card.watched = bool(watched)
             card.state_revision = revision or 0
-            if art_id:
-                card.poster_url = f"/api/v1/items/{art_id}/images/poster?v={digest}"
+            if role:
+                card.poster_url = f"/api/v1/items/{item_id}/images/{role}?v={digest}"
+            elif thumbnail:
+                card.poster_url = card.thumbnail_url
         elif card.user_view:
             card.watched = card.user_view.watched
     return cards

@@ -582,8 +582,12 @@ async def test_child_artwork_is_downloaded_and_saved_locally(db_session, tmp_pat
     monkeypatch.setattr(engine, "_fetch", AsyncMock(return_value=proposal))
     factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
     assert await process_metadata_jobs(session_factory=factory) == 1
+    assert await db_session.scalar(select(Artwork)) is None
+    assert await engine.process_episode_images(factory) == 1
     art = await db_session.scalar(select(Artwork))
     assert art.role == "backdrop" and (tmp_path / art.path).is_file()
+    with Image.open(tmp_path / art.path) as still:
+        assert still.format == "WEBP" and still.size == (480, 270)
 
 
 def test_descendant_nfo_overrides_remote_fields(tmp_path):

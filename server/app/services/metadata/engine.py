@@ -9,19 +9,27 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import false, func, or_, select, update
+from PIL import Image
+from sqlalchemy import delete, false, func, or_, select, update
 
 from app.database import async_session_maker
 from app.models.library import Library
 from app.models.media_file import MediaFile
-from app.models.metadata import Artwork, MediaItem, MediaItemFile, MetadataJob
+from app.models.metadata import Artwork, EpisodeArtworkJob, MediaItem, MediaItemFile, MetadataJob
 
 from .enrichment import _fetch
 from .files import artwork_path, export_managed_nfo, metadata_directory, store_artwork
-from .http import CachedHTTP, download, utcnow
+from .http import CachedHTTP, download, paced_download, utcnow
 from .merge import _save_artwork, _save_children, _save_collection, _save_proposal
 from .providers import TMDB, AniDB
-from .types import IdentificationRequired, MatchCandidate, MetadataConflict, MetadataProposal, ProviderUnavailable
+from .types import (
+    IdentificationRequired,
+    MatchCandidate,
+    MetadataConflict,
+    MetadataProposal,
+    ProviderPaused,
+    ProviderUnavailable,
+)
 
 logger = logging.getLogger(__name__)
 _worker = asyncio.Lock()
@@ -39,16 +47,18 @@ async def search_metadata(
     return await TMDB(CachedHTTP()).search(query, kind, locale)
 
 
-async def _one_artwork(source: str, path: Path | None, http: CachedHTTP | None) -> tuple[str, str, str]:
+async def _one_artwork(
+    source: str, path: Path | None, http: CachedHTTP | None, *, episode: bool = False
+) -> tuple[str, str, str]:
     if source.startswith(("https://", "http://")):
-        key = f"artwork:{hashlib.sha256(source.encode()).hexdigest()}"
+        key = ("episode480:" if episode else "") + f"artwork:{hashlib.sha256(source.encode()).hexdigest()}"
         if (
             http
             and (cached := await http.cached(key))
             and await asyncio.to_thread(artwork_path(cached["path"]).is_file)
         ):
             return cached["path"], cached["sha256"], source
-        content = await asyncio.to_thread(download, source)
+        content = await paced_download(download, source)
     elif path:
         directory = path if await asyncio.to_thread(path.is_dir) else path.parent
         candidate = (directory / source).resolve()
@@ -61,7 +71,7 @@ async def _one_artwork(source: str, path: Path | None, http: CachedHTTP | None) 
         key = None
     else:
         raise ValueError("Local artwork has no associated media directory")
-    location, digest = await asyncio.to_thread(store_artwork, content)
+    location, digest = await asyncio.to_thread(store_artwork, content, episode)
     if http and key:
         await http.put(key, "artwork", {"path": location, "sha256": digest}, 30 * 86400)
     return location, digest, source
@@ -71,19 +81,31 @@ async def _prepare_artwork(
     proposal: MetadataProposal, path: Path | None, http: CachedHTTP | None = None
 ) -> dict[str, tuple[str, str, str]]:
     path = proposal.artwork_base or path
-    results = {}
-    for role, source in proposal.artwork.items():
+    results: dict[str, tuple[str, str, str]] = {}
+
+    async def prepare(role: str, source: str) -> None:
+        episode = proposal.kind == "episode" and role == "backdrop"
+        if episode and source.startswith(("https://", "http://")):
+            proposal.deferred_still = source
+            return
         try:
-            results[role] = await _one_artwork(source, path, http)
-        except (ProviderUnavailable, ValueError, OSError) as error:
+            results[role] = await _one_artwork(source, path, http, episode=episode)
+        except (ProviderUnavailable, ValueError, OSError, SyntaxError, Image.DecompressionBombError) as error:
+            if isinstance(error, ProviderPaused):
+                proposal.artwork_retry_at = max(proposal.artwork_retry_at or error.retry_at, error.retry_at)
             proposal.artwork_errors.append(f"{role}: {error}")
+
+    if proposal.artwork:
+        async with asyncio.TaskGroup() as group:
+            for role, source in proposal.artwork.items():
+                group.create_task(prepare(role, source))
     proposal.prepared_artwork = results
-    for child in proposal.children:
+    children = proposal.children + ([proposal.collection] if proposal.collection else [])
+    for child in children:
         await _prepare_artwork(child, path, http)
         proposal.artwork_errors.extend(child.artwork_errors)
-    if proposal.collection:
-        await _prepare_artwork(proposal.collection, path, http)
-        proposal.artwork_errors.extend(proposal.collection.artwork_errors)
+        if child.artwork_retry_at:
+            proposal.artwork_retry_at = max(proposal.artwork_retry_at or child.artwork_retry_at, child.artwork_retry_at)
     return results
 
 
@@ -103,22 +125,14 @@ class ClaimedMetadata:
 async def _claim(session_factory: Any) -> ClaimedMetadata | None:
     async with session_factory() as session:
         now = utcnow()
-        stale = (
-            select(MediaItem.id)
-            .where(MediaItem.id == MetadataJob.item_id, MediaItem.generation != MetadataJob.generation)
-            .exists()
-        )
-        await session.execute(
-            update(MetadataJob)
-            .where(MetadataJob.status == "pending", stale)
-            .values(status="cancelled", error="Superseded metadata generation")
-            .execution_options(synchronize_session=False)
-        )
-        eligible = or_(
-            (MetadataJob.status == "pending") & (MetadataJob.next_attempt_at <= now),
-            (MetadataJob.status == "running") & (MetadataJob.lease_until < now),
-        )
-        job = await session.scalar(select(MetadataJob).where(eligible).order_by(MetadataJob.next_attempt_at).limit(1))
+        pending = (MetadataJob.status == "pending") & (MetadataJob.next_attempt_at <= now)
+        expired = (MetadataJob.status == "running") & (MetadataJob.lease_until < now)
+        eligible = or_(pending, expired)
+        # Compare just the two queue heads. OR + ORDER BY sorts the entire backlog on SQLite.
+        order = (MetadataJob.manual.desc(), MetadataJob.next_attempt_at, MetadataJob.id)
+        head = select(MetadataJob.id).order_by(*order).limit(1).correlate(None)
+        candidates = [head.where(condition).scalar_subquery() for condition in (pending, expired)]
+        job = await session.scalar(select(MetadataJob).where(MetadataJob.id.in_(candidates)).order_by(*order).limit(1))
         if job is None:
             await session.commit()
             return None
@@ -325,7 +339,8 @@ async def _apply_downloaded(
                 raise MetadataConflict("Containing series changed while metadata was downloading")
         job = await session.get(MetadataJob, job_id)
         mode = getattr(job, "mode", "unlocked")
-        await _save_proposal(session, current, proposal, item.generation, item.revision, mode)
+        manual = bool(job and job.manual)
+        await _save_proposal(session, current, proposal, item.generation, item.revision, mode, manual=manual)
         if current.locked:
             current.metadata_status = "ready"
         if "order" not in (current.locked_fields or []) and proposal.children:
@@ -349,13 +364,17 @@ async def _apply_downloaded(
                     mode,
                     placeholders,
                     proposal.absolute_placements,
+                    manual=manual,
                 )
         if "order" not in (current.locked_fields or []) and proposal.collection:
             await _save_collection(session, current, proposal.collection, mode)
         await _save_artwork(session, current, assets, mode)
         if job:
             job.status, job.error, job.lease_until = "done", None, None
-            if proposal.artwork_errors:
+            if proposal.artwork_retry_at:
+                _postpone(job, ProviderPaused(proposal.artwork_retry_at))
+                current.metadata_status = "partial"
+            elif proposal.artwork_errors:
                 job.status = "pending" if job.attempts < 5 else "failed"
                 job.error = "; ".join(proposal.artwork_errors)[:500]
                 job.next_attempt_at = utcnow() + timedelta(seconds=min(3600, 60 * 2 ** min(job.attempts, 6)))
@@ -443,6 +462,14 @@ async def export_metadata_nfo(
     return written
 
 
+def _postpone(job: MetadataJob, pause: ProviderPaused) -> None:
+    job.status = "pending"
+    job.attempts = max(0, job.attempts - 1)
+    job.next_attempt_at = pause.retry_at
+    job.lease_until = None
+    job.error = str(pause)
+
+
 async def _record_failure(session_factory: Any, job_id: int, snapshot: MediaItem, error: Exception) -> None:
     async with session_factory() as session:
         job = await session.get(MetadataJob, job_id)
@@ -450,6 +477,10 @@ async def _record_failure(session_factory: Any, job_id: int, snapshot: MediaItem
         if not job:
             return
         stale = isinstance(error, MetadataConflict) or item is None or item.generation != snapshot.generation
+        if not stale and isinstance(error, ProviderPaused):
+            _postpone(job, error)
+            await session.commit()
+            return
         needs_match = isinstance(error, IdentificationRequired)
         job.status = (
             "cancelled"
@@ -465,7 +496,113 @@ async def _record_failure(session_factory: Any, job_id: int, snapshot: MediaItem
         job.next_attempt_at = utcnow() + timedelta(seconds=min(3600, 60 * 2 ** min(job.attempts, 6)))
         if item and not stale and job.mode != "export":
             item.metadata_status = "needs_identification" if needs_match else "error"
+            if needs_match:
+                data = item.provider_data or {}
+                item.provider_data = {**data, "unmatched_count": min(4, data.get("unmatched_count", 0) + 1)}
             if item.kind == "series":
                 item.hierarchy_complete = False
         await session.commit()
         logger.info("Metadata job %s: %s", job_id, job.error)
+
+
+def _same_image_job(job: EpisodeArtworkJob):
+    return (
+        EpisodeArtworkJob.item_id == job.item_id,
+        EpisodeArtworkJob.generation == job.generation,
+        EpisodeArtworkJob.revision == job.revision,
+        EpisodeArtworkJob.source == job.source,
+        EpisodeArtworkJob.mode == job.mode,
+    )
+
+
+async def _export_episode_image(job: EpisodeArtworkJob, session_factory: Any) -> None:
+    # Keep the export durable across cancellation and restart. Never delete a replacement job.
+    async with session_factory() as session:
+        current = await session.scalar(
+            select(MediaItem.id).where(
+                MediaItem.id == job.item_id, MediaItem.generation == job.generation, MediaItem.revision == job.revision
+            )
+        )
+    async with session_factory() as session:
+        try:
+            if current is not None:
+                async with asyncio.timeout(60):
+                    await export_metadata_nfo(job.item_id, session_factory, recursive=False)
+        except (OSError, ValueError) as error:
+            logger.warning("Cannot export episode NFO %s: %s", job.item_id, error)
+            await session.execute(
+                update(EpisodeArtworkJob)
+                .where(*_same_image_job(job))
+                .values(
+                    attempts=job.attempts + 1,
+                    next_attempt_at=utcnow() + timedelta(seconds=min(3600, 60 * 2 ** min(job.attempts, 6))),
+                )
+            )
+        else:
+            await session.execute(delete(EpisodeArtworkJob).where(*_same_image_job(job)))
+        await session.commit()
+
+
+async def _episode_image(job: EpisodeArtworkJob, session_factory: Any) -> None:
+    if job.mode == "export":
+        await _export_episode_image(job, session_factory)
+        return
+    pause = None
+    try:
+        asset = await _one_artwork(job.source, None, CachedHTTP(session_factory), episode=True)
+    except ProviderPaused as exc:
+        asset, pause = None, exc
+    except (ProviderUnavailable, ValueError, OSError, SyntaxError, Image.DecompressionBombError) as exc:
+        asset = None
+        logger.warning("Cannot fetch episode image %s: %s", job.item_id, exc)
+    async with session_factory() as session:
+        # Claim only after network I/O. A newer refresh may have replaced this request.
+        owned = await session.scalar(
+            update(EpisodeArtworkJob)
+            .where(*_same_image_job(job))
+            .values(attempts=EpisodeArtworkJob.attempts + 1)
+            .returning(EpisodeArtworkJob)
+        )
+        if owned is None:
+            return
+        item = await session.get(MediaItem, job.item_id, with_for_update=True)
+        if (
+            not item
+            or item.revision != job.revision
+            or item.generation != job.generation
+            or item.locked
+            or "backdrop" in item.locked_fields
+        ):
+            await session.delete(owned)
+        elif asset:
+            await _save_artwork(session, item, {"backdrop": asset}, job.mode)
+            if await session.scalar(select(Library.metadata_export_nfo).where(Library.id == item.metadata_library_id)):
+                # Commit the image and the remaining NFO work together.
+                owned.mode, owned.attempts, owned.next_attempt_at = "export", 0, utcnow()
+            else:
+                await session.delete(owned)
+        elif pause:
+            owned.attempts = job.attempts
+            owned.next_attempt_at = pause.retry_at
+        elif owned.attempts < 5:
+            owned.next_attempt_at = utcnow() + timedelta(seconds=60 * 2**job.attempts)
+        else:
+            await session.delete(owned)
+        await session.commit()
+
+
+async def process_episode_images(session_factory: Any = async_session_maker) -> int:
+    """Independent, bounded single-consumer queue. Unfinished downloads stay durable."""
+    async with session_factory() as session:
+        jobs = list(
+            await session.scalars(
+                select(EpisodeArtworkJob)
+                .where(EpisodeArtworkJob.next_attempt_at <= utcnow())
+                .order_by(EpisodeArtworkJob.manual.desc(), EpisodeArtworkJob.next_attempt_at, EpisodeArtworkJob.item_id)
+                .limit(3)
+            )
+        )
+    async with asyncio.TaskGroup() as group:
+        for job in jobs:
+            group.create_task(_episode_image(job, session_factory))
+    return len(jobs)
