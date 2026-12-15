@@ -118,7 +118,7 @@ async def identify_metadata(
         session, item_id, expected_revision, {"provider_ids": {provider: positive_id(provider_id)}}
     )
     item.provider_data = {**(item.provider_data or {}), "identification_source": provider}
-    return await enqueue_metadata(session, item)
+    return await enqueue_metadata(session, item, manual=True)
 
 
 async def refresh_metadata(
@@ -149,7 +149,7 @@ async def refresh_metadata(
         item = series
         item.generation += 1
         item.revision += 1
-    job = await enqueue_metadata(session, item)
+    job = await enqueue_metadata(session, item, manual=True)
     job.mode = mode
     job.recursive = recursive
     return job

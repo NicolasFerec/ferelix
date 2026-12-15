@@ -63,6 +63,8 @@ async def _save_proposal(
     generation: int,
     revision: int,
     mode: str = "unlocked",
+    *,
+    manual: bool = False,
 ) -> None:
     values = merge_proposal(item, proposal, mode)
     if item.locked and item.kind in {"series", "season", "collection"} and "order" not in (item.locked_fields or []):
@@ -89,6 +91,7 @@ async def _save_proposal(
             EpisodeArtworkJob(
                 item_id=item.id,
                 source=proposal.deferred_still,
+                manual=manual,
                 generation=item.generation,
                 revision=item.revision,
                 mode=mode,
@@ -106,6 +109,8 @@ async def _save_children(
     mode: str = "unlocked",
     placeholders: list[MediaItem] | None = None,
     placements: dict[int, tuple[int, int]] | None = None,
+    *,
+    manual: bool = False,
 ) -> None:
     if "order" in (parent.locked_fields or []):
         return
@@ -154,10 +159,10 @@ async def _save_children(
             session.add(match)
             await session.flush()
             existing.append(match)
-        await _save_proposal(session, match, child, match.generation, match.revision, mode)
+        await _save_proposal(session, match, child, match.generation, match.revision, mode, manual=manual)
         await _save_artwork(session, match, child.prepared_artwork, mode)
         if child.children:
-            await _save_children(session, match, child, series_id, mode, placeholders, placements)
+            await _save_children(session, match, child, series_id, mode, placeholders, placements, manual=manual)
 
 
 async def _adopt_absolute(

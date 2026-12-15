@@ -11,7 +11,7 @@ from .http import utcnow
 
 
 async def enqueue_metadata(
-    session: AsyncSession, item: MediaItem, force: bool = False, mode: str = "unlocked"
+    session: AsyncSession, item: MediaItem, force: bool = False, mode: str = "unlocked", *, manual: bool = False
 ) -> MetadataJob:
     await session.flush()
     if force:
@@ -38,7 +38,13 @@ async def enqueue_metadata(
             .values(status="cancelled", error="Superseded metadata generation")
         )
     job = MetadataJob(
-        item_id=item.id, generation=item.generation, mode=mode, status="pending", attempts=0, next_attempt_at=utcnow()
+        item_id=item.id,
+        generation=item.generation,
+        mode=mode,
+        manual=manual,
+        status="pending",
+        attempts=0,
+        next_attempt_at=utcnow(),
     )
     if mode != "export":
         item.metadata_status = "pending"

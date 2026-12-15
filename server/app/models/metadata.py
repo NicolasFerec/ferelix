@@ -88,6 +88,7 @@ class MetadataJob(Base):
     status: Mapped[str] = mapped_column(String, default="pending", index=True)
     mode: Mapped[str] = mapped_column(String, default="unlocked", server_default="unlocked")
     recursive: Mapped[bool | None] = mapped_column(Boolean)
+    manual: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), index=True)
     lease_until: Mapped[datetime | None] = mapped_column(DateTime)
@@ -232,5 +233,15 @@ class EpisodeArtworkJob(Base):
     generation: Mapped[int]
     revision: Mapped[int]
     mode: Mapped[str]
+    manual: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     attempts: Mapped[int] = mapped_column(default=0)
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), index=True)
+
+
+Index(
+    "ix_episode_artwork_queue",
+    EpisodeArtworkJob.manual.desc(),
+    EpisodeArtworkJob.next_attempt_at,
+    EpisodeArtworkJob.item_id,
+)
+Index("ix_metadata_queue", MetadataJob.status, MetadataJob.manual.desc(), MetadataJob.next_attempt_at, MetadataJob.id)

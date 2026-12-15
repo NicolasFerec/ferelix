@@ -116,13 +116,14 @@ class ClaimedMetadata:
 async def _claim(session_factory: Any) -> ClaimedMetadata | None:
     async with session_factory() as session:
         now = utcnow()
-        eligible = or_(
-            (MetadataJob.status == "pending") & (MetadataJob.next_attempt_at <= now),
-            (MetadataJob.status == "running") & (MetadataJob.lease_until < now),
-        )
-        job = await session.scalar(
-            select(MetadataJob).where(eligible).order_by(MetadataJob.next_attempt_at, MetadataJob.id).limit(1)
-        )
+        pending = (MetadataJob.status == "pending") & (MetadataJob.next_attempt_at <= now)
+        expired = (MetadataJob.status == "running") & (MetadataJob.lease_until < now)
+        eligible = or_(pending, expired)
+        # Compare just the two queue heads. OR + ORDER BY sorts the entire backlog on SQLite.
+        order = (MetadataJob.manual.desc(), MetadataJob.next_attempt_at, MetadataJob.id)
+        head = select(MetadataJob.id).order_by(*order).limit(1).correlate(None)
+        candidates = [head.where(condition).scalar_subquery() for condition in (pending, expired)]
+        job = await session.scalar(select(MetadataJob).where(MetadataJob.id.in_(candidates)).order_by(*order).limit(1))
         if job is None:
             await session.commit()
             return None
@@ -329,7 +330,8 @@ async def _apply_downloaded(
                 raise MetadataConflict("Containing series changed while metadata was downloading")
         job = await session.get(MetadataJob, job_id)
         mode = getattr(job, "mode", "unlocked")
-        await _save_proposal(session, current, proposal, item.generation, item.revision, mode)
+        manual = bool(job and job.manual)
+        await _save_proposal(session, current, proposal, item.generation, item.revision, mode, manual=manual)
         if current.locked:
             current.metadata_status = "ready"
         if "order" not in (current.locked_fields or []) and proposal.children:
@@ -353,6 +355,7 @@ async def _apply_downloaded(
                     mode,
                     placeholders,
                     proposal.absolute_placements,
+                    manual=manual,
                 )
         if "order" not in (current.locked_fields or []) and proposal.collection:
             await _save_collection(session, current, proposal.collection, mode)
@@ -522,6 +525,7 @@ async def _episode_image(job: EpisodeArtworkJob, session_factory: Any) -> None:
                         revision=item.revision,
                         mode=job.mode,
                         source=job.source,
+                        manual=job.manual,
                         attempts=job.attempts + 1,
                         next_attempt_at=utcnow() + timedelta(seconds=60 * 2**job.attempts),
                     )
@@ -538,7 +542,7 @@ async def process_episode_images(session_factory: Any = async_session_maker) -> 
             await session.scalars(
                 select(EpisodeArtworkJob)
                 .where(EpisodeArtworkJob.next_attempt_at <= utcnow())
-                .order_by(EpisodeArtworkJob.next_attempt_at, EpisodeArtworkJob.item_id)
+                .order_by(EpisodeArtworkJob.manual.desc(), EpisodeArtworkJob.next_attempt_at, EpisodeArtworkJob.item_id)
                 .limit(3)
             )
         )

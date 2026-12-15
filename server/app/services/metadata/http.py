@@ -76,43 +76,47 @@ def download(url: str, headers: dict[str, str] | None = None, maximum: int = 20_
 
 
 class RequestGate:
-    """Space uncached requests, including concurrent searches and background workers."""
+    """Share a server-requested pause across callers on the same event loop."""
 
     def __init__(self) -> None:
-        self.lock = asyncio.Lock()
         self.next_request = 0.0
 
     async def wait(self) -> None:
-        async with self.lock:
-            while (delay := self.next_request - time.monotonic()) > 0:
-                await asyncio.sleep(delay)
-            self.next_request = time.monotonic() + 0.125
+        while (delay := self.next_request - time.monotonic()) > 0:
+            await asyncio.sleep(delay)
 
     def throttle(self, header: str | None) -> None:
         try:
-            delay = int(header or "60")
+            delay = int(header or "1")
         except ValueError:
             try:
-                delay = int(parsedate_to_datetime(header or "").timestamp() - time.time()) + 1
-            except TypeError, ValueError, OverflowError:
-                delay = 60
+                delay = parsedate_to_datetime(header or "").timestamp() - time.time()
+            except TypeError, ValueError, OverflowError, OSError:
+                delay = 1
         self.next_request = max(self.next_request, time.monotonic() + max(1, delay))
 
 
-_tmdb = RequestGate()
+_tmdb = {host: RequestGate() for host in ("api.themoviedb.org", "image.tmdb.org")}
 
 
 async def paced_download(fetch: Callable[..., bytes], url: str, *args: Any) -> bytes:
-    limited = urlparse(url).hostname in {"api.themoviedb.org", "image.tmdb.org"}
-    if limited:
-        await _tmdb.wait()
-    try:
+    gate = _tmdb.get(urlparse(url).hostname or "")
+    if gate is None:
         return await asyncio.to_thread(fetch, url, *args)
-    except ProviderUnavailable as error:
-        cause = error.__cause__
-        if limited and isinstance(cause, HTTPError) and cause.code == 429:
-            _tmdb.throttle(cause.headers.get("Retry-After") if cause.headers else None)
-        raise
+    retried = False
+    while True:
+        await gate.wait()
+        try:
+            return await asyncio.to_thread(fetch, url, *args)
+        except ProviderUnavailable as error:
+            cause = error.__cause__
+            if not isinstance(cause, HTTPError) or cause.code != 429:
+                raise
+            gate.throttle(cause.headers.get("Retry-After") if cause.headers else None)
+            # Leave long waits and repeated refusals to the persistent job retry policy.
+            if retried or gate.next_request - time.monotonic() > 10:
+                raise
+            retried = True
 
 
 class CachedHTTP:

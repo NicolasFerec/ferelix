@@ -4,6 +4,7 @@ import asyncio
 import threading
 from datetime import timedelta
 from email.message import Message
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from urllib.error import HTTPError
 
@@ -15,7 +16,7 @@ from app.models import Artwork, Library, MediaFile, MediaItem, MediaItemFile, Me
 from app.models.metadata import EpisodeArtworkJob
 from app.services import metadata_jobs, scan_workers, thumbnails
 from app.services.item_catalogue import item_cards
-from app.services.metadata import engine, http
+from app.services.metadata import editor, engine, http, queue
 from app.services.metadata.http import utcnow
 from app.services.metadata.types import ProviderUnavailable
 
@@ -201,7 +202,7 @@ async def test_refresh_cutoffs(db_session, monkeypatch, test_library):
 
 async def test_tmdb_429_pauses_shared_gate(monkeypatch):
     gate = http.RequestGate()
-    monkeypatch.setattr(http, "_tmdb", gate)
+    monkeypatch.setitem(http._tmdb, "api.themoviedb.org", gate)
 
     def fetch(url):
         headers = Message()
@@ -211,3 +212,68 @@ async def test_tmdb_429_pauses_shared_gate(monkeypatch):
     with pytest.raises(ProviderUnavailable):
         await http.paced_download(fetch, "https://api.themoviedb.org/3/movie/1")
     assert 40 < gate.next_request - http.time.monotonic() <= 42
+    assert await http.paced_download(lambda _: b"ok", "https://image.tmdb.org/image") == b"ok"
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "delay"), [("3", 3), ("bad", 1), ("0", 1), (None, 1), ("Thu, 01 Jan 1970 00:00:04 GMT", 4)]
+)
+async def test_tmdb_only_waits_on_429(monkeypatch, retry_after, delay):
+    now = 0
+    calls = []
+    url = "https://api.themoviedb.org/3/movie/1"
+    monkeypatch.setitem(http._tmdb, "api.themoviedb.org", http.RequestGate())
+    monkeypatch.setattr(http, "time", SimpleNamespace(monotonic=lambda: now, time=lambda: now))
+
+    async def sleep(seconds):
+        nonlocal now
+        await asyncio.sleep(0)
+        now += seconds
+
+    monkeypatch.setattr(http, "asyncio", SimpleNamespace(sleep=sleep, to_thread=asyncio.to_thread))
+
+    def fetch(url):
+        calls.append(now)
+        if len(calls) == 2:
+            headers = Message()
+            if retry_after:
+                headers["Retry-After"] = retry_after
+            raise ProviderUnavailable("busy") from HTTPError(url, 429, "", headers, None)
+        return b"ok"
+
+    for _ in range(3):
+        assert await http.paced_download(fetch, url) == b"ok"
+    assert calls == [0, 0, delay, delay]
+
+
+async def test_manual_refresh_priority_survives_queue_and_respects_due_time(db_session):
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    first, second, third, fourth = [MediaItem(title=str(i), kind="movie") for i in range(4)]
+    db_session.add_all([first, second, third, fourth])
+    await db_session.flush()
+    background = await queue.enqueue_metadata(db_session, first, force=True)
+    delayed = await editor.refresh_metadata(db_session, second.id, second.revision)
+    delayed.next_attempt_at = utcnow() + timedelta(hours=1)
+    manual = await editor.refresh_metadata(db_session, third.id, third.revision, mode="missing")
+    identified = await editor.identify_metadata(db_session, fourth.id, fourth.revision, "tmdb", "27")
+    await db_session.commit()
+    for expected in [manual, identified, background]:
+        claimed = await engine._claim(factory)
+        assert claimed and claimed.id == expected.id
+    assert await engine._claim(factory) is None
+
+
+async def test_manual_still_overtakes_pending_images(db_session, monkeypatch):
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    for i in range(4):
+        item = MediaItem(title=str(i), kind="episode")
+        db_session.add(item)
+        await db_session.flush()
+        db_session.add(
+            EpisodeArtworkJob(item_id=item.id, generation=0, revision=0, source=str(i), mode="unlocked", manual=i == 3)
+        )
+    await db_session.commit()
+    run = AsyncMock()
+    monkeypatch.setattr(engine, "_episode_image", run)
+    assert await engine.process_episode_images(factory) == 3
+    assert [call.args[0].source for call in run.call_args_list] == ["3", "0", "1"]
