@@ -571,14 +571,6 @@ export const metadata = {
             });
         return data;
     },
-    async jobs(status?: string, skip = 0, limit = 49, signal?: AbortSignal): Promise<MetadataJob[]> {
-        const { data, error } = await client.GET("/api/v1/dashboard/metadata/jobs", {
-            signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
-            params: { query: { status, skip, limit } },
-        });
-        if (error || !data) throw new Error(apiErrorMessage(error, "Failed to load metadata jobs"));
-        return data;
-    },
 };
 
 // Export media-related functions
@@ -977,8 +969,8 @@ export const jobs = {
     /**
      * Get all scheduled jobs (admin only)
      */
-    async getJobs(): Promise<Job[]> {
-        const { data, error } = await client.GET("/api/v1/dashboard/jobs");
+    async getJobs(signal?: AbortSignal): Promise<Job[]> {
+        const { data, error } = await client.GET("/api/v1/dashboard/jobs", { signal });
         if (error || !data) {
             throw new Error("Failed to get jobs");
         }
@@ -988,8 +980,11 @@ export const jobs = {
     /**
      * Get job execution history (admin only)
      */
-    async getJobHistory(): Promise<JobExecution[]> {
-        const { data, error } = await client.GET("/api/v1/dashboard/jobs/history");
+    async getJobHistory(before: number | undefined, limit: number, signal?: AbortSignal): Promise<JobExecution[]> {
+        const { data, error } = await client.GET("/api/v1/dashboard/jobs/history", {
+            params: { query: { before, limit } },
+            signal,
+        });
         if (error || !data) {
             throw new Error("Failed to get job history");
         }

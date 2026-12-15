@@ -339,8 +339,8 @@
         }
     },
     "jobs": {
-        "title": "Scheduled Jobs",
         "scheduled": "Scheduled Jobs",
+        "historyPage": "Page {page}",
         "history": "Job History",
         "name": "Name",
         "typeLabel": "Type",
@@ -662,20 +662,6 @@
         "standard": "Standard",
         "anime": "Anime",
         "exportNfo": "Export NFO metadata beside media files",
-        "jobs": "Metadata jobs",
-        "jobsFailed": "Could not load metadata jobs.",
-        "allJobs": "All statuses",
-        "noJobs": "No metadata jobs match this filter.",
-        "jobItem": "Title #{id}",
-        "attempts": "Attempts: {count}",
-        "jobStatus": {
-            "pending": "Pending",
-            "running": "Running",
-            "failed": "Failed",
-            "cancelled": "Cancelled",
-            "needs_identification": "Needs identification",
-            "done": "Completed"
-        },
         "fields": {
             "title": "Title",
             "original_title": "Original title",

@@ -1165,10 +1165,7 @@ export interface paths {
         };
         /**
          * Get Job History Endpoint
-         * @description Get recent job execution history (admin only).
-         *
-         *     Returns:
-         *         List of job execution records (most recent first)
+         * @description Get recent executions newest first, optionally before an exclusive execution ID.
          */
         get: operations["get_job_history_endpoint_api_v1_dashboard_jobs_history_get"];
         put?: never;
@@ -2546,6 +2543,8 @@ export interface components {
          * @description Schema for job execution history.
          */
         JobExecutionSchema: {
+            /** Execution Id */
+            execution_id: number;
             /** Job Id */
             job_id: string;
             /** Job Name */
@@ -5798,6 +5797,8 @@ export interface operations {
     get_job_history_endpoint_api_v1_dashboard_jobs_history_get: {
         parameters: {
             query?: {
+                before?: number | null;
+                limit?: number;
                 api_key?: string | null;
             };
             header?: never;

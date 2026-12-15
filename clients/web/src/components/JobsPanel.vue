@@ -1,20 +1,27 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { jobs as jobsApi } from "@/api/client";
+import { type Job, type JobExecution, jobs as jobsApi } from "@/api/client";
 import { useToast } from "@/composables/useToast";
 import DashboardTable from "./DashboardTable.vue";
 
 const { t, locale } = useI18n();
 const toast = useToast();
 
-const jobs = ref([]);
-const jobHistory = ref([]);
+const jobs = ref<Job[]>([]);
+const jobHistory = ref<JobExecution[]>([]);
+const pageSize = 20;
+const cursors = ref<number[]>([]);
+const hasNext = ref(false);
+const changingPage = ref(false);
+let request: AbortController | undefined;
+let pollTimer: ReturnType<typeof setTimeout>;
+let disposed = false;
 const loading = ref(false);
 const error = ref("");
 const triggeringJobs = ref(new Set());
 const cancellingJobs = ref(new Set());
-let pollInterval = null;
+
 
 // Date formatter using browser's Intl API
 function formatDate(dateString) {
@@ -210,73 +217,57 @@ function removeCancelling(jobId) {
   cancellingJobs.value = next;
 }
 
-async function loadJobs(showLoading = true) {
-  if (showLoading) {
-    loading.value = true;
-  }
+async function refresh(target = cursors.value, initial = false) {
+  if (disposed) return;
+  clearTimeout(pollTimer);
+  request?.abort();
+  const controller = new AbortController();
+  request = controller;
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
+  loading.value = initial;
+  changingPage.value = target !== cursors.value;
   error.value = "";
   try {
-    jobs.value = await jobsApi.getJobs();
-  } catch (err) {
-    console.error("Failed to load jobs:", err);
-    error.value = err.data?.detail || t("jobs.loadFailed");
+    // Older pages stay anchored even when new executions arrive.
+    const readHistory = initial || changingPage.value || !target.length ||
+      jobHistory.value.some(record => record.status === "running");
+    const [scheduled, records] = await Promise.all([
+      jobsApi.getJobs(signal),
+      readHistory ? jobsApi.getJobHistory(target.at(-1), pageSize + 1, signal) : undefined,
+    ]);
+    if (controller.signal.aborted) return;
+    jobs.value = scheduled;
+    if (records) {
+      // The bounded server history may have rolled over or been reset.
+      if (target.length && !records.length) {
+        void refresh([]);
+        return;
+      }
+      cursors.value = target;
+      jobHistory.value = records.slice(0, pageSize);
+      hasNext.value = records.length > pageSize;
+    }
+  } catch {
+    if (!controller.signal.aborted) error.value = t("jobs.loadFailed");
   } finally {
-    if (showLoading) {
+    if (!controller.signal.aborted) {
       loading.value = false;
+      changingPage.value = false;
+      const active = jobs.value.some(job => job.status === "running") ||
+        jobHistory.value.some(record => record.status === "running");
+      if (!document.hidden) pollTimer = setTimeout(() => refresh(), active ? 2000 : 10000);
     }
   }
 }
 
-async function loadJobHistory(showLoading = true) {
-  if (showLoading) {
-    loading.value = true;
-  }
-  error.value = "";
-  try {
-    jobHistory.value = await jobsApi.getJobHistory();
-  } catch (err) {
-    console.error("Failed to load job history:", err);
-    // Don't set error for history failures, just log
-  } finally {
-    if (showLoading) {
-      loading.value = false;
-    }
-  }
+function nextPage() {
+  const last = jobHistory.value.at(-1);
+  if (last && hasNext.value) void refresh([...cursors.value, last.execution_id]);
 }
 
-async function loadAll(showLoading = true) {
-  if (showLoading) {
-    loading.value = true;
-  }
-  error.value = "";
-  try {
-    await Promise.all([loadJobs(false), loadJobHistory(false)]);
-  } catch (err) {
-    console.error("Failed to load data:", err);
-    error.value = err.data?.detail || t("jobs.loadFailed");
-  } finally {
-    if (showLoading) {
-      loading.value = false;
-    }
-  }
-}
-
-function startPolling() {
-  // Poll every 2 seconds for job updates
-  if (pollInterval) {
-    return;
-  }
-  pollInterval = setInterval(() => {
-    loadJobs(false); // Don't show loading spinner on polling updates
-    loadJobHistory(false);
-  }, 2000);
-}
-
-function stopPolling() {
-  if (pollInterval) {
-    clearInterval(pollInterval);
-    pollInterval = null;
-  }
+function visibilityChanged() {
+  if (document.hidden) clearTimeout(pollTimer);
+  else void refresh();
 }
 
 async function triggerJob(jobId) {
@@ -284,8 +275,7 @@ async function triggerJob(jobId) {
 
   try {
     await jobsApi.triggerJob(jobId);
-    // Reload jobs to get updated status
-    await loadJobs();
+    await refresh();
     toast.success(t("jobs.triggerSuccess"));
   } catch (err) {
     console.error("Failed to trigger job:", err);
@@ -300,8 +290,7 @@ async function cancelJob(jobId) {
 
   try {
     await jobsApi.cancelJob(jobId);
-    // Reload jobs to get updated status
-    await loadJobs();
+    await refresh();
     toast.success(t("jobs.cancelSuccess"));
   } catch (err) {
     console.error("Failed to cancel job:", err);
@@ -312,19 +301,22 @@ async function cancelJob(jobId) {
 }
 
 onMounted(() => {
-  loadAll();
-  startPolling();
+  void refresh([], true);
+  document.addEventListener("visibilitychange", visibilityChanged);
 });
 
 onBeforeUnmount(() => {
-  stopPolling();
+  disposed = true;
+  clearTimeout(pollTimer);
+  request?.abort();
+  document.removeEventListener("visibilitychange", visibilityChanged);
 });
 </script>
 
 <template>
   <div class="jobs-panel">
     <div class="flex justify-between items-center mb-6">
-      <h2 class="page-heading">{{ $t('jobs.title') }}</h2>
+      <h2 class="page-heading">{{ $t('dashboard.jobs') }}</h2>
     </div>
 
     <!-- Loading state -->
@@ -336,7 +328,7 @@ onBeforeUnmount(() => {
     <div v-else-if="error" class="text-center text-red-400 py-12">
       <p>{{ error }}</p>
       <button type="button"
-        @click="loadAll()"
+        @click="refresh(cursors, true)"
         class="mt-4 px-4 py-2 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-md"
       >
         {{ $t('common.retry') }}
@@ -353,7 +345,7 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- Jobs table -->
-      <DashboardTable v-else>
+      <DashboardTable v-else scrollable>
           <thead class="bg-surface-raised">
             <tr>
               <th
@@ -420,18 +412,27 @@ onBeforeUnmount(() => {
 
     <!-- Job History Section -->
     <div>
-      <h3 class="text-xl font-semibold text-white mb-4">{{ $t('jobs.history') }}</h3>
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h3 class="text-xl font-semibold text-white">{{ $t('jobs.history') }}</h3>
+        <nav v-if="cursors.length || hasNext" class="flex items-center gap-3" :aria-label="$t('jobs.history')">
+          <button type="button" class="button-secondary" :disabled="changingPage || !cursors.length"
+            @click="refresh(cursors.slice(0, -1))">{{ $t('common.previous') }}</button>
+          <span class="text-sm text-muted" aria-live="polite">{{ $t('jobs.historyPage', { page: cursors.length + 1 }) }}</span>
+          <button type="button" class="button-secondary" :disabled="changingPage || !hasNext"
+            @click="nextPage">{{ $t('common.next') }}</button>
+        </nav>
+      </div>
 
       <!-- Empty state -->
       <div
-        v-if="jobHistory.length === 0"
+        v-if="!loading && jobHistory.length === 0"
         class="text-center text-gray-400 py-12 bg-surface rounded-lg"
       >
         <p>{{ $t('jobs.noHistory') }}</p>
       </div>
 
       <!-- History table -->
-      <DashboardTable v-else>
+      <DashboardTable v-else-if="jobHistory.length" scrollable>
           <thead class="bg-surface-raised">
             <tr>
               <th
@@ -467,7 +468,7 @@ onBeforeUnmount(() => {
             </tr>
           </thead>
           <tbody class="bg-surface divide-y divide-outline">
-            <tr v-for="record in jobHistory" :key="record.job_id" class="hover:bg-white/5">
+            <tr v-for="record in jobHistory" :key="record.execution_id" class="hover:bg-white/5">
               <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-white">
                 {{ getHistoryJobName(record) }}
               </td>
