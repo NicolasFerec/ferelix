@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { type MediaCardInfo, media } from "@/api/client";
-import { getMediaTitleInfo } from "@/services/mediaDisplay";
+import { type ItemCard, items as itemApi } from "@/api/client";
 
 const route = useRoute();
 const router = useRouter();
@@ -11,16 +10,19 @@ const input = ref<HTMLInputElement | null>(null);
 const trigger = ref<HTMLButtonElement | null>(null);
 const expanded = ref(false);
 const query = ref("");
-const items = ref<MediaCardInfo[]>([]);
+const items = ref<ItemCard[]>([]);
+const suggestions = computed(() => items.value.map(item => ({
+  id: item.id, title: item.title, year: item.year, poster: itemApi.artworkUrl(item.poster_url),
+})));
 const loading = ref(false);
 const failed = ref(false);
 const retry = ref(0);
-const term = computed(() => query.value.trim());
+const term = computed(() => query.value.trim().slice(0, 200));
 const resultsLocation = computed(() => ({ name: "search", query: term.value ? { q: term.value } : {} }));
 async function toggle() {
   expanded.value = !expanded.value;
   if (expanded.value) {
-    query.value = typeof route.query.q === "string" ? route.query.q : query.value;
+    query.value = typeof route.query.q === "string" ? route.query.q.trim().slice(0, 200) : query.value;
     await nextTick();
     input.value?.focus();
   }
@@ -55,7 +57,7 @@ watch([term, expanded, retry], ([value, open], _old, onCleanup) => {
   loading.value = !!value && open;
   const timer = value && open ? setTimeout(async () => {
     try {
-      const result = await media.search(value, 0, 5, controller.signal);
+      const result = await itemApi.list({ q: value, skip: 0, limit: 5 }, controller.signal);
       if (!controller.signal.aborted) items.value = result;
     } catch {
       if (!controller.signal.aborted) failed.value = true;
@@ -86,10 +88,11 @@ onUnmounted(() => document.removeEventListener("pointerdown", outside));
       <template v-else-if="items.length">
         <h2 class="px-2 pb-2 pt-4 text-xs font-medium text-muted">{{ $t('discovery.bestMatches') }}</h2>
         <ul>
-          <li v-for="item in items" :key="item.id">
-            <RouterLink data-search-result :to="{name:'media-detail', params:{id:item.id}, query:{returnTo:router.resolve(resultsLocation).fullPath}}" class="flex items-center gap-3 rounded-sm p-2 hover:bg-white/5 focus-visible:bg-white/5">
-              <img :src="media.getThumbnailUrl(item.id)" alt="" width="40" height="60" class="h-15 w-10 shrink-0 rounded-sm bg-background object-cover" />
-              <span class="min-w-0"><span class="block truncate text-sm font-medium text-white">{{ getMediaTitleInfo(item.file_name).title }}</span><span class="text-xs text-muted">{{ getMediaTitleInfo(item.file_name).year }}</span></span>
+          <li v-for="item in suggestions" :key="item.id">
+            <RouterLink data-search-result @click="close()" :to="{name:'item-detail', params:{id:item.id}, query:{returnTo:router.resolve(resultsLocation).fullPath}}" class="flex items-center gap-3 rounded-sm p-2 hover:bg-white/5 focus-visible:bg-white/5">
+              <img v-if="item.poster" :src="item.poster" alt="" width="40" height="60" class="h-15 w-10 shrink-0 rounded-sm bg-background object-cover" />
+              <span v-else aria-hidden="true" class="h-15 w-10 shrink-0 rounded-sm bg-background"></span>
+              <span class="min-w-0"><span class="block truncate text-sm font-medium text-white">{{ item.title }}</span><span class="text-xs text-muted">{{ item.year }}</span></span>
             </RouterLink>
           </li>
         </ul>
