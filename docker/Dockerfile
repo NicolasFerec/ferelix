@@ -1,10 +1,10 @@
 # =============================================================================
 # Stage 1: Build frontend
 # =============================================================================
-FROM node:26.13.0-slim AS frontend-builder
+FROM node:26.15.0-slim AS frontend-builder
 
 # Install pnpm
-RUN npm install --global --allow-scripts=pnpm pnpm@12.16.1
+RUN npm install --global --allow-scripts=pnpm pnpm@12.29.0
 
 WORKDIR /build
 
@@ -20,7 +20,7 @@ RUN pnpm build
 # =============================================================================
 # Stage 2: Build backend
 # =============================================================================
-FROM python:3.15.2-slim
+FROM python:3.15.3-slim
 
 # Set environment variables
 ENV PYTHONUNBUFFERED=1 \
@@ -42,7 +42,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install uv
-COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /uvx /bin/
 
 # Create app user and directories
 RUN useradd -m ferelix && \
