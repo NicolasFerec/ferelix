@@ -291,6 +291,17 @@ def series_certifications(rows: list[dict[str, Any]]) -> dict[str, str]:
 
 def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataProposal:  # ruff: ignore[complex-structure]
     result = MetadataProposal(kind)
+    if kind in ("movie", "series") and type(data.get("vote_count")) is int:
+        score = data.get("vote_average")
+        if data["vote_count"] == 0:
+            result.tmdb_score = 0
+        elif (
+            data["vote_count"] > 0
+            and isinstance(score, (float, int))
+            and not isinstance(score, bool)
+            and 0 < score <= 10
+        ):
+            result.tmdb_score = score
     if kind == "movie" and isinstance((data.get("release_dates") or {}).get("results"), list):
         result.certifications = movie_certifications(data["release_dates"]["results"])
     if kind == "series" and isinstance((data.get("content_ratings") or {}).get("results"), list):

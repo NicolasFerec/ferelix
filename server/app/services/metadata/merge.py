@@ -55,8 +55,15 @@ def merge_proposal(item: MediaItem, proposal: MetadataProposal, mode: str = "unl
             "provenance": proposal.provenance,
         },
     }
+    tmdb_id = proposal.fields.get("provider_ids", {}).get("tmdb")
+    if proposal.tmdb_score is not None and tmdb_id:
+        previous = values["provider_data"].get("tmdb_score", {})
+        if mode != "missing" or previous.get("tmdb") != tmdb_id:
+            if proposal.tmdb_score:
+                values["provider_data"]["tmdb_score"] = {"tmdb": tmdb_id, "value": proposal.tmdb_score}
+            else:
+                values["provider_data"].pop("tmdb_score", None)
     if proposal.certifications is not None:
-        tmdb_id = proposal.fields.get("provider_ids", {}).get("tmdb")
         key = f"{proposal.kind}_ratings"
         existing = values["provider_data"].get(key, {})
         ratings = proposal.certifications

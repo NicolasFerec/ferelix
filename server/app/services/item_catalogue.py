@@ -302,7 +302,9 @@ async def get_item_detail(session: AsyncSession, user_id: int, item_id: int) -> 
         )
         if regular:
             credits = detail_credits(item.series_id, regular) + credits
+    score = (item.provider_data or {}).get("tmdb_score", {})
     return ItemDetailSchema(
+        tmdb_score=score.get("value") if score.get("tmdb") == item.provider_ids.get("tmdb") else None,
         **cards[0].model_dump(),
         age_rating=item_age_rating(item),
         overview=item.overview,

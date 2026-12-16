@@ -8814,6 +8814,19 @@
             ],
             "title": "Age Rating"
           },
+          "tmdb_score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmdb Score"
+          },
           "in_watchlist": {
             "type": "boolean",
             "title": "In Watchlist",

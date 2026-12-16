@@ -149,6 +149,7 @@ class ItemCardSchema(BaseModel):
 
 class ItemDetailSchema(ItemCardSchema):
     age_rating: str | None = None
+    tmdb_score: float | None = Field(default=None, gt=0, le=10)
     in_watchlist: bool = False
     overview: str | None = None
     tagline: str | None = None

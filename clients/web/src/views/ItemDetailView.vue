@@ -191,7 +191,12 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                 </header>
                 <div class="flex flex-wrap items-center gap-3 text-sm text-muted">
                   <span v-if="item.age_rating" :title="ratingLabel" :aria-label="ratingLabel" class="rounded-sm border border-white/20 bg-black/50 px-1.5 py-0.5 text-xs font-semibold text-white">{{ item.age_rating }}</span>
-                  <time v-if="item.kind==='episode' && item.release_date" :datetime="item.release_date">{{ formatReleaseDate(item.release_date,locale) }}</time><span v-else-if="item.year">{{ item.year }}</span><span v-if="runtime">{{ runtime }}</span><span v-for="genre in item.genres" :key="label(genre)">{{ label(genre) }}</span></div>
+                  <time v-if="item.kind==='episode' && item.release_date" :datetime="item.release_date">{{ formatReleaseDate(item.release_date,locale) }}</time><span v-else-if="item.year">{{ item.year }}</span><span v-if="runtime">{{ runtime }}</span><span v-for="genre in item.genres" :key="label(genre)">{{ label(genre) }}</span>
+                  <span v-if="item.tmdb_score" class="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold text-white">
+                    <img src="/tmdb.svg" alt="TMDB" width="72" height="9" class="h-auto w-18" />
+                    <span>{{ item.tmdb_score.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }}<span class="text-xs font-normal text-muted">/10</span></span>
+                  </span>
+                </div>
                 <p v-if="item.tagline" class="text-base italic text-gray-300">{{ item.tagline }}</p>
                 <div class="flex flex-wrap items-start gap-3">
                   <RouterLink v-if="playable" :to="playLocation" class="button-primary"><svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="currentColor"><path d="M9 5v14l11-7z"/></svg>{{ playLabel }}</RouterLink>

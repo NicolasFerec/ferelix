@@ -2574,6 +2574,8 @@ export interface components {
             metadata_status: string;
             /** Age Rating */
             age_rating?: string | null;
+            /** Tmdb Score */
+            tmdb_score?: number | null;
             /**
              * In Watchlist
              * @default false
