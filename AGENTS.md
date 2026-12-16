@@ -7,7 +7,7 @@ Ferelix is a media server with FastAPI backend and Vue 3 frontend, featuring tra
 **Monorepo Structure**: `./server` (Python backend) + `./clients/web` (Vue 3 frontend)
 
 **Backend Stack** (`./server`):
-- FastAPI + Python 3.15.2 + SQLAlchemy (async) + Alembic migrations
+- FastAPI + Python 3.15.3 + SQLAlchemy (async) + Alembic migrations
 - Media processing: FFmpeg/ffprobe for metadata extraction and HLS transcoding
 - Streaming strategies: DirectPlay → DirectStream/Remux → Full Transcode
 - Key services: `StreamBuilder` (playback decisions), `PlaybackSessionService` (HLS job startup), `FFmpegTranscoder` (ffmpeg process coordination), `Scanner` (library indexing)
@@ -25,7 +25,7 @@ Ferelix is a media server with FastAPI backend and Vue 3 frontend, featuring tra
 ## Critical Workflows
 
 ### Commands: pnpm
-Run `nvm use` in each new shell before pnpm commands. `.nvmrc` pins Node.js 26.13.0 LTS; `.python-version` pins Python 3.15.2 for uv. Use uv 0.13.6 and pnpm 12.16.1, matching CI and Docker.
+Run `nvm use` in each new shell before pnpm commands. `.nvmrc` pins Node.js 26.15.0 LTS; `.python-version` pins Python 3.15.3 for uv. Use uv 0.13.15 and pnpm 12.29.0, matching CI and Docker.
 Root `package.json` exposes `pnpm bootstrap`, `pnpm dev`, `pnpm test`, `pnpm type-check`, and `pnpm build`. Run `pnpm run` to list commands. Component-specific checks use `pnpm test:server`, `pnpm test:web`, `pnpm type-check:server`, and `pnpm type-check:web`.
 - **Start development**: `pnpm dev` (runs migrations, then backend and frontend; loads optional environment files)
 - **Servers may already be running** from previous sessions - check before starting

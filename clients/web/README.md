@@ -11,7 +11,7 @@ Ferelix Web serves two purposes:
 
 ### Development
 
-Use Node.js 26.13.0 LTS (`nvm use` from the repository) and pnpm 12.16.1.
+Use Node.js 26.15.0 LTS (`nvm use` from the repository) and pnpm 12.29.0.
 
 ```bash
 # Install dependencies

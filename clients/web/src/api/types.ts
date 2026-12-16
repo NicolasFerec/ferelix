@@ -2125,19 +2125,28 @@ export interface components {
         };
         /** Body_upload_current_user_profile_image_api_v1_users_me_profile_image_put */
         Body_upload_current_user_profile_image_api_v1_users_me_profile_image_put: {
-            /** Image */
+            /**
+             * Image
+             * Format: binary
+             */
             image: string;
         };
         /** Body_upload_image_api_v1_dashboard_metadata_items__item_id__images__role__post */
         Body_upload_image_api_v1_dashboard_metadata_items__item_id__images__role__post: {
             /** Expected Revision */
             expected_revision: number;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_user_profile_image_api_v1_dashboard_users__user_id__profile_image_put */
         Body_upload_user_profile_image_api_v1_dashboard_users__user_id__profile_image_put: {
-            /** Image */
+            /**
+             * Image
+             * Format: binary
+             */
             image: string;
         };
         /** BulkWatchStateRequest */

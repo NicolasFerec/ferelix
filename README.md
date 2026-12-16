@@ -15,8 +15,8 @@ Run one API worker per installation. The process owns the scheduler, active FFmp
 
 ### Prerequisites
 
-- **Python 3.15.2** and **[uv](https://docs.astral.sh/uv/)** - For the backend server
-- **Node.js 26.13.0 LTS** and **pnpm** (version pinned in the root `package.json`)
+- **Python 3.15.3** and **[uv](https://docs.astral.sh/uv/)** - For the backend server
+- **Node.js 26.15.0 LTS** and **pnpm** (version pinned in the root `package.json`)
 - **ffmpeg** - For video metadata extraction and generated HLS playback
 
 ### Install Dependencies
@@ -120,7 +120,7 @@ See [LICENSE](./LICENSE) for details.
 
 ## Daily development
 
-From the repository root, run `pnpm bootstrap` once to install Python and web dependencies, then `pnpm dev` to start both servers. Node.js 26.13.0 LTS is required. Stop both servers with Ctrl+C; if either server fails, the other is stopped too. Occupied ports are reported before migrations run.
+From the repository root, run `pnpm bootstrap` once to install Python and web dependencies, then `pnpm dev` to start both servers. Node.js 26.15.0 LTS is required. Stop both servers with Ctrl+C; if either server fails, the other is stopped too. Occupied ports are reported before migrations run.
 
 The launcher loads optional `.env` and `.env.local` files from the root and each component directory. Component values override root values; exported shell variables take precedence. Vite also loads its usual mode-specific environment files.
 
@@ -142,7 +142,7 @@ When HDR10 or HLG video is re-encoded to 8-bit output, FFmpeg converts it to SDR
 
 ### Dependency compatibility
 
-TypeScript stays on `~5.9.3`: the current Vue language tools cannot run with TypeScript 7, and `openapi-typescript` requires TypeScript 5. All other direct dependencies were refreshed to their latest stable releases on 2026-11-01. pnpm is pinned to 12.16.1 in both packages and Docker. The web pnpm settings allow the exact same-day releases selected in this refresh while preserving the release-age check for other versions.
+TypeScript stays on `~5.9.3` because `openapi-typescript` 7.13 requires TypeScript 5 and `vue-tsc` 3.4.1 cannot load the TypeScript 7 compiler. When upgrading, run both `pnpm type-check:web` and `pnpm --dir clients/web generate-api-types`.
 
 ### Authentication and local storage
 
@@ -152,10 +152,10 @@ Set `SECRET_KEY` to manage the signing key yourself. Otherwise Ferelix generates
 
 Profile images are stored in `/config/images/profile` in Docker and `server/images/profile` for local development. `FERELIX_PROFILE_IMAGE_DIR` overrides this location.
 
-The web lockfile also refreshes transitive dependencies. `pnpm-workspace.yaml` overrides `glob` and `minimatch` to patched releases; `clients/web/patches/@redocly__openapi-core@1.34.22.patch` adapts Redocly's minimatch import so OpenAPI generation remains compatible. A regression test exercises URL-header matching through this patched code. Remove the patch when the generator supports the maintained dependency directly.
+The web lockfile also refreshes transitive dependencies. `pnpm-workspace.yaml` overrides `glob` and `minimatch` to patched releases; `clients/web/patches/@redocly__openapi-core@1.34.25.patch` adapts Redocly's minimatch import so OpenAPI generation remains compatible. A regression test exercises URL-header matching through this patched code. Remove the patch when the generator supports the maintained dependency directly.
 
 ### Runtime versions
 
-The project uses Python 3.15.2, Node.js 26.13.0 LTS, uv 0.13.6 and pnpm 12.16.1. Root and backend `.python-version` files select Python for uv; `.nvmrc` selects Node for nvm and CI. Docker uses the same pinned versions.
+The project uses Python 3.15.3, Node.js 26.15.0 LTS, uv 0.13.15 and pnpm 12.29.0. Root and backend `.python-version` files select Python for uv; `.nvmrc` selects Node for nvm and CI. Docker uses the same pinned versions.
 
 Before working in a new terminal, run `nvm use` from the repository, then `pnpm bootstrap` and `pnpm dev`. If the selected Node version is missing, run `nvm install` first. Python is installed automatically by uv when needed. The OS Python and nvm default for other repositories are not changed.
