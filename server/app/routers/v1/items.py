@@ -5,14 +5,16 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from sqlalchemy import String, case, cast, func, or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database import get_session
 from app.dependencies import get_current_active_user
 from app.models import Artwork, MediaItem, MediaItemFile, User
 from app.models.metadata import ItemCardSchema, ItemDetailSchema, ItemKind
 from app.services.item_catalogue import get_item_detail, item_cards, require_item, visible_item_filter
-from app.services.metadata import artwork_path
+from app.services.metadata import ProviderUnavailable, artwork_path
+from app.services.metadata.engine import load_portrait
+from app.services.metadata.portraits import portrait_key, portrait_source
 
 router = APIRouter(prefix="/api/v1/items", tags=["items"])
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -103,3 +105,19 @@ async def item_image(item_id: int, role: str, session: Session, _user: CurrentUs
     if not path.is_file():
         raise HTTPException(404, "Artwork file is unavailable")
     return FileResponse(path, headers={"Cache-Control": "private, max-age=86400", "ETag": f'"{artwork.sha256}"'})
+
+
+@router.get("/{item_id}/portraits/{key}")
+async def item_portrait(item_id: int, key: str, session: Session, _user: CurrentUser) -> FileResponse:
+    item = await require_item(session, item_id)
+    for credit in item.credits:
+        source = portrait_source(credit.get("portrait"))
+        if source and portrait_key(source) == key:
+            factory = async_sessionmaker(session.bind, expire_on_commit=False)
+            await session.commit()
+            try:
+                path, digest = await load_portrait(source, factory)
+            except ProviderUnavailable as error:
+                raise HTTPException(503, "Portrait unavailable") from error
+            return FileResponse(path, headers={"Cache-Control": "private, max-age=86400", "ETag": f'"{digest}"'})
+    raise HTTPException(404, "Portrait not found")

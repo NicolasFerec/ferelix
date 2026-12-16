@@ -674,6 +674,8 @@
         "images": "Artwork",
         "poster": "Poster",
         "backdrop": "Backdrop",
+        "cast": "Cast",
+        "crew": "Crew",
         "credits": "Cast and crew",
         "conflict": "This title changed elsewhere. Reload its current metadata before making another change.",
         "failed": "The metadata operation failed. Please try again.",

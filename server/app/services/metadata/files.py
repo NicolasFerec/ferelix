@@ -13,6 +13,7 @@ from PIL import Image, ImageOps
 
 from app.services.image_cache import reuse_image
 
+from .portraits import portrait_source
 from .types import LOCKABLE_FIELDS, MetadataProposal, parse_date
 
 _NFO_FIELDS = {
@@ -48,9 +49,14 @@ _LOCK_EXPORT = {
 }
 
 
-def _read_credits(root: ET.Element) -> list[dict[str, str]]:
+def _read_credits(root: ET.Element) -> list[dict[str, Any]]:
     credits = [
-        {"name": node.findtext("name") or "", "role": node.findtext("role") or "", "department": "Acting"}
+        {
+            "name": node.findtext("name") or "",
+            "role": node.findtext("role") or "",
+            "department": "Acting",
+            "portrait": portrait_source(node.findtext("thumb")),
+        }
         for node in root.findall("actor")
         if node.findtext("name")
     ]
@@ -176,6 +182,8 @@ def export_nfo(item: Any, path: Path, artwork: dict[str, str] | None = None) -> 
             actor = ET.SubElement(root, "actor")
             ET.SubElement(actor, "name").text = credit.get("name", "")
             ET.SubElement(actor, "role").text = role or ""
+            if portrait := portrait_source(credit.get("portrait")):
+                ET.SubElement(actor, "thumb").text = portrait
     ET.SubElement(root, "lockdata").text = str(bool(item.locked)).lower()
     ET.SubElement(root, "lockedfields").text = "|".join(
         str(_LOCK_EXPORT.get(name, name)) for name in sorted(item.locked_fields or [])

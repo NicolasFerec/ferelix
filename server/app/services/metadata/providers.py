@@ -15,6 +15,7 @@ from urllib.parse import urlencode
 from .credentials import tmdb_token
 from .files import parse_xml
 from .http import CachedHTTP, download
+from .portraits import portrait_source
 from .types import (
     IdentificationRequired,
     MatchCandidate,
@@ -275,16 +276,23 @@ def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataPropo
             fields[key] = data[key]
     if "keywords" in data:
         fields["keywords"] = data["keywords"].get("keywords", data["keywords"].get("results", []))
-    if "credits" in data:
+    if "credits" in data or data.get("guest_stars"):
+        credits = data.get("credits") or {}
+        cast = credits.get("cast") or data.get("guest_stars") or []
         fields["credits"] = [
             {
                 "id": row.get("id"),
                 "name": row.get("name"),
-                "role": row.get("character") or row.get("job"),
-                "department": row.get("department"),
+                "role": row.get("character") if group == "cast" else row.get("job"),
+                "department": "Acting" if group == "cast" else row.get("department"),
+                "group": group,
                 "source": "tmdb",
+                "portrait": portrait_source(image_url(row.get("profile_path"), size="w185"))
+                if group == "cast"
+                else None,
             }
-            for row in [*data["credits"].get("cast", [])[:50], *data["credits"].get("crew", [])[:50]]
+            for group, people in (("cast", cast), ("crew", credits.get("crew") or []))
+            for row in people[:50]
         ]
     if "production_companies" in data:
         fields["studios"] = [{"id": row["id"], "name": row["name"]} for row in data["production_companies"]]
@@ -469,13 +477,21 @@ class AniDB:
                 "name": actor.text or "",
                 "role": character.findtext("name"),
                 "department": "Acting",
+                "group": "cast",
+                "portrait": portrait_source(f"https://cdn.anidb.net/images/main/{actor.get('picture')}"),
                 "source": "anidb",
             }
             for character in root.findall("characters/character")
             for actor in character.findall("seiyuu")
         ]
         credits.extend(
-            {"id": creator.get("id"), "name": creator.text or "", "role": creator.get("type"), "source": "anidb"}
+            {
+                "id": creator.get("id"),
+                "name": creator.text or "",
+                "role": creator.get("type"),
+                "group": "crew",
+                "source": "anidb",
+            }
             for creator in root.findall("creators/name")
         )
         if credits:

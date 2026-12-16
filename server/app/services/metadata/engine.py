@@ -81,6 +81,21 @@ async def _one_artwork(
     return location, digest, source
 
 
+# Limit concurrent image decodes separately from library scans. Equal URLs
+# share a lock so a second viewer reuses the first viewer's cached WebP.
+_portrait_slots = asyncio.Semaphore(4)
+_portrait_locks = [asyncio.Lock() for _ in range(32)]
+
+
+async def load_portrait(source: str, session_factory: Any) -> tuple[Path, str]:
+    async with _portrait_locks[hash(source) % len(_portrait_locks)], _portrait_slots:
+        try:
+            location, digest, _ = await _one_artwork(source, None, CachedHTTP(session_factory))
+        except (OSError, ValueError, Image.DecompressionBombError) as error:
+            raise ProviderUnavailable("Portrait unavailable") from error
+        return artwork_path(location), digest
+
+
 async def _prepare_artwork(
     proposal: MetadataProposal, path: Path | None, http: CachedHTTP | None = None
 ) -> dict[str, tuple[str, str, str]]:

@@ -4,6 +4,7 @@ import { computed, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { type ItemCard, type ItemDetail, items, type MediaFile, media } from "@/api/client";
+import ItemCredits from "@/components/ItemCredits.vue";
 import ItemCardView from "@/components/ItemCard.vue";
 import PlaybackTrackOptions, { type TrackSelection } from "@/components/PlaybackTrackOptions.vue";
 import ItemMetadataActions from "@/components/ItemMetadataActions.vue";
@@ -213,7 +214,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
           <p v-else class="empty-state">{{ $t(item.hierarchy_complete ? 'items.noChildren' : 'items.hierarchyPending') }}</p>
           <nav v-if="page>1 || hasNext" class="mt-8 flex justify-between gap-4" :aria-label="$t('library.pagination')"><RouterLink v-if="page>1" :to="{query:{...route.query,page:String(page-1)}}" class="button-secondary">← {{ $t('common.previous') }}</RouterLink><span v-else></span><RouterLink v-if="hasNext" :to="{query:{...route.query,page:String(page+1)}}" class="button-secondary">{{ $t('common.next') }} →</RouterLink></nav>
         </section>
-        <section v-if="item.credits.length" class="page-shell pt-0"><h2 class="mb-5 text-xl font-semibold">{{ $t('metadata.credits') }}</h2><ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><li v-for="(credit,index) in item.credits.slice(0,24)" :key="index" class="text-sm"><span>{{ label(credit) }}</span><p v-if="typeof credit.character==='string'" class="mt-1 text-xs text-muted">{{ credit.character }}</p></li></ul></section>
+        <ItemCredits v-if="item.credits.length" :key="item.id" :credits="item.credits" />
 
       </template>
     </main>

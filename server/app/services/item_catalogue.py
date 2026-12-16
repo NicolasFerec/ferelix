@@ -12,6 +12,7 @@ from sqlalchemy.orm import aliased, load_only
 from app.models import Artwork, Library, MediaCardSchema, MediaFile, MediaItem, MediaItemFile, MediaView, UserItemState
 from app.models.metadata import Availability, ItemCardSchema, ItemDetailSchema, ItemKind
 from app.services.catalogue import visible_media_filter, watchlist_membership
+from app.services.metadata.portraits import detail_credits
 
 
 def visible_item_filter(library_id: int | None = None) -> ColumnElement[bool]:
@@ -278,6 +279,19 @@ async def get_item_detail(session: AsyncSession, user_id: int, item_id: int) -> 
         .order_by((Artwork.item_id == item_id).desc())
         .limit(1)
     )
+    credits = detail_credits(item.id, item.credits)
+    if (
+        item.kind in ("episode", "season")
+        and item.series_id
+        and not item.locked
+        and "credits" not in item.locked_fields
+    ):
+        # Keep the regular cast on the series, not duplicated on every episode.
+        regular = await session.scalar(
+            select(MediaItem.credits).where(MediaItem.id == item.series_id, visible_item_filter())
+        )
+        if regular:
+            credits = detail_credits(item.series_id, regular) + credits
     return ItemDetailSchema(
         **cards[0].model_dump(),
         overview=item.overview,
@@ -286,7 +300,7 @@ async def get_item_detail(session: AsyncSession, user_id: int, item_id: int) -> 
         aliases=item.aliases,
         genres=item.genres,
         keywords=item.keywords,
-        credits=item.credits,
+        credits=credits,
         provider_ids=item.provider_ids,
         backdrop_url=artwork_url(backdrop) if backdrop else None,
         file_ids=file_ids,
