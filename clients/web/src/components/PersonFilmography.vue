@@ -45,7 +45,12 @@ const sections = computed(() => {
       const roles = work.credits?.[group];
       if (!roles) return [];
       const poster = (work.item_id && local.get(work.item_id)) || work.poster?.replace("/t/p/w185/", "/t/p/w342/");
-      return [{ work, poster: poster ? reader.posterUrl(poster) : undefined, label: roleLabel(group, roles) }];
+      const [source, kind, id] = work.key.split(":");
+      const localId = work.item_id ?? (source === "local" ? id : undefined);
+      const to = localId
+        ? `/items/${localId}`
+        : { name: "remote-detail", params: { kind, id }, query: { returnTo: route?.fullPath } };
+      return [{ work, to, poster: poster ? reader.posterUrl(poster) : undefined, label: roleLabel(group, roles) }];
     });
     return { group, cards };
   }).filter(row => row.cards.length);
@@ -68,8 +73,8 @@ const sections = computed(() => {
   <section v-for="{ group, cards } in sections" :key="group" :aria-labelledby="'filmography-' + group">
     <h2 :id="'filmography-' + group" class="mb-4 text-xl font-semibold tracking-tight">{{ $t('reader.creditGroups.' + group) }}</h2>
     <div class="grid poster-grid">
-      <RouterLink v-for="{work, poster, label} in cards" :key="work.key"
-        :to="work.item_id ? '/items/' + work.item_id : { name: 'remote-detail', params: { kind: work.key.split(':')[1], id: work.key.split(':')[2] }, query: { returnTo: route?.fullPath } }"
+      <RouterLink v-for="{work, to, poster, label} in cards" :key="work.key"
+        :to="to"
         class="group/work @container block min-w-0 rounded-sm">
         <div v-observe-series="work" class="relative aspect-2/3 overflow-hidden rounded-sm bg-surface">
           <img v-if="poster" :src="poster" referrerpolicy="no-referrer" loading="lazy" alt="" class="size-full object-cover" />

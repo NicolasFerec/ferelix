@@ -154,3 +154,25 @@ it("loads only visible remote series once across cast and crew, reusing local st
         load.mockRestore();
     }
 });
+
+it.each(["movie", "series"])(
+    "links an unavailable unassociated %s to its local detail without marking it playable",
+    (kind) => {
+        const view = mount(PersonFilmography, {
+            props: {
+                person: {
+                    name: "Ada",
+                    offline: false,
+                    available: [],
+                    works: [
+                        { key: `local:${kind}:123`, title: "Detached", item_id: null, credits: { cast: ["Alex"] } },
+                    ],
+                },
+            },
+            global: { stubs: { RouterLink: { props: ["to"], template: '<a :href="to"><slot /></a>' } } },
+        });
+        expect(view.get("a").attributes("href")).toBe("/items/123");
+        expect(view.text()).not.toContain("reader.onServer");
+        view.unmount();
+    },
+);
