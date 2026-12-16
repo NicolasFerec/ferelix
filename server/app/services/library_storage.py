@@ -21,6 +21,7 @@ from app.services.metadata.http import utcnow
 from app.services.thumbnails import DEFAULT_THUMBNAIL_DIR
 
 logger = logging.getLogger(__name__)
+_THUMBNAIL = re.compile(r"(?:v2-)?[0-9a-f]{64}\.webp")
 _HASH = re.compile(r"[0-9a-f]{64}\.webp")
 
 
@@ -44,7 +45,7 @@ def _size(directory: Path, *, sharded: bool = False) -> int:
             try:
                 if sharded and re.fullmatch(r"[0-9a-f]{2}", entry.name) and entry.is_dir(follow_symlinks=False):
                     size += _size(Path(entry.path))
-                elif not sharded and _HASH.fullmatch(entry.name) and entry.is_file(follow_symlinks=False):
+                elif not sharded and _THUMBNAIL.fullmatch(entry.name) and entry.is_file(follow_symlinks=False):
                     size += entry.stat(follow_symlinks=False).st_size
             except FileNotFoundError:
                 continue
@@ -58,7 +59,10 @@ def image_usage() -> ImageUsage:
 
 def _discard(path: Path, libraries: list[Path], cutoff: float) -> bool:
     art, thumbs = _roots()
-    if not _HASH.fullmatch(path.name) or path.parent not in (thumbs, art / path.name[:2]):
+    if not (
+        (path.parent == thumbs and _THUMBNAIL.fullmatch(path.name))
+        or (path.parent == art / path.name[:2] and _HASH.fullmatch(path.name))
+    ):
         return False
     if path.resolve() != path or any(path.is_relative_to(root) for root in libraries):
         return False

@@ -335,6 +335,7 @@ async def enrich_file_cards[Card: MediaCardSchema](
             func.coalesce(still.role, fallback.role, own_art.role),
             func.coalesce(still.sha256, fallback.sha256, own_art.sha256),
             MediaFile.thumbnail_path,
+            MediaItem.metadata_status,
         )
         .join(MediaItem, MediaItem.id == MediaItemFile.item_id)
         .outerjoin(UserItemState, and_(UserItemState.item_id == MediaItem.id, UserItemState.user_id == user_id))
@@ -353,7 +354,8 @@ async def enrich_file_cards[Card: MediaCardSchema](
     for card in cards:
         row = linked.get(card.id)
         if row:
-            _, item_id, title, released, year, watched, revision, kind, role, digest, thumbnail = row
+            _, item_id, title, released, year, watched, revision, kind, role, digest, thumbnail, status = row
+            card.metadata_status = status
             card.item_kind = kind
             card.item_id, card.title, card.year = item_id, title, released.year if released else year
             card.watched = bool(watched)

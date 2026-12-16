@@ -29,18 +29,24 @@ def normalized_title(value: str) -> str:
     return re.sub(r"[^\w]+", " ", unicodedata.normalize("NFKC", value).casefold()).strip()
 
 
-def select_match(candidates: list[MatchCandidate], title: str, year: int | None) -> MatchCandidate:
-    """Auto-identification requires an exact title and a corroborating year."""
-    matches = [
+def _exact_titles(candidates: list[MatchCandidate], title: str) -> list[MatchCandidate]:
+    key = normalized_title(title)
+    return [
         candidate
         for candidate in candidates
-        if year is not None
-        and candidate.year == year
-        and normalized_title(title) in {normalized_title(candidate.title), normalized_title(candidate.original_title)}
+        if key and key in {normalized_title(candidate.title), normalized_title(candidate.original_title)}
     ]
+
+
+def select_match(candidates: list[MatchCandidate], title: str, year: int | None) -> MatchCandidate:
+    """Auto-identification requires an exact title and a corroborating year."""
+    matches = [row for row in _exact_titles(candidates, title) if year and row.year == year]
     if len(matches) != 1:
         raise IdentificationRequired("Choose the matching work; automatic identification is ambiguous")
     return matches[0]
+
+
+_DETAILS = "translations,credits,keywords,alternative_titles,external_ids"
 
 
 class TMDB:
@@ -62,9 +68,12 @@ class TMDB:
             raise ProviderUnavailable("TMDB returned an invalid response")
         return result
 
-    async def search(self, query: str, kind: str, locale: str) -> list[MatchCandidate]:
+    async def search(self, query: str, kind: str, locale: str, *, year: int | None = None) -> list[MatchCandidate]:
         endpoint = "movie" if kind == "movie" else "tv"
-        data = await self.get(f"search/{endpoint}", query=query, language=locale, include_adult="false")
+        filters: dict[str, Any] = (
+            {("primary_release_year" if kind == "movie" else "first_air_date_year"): year} if year else {}
+        )
+        data = await self.get(f"search/{endpoint}", query=query, language=locale, include_adult="false", **filters)
         results = []
         for row in data.get("results", [])[:20]:
             released = parse_date(row.get("release_date") or row.get("first_air_date"))
@@ -81,6 +90,71 @@ class TMDB:
                 )
             )
         return results
+
+    async def identify(self, title: str, kind: str, locale: str, year: int | None, duration: float | None) -> str:
+        if not year or not normalized_title(title):
+            raise IdentificationRequired("A title and release year are required")
+        languages = (locale,) if locale.lower().startswith("en") else (locale, "en-US")
+        checked = set()
+        for language in languages:
+            rows = await self.search(title, kind, language, year=year)
+            exact = [row for row in _exact_titles(rows, title) if row.year == year and row.provider_id not in checked]
+            if not exact:
+                continue
+            if kind != "movie" or not duration or duration <= 0:
+                return select_match(exact, title, year).provider_id
+            if identifier := await self._match_runtime(exact, year, duration, locale):
+                return identifier
+            checked.update(row.provider_id for row in exact)
+
+        if kind != "movie" or not duration or duration <= 0:
+            raise IdentificationRequired("No matching title and release year")
+
+        # A festival premiere and the main theatrical release may straddle years.
+        adjacent = {}
+        for nearby in (year - 1, year + 1):
+            for language in languages:
+                rows = await self.search(title, kind, language, year=nearby)
+                for row in _exact_titles(rows, title):
+                    if row.year == nearby:
+                        adjacent[row.provider_id] = row
+        if identifier := await self._match_runtime(list(adjacent.values()), year, duration, locale):
+            return identifier
+        raise IdentificationRequired("No unique title, release year and runtime")
+
+    async def _match_runtime(self, pool: list[MatchCandidate], year: int, duration: float, locale: str) -> str | None:
+        if len(pool) > 6:
+            raise IdentificationRequired("Too many movies with the same title")
+        matches = []
+        minutes = duration / 60
+        for candidate in pool:
+            identifier = positive_id(candidate.provider_id)
+            unique = len(pool) == 1 and candidate.year == year
+            # Reuse the normal details response through CachedHTTP for the common case.
+            data = await self.get(
+                f"movie/{identifier}", language=locale, append_to_response=_DETAILS if unique else "release_dates"
+            )
+            runtime = data.get("runtime")
+            if str(data.get("id")) != identifier:
+                raise ProviderUnavailable("TMDB returned a different identity")
+            if not isinstance(runtime, int) or runtime <= 0:
+                if unique:
+                    return identifier
+                raise IdentificationRequired("Cannot rule out a movie with missing details")
+            if candidate.year != year and not any(
+                (date := parse_date(release.get("release_date"))) and date.year == year
+                for country in (data.get("release_dates") or {}).get("results", [])
+                for release in country.get("release_dates", [])
+            ):
+                continue
+            # A PAL transfer can run about 4% faster, before rounding to minutes.
+            if abs(runtime - minutes) <= max(2, minutes * (0.06 if unique else 0.05)):
+                matches.append(identifier)
+        if not matches:
+            return None
+        if len(matches) != 1:
+            raise IdentificationRequired("Runtime does not identify a unique movie")
+        return matches[0]
 
     async def find_imdb(self, identifier: str, kind: str, locale: str) -> str:
         """Resolve a supplied IMDb title ID without weakening it into a title search."""
@@ -105,7 +179,7 @@ class TMDB:
         data = await self.get(
             f"{endpoint}/{identifier}",
             language=locale,
-            append_to_response="translations,credits,keywords,alternative_titles,external_ids",
+            append_to_response=_DETAILS,
         )
         if str(data.get("id")) != identifier:
             raise ProviderUnavailable("TMDB returned a different identity")
@@ -251,11 +325,15 @@ def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataPropo
     return result
 
 
+class AnimeTypeMismatch(IdentificationRequired):
+    """The AniDB record is for a different media type."""
+
+
 class AniDB:
     def __init__(self, http: CachedHTTP):
         self.http = http
 
-    async def search(self, query: str, kind: str, locale: str) -> list[MatchCandidate]:
+    async def search(self, query: str, kind: str, locale: str, *, automatic: bool = False) -> list[MatchCandidate]:
         """Search the public title dump locally instead of spending one API call per candidate."""
         payload = await self.http.cached("anidb:title_index:v1")
         if payload is None:
@@ -283,9 +361,15 @@ class AniDB:
             payload = {"titles": titles}
             await self.http.put("anidb:title_index:v1", "anidb", payload, 7 * 86400)
         requested = normalized_title(query)
+        if not requested:
+            return []
         results = []
         for anime in payload["titles"]:
-            matches = [row for row in anime["titles"] if requested in normalized_title(row["title"])]
+            matches = [
+                row
+                for row in anime["titles"]
+                if (not automatic or row.get("type") != "short") and requested in normalized_title(row["title"])
+            ]
             if not matches:
                 continue
             exact = next((row for row in matches if normalized_title(row["title"]) == requested), None)
@@ -302,6 +386,29 @@ class AniDB:
             results.append((0 if exact else 1, display, candidate))
         return [row[2] for row in sorted(results, key=lambda row: (row[0], row[1], row[2].provider_id))[:20]]
 
+    async def identify(self, title: str, kind: str, locale: str, year: int | None) -> str:
+        candidates = await self.search(title, kind, locale, automatic=True)
+        exact = [row.provider_id for row in candidates if row.original_title == title]
+        if len(exact) == 1:
+            return exact[0]
+        # The local title index lacks type and year. Only inspect a small tie
+        # through the globally paced, cached API, never guess from series length.
+        if year and 1 < len(exact) <= 3:
+            matches = []
+            for identifier in exact:
+                try:
+                    record = await self.fetch(identifier, kind, locale)
+                except AnimeTypeMismatch:
+                    continue
+                released = record.fields.get("release_date")
+                if not released:
+                    raise IdentificationRequired("An anime has an unknown release year")
+                if released.year == year:
+                    matches.append(identifier)
+            if len(matches) == 1:
+                return matches[0]
+        raise IdentificationRequired("Select the anime; its title does not identify one entry")
+
     async def fetch(self, identifier: str, kind: str, locale: str) -> MetadataProposal:
         identifier = positive_id(identifier)
         client = os.environ.get("FERELIX_ANIDB_CLIENT", "")
@@ -316,9 +423,11 @@ class AniDB:
             "aid": identifier,
         })
         root = parse_xml(await self.http.anidb(url, identifier))
+        if root.get("id") != identifier or not root.findtext("type"):
+            raise ProviderUnavailable("AniDB returned incomplete or inconsistent identity information")
         is_movie = root.findtext("type") == "Movie"
         if (kind == "movie") != is_movie:
-            raise IdentificationRequired("The AniDB entry has a different media type")
+            raise AnimeTypeMismatch("The AniDB entry has a different media type")
         lang = "{http://www.w3.org/XML/1998/namespace}lang"
         titles = [(node.text or "", node.get(lang), node.get("type")) for node in root.findall("titles/title")]
         chosen = next(

@@ -57,6 +57,7 @@ class MetadataProposal:
     series_ended: bool | None = None
     deferred_still: str | None = None
     internal_export: bool = False
+    release_year: int | None = None
     artwork_base: Path | None = None
 
 

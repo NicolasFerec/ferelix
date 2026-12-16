@@ -654,6 +654,8 @@
         "lockedByEdit": "Locked after editing: {field}",
         "autoLockHint": "Editing locks this field.",
         "actions": "Metadata actions",
+        "associate": "Match",
+        "associationProblem": "Matching problem",
         "correctAssociation": "Fix association",
         "associationUnsupported": "Match this item from its series.",
         "refreshScope": "Which parts of “{title}” should be refreshed?",

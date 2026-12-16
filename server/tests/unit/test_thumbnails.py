@@ -24,3 +24,21 @@ def test_thumbnail_path_is_deterministic(monkeypatch, tmp_path: Path) -> None:
     assert first_path == second_path
     assert first_path.parent == tmp_path
     assert first_path.suffix == ".webp"
+
+
+def test_lossless_art_and_bounded_noisy_previews():
+    import io
+    import random
+
+    from PIL import Image
+
+    from app.services.thumbnails import crop_bars, encode_preview
+
+    art = Image.new("RGB", (480, 270), "#cc3311")
+    assert Image.open(io.BytesIO(encode_preview(art))).tobytes() == art.tobytes()
+    noisy = Image.frombytes("RGB", art.size, random.Random(1).randbytes(480 * 270 * 3))
+    assert len(encode_preview(noisy)) < len(noisy.tobytes())
+    dark = Image.new("RGB", art.size, "black")
+    assert crop_bars(dark).size == art.size
+    dark.paste(art, (0, 40))
+    assert crop_bars(dark).size == art.size

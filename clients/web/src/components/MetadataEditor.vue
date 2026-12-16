@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import { type MetadataItem, type MetadataJob, metadata } from "@/api/client";
 import EpisodeAssociationForm from "@/components/EpisodeAssociationForm.vue";
 import MetadataLockButton from "@/components/MetadataLockButton.vue";
+import { associationLabel, rankSuggestions } from "@/services/association";
 import ModalDialog from "@/components/ModalDialog.vue";
 
 const modalFormId = useId();
@@ -72,7 +73,9 @@ async function load():Promise<boolean>{
   loading.value=true;error.value="";notice.value="";
   try{
     const result=await metadata.get(props.itemId,lifetime.signal);lifetime.signal.throwIfAborted();
-    adopt(result);searchQuery.value=result.title;reloadRequired.value=false;return true;
+    adopt(result);
+    if (providerStatus.value?.anidb_configured && (result.anime_profile || result.provider_ids?.anidb)) provider.value = "anidb";
+    searchQuery.value=result.title;reloadRequired.value=false;return true;
   }catch(cause){
     if(!lifetime.signal.aborted){error.value=errorMessage(cause);reloadRequired.value=!!value.value;}
     return false;
@@ -113,7 +116,7 @@ async function search(){
   if(!value.value || !canIdentify.value || !searchQuery.value.trim())return;
   searchRequest?.abort();const controller=new AbortController();searchRequest=controller;
   searchLoading.value=true;searched.value=false;error.value="";matches.value=[];
-  try{const result=await metadata.search(searchQuery.value.trim(),value.value.kind === "movie" ? "movie" : "series",value.value.metadata_locale,provider.value,controller.signal);controller.signal.throwIfAborted();matches.value=result;searched.value=true;}
+  try{const result=await metadata.search(searchQuery.value.trim(),value.value.kind === "movie" ? "movie" : "series",value.value.metadata_locale,provider.value,controller.signal);controller.signal.throwIfAborted();matches.value=rankSuggestions(result,searchQuery.value,value.value);searched.value=true;}
   catch(cause){if(!controller.signal.aborted)error.value=errorMessage(cause);}
   finally{if(!controller.signal.aborted)searchLoading.value=false;}
 }
@@ -130,7 +133,7 @@ async function upload(event:Event,role:"poster"|"backdrop"){
 }
 async function loadProviders(){
   providerError.value="";
-  try{const result=await metadata.providers(lifetime.signal);lifetime.signal.throwIfAborted();providerStatus.value=result;if(!result.tmdb_configured && result.anidb_configured)provider.value="anidb";}
+  try{const result=await metadata.providers(lifetime.signal);lifetime.signal.throwIfAborted();providerStatus.value=result;if(result.anidb_configured && (!result.tmdb_configured || value.value?.anime_profile || value.value?.provider_ids?.anidb))provider.value="anidb";}
   catch{if(!lifetime.signal.aborted)providerError.value=t("metadata.providersFailed");}
 }
 onMounted(()=>{void load();if(props.association)void loadProviders();});
@@ -138,7 +141,7 @@ onUnmounted(()=>{lifetime.abort();searchRequest?.abort();});
 </script>
 
 <template>
-  <ModalDialog :label="association ? $t('metadata.correctAssociation') : value ? $t('metadata.editTitle', { title: value.title }) : $t('metadata.edit')" width="lg" :busy="pending" @close="emit('close')">
+  <ModalDialog :label="association ? $t(associationLabel(value)) : value ? $t('metadata.editTitle', { title: value.title }) : $t('metadata.edit')" width="lg" :busy="pending" @close="emit('close')">
       <p v-if="value" class="mb-4 text-xs text-muted">{{ $t('metadata.status') }} · {{ te(`metadata.itemStatus.${value.metadata_status}`) ? $t(`metadata.itemStatus.${value.metadata_status}`) : value.metadata_status }} · {{ value.metadata_locale }}</p>
       <div v-if="error" role="alert" class="form-error mb-5"><p>{{ error }}</p><button v-if="reloadRequired" type="button" :disabled="pending || loading" class="mt-3 underline" @click="load">{{ $t('metadata.reload') }}</button></div><p v-if="notice" role="status" class="mb-5 text-sm text-emerald-300">{{ notice }}</p>
       <p v-if="loading" role="status">{{ $t('common.loading') }}</p>

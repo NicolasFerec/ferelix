@@ -125,6 +125,7 @@ class ClaimedMetadata:
     mode: str
     recursive: bool | None
     manual: bool = False
+    duration: float | None = None
 
 
 async def _claim(session_factory: Any) -> ClaimedMetadata | None:
@@ -196,7 +197,17 @@ async def _claim(session_factory: Any) -> ClaimedMetadata | None:
                     absolute_numbers.append(child.provider_data["absolute_number"])
         await session.commit()
         return ClaimedMetadata(
-            job.id, item, source, library, path, child_files, absolute_numbers, job.mode, job.recursive, job.manual
+            job.id,
+            item,
+            source,
+            library,
+            path,
+            child_files,
+            absolute_numbers,
+            job.mode,
+            job.recursive,
+            job.manual,
+            file.duration if file else None,
         )
 
 
@@ -312,7 +323,9 @@ async def _fetch_claimed(claimed: ClaimedMetadata, http: CachedHTTP, session_fac
         or "order" in (item.locked_fields or [])
     ):
         return MetadataProposal(item.kind)
-    proposal = await _fetch(source, claimed.library, claimed.path, http, claimed.child_files, claimed.absolute_numbers)
+    proposal = await _fetch(
+        source, claimed.library, claimed.path, http, claimed.child_files, claimed.absolute_numbers, claimed.duration
+    )
     if item.id != source.id:
         seasons = [child for child in proposal.children if child.fields.get("season_number") == item.season_number]
         if len(seasons) != 1:

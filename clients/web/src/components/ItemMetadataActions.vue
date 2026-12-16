@@ -2,10 +2,11 @@
 import { computed, nextTick, onUnmounted, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { type ItemCard, metadata } from "@/api/client";
+import { associationLabel } from "@/services/association";
 import ModalDialog from "@/components/ModalDialog.vue";
 import { useFloatingDropdown } from "@/composables/useFloatingDropdown";
 
-const props = defineProps<{ item: Pick<ItemCard, "id" | "kind" | "title" | "season_number" | "episode_number"> }>();
+const props = defineProps<{ item: Pick<ItemCard, "id" | "kind" | "title" | "season_number" | "episode_number"> & { metadata_status?: string; provider_ids?: Record<string,string> } }>();
 const emit = defineEmits<{ associate: []; queued: [] }>();
 const { t } = useI18n();
 const menuId = useId();
@@ -87,7 +88,7 @@ onUnmounted(() => lifetime.abort());
     <Teleport to="body">
       <div v-if="isOpen" :id="menuId" ref="menuRef" :style="menuStyle" class="fixed z-[70] w-64 overflow-auto rounded-sm border border-outline bg-surface p-1 shadow-xl" @keydown.esc.stop.prevent="dismissMenu" @focusout="onMenuFocusOut">
         <button type="button" class="block w-full rounded-sm px-3 py-2.5 text-left text-sm hover:bg-white/5 focus-visible:bg-white/5 disabled:opacity-50" :disabled="unresolvedEpisode" @click="startRefresh">{{ $t('metadata.refresh') }}</button>
-        <button v-if="canAssociate" type="button" class="block w-full rounded-sm px-3 py-2.5 text-left text-sm hover:bg-white/5 focus-visible:bg-white/5" @click="openAssociation">{{ $t('metadata.correctAssociation') }}</button>
+        <button v-if="canAssociate" type="button" class="block w-full rounded-sm px-3 py-2.5 text-left text-sm hover:bg-white/5 focus-visible:bg-white/5" @click="openAssociation">{{ $t(associationLabel(item)) }}</button>
       </div>
     </Teleport>
     <p v-if="feedback && !confirming" :role="failed ? 'alert' : 'status'" class="absolute top-full z-10 mt-2 w-64 rounded-sm border border-outline bg-surface p-3 text-xs shadow-lg" :class="failed ? 'text-red-200' : 'text-foreground'">{{ feedback }}</p>

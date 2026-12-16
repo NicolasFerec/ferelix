@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.dependencies import require_admin
-from app.models import MediaItem, MetadataJob
+from app.models import Library, MediaItem, MetadataJob
 from app.models.metadata import MetadataItemSchema, MetadataJobSchema, MetadataPatch
 from app.services.metadata import (
     MetadataConflict,
@@ -110,8 +110,15 @@ async def jobs(
 
 
 @router.get("/items/{item_id}", response_model=MetadataItemSchema)
-async def get_metadata(item_id: int, session: Session) -> MediaItem:
-    return await admin_item(session, item_id)
+async def get_metadata(item_id: int, session: Session) -> MetadataItemSchema:
+    item = await admin_item(session, item_id)
+    result = MetadataItemSchema.model_validate(item)
+    if item.metadata_library_id:
+        result.anime_profile = (
+            await session.scalar(select(Library.metadata_profile).where(Library.id == item.metadata_library_id))
+            == "anime"
+        )
+    return result
 
 
 @router.patch("/items/{item_id}", response_model=MetadataItemSchema)

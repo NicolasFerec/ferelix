@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useCatalogueRefresh } from "@/composables/useActivity";
-import { computed, defineAsyncComponent, onUnmounted, ref, watch } from "vue";
+import { computed, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { type ItemCard, type ItemDetail, items, type MediaFile, media } from "@/api/client";
@@ -14,7 +14,7 @@ import { useUser } from "@/composables/useUser";
 import { safeReturnTo } from "@/services/authNavigation";
 import { formatReleaseDate } from "@/services/mediaDisplay";
 
-const MetadataEditor=defineAsyncComponent(()=>import("@/components/MetadataEditor.vue"));
+import MetadataEditor from "@/components/MetadataEditor.vue";
 const {t,locale}=useI18n();
 const route=useRoute();
 const router=useRouter();

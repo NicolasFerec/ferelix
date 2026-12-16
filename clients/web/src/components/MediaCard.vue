@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AssociationWarning from "./AssociationWarning.vue";
 import AnalysisBadge from "./AnalysisBadge.vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -7,6 +8,7 @@ import { getMediaTitleInfo } from "@/services/mediaDisplay";
 import WatchStateMenu from "./WatchStateMenu.vue";
 
 const props = defineProps<{ mediaFile: MediaCardInfo; returnTo?: string; sourceLibraryId?: number | string | null; hideWatchActions?: boolean }>();
+const needsAssociation = computed(() => props.mediaFile.item_id && props.mediaFile.metadata_status === 'needs_identification' && (props.mediaFile.item_kind === 'movie' || props.mediaFile.item_kind === 'episode'));
 const emit=defineEmits<{changed:[]}>();
 const { t } = useI18n();
 const thumbnailFailed = ref(false);
@@ -37,7 +39,7 @@ const durationLabel = computed(() => {
           <svg class="size-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 5v14l11-7z" /></svg>
         </span>
       </span>
-      <span v-if="mediaFile.watched ?? mediaFile.user_view?.watched" role="img" :aria-label="$t('mediaDetail.watched')" class="absolute right-2 top-2 flex size-6 items-center justify-center rounded-full bg-black/70 text-gray-100"><svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m5 12 4 4L19 6" /></svg></span>
+      <span v-if="mediaFile.watched ?? mediaFile.user_view?.watched" role="img" :aria-label="$t('mediaDetail.watched')" :class="needsAssociation ? 'right-12' : 'right-2'" class="absolute top-2 flex size-6 items-center justify-center rounded-full bg-black/70 text-gray-100"><svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m5 12 4 4L19 6" /></svg></span>
       <AnalysisBadge :item-id="mediaFile.item_id" :file-id="mediaFile.id" />
       <div v-if="progress > 0" role="progressbar" :aria-label="$t('mediaDetail.progress')" :aria-valuenow="Math.round(progress)" :aria-valuemin="0" :aria-valuemax="100" class="absolute inset-x-0 bottom-0 h-1.5 bg-black/30">
         <div class="h-full min-w-0.5 bg-white/45" :style="{ width: `${progress}%` }"></div>
@@ -46,6 +48,7 @@ const durationLabel = computed(() => {
     <h3 class="mt-3 truncate text-sm font-semibold text-gray-100 group-hover:text-white" :title="displayInfo.title" :class="{ 'pr-10': mediaFile.item_id && !hideWatchActions }">{{ displayInfo.title }}</h3>
     <p class="mt-1 flex gap-2 text-xs text-muted" :class="{ 'pr-10': mediaFile.item_id && !hideWatchActions }"><span v-if="displayInfo.year">{{ displayInfo.year }}</span><span v-if="displayInfo.year && mediaFile.duration" aria-hidden="true">·</span><span v-if="mediaFile.duration">{{ durationLabel }}</span></p>
   </RouterLink>
+    <AssociationWarning v-if="needsAssociation && mediaFile.item_id" :key="mediaFile.item_id" :item-id="mediaFile.item_id" @changed="emit('changed')" />
   <div v-if="mediaFile.item_id && !hideWatchActions" class="absolute bottom-0 right-0"><WatchStateMenu :item-id="mediaFile.item_id" kind="movie" :watched="mediaFile.watched ?? mediaFile.user_view?.watched ?? false" :state-revision="mediaFile.state_revision ?? 0" @changed="emit('changed')" /></div>
   </article>
 </template>

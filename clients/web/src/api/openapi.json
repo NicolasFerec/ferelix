@@ -9567,6 +9567,17 @@
             ],
             "title": "Item Kind"
           },
+          "metadata_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata Status"
+          },
           "title": {
             "anyOf": [
               {
@@ -9742,6 +9753,17 @@
               }
             ],
             "title": "Item Kind"
+          },
+          "metadata_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata Status"
           },
           "title": {
             "anyOf": [
@@ -10148,6 +10170,11 @@
               }
             ],
             "title": "Metadata Library Id"
+          },
+          "anime_profile": {
+            "type": "boolean",
+            "title": "Anime Profile",
+            "default": false
           },
           "kind": {
             "type": "string",

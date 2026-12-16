@@ -2888,6 +2888,8 @@ export interface components {
             item_id?: number | null;
             /** Item Kind */
             item_kind?: string | null;
+            /** Metadata Status */
+            metadata_status?: string | null;
             /** Title */
             title?: string | null;
             /** Year */
@@ -2943,6 +2945,8 @@ export interface components {
             item_id?: number | null;
             /** Item Kind */
             item_kind?: string | null;
+            /** Metadata Status */
+            metadata_status?: string | null;
             /** Title */
             title?: string | null;
             /** Year */
@@ -3091,6 +3095,11 @@ export interface components {
             id: number;
             /** Metadata Library Id */
             metadata_library_id: number | null;
+            /**
+             * Anime Profile
+             * @default false
+             */
+            anime_profile: boolean;
             /**
              * Kind
              * @enum {string}

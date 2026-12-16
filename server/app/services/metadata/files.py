@@ -85,6 +85,9 @@ def read_nfo(path: Path, kind: str, locale: str) -> MetadataProposal:  # ruff: i
         raise ValueError("NFO is too large")
     root = parse_xml(path.read_text(encoding="utf-8-sig"))
     result = MetadataProposal(kind)
+    premiered = parse_date(root.findtext("premiered"))
+    year = (root.findtext("year") or "").strip()
+    result.release_year = premiered.year if premiered else int(year) if len(year) == 4 and year.isdecimal() else None
     marker = root.find("ferelix")
     result.internal_export = marker is not None and marker.get("content_hash") == _nfo_signature(root)
     ids: dict[str, str] = {}

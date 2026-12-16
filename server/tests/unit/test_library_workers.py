@@ -378,3 +378,23 @@ async def test_deferred_episode_export_survives_failed_write_without_redownloadi
     assert "artwork/still.webp" in (tmp_path / "file.nfo").read_text()
     assert await db_session.scalar(select(EpisodeArtworkJob.item_id)) is None
     download.assert_awaited_once()
+
+
+async def test_upgrade_movie_preview_on_access(db_session, tmp_path, monkeypatch):
+    file, item = await linked(db_session, tmp_path, "movie")
+    old = tmp_path / ("a" * 64 + ".webp")
+    old.touch()
+    file.thumbnail_path = str(old)
+    item.metadata_status = "needs_identification"
+    await db_session.commit()
+    new = tmp_path / ("v2-" + "b" * 64 + ".webp")
+
+    def capture(path, duration, portrait):
+        assert portrait
+        new.touch()
+        return str(new)
+
+    monkeypatch.setattr(thumbnails, "generate_video_thumbnail", capture)
+    assert await thumbnails.thumbnail_for_file(db_session, file.id) == new
+    await db_session.refresh(file)
+    assert file.thumbnail_path == str(new)

@@ -46,7 +46,10 @@ async function open(association = false) {
     const view = mount(MetadataEditor, {
         props: { itemId: 1, association },
         global: {
-            stubs: { ModalDialog: { template: "<div><slot/><slot name='footer'/></div>" }, RouterLink: { template: "<a><slot/></a>" } },
+            stubs: {
+                ModalDialog: { template: "<div><slot/><slot name='footer'/></div>" },
+                RouterLink: { template: "<a><slot/></a>" },
+            },
         },
     });
     wrapper = view;
@@ -173,28 +176,28 @@ it("unlocks a legacy globally locked field without unlocking other fields", asyn
     const view = await open();
     expect(view.find('input[type="checkbox"]').exists()).toBe(false);
     const titleRow = view.get("#metadata-title").element.parentElement;
-    const lock = view.findAll("button").find(button => button.element.parentElement === titleRow);
+    const lock = view.findAll("button").find((button) => button.element.parentElement === titleRow);
     if (!lock) throw new Error("Missing title lock");
     expect(lock.attributes("aria-pressed")).toBe("true");
     await lock.trigger("click");
     expect(lock.attributes("aria-pressed")).toBe("false");
-    vi.mocked(metadata.update).mockImplementation(async (_, payload) =>
-        ({ ...item, locked: false, locked_fields: payload.locked_fields, revision: 8 }) as never
+    vi.mocked(metadata.update).mockImplementation(
+        async (_, payload) => ({ ...item, locked: false, locked_fields: payload.locked_fields, revision: 8 }) as never,
     );
     await view.get("form").trigger("submit");
     await flushPromises();
-    expect(metadata.update).toHaveBeenCalledWith(1, expect.objectContaining({
-        changes: {},
-        locked: false,
-        locked_fields: expect.arrayContaining(["overview", "poster", "backdrop"]),
-    }));
+    expect(metadata.update).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+            changes: {},
+            locked: false,
+            locked_fields: expect.arrayContaining(["overview", "poster", "backdrop"]),
+        }),
+    );
     expect(vi.mocked(metadata.update).mock.calls[0][1].locked_fields).not.toContain("title");
 });
 
-it.each([
-    { numberingLocks: [] },
-    { numberingLocks: ["season_number", "episode_number"] },
-])(
+it.each([{ numberingLocks: [] }, { numberingLocks: ["season_number", "episode_number"] }])(
     "can clear all locks on an unidentified episode (existing numbering locks: $numberingLocks)",
     async ({ numberingLocks }) => {
         const episode = {
@@ -205,7 +208,12 @@ it.each([
             locked_fields: numberingLocks,
         };
         vi.mocked(metadata.get).mockResolvedValue(episode as never);
-        vi.mocked(metadata.update).mockResolvedValue({ ...episode, locked: false, locked_fields: [], revision: 8 } as never);
+        vi.mocked(metadata.update).mockResolvedValue({
+            ...episode,
+            locked: false,
+            locked_fields: [],
+            revision: 8,
+        } as never);
         const view = await open();
 
         expect(view.find("#metadata-season_number").exists()).toBe(false);
@@ -223,3 +231,31 @@ it.each([
         });
     },
 );
+
+it("defaults to AniDB for an anime library with both providers", async () => {
+    vi.mocked(metadata.get).mockResolvedValue({ ...item, anime_profile: true, provider_ids: {} } as never);
+    vi.mocked(metadata.providers).mockResolvedValue({
+        tmdb_configured: true,
+        anidb_configured: true,
+        metadata_dir: "/metadata",
+    });
+    const view = await open(true);
+    expect((view.get("select").element as HTMLSelectElement).value).toBe("anidb");
+});
+
+it("ranks matching years and original titles without dropping alternatives", async () => {
+    vi.mocked(metadata.get).mockResolvedValue({ ...item, provider_data: { discovery: { year: 2020 } } } as never);
+    vi.mocked(metadata.search).mockResolvedValue([
+        { title: "Original Sequel", year: 2020, provider_id: "1" },
+        { title: "Original", year: 2019, provider_id: "2" },
+        { title: "Local", original_title: "Original", year: 2020, provider_id: "3" },
+    ] as never);
+    const view = await open(true);
+    await view.get("form").trigger("submit");
+    await flushPromises();
+    expect(view.findAll("li").map((row) => row.get(".font-medium").text())).toEqual([
+        "Local 2020",
+        "Original 2019",
+        "Original Sequel 2020",
+    ]);
+});

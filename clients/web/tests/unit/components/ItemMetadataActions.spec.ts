@@ -15,7 +15,10 @@ function open(kind: "movie" | "series" | "season" | "collection") {
     return mount(ItemMetadataActions, {
         props: { item: { id: 1, kind } as never },
         global: {
-            stubs: { Teleport: true, ModalDialog: { template: '<div role="dialog"><slot/><slot name="footer"/></div>' } },
+            stubs: {
+                Teleport: true,
+                ModalDialog: { template: '<div role="dialog"><slot/><slot name="footer"/></div>' },
+            },
         },
     });
 }
@@ -52,5 +55,14 @@ it("exposes movie association correction separately from refresh", async () => {
     await association.trigger("click");
     expect(view.emitted("associate")).toHaveLength(1);
     expect(metadata.refresh).not.toHaveBeenCalled();
+    view.unmount();
+});
+
+it("offers an initial match for unidentified movies", async () => {
+    const view = open("movie");
+    await view.setProps({ item: { id: 1, kind: "movie", metadata_status: "needs_identification" } as never });
+    await view.get('[aria-label="metadata.actions"]').trigger("click");
+    expect(view.text()).toContain("metadata.associate");
+    expect(view.text()).not.toContain("metadata.correctAssociation");
     view.unmount();
 });

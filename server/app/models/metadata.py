@@ -169,6 +169,7 @@ class MetadataItemSchema(BaseModel):
 
     id: int
     metadata_library_id: int | None
+    anime_profile: bool = False
     kind: ItemKind
     title: str
     original_title: str | None
