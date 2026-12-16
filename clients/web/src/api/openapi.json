@@ -8803,6 +8803,16 @@
             "title": "Metadata Status",
             "default": "pending"
           },
+          "trailer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrailerSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "age_rating": {
             "anyOf": [
               {
@@ -12104,6 +12114,48 @@
         ],
         "title": "TokenResponse",
         "description": "Response schema for token endpoints."
+      },
+      "TrailerSchema": {
+        "properties": {
+          "site": {
+            "type": "string",
+            "title": "Site"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "Public HTTPS link to open with a compatible app or browser."
+          },
+          "embed_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embed Url",
+            "description": "Optional web player URL, never a direct media stream."
+          }
+        },
+        "type": "object",
+        "required": [
+          "site",
+          "url"
+        ],
+        "title": "TrailerSchema"
       },
       "TranscodeReason": {
         "type": "string",

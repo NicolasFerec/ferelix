@@ -56,6 +56,7 @@ class MetadataProposal:
     artwork_retry_at: datetime | None = None
     series_ended: bool | None = None
     tmdb_score: float | None = None
+    trailer: dict[str, str] | None = None
     certifications: dict[str, str] | None = None
     deferred_still: str | None = None
     internal_export: bool = False

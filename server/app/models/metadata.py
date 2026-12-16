@@ -147,7 +147,15 @@ class ItemCardSchema(BaseModel):
     metadata_status: str = "pending"
 
 
+class TrailerSchema(BaseModel):
+    site: str
+    language: str | None = None
+    url: str = Field(description="Public HTTPS link to open with a compatible app or browser.")
+    embed_url: str | None = Field(default=None, description="Optional web player URL, never a direct media stream.")
+
+
 class ItemDetailSchema(ItemCardSchema):
+    trailer: TrailerSchema | None = None
     age_rating: str | None = None
     tmdb_score: float | None = Field(default=None, gt=0, le=10)
     in_watchlist: bool = False

@@ -55,22 +55,39 @@ def merge_proposal(item: MediaItem, proposal: MetadataProposal, mode: str = "unl
             "provenance": proposal.provenance,
         },
     }
+    _merge_tmdb_data(values["provider_data"], proposal, mode)
+    return values
+
+
+def _merge_tmdb_data(data: dict[str, Any], proposal: MetadataProposal, mode: str) -> None:
     tmdb_id = proposal.fields.get("provider_ids", {}).get("tmdb")
     if proposal.tmdb_score is not None and tmdb_id:
-        previous = values["provider_data"].get("tmdb_score", {})
+        previous = data.get("tmdb_score", {})
         if mode != "missing" or previous.get("tmdb") != tmdb_id:
             if proposal.tmdb_score:
-                values["provider_data"]["tmdb_score"] = {"tmdb": tmdb_id, "value": proposal.tmdb_score}
+                data["tmdb_score"] = {"tmdb": tmdb_id, "value": proposal.tmdb_score}
             else:
-                values["provider_data"].pop("tmdb_score", None)
+                data.pop("tmdb_score", None)
+    if proposal.trailer is not None and tmdb_id:
+        trailer = data.get("trailer", {})
+        locale = proposal.fields.get("metadata_locale")
+        if (
+            mode != "missing"
+            or not trailer.get("language")
+            or trailer.get("tmdb") != tmdb_id
+            or trailer.get("locale") != locale
+        ):
+            if proposal.trailer:
+                data["trailer"] = {"tmdb": tmdb_id, "locale": locale, **proposal.trailer}
+            else:
+                data.pop("trailer", None)
     if proposal.certifications is not None:
         key = f"{proposal.kind}_ratings"
-        existing = values["provider_data"].get(key, {})
+        existing = data.get(key, {})
         ratings = proposal.certifications
         if mode == "missing" and existing.get("tmdb") == tmdb_id:
             ratings = {**ratings, **existing.get("countries", {})}
-        values["provider_data"][key] = {"tmdb": tmdb_id, "countries": ratings}
-    return values
+        data[key] = {"tmdb": tmdb_id, "countries": ratings}
 
 
 async def _save_proposal(

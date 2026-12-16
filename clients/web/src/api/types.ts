@@ -2572,6 +2572,7 @@ export interface components {
              * @default pending
              */
             metadata_status: string;
+            trailer?: components["schemas"]["TrailerSchema"] | null;
             /** Age Rating */
             age_rating?: string | null;
             /** Tmdb Score */
@@ -3799,6 +3800,23 @@ export interface components {
              */
             token_type: string;
             user: components["schemas"]["UserSchema"];
+        };
+        /** TrailerSchema */
+        TrailerSchema: {
+            /** Site */
+            site: string;
+            /** Language */
+            language?: string | null;
+            /**
+             * Url
+             * @description Public HTTPS link to open with a compatible app or browser.
+             */
+            url: string;
+            /**
+             * Embed Url
+             * @description Optional web player URL, never a direct media stream.
+             */
+            embed_url?: string | null;
         };
         /**
          * TranscodeReason

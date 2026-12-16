@@ -310,6 +310,9 @@
         "pagination": "Library pages"
     },
     "mediaDetail": {
+        "playTrailer": "Play trailer",
+        "trailerTitle": "Trailer · {title}",
+        "openTrailer": "Open on {site}",
         "ageRating": "Age rating ({country}) · {rating}",
         "loading": "Loading media...",
         "loadFailed": "Failed to load media details. Please try again.",

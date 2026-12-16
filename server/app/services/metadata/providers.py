@@ -16,6 +16,7 @@ from .credentials import tmdb_token
 from .files import parse_xml
 from .http import CachedHTTP, download
 from .portraits import portrait_source
+from .trailers import select_trailer
 from .types import (
     IdentificationRequired,
     MatchCandidate,
@@ -47,9 +48,18 @@ def select_match(candidates: list[MatchCandidate], title: str, year: int | None)
     return matches[0]
 
 
-_DETAILS = "translations,credits,keywords,alternative_titles,external_ids"
+_DETAILS = "translations,credits,keywords,alternative_titles,external_ids,videos"
 _MOVIE_DETAILS = _DETAILS + ",release_dates"
 _SERIES_DETAILS = _DETAILS + ",content_ratings"
+
+
+def _detail_params(kind: str, locale: str) -> dict[str, str]:
+    language = locale.partition("-")[0]
+    return {
+        "language": locale,
+        "append_to_response": _MOVIE_DETAILS if kind == "movie" else _SERIES_DETAILS,
+        "include_video_language": "en" if language == "en" else f"{language},en",
+    }
 
 
 class TMDB:
@@ -134,9 +144,12 @@ class TMDB:
             identifier = positive_id(candidate.provider_id)
             unique = len(pool) == 1 and candidate.year == year
             # Reuse the normal details response through CachedHTTP for the common case.
-            data = await self.get(
-                f"movie/{identifier}", language=locale, append_to_response=_MOVIE_DETAILS if unique else "release_dates"
+            params = (
+                _detail_params("movie", locale)
+                if unique
+                else {"language": locale, "append_to_response": "release_dates"}
             )
+            data = await self.get(f"movie/{identifier}", **params)
             runtime = data.get("runtime")
             if str(data.get("id")) != identifier:
                 raise ProviderUnavailable("TMDB returned a different identity")
@@ -179,11 +192,7 @@ class TMDB:
         if kind == "collection":
             return await self.collection(identifier, locale)
         endpoint = "movie" if kind == "movie" else "tv"
-        data = await self.get(
-            f"{endpoint}/{identifier}",
-            language=locale,
-            append_to_response=_MOVIE_DETAILS if kind == "movie" else _SERIES_DETAILS,
-        )
+        data = await self.get(f"{endpoint}/{identifier}", **_detail_params(kind, locale))
         if str(data.get("id")) != identifier:
             raise ProviderUnavailable("TMDB returned a different identity")
         proposal = tmdb_proposal(data, kind, locale)
@@ -291,6 +300,9 @@ def series_certifications(rows: list[dict[str, Any]]) -> dict[str, str]:
 
 def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataProposal:  # ruff: ignore[complex-structure]
     result = MetadataProposal(kind)
+    videos = data.get("videos")
+    if kind in ("movie", "series") and isinstance(videos, dict) and isinstance(videos.get("results"), list):
+        result.trailer = select_trailer(videos["results"], locale)
     if kind in ("movie", "series") and type(data.get("vote_count")) is int:
         score = data.get("vote_average")
         if data["vote_count"] == 0:

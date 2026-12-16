@@ -205,7 +205,7 @@ it("shows the TMDB logo and rounded score only for rated titles", async () => {
     vi.mocked(items.get).mockResolvedValueOnce({ ...series, tmdb_score: 8.267 } as never);
     const { view, router } = await open();
     const logo = view.get('img[alt="TMDB"]');
-    expect(logo.attributes("src")).toBe("/tmdb.svg");
+    expect(logo.attributes("width")).toBe("32");
     expect(logo.element.parentElement?.textContent).toContain("8.3/10");
     await router.push("/items/2");
     await flushPromises();

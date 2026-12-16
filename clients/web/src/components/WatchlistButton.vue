@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { watchlist } from "@/api/client";
 
 const props = defineProps<{mediaId:number; inWatchlist:boolean}>();
 const emit = defineEmits<{updated:[value:boolean]}>();
 const { t } = useI18n();
+const label = computed(() => t(props.inWatchlist ? "watchlist.remove" : "watchlist.add"));
 const pending = ref(false);
 const error = ref("");
 async function toggle() {
@@ -22,9 +23,8 @@ async function toggle() {
 
 <template>
   <div>
-    <button type="button" :disabled="pending" :aria-pressed="inWatchlist" :aria-busy="pending" class="button-secondary" @click="toggle">
+    <button type="button" :disabled="pending" :aria-pressed="inWatchlist" :aria-busy="pending" :title="label" :aria-label="label" class="button-icon" @click="toggle">
       <svg aria-hidden="true" class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path :d="inWatchlist ? 'm5 12 4 4L19 6' : 'M12 5v14M5 12h14'" /></svg>
-      {{ pending ? $t('common.loading') : $t(inWatchlist ? 'watchlist.remove' : 'watchlist.add') }}
     </button>
     <p v-if="error" role="alert" class="mt-3 max-w-sm text-sm text-red-200">{{ error }}</p>
   </div>

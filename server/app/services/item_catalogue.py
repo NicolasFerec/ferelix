@@ -13,6 +13,7 @@ from app.models import Artwork, Library, MediaCardSchema, MediaFile, MediaItem, 
 from app.models.metadata import Availability, ItemCardSchema, ItemDetailSchema, ItemKind
 from app.services.catalogue import visible_media_filter, watchlist_membership
 from app.services.metadata.portraits import detail_credits
+from app.services.metadata.trailers import item_trailer
 
 
 def visible_item_filter(library_id: int | None = None) -> ColumnElement[bool]:
@@ -304,6 +305,7 @@ async def get_item_detail(session: AsyncSession, user_id: int, item_id: int) -> 
             credits = detail_credits(item.series_id, regular) + credits
     score = (item.provider_data or {}).get("tmdb_score", {})
     return ItemDetailSchema(
+        trailer=item_trailer(item),
         tmdb_score=score.get("value") if score.get("tmdb") == item.provider_ids.get("tmdb") else None,
         **cards[0].model_dump(),
         age_rating=item_age_rating(item),

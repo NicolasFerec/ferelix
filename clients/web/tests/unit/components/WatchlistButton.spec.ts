@@ -13,6 +13,8 @@ it("shows only the confirmed list state and serializes repeat clicks", async () 
         }),
     );
     const wrapper = mount(WatchlistButton, { props: { mediaId: 5, inWatchlist: false } });
+    expect(wrapper.get("button").text()).toBe("");
+    expect(wrapper.get("button").attributes("aria-label")).toBe("watchlist.add");
     await wrapper.get("button").trigger("click");
     await wrapper.get("button").trigger("click");
     expect(watchlist.add).toHaveBeenCalledExactlyOnceWith(5);
