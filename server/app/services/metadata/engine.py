@@ -332,11 +332,7 @@ async def _fetch_collection_members(
 
 async def _fetch_claimed(claimed: ClaimedMetadata, http: CachedHTTP, session_factory: Any) -> MetadataProposal:
     item, source = claimed.item, claimed.source
-    if item.locked and (
-        item.kind not in {"series", "season", "collection"}
-        or claimed.recursive is False
-        or "order" in (item.locked_fields or [])
-    ):
+    if item.locked and (item.kind not in {"series", "season", "collection"} or claimed.recursive is False):
         return MetadataProposal(item.kind)
     proposal = await _fetch(
         source, claimed.library, claimed.path, http, claimed.child_files, claimed.absolute_numbers, claimed.duration
@@ -360,7 +356,7 @@ async def _fetch_claimed(claimed: ClaimedMetadata, http: CachedHTTP, session_fac
             previous[key] != value for key, value in proposal.fields.get("provider_ids", {}).items() if key in previous
         ):
             raise IdentificationRequired("The provider identity conflicts with the selected item")
-    if claimed.recursive is True and item.kind == "collection" and "order" not in (item.locked_fields or []):
+    if claimed.recursive is True and item.kind == "collection":
         proposal.children = await _fetch_collection_members(proposal, item, claimed.library, http, session_factory)
     if claimed.recursive is False:
         proposal.children = []
@@ -395,7 +391,7 @@ async def _apply_downloaded(
         await _save_proposal(session, current, proposal, item.generation, item.revision, mode, manual=manual)
         if current.locked:
             current.metadata_status = "ready"
-        if "order" not in (current.locked_fields or []) and proposal.children:
+        if proposal.children:
             if current.kind == "collection":
                 await _save_collection(session, current, proposal, mode, refresh_members=bool(job and job.recursive))
             else:
@@ -418,7 +414,7 @@ async def _apply_downloaded(
                     proposal.absolute_placements,
                     manual=manual,
                 )
-        if "order" not in (current.locked_fields or []) and proposal.collection:
+        if "collections" not in current.locked_fields and proposal.collection:
             await _save_collection(session, current, proposal.collection, mode)
         await _save_artwork(session, current, assets, mode)
         if job:

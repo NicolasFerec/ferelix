@@ -37,11 +37,7 @@ async def _fetch(
         )
     ):
         local = None
-    if (
-        local
-        and local.locked
-        and (item.kind != "series" or "order" in (set(local.locked_fields) | set(item.locked_fields or [])))
-    ):
+    if local and local.locked and item.kind != "series":
         return local
     ids = {**(item.provider_ids or {}), **(local.fields.get("provider_ids", {}) if local else {})}
     if pinned_identity:

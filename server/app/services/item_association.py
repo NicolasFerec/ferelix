@@ -7,6 +7,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import MediaItem, MediaItemFile, MediaView, PlaybackSession, UserItemState
+from app.services.collections import transfer_memberships
 
 
 async def associate_episode(
@@ -45,7 +46,7 @@ async def associate_episode(
         raise HTTPException(422, "Select an identified episode in the same library")
     if source.season_number is not None and source.episode_number is not None:
         raise HTTPException(409, "Only unidentified episode placeholders can be associated")
-    if source.locked or source.locked_fields:
+    if source.locked or set(source.locked_fields) - {"collections"}:
         raise HTTPException(409, "Unlock the placeholder's edited metadata before associating it")
     source_links = list(await session.scalars(select(MediaItemFile).where(MediaItemFile.item_id == source_id)))
     if not source_links:
@@ -94,6 +95,7 @@ async def associate_episode(
         "file_association": {"source": "admin", "previous_item_id": source_id, "file_ids": source_files},
     }
     await session.flush()
+    await transfer_memberships(session, source, target)
     await session.delete(source)
     await session.flush()
     return target_id

@@ -83,7 +83,7 @@ EDITABLE_FIELDS = frozenset({
     "provider_ids",
     "metadata_locale",
 })
-LOCKABLE_FIELDS = EDITABLE_FIELDS | {"poster", "backdrop", "order"}
+LOCKABLE_FIELDS = EDITABLE_FIELDS | {"poster", "backdrop", "collections"}
 
 
 def parse_date(value: Any) -> date | None:

@@ -55,6 +55,17 @@ class MediaItem(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), onupdate=func.now())
 
 
+class CollectionMember(Base):
+    __tablename__ = "collection_member"
+    collection_id: Mapped[int] = mapped_column(ForeignKey("media_item.id", ondelete="CASCADE"), primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("media_item.id", ondelete="CASCADE"), primary_key=True, index=True)
+
+
+class CollectionRef(BaseModel):
+    id: int | None = Field(default=None, gt=0)
+    title: str
+
+
 class MediaItemFile(Base):
     __tablename__ = "media_item_file"
 
@@ -160,6 +171,7 @@ class TrailerSchema(BaseModel):
 
 
 class ItemDetailSchema(ItemCardSchema):
+    collections: list[CollectionRef] = Field(default_factory=list)
     trailer: LocalTrailerSchema | TrailerSchema | None = None
     trailers: list[LocalTrailerSchema | TrailerSchema] = Field(default_factory=list)
     age_rating: str | None = None
@@ -181,6 +193,7 @@ class ItemDetailSchema(ItemCardSchema):
 
 
 class MetadataItemSchema(BaseModel):
+    collections: list[CollectionRef] = Field(default_factory=list)
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -222,6 +235,7 @@ class MetadataItemSchema(BaseModel):
 
 
 class MetadataPatch(BaseModel):
+    collections: list[CollectionRef] | None = Field(default=None, max_length=200)
     artwork: dict[Literal["poster", "backdrop"], str] = Field(default_factory=dict)
     expected_revision: int = Field(ge=0)
     changes: dict[str, Any] = Field(default_factory=dict)

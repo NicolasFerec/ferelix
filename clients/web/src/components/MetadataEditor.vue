@@ -23,7 +23,7 @@ const props = defineProps<{
   poster?: string | null;
   backdrop?: string | null;
 }>();
-const emit = defineEmits<{ close: []; saved: []; associated: [itemId: number] }>();
+const emit = defineEmits<{ close: []; saved: []; associate: []; associated: [itemId: number] }>();
 const { t } = useI18n();
 const value = ref<MetadataItem | null>(null);
 const pending = ref(false);
@@ -53,7 +53,7 @@ const textFields = [
   "season_number",
   "episode_number",
 ] as const;
-const structuredFields = ["aliases", "genres", "keywords", "credits", "studios", "countries", "provider_ids"] as const;
+const structuredFields = ["aliases", "genres", "keywords", "credits", "studios", "countries"] as const;
 const allFields = [...textFields, ...structuredFields];
 function isTextFieldVisible(field: string, item: MetadataItem): boolean {
   if (field === "season_number") return !item.can_associate_episode && ["season", "episode"].includes(item.kind);
@@ -89,15 +89,11 @@ const lists = ref<Pick<MetadataItem, (typeof structuredFields)[number]>>({
   countries: [],
   studios: [],
   credits: [],
-  provider_ids: {},
 });
-const providers = computed(() => [
-  ...new Set(["tmdb", "imdb", "anidb", "tvdb", ...Object.keys(value.value?.provider_ids ?? {})]),
-]);
-function setProvider(key: string, event: Event) {
-  const id = (event.target as HTMLInputElement).value.trim();
-  if (id) lists.value.provider_ids[key] = id;
-  else delete lists.value.provider_ids[key];
+const collections = ref<NonNullable<MetadataItem["collections"]>>([]);
+function addCollection(title: string, id?: number) {
+  const existing = value.value?.collections?.find((c) => c.title === title);
+  collections.value.push(existing ?? (id ? { title, id } : { title }));
 }
 function addTag(key: Tag, name: string) {
   if (key === "countries" || key === "aliases") lists.value[key].push(name);
@@ -147,6 +143,7 @@ const editedFields = computed(() => {
     for (const field of structuredFields)
       if (JSON.stringify(lists.value[field]) !== JSON.stringify(item[field])) fields.add(field);
     for (const [role, choice] of Object.entries(artwork.value)) if (choice) fields.add(role);
+    if (JSON.stringify(collections.value) !== JSON.stringify(item.collections ?? [])) fields.add("collections");
   }
   return fields;
 });
@@ -156,6 +153,7 @@ function savedLocks(item: MetadataItem): string[] {
         ...new Set([
           ...item.locked_fields,
           ...allFields.filter((field) => isTextFieldVisible(field, item)),
+          ...(item.kind === "collection" ? [] : ["collections"]),
           "poster",
           "backdrop",
         ]),
@@ -173,8 +171,9 @@ function toggleLock(field: string) {
 function adopt(item: MetadataItem) {
   value.value = item;
   draft.value = Object.fromEntries(textFields.map((field) => [field, String(item[field] ?? "")]));
-  const { aliases, genres, keywords, countries, credits, studios, provider_ids } = item;
-  lists.value = structuredClone({ aliases, genres, keywords, countries, credits, studios, provider_ids });
+  const { aliases, genres, keywords, countries, credits, studios } = item;
+  lists.value = structuredClone({ aliases, genres, keywords, countries, credits, studios });
+  collections.value = [...(item.collections ?? [])];
   artwork.value = {};
   imageRequest?.abort();
   imagesLoading.value = false;
@@ -253,15 +252,13 @@ async function save() {
     locked_fields: [...new Set([...locks.value, ...editedFields.value])],
     locked: false,
   };
+  if (editedFields.value.has("collections")) payload.collections = collections.value;
   const files = new FormData();
   for (const [role, choice] of Object.entries(artwork.value)) {
     if (choice instanceof File) files.set(role, choice);
     else if (typeof choice === "string") (payload.artwork ??= {})[role] = choice;
   }
-  if (
-    payload.artwork &&
-    ["provider_ids", "season_number", "episode_number"].some((field) => editedFields.value.has(field))
-  ) {
+  if (payload.artwork && ["season_number", "episode_number"].some((field) => editedFields.value.has(field))) {
     error.value = t("metadata.saveIdentity");
     return;
   }
@@ -437,6 +434,25 @@ onUnmounted(() => {
               </div>
             </div>
             <div v-show="tab === 'tags'" class="space-y-5">
+              <div v-if="value.kind !== 'collection'" class="space-y-2">
+                <label class="field-label" for="metadata-collections">{{ $t("metadata.collections") }}</label>
+                <div class="flex">
+                  <MetadataLockButton
+                    :label="$t('metadata.collections')"
+                    :locked="locks.includes('collections') || editedFields.has('collections')"
+                    :automatic="editedFields.has('collections')"
+                    @toggle="toggleLock('collections')"
+                  />
+                  <MetadataTags
+                    :key="value.revision"
+                    field="collections"
+                    :label="$t('metadata.collections')"
+                    :names="collections.map((c) => c.title)"
+                    @add="addCollection"
+                    @remove="collections.splice($event, 1)"
+                  />
+                </div>
+              </div>
               <div v-for="field in tags" :key="field" class="space-y-2">
                 <label class="field-label" :for="'metadata-' + field">{{ $t("metadata.fields." + field) }}</label>
                 <div class="flex">
@@ -524,29 +540,36 @@ onUnmounted(() => {
               />
             </MetadataGallery>
             <div v-show="tab === 'advanced'" class="space-y-5">
-              <div class="flex">
-                <MetadataLockButton
-                  :label="$t('metadata.fields.provider_ids')"
-                  :locked="locks.includes('provider_ids') || editedFields.has('provider_ids')"
-                  :automatic="editedFields.has('provider_ids')"
-                  @toggle="toggleLock('provider_ids')"
-                />
-                <span class="field-input rounded-l-none text-sm">{{ $t("metadata.fields.provider_ids") }}</span>
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <h3 class="font-semibold">{{ $t("metadata.fields.provider_ids") }}</h3>
+                <button
+                  v-if="canIdentify || value.can_associate_episode"
+                  data-associate
+                  type="button"
+                  class="button-secondary"
+                  :disabled="dirty"
+                  @click="emit('associate')"
+                >
+                  {{ $t(associationLabel(value)) }}
+                </button>
               </div>
-              <div class="grid gap-4 sm:grid-cols-2">
-                <label v-for="key in providers" :key="key" class="space-y-2"
-                  ><span class="field-label uppercase">{{ key }}</span
-                  ><input class="field-input" :value="lists.provider_ids[key]" @input="setProvider(key, $event)"
-                /></label>
-              </div>
-              <div class="flex max-w-sm">
-                <MetadataLockButton
-                  :label="$t('metadata.order')"
-                  :locked="locks.includes('order')"
-                  @toggle="toggleLock('order')"
-                />
-                <span class="field-input rounded-l-none text-sm">{{ $t("metadata.order") }}</span>
-              </div>
+              <p v-if="dirty && (canIdentify || value.can_associate_episode)" class="text-sm text-muted">
+                {{ $t("metadata.saveFirst") }}
+              </p>
+              <dl
+                v-if="Object.keys(value.provider_ids).length"
+                class="divide-y divide-outline rounded-xl border border-outline px-4"
+              >
+                <div
+                  v-for="(id, key) in value.provider_ids"
+                  :key="key"
+                  class="flex items-center justify-between gap-4 py-3"
+                >
+                  <dt class="text-sm uppercase text-muted">{{ key }}</dt>
+                  <dd class="select-all font-mono text-sm break-all">{{ id }}</dd>
+                </div>
+              </dl>
+              <p v-else class="text-sm text-muted">{{ $t("metadata.noIds") }}</p>
               <div v-for="field in hiddenNumberingLocks" :key="field" class="flex max-w-sm">
                 <MetadataLockButton
                   :label="$t(`metadata.fields.${field}`)"
@@ -580,8 +603,7 @@ onUnmounted(() => {
             </select></label
           >
           <form class="flex flex-wrap gap-3" @submit.prevent="search">
-            <label for="metadata-query" class="sr-only">{{ $t("discovery.title") }}</label
-            ><input
+            <label for="metadata-query" class="sr-only">{{ $t("discovery.title") }}</label><input
               id="metadata-query"
               v-model="searchQuery"
               type="search"

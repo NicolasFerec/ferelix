@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { metadata, type SuggestionField } from "@/api/client";
+import { items, metadata, type SuggestionField } from "@/api/client";
 
-const props = defineProps<{ field: SuggestionField; names: string[]; label: string; inputOnly?: boolean }>();
-const emit = defineEmits<{ add: [name: string]; remove: [index: number] }>();
+const props = defineProps<{
+  field: SuggestionField | "collections";
+  names: string[];
+  label: string;
+  inputOnly?: boolean;
+}>();
+const emit = defineEmits<{ add: [name: string, id?: number]; remove: [index: number] }>();
 const { locale } = useI18n();
 const countries = computed(() => new Intl.DisplayNames(locale.value, { type: "region" }));
 function labelFor(name: string) {
@@ -12,6 +17,7 @@ function labelFor(name: string) {
 }
 const query = ref("");
 const focused = ref(false);
+const collectionIds = new Map<string, number>();
 const matches = ref<string[]>([]);
 const active = ref(-1);
 const id = computed(() => "metadata-" + props.field);
@@ -30,6 +36,7 @@ let regions: string[] | undefined;
 watch([query, focused], ([text, focus], _, cleanup) => {
   active.value = -1;
   matches.value = [];
+  collectionIds.clear();
   if (!focus || !text.trim()) return;
   if (props.field === "countries" && regions) {
     matches.value = regions;
@@ -38,6 +45,13 @@ watch([query, focused], ([text, focus], _, cleanup) => {
   const controller = new AbortController();
   const timer = setTimeout(async () => {
     try {
+      if (props.field === "collections") {
+        const rows = await items.list({ kind: "collection", q: text.trim(), limit: 12 }, controller.signal);
+        if (controller.signal.aborted) return;
+        for (const row of rows) collectionIds.set(row.title, row.id);
+        matches.value = [...collectionIds.keys()];
+        return;
+      }
       const results = await metadata.suggestions(
         props.field,
         props.field === "countries" ? "" : text.trim(),
@@ -63,7 +77,7 @@ function add(name: string) {
   );
   const result = existing ?? (props.field === "countries" && /^[a-z]{2}$/i.test(value) ? value.toUpperCase() : value);
   if (!props.names.some((n) => normalize(n) === normalize(result) || normalize(labelFor(n)) === normalize(value)))
-    emit("add", result);
+    emit("add", result, collectionIds.get(result));
   query.value = "";
 }
 function key(event: KeyboardEvent) {
@@ -115,7 +129,7 @@ function key(event: KeyboardEvent) {
         :aria-activedescendant="active >= 0 ? id + '-' + active : undefined"
         maxlength="100"
         class="min-w-20 flex-1 bg-transparent px-1 text-sm focus-visible:outline-none! placeholder:text-muted"
-        :placeholder="$t('metadata.add')"
+        :placeholder="$t(field === 'collections' ? 'metadata.collectionHint' : 'metadata.add')"
         @focus="focused = true"
         @blur="focused = false"
         @keydown="key"

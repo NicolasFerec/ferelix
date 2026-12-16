@@ -824,7 +824,7 @@ async def test_failed_export_retries_without_damaging_editorial_metadata(db_sess
 
 
 @pytest.mark.asyncio
-async def test_explicit_order_lock_prevents_inventory_changes(db_session, monkeypatch):
+async def test_legacy_order_lock_no_longer_blocks_inventory_changes(db_session, monkeypatch):
     item = await make_item(db_session, kind="series", locked_fields=["order"])
     await enqueue_metadata(db_session, item)
     await db_session.commit()
@@ -838,7 +838,7 @@ async def test_explicit_order_lock_prevents_inventory_changes(db_session, monkey
     assert await process_metadata_jobs(session_factory=factory) == 1
     await db_session.refresh(item)
     assert item.title == "New title"
-    assert await db_session.scalar(select(MediaItem).where(MediaItem.parent_id == item.id)) is None
+    assert await db_session.scalar(select(MediaItem).where(MediaItem.parent_id == item.id)) is not None
 
 
 @pytest.mark.asyncio
@@ -928,13 +928,9 @@ async def test_locked_series_nfo_preserves_fields_and_can_import_seasons(db_sess
     proposal = await enrichment._fetch(item, None, tmp_path, CachedHTTP())
     assert proposal.locked and proposal.fields["title"] == "Local title"
     assert "overview" not in proposal.fields
-    if lock_order:
-        fetch.assert_not_awaited()
-        assert not proposal.children
-    else:
-        fetch.assert_awaited_once()
-        assert proposal.children == [season]
-        assert proposal.hierarchy_complete and proposal.order_confirmed
+    fetch.assert_awaited_once()
+    assert proposal.children == [season]
+    assert proposal.hierarchy_complete and proposal.order_confirmed
 
 
 @pytest.mark.parametrize(

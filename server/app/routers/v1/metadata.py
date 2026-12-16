@@ -12,6 +12,7 @@ from app.database import get_session
 from app.dependencies import require_admin
 from app.models import Library, MediaItem, MetadataJob
 from app.models.metadata import MetadataItemSchema, MetadataJobSchema, MetadataPatch
+from app.services.collections import memberships, set_memberships
 from app.services.metadata import (
     MetadataConflict,
     ProviderUnavailable,
@@ -121,6 +122,7 @@ async def jobs(
 async def get_metadata(item_id: int, session: Session) -> MetadataItemSchema:
     item = await admin_item(session, item_id)
     result = MetadataItemSchema.model_validate(item)
+    result.collections = await memberships(session, item)
     if item.metadata_library_id:
         result.anime_profile = (
             await session.scalar(select(Library.metadata_profile).where(Library.id == item.metadata_library_id))
@@ -151,7 +153,7 @@ async def edit_with_files(
     payload: Annotated[str, Form()],
     poster: UploadFile | None = None,
     backdrop: UploadFile | None = None,
-) -> MediaItem:
+) -> MetadataItemSchema:
     try:
         patch = MetadataPatch.model_validate_json(payload)
     except ValueError as error:
@@ -166,21 +168,31 @@ async def edit_with_files(
 
 
 @router.patch("/items/{item_id}", response_model=MetadataItemSchema)
-async def edit_metadata(item_id: int, payload: MetadataPatch, session: Session) -> MediaItem:
+async def edit_metadata(item_id: int, payload: MetadataPatch, session: Session) -> MetadataItemSchema:
     return await _edit(item_id, payload, session, {})
 
 
-async def _edit(item_id: int, payload: MetadataPatch, session: AsyncSession, files: dict[str, bytes]) -> MediaItem:
+async def _edit(
+    item_id: int, payload: MetadataPatch, session: AsyncSession, files: dict[str, bytes]
+) -> MetadataItemSchema:
     current = await admin_item(session, item_id)
     if current.revision != payload.expected_revision:
         raise HTTPException(409, "Metadata changed; reload before saving")
     if payload.artwork and {"provider_ids", "season_number", "episode_number"} & payload.changes.keys():
         raise HTTPException(422, "Save the association before selecting artwork")
+    if "provider_ids" in payload.changes:
+        raise HTTPException(422, "Use association to change provider identifiers")
     if "metadata_locale" in payload.changes:
         raise HTTPException(422, "Configure the metadata language on the library")
     try:
         prepared = await prepare_artwork(session, current, payload.artwork, files)
         locks = current.locked_fields if payload.locked_fields is None else payload.locked_fields
+        if payload.collections is not None:
+            locks = [*locks, "collections"]
+        if "provider_ids" in current.locked_fields or current.locked:
+            locks = [*locks, "provider_ids"]
+        elif "provider_ids" in locks:
+            raise ValueError("Use association to lock provider identifiers")
         item = await apply_metadata_patch(
             session,
             item_id,
@@ -189,12 +201,16 @@ async def _edit(item_id: int, payload: MetadataPatch, session: AsyncSession, fil
             locks=[*locks, *prepared],
             locked=payload.locked,
         )
+        if payload.collections is not None:
+            await set_memberships(session, item, payload.collections)
         for role, (location, digest) in prepared.items():
             await set_manual_artwork(session, item, role, location, digest)
         await queue_nfo_export(session, item)
+        result = await get_metadata(item_id, session)
         await session.commit()
-        return item
+        return result
     except (ValueError, ProviderUnavailable) as error:
+        await session.rollback()
         raise metadata_error(error) from error
 
 

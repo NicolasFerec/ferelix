@@ -12,7 +12,7 @@ import WatchStateMenu from "@/components/WatchStateMenu.vue";
 import { formatReleaseDate } from "@/services/mediaDisplay";
 
 const {locale,t}=useI18n();
-const props=defineProps<{item:Card;returnTo?:string; hideWatchActions?: boolean}>();
+const props=defineProps<{item:Card;returnTo?:string; hideWatchActions?: boolean;showKind?:boolean}>();
 const needsAssociation = computed(() => props.item.metadata_status === 'needs_identification' && (['movie', 'series'].includes(props.item.kind) || (props.item.kind === 'episode' && (props.item.season_number == null || props.item.episode_number == null))));
 const emit=defineEmits<{changed:[]}>();
 const failed=ref(false);
@@ -77,7 +77,7 @@ async function continueSeries(router: Router) {
     </div>
     <RouterLink :to="destination" class="group/title mt-3 block min-w-0 rounded-sm" :aria-label="detailLabel">
       <h3 class="group-hover/title:underline group-focus-visible/title:underline underline-offset-4 truncate text-sm font-semibold" :title="item.title" :class="{ 'pr-10': !hideWatchActions }">{{ item.title }}</h3>
-      <p class="mt-1 text-xs text-muted" :class="{ 'pr-10': !hideWatchActions }"><template v-if="item.kind==='episode'">{{ $t('items.episodeNumber',{season:item.season_number ?? '?',episode:item.episode_number ?? '?'}) }}</template><template v-else>{{ item.year || $t(`items.kind.${item.kind}`) }}</template></p>
+      <p class="mt-1 text-xs text-muted" :class="{ 'pr-10': !hideWatchActions }"><template v-if="showKind">{{ $t('items.kind.'+item.kind) }}<span v-if="item.year || item.kind==='episode'"> · </span></template><template v-if="item.kind==='episode'">{{ $t('items.episodeNumber',{season:item.season_number ?? '?',episode:item.episode_number ?? '?'}) }}</template><template v-else>{{ item.year || (showKind ? "" : $t(`items.kind.${item.kind}`)) }}</template></p>
       <time v-if="item.kind==='episode' && item.release_date" :datetime="item.release_date" class="mt-1 block text-xs text-muted" :class="{ 'pr-10': !hideWatchActions }">{{ formatReleaseDate(item.release_date,locale) }}</time>
     </RouterLink>
     <AssociationWarning v-if="needsAssociation" :key="item.id" :item-id="item.id" @changed="emit('changed')" />

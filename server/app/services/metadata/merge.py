@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.metadata import Artwork, EpisodeArtworkJob, MediaItem, MediaItemFile, UserItemState
 from app.models.playback_session import PlaybackSession
+from app.services.collections import transfer_memberships
 
 from .files import artwork_path
 from .types import EDITABLE_FIELDS, IdentificationRequired, MetadataConflict, MetadataProposal
@@ -40,8 +41,7 @@ def merge_proposal(item: MediaItem, proposal: MetadataProposal, mode: str = "unl
     values["provenance"] = provenance
     values["locked_fields"] = sorted(set(item.locked_fields or []) | set(proposal.locked_fields))
     values["locked"] = proposal.locked
-    if "order" not in (item.locked_fields or []):
-        values["order_confirmed"] = proposal.order_confirmed or item.order_confirmed
+    values["order_confirmed"] = proposal.order_confirmed or item.order_confirmed
     values["hierarchy_complete"] = proposal.hierarchy_complete or item.hierarchy_complete
     values["revision"] = item.revision + 1
     values["content_hash"] = content_hash({name: values.get(name, getattr(item, name)) for name in EDITABLE_FIELDS})
@@ -99,7 +99,7 @@ async def _save_proposal(
     pending_still: EpisodeArtworkJob | None = None,
 ) -> None:
     values = merge_proposal(item, proposal, mode)
-    if item.locked and item.kind in {"series", "season", "collection"} and "order" not in (item.locked_fields or []):
+    if item.locked and item.kind in {"series", "season", "collection"}:
         values = {
             "revision": item.revision + 1,
             "hierarchy_complete": proposal.hierarchy_complete or item.hierarchy_complete,
@@ -155,8 +155,6 @@ async def _save_children(
     *,
     manual: bool = False,
 ) -> None:
-    if "order" in (parent.locked_fields or []):
-        return
     existing = list(await session.scalars(select(MediaItem).where(MediaItem.parent_id == parent.id)))
     stills: dict[int, tuple[str, EpisodeArtworkJob | None]] = {}
     if existing and any(child.deferred_still for child in proposal.children):
@@ -249,7 +247,7 @@ async def _adopt_absolute(
     if len(candidates) != 1:
         return target
     source = candidates[0]
-    if source.locked or set(source.locked_fields or []) & {"order", "season_number", "episode_number"}:
+    if source.locked or set(source.locked_fields or []) & {"season_number", "episode_number"}:
         return target
     if target is not None and target.id != source.id:
         has_files = await session.scalar(
@@ -261,6 +259,7 @@ async def _adopt_absolute(
         if target.locked or target.locked_fields or has_files or has_state:
             source.metadata_status = "needs_identification"
             return target
+        await transfer_memberships(session, target, source)
         await session.delete(target)
         await session.flush()
     source.parent_id = parent.id
@@ -311,8 +310,6 @@ async def _save_collection(
         await session.flush()
     await _save_proposal(session, collection, proposal, collection.generation, collection.revision, mode)
     await _save_artwork(session, collection, proposal.prepared_artwork, mode)
-    if "order" in (collection.locked_fields or []):
-        return
     linked_ids = set(
         await session.scalars(
             select(MediaItemFile.item_id).where(MediaItemFile.item_id.in_([row.id for row in existing]))
@@ -337,7 +334,7 @@ async def _save_collection(
             session.add(movie)
             await session.flush()
             existing.append(movie)
-        if "order" not in (movie.locked_fields or []) or any(row.collection_id == collection.id for row in matches):
+        if not movie.locked and "collections" not in movie.locked_fields:
             movie.collection_id = collection.id
         member_mode = mode if refresh_members else "missing"
         await _save_proposal(session, movie, child, movie.generation, movie.revision, member_mode)
@@ -373,7 +370,9 @@ async def _merge_collection_movie(session: AsyncSession, movie: MediaItem, dupli
     movie.content_hash = content_hash({field: getattr(movie, field) for field in EDITABLE_FIELDS})
     available = [stamp for stamp in (movie.first_available_at, duplicate.first_available_at) if stamp is not None]
     movie.first_available_at = min(available, default=None)
-    movie.collection_id = movie.collection_id or duplicate.collection_id
+    if "collections" not in locks and not movie.locked:
+        movie.collection_id = movie.collection_id or duplicate.collection_id
+    await transfer_memberships(session, duplicate, movie)
 
     links = list(await session.scalars(select(MediaItemFile).where(MediaItemFile.item_id.in_(ids))))
     own_files = {link.media_file_id for link in links if link.item_id == movie.id}

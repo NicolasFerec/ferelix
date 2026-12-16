@@ -28,6 +28,7 @@ const loading=ref(true);
 const error=ref("");
 const revision=ref(0);
 const editing=ref(false);
+const editingSeason=ref(false);
 const associating=ref(false);
 const seasons=ref<ItemCard[]>([]);
 const seasonsMore=ref(false);
@@ -49,6 +50,9 @@ let childrenRequest:AbortController|undefined;
 const page=computed(()=>Math.max(1,Math.min(1000000,Math.floor(Number(route.query.page)||1))));
 const backLocation=computed(()=>route.query.returnTo ? safeReturnTo(route.query.returnTo) : item.value?.parent_id ? `/items/${item.value.parent_id}` : "/");
 const poster=computed(()=>items.artworkUrl(item.value?.poster_url));
+const covers=computed(()=>item.value?.kind==="collection" && !poster.value
+  ? children.value.flatMap(child=>child.poster_url ? [items.artworkUrl(child.poster_url) as string] : []).slice(0,4)
+  : []);
 const backdrop=computed(()=>items.artworkUrl(item.value?.backdrop_url));
 const directors = computed(() => item.value?.kind === "movie" ? formatDirectors(directorNames(item.value.credits), locale.value) : "");
 const ratingLabel = computed(() => {
@@ -131,7 +135,7 @@ watch([()=>route.params.id,revision],async(_,__ ,onCleanup)=>{
   const controller=new AbortController();itemRequest=controller;onCleanup(()=>controller.abort());
   const changedItem=item.value?.id!==Number(route.params.id);
   loading.value=changedItem;error.value="";continuation.value=null;continuationError.value="";
-  if(changedItem){editing.value=false;associating.value=false;selectedSeason.value=null;deepSeason.value=null;seasons.value=[];seasonsMore.value=false;}
+  if(changedItem){editingSeason.value=false;editing.value=false;associating.value=false;selectedSeason.value=null;deepSeason.value=null;seasons.value=[];seasonsMore.value=false;}
   try{
     const result=await items.get(Number(route.params.id),controller.signal);controller.signal.throwIfAborted();item.value=result;
     if(result.kind==="series") await loadSeasons();
@@ -182,6 +186,9 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
               <div class="w-40 shrink-0 sm:w-48 md:w-56">
                 <div class="group/poster relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
                   <img v-if="poster" :src="poster" :alt="item.title" width="480" height="720" class="size-full object-cover" />
+                  <div v-else-if="covers.length" class="grid size-full gap-0.5" :class="covers.length>=4?'grid-cols-2 grid-rows-2':'grid-cols-1'">
+                    <img v-for="(cover,index) in covers" :key="index" :src="cover" alt="" class="size-full min-h-0 object-cover" />
+                  </div>
                   <PosterOverlay full-poster v-if="playable" :to="playLocation" :label="playLabel" />
                   <WatchedBadge v-if="item.watched" class="right-2" />
                 </div>
@@ -212,7 +219,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                   <button v-if="isAdmin" type="button" class="button-icon" :aria-label="$t('metadata.edit')" :title="$t('metadata.edit')" @click="editing=true">
                     <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z" /></svg>
                   </button>
-                  <ItemMetadataActions v-if="isAdmin" :key="item.id" :item="item" @associate="associating=true" @queued="revision++" />
+                  <ItemMetadataActions v-if="isAdmin && (item.kind!=='collection' || item.provider_ids?.tmdb)" :key="item.id" :item="item" @associate="associating=true" @queued="revision++" />
                 </div>
                 <p v-if="item.overview" class="max-w-3xl whitespace-pre-line text-sm leading-7 text-gray-300">{{ item.overview }}</p>
                 <details v-if="playableFileId" class="max-w-2xl" @toggle="tracksRequested ||= ($event.currentTarget as HTMLDetailsElement).open">
@@ -228,7 +235,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                 <p v-else-if="continuation && continuation.status!=='ready'" class="text-sm text-muted">{{ $t(`items.continuation.${continuation.status}`) }}<span v-if="continuation.item"> · {{ continuation.item.title }}</span></p>
                 <p v-else-if="item.availability!=='available' && !playable" class="text-sm text-muted">{{ $t(`items.availability.${item.availability}`) }}</p>
                 <p v-if="item.multi_episode_file" class="max-w-2xl text-xs leading-5 text-muted">{{ $t('items.multiEpisode') }}</p>
-                <div class="flex flex-wrap gap-5 text-sm text-primary-300"><RouterLink v-if="item.series_id && item.series_id!==item.id" :to="`/items/${item.series_id}`">{{ $t('items.viewSeries') }}</RouterLink><RouterLink v-if="item.collection_id" :to="`/items/${item.collection_id}`">{{ $t('items.viewCollection') }}</RouterLink></div>
+                <div class="flex flex-wrap gap-5 text-sm text-primary-300"><RouterLink v-if="item.series_id && item.series_id!==item.id" :to="`/items/${item.series_id}`">{{ $t('items.viewSeries') }}</RouterLink><RouterLink v-for="collection in item.collections" :key="collection.id ?? collection.title" class="hover:underline" :to="{path:'/items/'+collection.id,query:{returnTo:route.fullPath}}">{{ collection.title }}</RouterLink></div>
               </div>
             </div>
           </div>
@@ -238,11 +245,14 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
           <nav v-if="item.kind==='series'" class="mb-6 flex flex-wrap items-center gap-2" :aria-label="$t('items.seasons')">
             <RouterLink v-for="season in displaySeasons" :key="season.id" :to="{query:{...route.query,season:String(season.id),page:undefined}}" class="rounded-sm px-4 py-2 text-sm" :class="selectedSeason===season.id ? 'bg-white/10 text-white' : 'text-muted hover:text-white'" :aria-current="selectedSeason===season.id ? 'page' : undefined">{{ season.title || $t('items.seasonNumber',{number:season.season_number}) }}</RouterLink>
             <button v-if="seasonsMore" type="button" :disabled="seasonsLoading" class="button-secondary" @click="loadSeasons(true)">{{ $t('items.moreSeasons') }}</button>
+            <button v-if="isAdmin && activeSeason" type="button" class="button-icon" :aria-label="$t('metadata.editTitle',{title:activeSeason.title})" :title="$t('metadata.editTitle',{title:activeSeason.title})" @click="editingSeason=true">
+              <svg class="size-5" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/></svg>
+            </button>
             <ItemMetadataActions v-if="isAdmin && activeSeason" :key="activeSeason.id" :item="activeSeason" @queued="revision++" />
           </nav>
           <p v-if="seasonsError || childrenError" role="alert" class="form-error">{{ seasonsError || childrenError }}<button type="button" class="ml-3 underline" @click="revision++">{{ $t('common.retry') }}</button></p>
           <p v-else-if="childrenLoading" role="status" class="empty-state">{{ $t('common.loading') }}</p>
-          <div v-else-if="children.length" class="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6"><ItemCardView v-for="child in children" :key="child.id" :item="child" :return-to="route.fullPath" @changed="revision++" /></div>
+          <div v-else-if="children.length" class="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6"><ItemCardView v-for="child in children" :key="child.id" :item="child" :show-kind="item.kind==='collection'" :return-to="route.fullPath" @changed="revision++" /></div>
           <p v-else class="empty-state">{{ $t(item.hierarchy_complete ? 'items.noChildren' : 'items.hierarchyPending') }}</p>
           <nav v-if="page>1 || hasNext" class="mt-8 flex justify-between gap-4" :aria-label="$t('library.pagination')"><RouterLink v-if="page>1" :to="{query:{...route.query,page:String(page-1)}}" class="button-secondary">← {{ $t('common.previous') }}</RouterLink><span v-else></span><RouterLink v-if="hasNext" :to="{query:{...route.query,page:String(page+1)}}" class="button-secondary">{{ $t('common.next') }} →</RouterLink></nav>
         </section>
@@ -250,7 +260,8 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
 
       </template>
     </main>
-    <MetadataEditor v-if="editing && isAdmin && item" :key="item.id" :item-id="item.id" :poster="poster" :backdrop="backdrop" @close="editing=false" @saved="revision++" />
+    <MetadataEditor v-if="editingSeason && isAdmin && activeSeason" :key="'season-'+activeSeason.id" :item-id="activeSeason.id" :poster="items.artworkUrl(activeSeason.poster_url)" @close="editingSeason=false" @saved="revision++"/>
+    <MetadataEditor v-if="editing && isAdmin && item" :key="item.id" :item-id="item.id" :poster="poster" :backdrop="backdrop" @associate="editing=false;associating=true" @close="editing=false" @saved="revision++" />
     <MetadataEditor v-if="associating && isAdmin && item" :key="`association-${item.id}`" :item-id="item.id" association @close="associating=false" @saved="revision++" @associated="openAssociatedItem" />
   </div>
 </template>

@@ -730,7 +730,10 @@
             "countries": "Pays",
             "provider_ids": "Identifiants fournisseurs"
         },
-        "order": "Ordre des épisodes",
+        "collections": "Collections",
+        "collectionHint": "Rechercher ou créer…",
+        "saveFirst": "Enregistrez vos modifications avant de changer l’association.",
+        "noIds": "Aucun identifiant externe.",
         "itemStatus": {
             "pending": "En attente",
             "ready": "Disponible",

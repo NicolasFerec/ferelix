@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models import MediaFile, MediaItem, MediaItemFile, MediaView, PlaybackSession, UserItemState
+from app.models.metadata import CollectionMember
 from app.services.viewing import record_playback_progress
 
 
@@ -144,3 +145,22 @@ async def test_unidentified_episode_numbers_require_association(client, associat
         json={"expected_revision": 0, "changes": {"season_number": 1, "episode_number": 13}},
     )
     assert response.status_code == 422
+
+
+async def test_association_transfers_explicit_collections(client, db_session, association, admin_auth_headers):
+    source, target, *_ = association
+    group = MediaItem(kind="collection", title="Anime")
+    db_session.add(group)
+    await db_session.flush()
+    db_session.add(CollectionMember(item_id=source.id, collection_id=group.id))
+    source.locked_fields = ["collections"]
+    await db_session.commit()
+    response = await client.post(
+        f"/api/v1/dashboard/metadata/items/{source.id}/associate",
+        headers=admin_auth_headers,
+        json={"expected_revision": 0, "target_item_id": target.id, "target_expected_revision": 0},
+    )
+    assert response.status_code == 200
+    await db_session.refresh(target)
+    assert "collections" in target.locked_fields
+    assert await db_session.get(CollectionMember, (group.id, target.id)) is not None

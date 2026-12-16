@@ -8221,6 +8221,31 @@
         "title": "CodecProfile",
         "description": "Profile defining codec constraints and limitations."
       },
+      "CollectionRef": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "CollectionRef"
+      },
       "ContinuationResponse": {
         "properties": {
           "status": {
@@ -9106,6 +9131,13 @@
             "type": "string",
             "title": "Metadata Status",
             "default": "pending"
+          },
+          "collections": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionRef"
+            },
+            "type": "array",
+            "title": "Collections"
           },
           "trailer": {
             "anyOf": [
@@ -10595,6 +10627,13 @@
       },
       "MetadataItemSchema": {
         "properties": {
+          "collections": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionRef"
+            },
+            "type": "array",
+            "title": "Collections"
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -10922,6 +10961,21 @@
       },
       "MetadataPatch": {
         "properties": {
+          "collections": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CollectionRef"
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collections"
+          },
           "artwork": {
             "additionalProperties": {
               "type": "string"

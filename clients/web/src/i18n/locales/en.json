@@ -730,7 +730,10 @@
             "countries": "Countries",
             "provider_ids": "Provider identifiers"
         },
-        "order": "Episode order",
+        "collections": "Collections",
+        "collectionHint": "Search or create…",
+        "saveFirst": "Save your changes before changing the match.",
+        "noIds": "No external identifiers.",
         "itemStatus": {
             "pending": "Pending",
             "ready": "Ready",

@@ -11,6 +11,7 @@ from app.database import get_session
 from app.dependencies import get_current_active_user
 from app.models import Artwork, MediaItem, MediaItemFile, User
 from app.models.metadata import ItemCardSchema, ItemDetailSchema, ItemKind
+from app.services.collections import member_filter
 from app.services.item_catalogue import get_item_detail, item_cards, require_item, visible_item_filter
 from app.services.metadata import ProviderUnavailable, artwork_path
 from app.services.metadata.engine import load_portrait
@@ -37,7 +38,6 @@ async def list_items(
     for column, value in (
         (MediaItem.kind, kind),
         (MediaItem.parent_id, parent_id),
-        (MediaItem.collection_id, collection_id),
     ):
         if value is not None:
             query = query.where(column == value)
@@ -63,7 +63,7 @@ async def list_items(
     elif kind is None and parent_id is None and collection_id is None:
         query = query.where(MediaItem.kind.in_(("movie", "series")))
     if collection_id is not None:
-        query = query.order_by(MediaItem.release_date.asc().nullslast())
+        query = query.where(member_filter(collection_id)).order_by(MediaItem.release_date.asc().nullslast())
     query = (
         query
         .order_by(

@@ -2276,6 +2276,13 @@ export interface components {
              */
             Conditions: components["schemas"]["DeviceProfileCondition"][];
         };
+        /** CollectionRef */
+        CollectionRef: {
+            /** Id */
+            id?: number | null;
+            /** Title */
+            title: string;
+        };
         /** ContinuationResponse */
         ContinuationResponse: {
             /**
@@ -2646,6 +2653,8 @@ export interface components {
              * @default pending
              */
             metadata_status: string;
+            /** Collections */
+            collections?: components["schemas"]["CollectionRef"][];
             /** Trailer */
             trailer?: components["schemas"]["LocalTrailerSchema"] | components["schemas"]["TrailerSchema"] | null;
             /** Trailers */
@@ -3195,6 +3204,8 @@ export interface components {
         };
         /** MetadataItemSchema */
         MetadataItemSchema: {
+            /** Collections */
+            collections?: components["schemas"]["CollectionRef"][];
             /** Id */
             id: number;
             /** Metadata Library Id */
@@ -3307,6 +3318,8 @@ export interface components {
         };
         /** MetadataPatch */
         MetadataPatch: {
+            /** Collections */
+            collections?: components["schemas"]["CollectionRef"][] | null;
             /** Artwork */
             artwork?: {
                 [key: string]: string;

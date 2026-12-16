@@ -13,7 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import MediaFile, MediaView, PlaybackSession, PlaybackSessionStatus, Settings
 from app.models.metadata import MediaItem, MediaItemFile, UserItemState
+from app.services.collections import manual_leaves
 from app.services.item_catalogue import require_item as visible_item_or_404
+from app.services.item_catalogue import visible_item_filter
 
 
 def utcnow() -> datetime:
@@ -411,10 +413,14 @@ async def set_file_watch_state(session: AsyncSession, user_id: int, media_file_i
 
 
 async def bulk_targets(session: AsyncSession, item: MediaItem) -> list[int]:
+    manual = manual_leaves([item.id])
     conditions = {
         "series": MediaItem.series_id == item.id,
         "season": MediaItem.parent_id == item.id,
-        "collection": MediaItem.collection_id == item.id,
+        "collection": or_(
+            and_(MediaItem.collection_id == item.id, MediaItem.metadata_library_id == item.metadata_library_id),
+            MediaItem.id.in_(select(manual.c.child_id)),
+        ),
     }
     if item.kind not in conditions:
         return [item.id]
@@ -425,7 +431,9 @@ async def bulk_targets(session: AsyncSession, item: MediaItem) -> list[int]:
             .where(
                 conditions[item.kind],
                 MediaItem.kind.in_(["movie", "episode"]),
-                MediaItem.metadata_library_id == item.metadata_library_id,
+                visible_item_filter()
+                if item.kind == "collection"
+                else MediaItem.metadata_library_id == item.metadata_library_id,
                 or_(MediaItem.release_date.is_(None), MediaItem.release_date <= today),
             )
             .order_by(MediaItem.id)

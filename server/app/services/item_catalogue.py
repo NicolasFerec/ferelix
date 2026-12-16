@@ -5,13 +5,14 @@ from datetime import UTC, datetime
 from typing import cast
 
 from fastapi import HTTPException
-from sqlalchemy import ColumnElement, and_, case, func, or_, select, union_all
+from sqlalchemy import ColumnElement, and_, case, func, or_, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, load_only
 
 from app.models import Artwork, Library, MediaCardSchema, MediaFile, MediaItem, MediaItemFile, MediaView, UserItemState
 from app.models.metadata import (
     Availability,
+    CollectionMember,
     ItemCardSchema,
     ItemDetailSchema,
     ItemKind,
@@ -19,12 +20,24 @@ from app.models.metadata import (
     TrailerSchema,
 )
 from app.services.catalogue import visible_media_filter, watchlist_membership
+from app.services.collections import manual_leaves, memberships
 from app.services.local_trailers import local_trailer_ids
 from app.services.metadata.portraits import detail_credits
 from app.services.metadata.trailers import item_trailers
 
 
 def visible_item_filter(library_id: int | None = None) -> ColumnElement[bool]:
+    # Collections shared between libraries are discoverable from either library.
+    shared = (
+        select(CollectionMember.collection_id)
+        .join(MediaItem, MediaItem.id == CollectionMember.item_id)
+        .where(_base_visible(library_id))
+        .correlate(None)
+    )
+    return or_(_base_visible(library_id), and_(MediaItem.kind == "collection", MediaItem.id.in_(shared)))
+
+
+def _base_visible(library_id: int | None = None) -> ColumnElement[bool]:
     """Metadata ownership never changes the existing nested-directory visibility rules."""
     owner, visible = aliased(Library), aliased(Library)
     prefix = func.rtrim(visible.path, "/").concat("/")
@@ -80,14 +93,20 @@ def artwork_url(artwork: Artwork) -> str:
 async def _container_states(session: AsyncSession, user_id: int, ids: Sequence[int]) -> dict[int, tuple[int, int, int]]:
     """Aggregate seen state in SQL without loading every episode's metadata."""
     today = datetime.now(UTC).date()
-    children = union_all(*[
-        select(column.label("container_id"), MediaItem.id.label("child_id")).where(
-            column.in_(ids),
-            MediaItem.kind.in_(("movie", "episode")),
-            or_(MediaItem.release_date.is_(None), MediaItem.release_date <= today),
-        )
-        for column in (MediaItem.parent_id, MediaItem.series_id, MediaItem.collection_id)
-    ]).subquery()
+    manual = manual_leaves(ids)
+    children = union(
+        *[
+            select(column.label("container_id"), MediaItem.id.label("child_id")).where(
+                column.in_(ids),
+                MediaItem.kind.in_(("movie", "episode")),
+                or_(MediaItem.release_date.is_(None), MediaItem.release_date <= today),
+            )
+            for column in (MediaItem.parent_id, MediaItem.series_id, MediaItem.collection_id)
+        ],
+        select(manual.c.container_id, manual.c.child_id)
+        .join(MediaItem, MediaItem.id == manual.c.child_id)
+        .where(_base_visible(), or_(MediaItem.release_date.is_(None), MediaItem.release_date <= today)),
+    ).subquery()
     rows = await session.execute(
         select(
             children.c.container_id,
@@ -199,6 +218,18 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
             .distinct()
         )
         available_containers = {id_ for row in available_rows for id_ in row if id_ is not None}
+        collection_ids = [item.id for item in items if item.kind == "collection"]
+        if collection_ids:
+            manual = manual_leaves(collection_ids)
+            available_containers.update(
+                await session.scalars(
+                    select(manual.c.container_id)
+                    .join(MediaItemFile, MediaItemFile.item_id == manual.c.child_id)
+                    .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
+                    .where(visible_media_filter())
+                    .distinct()
+                )
+            )
     cards: dict[int, ItemCardSchema] = {}
     today = datetime.now(UTC).date()
     for item in items:
@@ -325,6 +356,7 @@ async def get_item_detail(session: AsyncSession, user_id: int, item_id: int) -> 
     ]
     trailers.extend(item_trailers(item))
     return ItemDetailSchema(
+        collections=await memberships(session, item, visible=visible_item_filter()),
         trailer=trailers[0] if trailers else None,
         trailers=trailers,
         tmdb_score=score.get("value") if score.get("tmdb") == item.provider_ids.get("tmdb") else None,

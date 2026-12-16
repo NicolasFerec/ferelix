@@ -1,9 +1,10 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { metadata } from "@/api/client";
+import { items, metadata } from "@/api/client";
 import MetadataEditor from "@/components/MetadataEditor.vue";
 
 vi.mock("@/api/client", () => ({
+    items: { list: vi.fn() },
     metadata: {
         get: vi.fn(),
         update: vi.fn(),
@@ -318,4 +319,37 @@ it("ranks matching years and original titles without dropping alternatives", asy
         "Original 2019",
         "Original Sequel 2020",
     ]);
+});
+
+it("shows identifiers as text and opens the correct association action", async () => {
+    const view = await open();
+    await view.get('[data-section="advanced"]').trigger("click");
+    expect(view.get("dd").text()).toBe("10");
+    expect(view.text()).not.toContain("metadata.order");
+    expect(view.get("[data-associate]").text()).toBe("metadata.correctAssociation");
+    await view.get("[data-associate]").trigger("click");
+    expect(view.emitted("associate")).toHaveLength(1);
+    await view.get("#metadata-title").setValue("Unsaved");
+    expect(view.get("[data-associate]").attributes("disabled")).toBeDefined();
+});
+it("adds existing and new collections and locks the memberships on save", async () => {
+    vi.mocked(items.list).mockResolvedValue([{ id: 9, title: "Science fiction" }] as never);
+    vi.mocked(metadata.update).mockResolvedValue(item as never);
+    const view = await open();
+    await view.get('[data-section="tags"]').trigger("click");
+    const input = view.get("#metadata-collections");
+    await input.trigger("focus");
+    await input.setValue("Science");
+    await vi.waitFor(() => expect(view.get('[role="option"]').text()).toBe("Science fiction"));
+    await view.get('[role="option"]').trigger("click");
+    await input.setValue("Weekend");
+    await input.trigger("keydown", { key: "Enter" });
+    await view.get("form").trigger("submit");
+    expect(metadata.update).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+            collections: [{ id: 9, title: "Science fiction" }, { title: "Weekend" }],
+            locked_fields: ["overview", "collections"],
+        }),
+    );
 });
