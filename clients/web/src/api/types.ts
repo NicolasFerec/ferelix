@@ -2572,6 +2572,8 @@ export interface components {
              * @default pending
              */
             metadata_status: string;
+            /** Age Rating */
+            age_rating?: string | null;
             /**
              * In Watchlist
              * @default false

@@ -50,6 +50,13 @@ const backLocation=computed(()=>route.query.returnTo ? safeReturnTo(route.query.
 const poster=computed(()=>items.artworkUrl(item.value?.poster_url));
 const backdrop=computed(()=>items.artworkUrl(item.value?.backdrop_url));
 const directors = computed(() => item.value?.kind === "movie" ? directorNames(item.value.credits) : []);
+const ratingLabel = computed(() => {
+  const film = item.value;
+  if (!film?.age_rating) return "";
+  const region = film.metadata_locale.split("-")[1];
+  const country = new Intl.DisplayNames([locale.value], { type: "region" }).of(region);
+  return t("mediaDetail.ageRating", { country, rating: film.age_rating });
+});
 const runtime = computed(() => {
   if (item.value?.kind !== "movie" || !item.value.duration_seconds) return "";
   const minutes = Math.floor(item.value.duration_seconds / 60);
@@ -182,7 +189,9 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                   <h1 class="page-heading">{{ item.title }}</h1>
                   <p v-if="directors.length" class="mt-1 text-sm text-muted">{{ $t('metadata.directedBy', { names: directors.join(', ') }) }}</p>
                 </header>
-                <div class="flex flex-wrap gap-3 text-sm text-muted"><time v-if="item.kind==='episode' && item.release_date" :datetime="item.release_date">{{ formatReleaseDate(item.release_date,locale) }}</time><span v-else-if="item.year">{{ item.year }}</span><span v-if="runtime">{{ runtime }}</span><span v-for="genre in item.genres" :key="label(genre)">{{ label(genre) }}</span></div>
+                <div class="flex flex-wrap items-center gap-3 text-sm text-muted">
+                  <span v-if="item.age_rating" :title="ratingLabel" :aria-label="ratingLabel" class="rounded-sm border border-white/20 bg-black/50 px-1.5 py-0.5 text-xs font-semibold text-white">{{ item.age_rating }}</span>
+                  <time v-if="item.kind==='episode' && item.release_date" :datetime="item.release_date">{{ formatReleaseDate(item.release_date,locale) }}</time><span v-else-if="item.year">{{ item.year }}</span><span v-if="runtime">{{ runtime }}</span><span v-for="genre in item.genres" :key="label(genre)">{{ label(genre) }}</span></div>
                 <p v-if="item.tagline" class="text-base italic text-gray-300">{{ item.tagline }}</p>
                 <div class="flex flex-wrap items-start gap-3">
                   <RouterLink v-if="playable" :to="playLocation" class="button-primary"><svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="currentColor"><path d="M9 5v14l11-7z"/></svg>{{ playLabel }}</RouterLink>

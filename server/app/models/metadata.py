@@ -148,6 +148,7 @@ class ItemCardSchema(BaseModel):
 
 
 class ItemDetailSchema(ItemCardSchema):
+    age_rating: str | None = None
     in_watchlist: bool = False
     overview: str | None = None
     tagline: str | None = None

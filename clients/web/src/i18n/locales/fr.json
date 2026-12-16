@@ -310,6 +310,7 @@
         "pagination": "Pages de la bibliothèque"
     },
     "mediaDetail": {
+        "ageRating": "Classification par âge ({country}) · {rating}",
         "loading": "Chargement du média...",
         "loadFailed": "Échec du chargement des détails du média. Veuillez réessayer.",
         "notFound": "Média introuvable",
@@ -683,7 +684,7 @@
         "queued": "Actualisation des métadonnées planifiée.",
         "invalidJson": "Un champ structuré contient du JSON invalide. Vérifiez-le avant d’enregistrer.",
         "locale": "Langue des métadonnées",
-        "localeHelp": "Langue des titres et descriptions fournis, par exemple fr-FR ou en-US.",
+        "localeHelp": "La langue détermine les titres et descriptions. Précisez le pays pour la classification par âge des films, par exemple fr-FR ou fr-CA.",
         "profile": "Profil de métadonnées",
         "standard": "Standard",
         "anime": "Anime",

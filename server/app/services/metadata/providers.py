@@ -48,6 +48,7 @@ def select_match(candidates: list[MatchCandidate], title: str, year: int | None)
 
 
 _DETAILS = "translations,credits,keywords,alternative_titles,external_ids"
+_MOVIE_DETAILS = _DETAILS + ",release_dates"
 
 
 class TMDB:
@@ -133,7 +134,7 @@ class TMDB:
             unique = len(pool) == 1 and candidate.year == year
             # Reuse the normal details response through CachedHTTP for the common case.
             data = await self.get(
-                f"movie/{identifier}", language=locale, append_to_response=_DETAILS if unique else "release_dates"
+                f"movie/{identifier}", language=locale, append_to_response=_MOVIE_DETAILS if unique else "release_dates"
             )
             runtime = data.get("runtime")
             if str(data.get("id")) != identifier:
@@ -180,7 +181,7 @@ class TMDB:
         data = await self.get(
             f"{endpoint}/{identifier}",
             language=locale,
-            append_to_response=_DETAILS,
+            append_to_response=_MOVIE_DETAILS if kind == "movie" else _DETAILS,
         )
         if str(data.get("id")) != identifier:
             raise ProviderUnavailable("TMDB returned a different identity")
@@ -257,8 +258,28 @@ def image_url(path: Any, *, size: str = "w780") -> str | None:
     return f"https://image.tmdb.org/t/p/{size}{path}" if isinstance(path, str) and path.startswith("/") else None
 
 
+def movie_certifications(releases: list[dict[str, Any]]) -> dict[str, str]:
+    """Prefer a rated theatrical release, then digital, physical, TV and premieres."""
+    priority = {3: 0, 2: 1, 4: 2, 5: 3, 6: 4, 1: 5}
+    selected: dict[str, tuple[int, str, str]] = {}
+    for market in releases:
+        country = market.get("iso_3166_1")
+        if not isinstance(country, str) or not re.fullmatch(r"[A-Z]{2}", country):
+            continue
+        for release in market.get("release_dates") or []:
+            label = release.get("certification")
+            if not isinstance(label, str) or not label.strip():
+                continue
+            rank = (priority.get(release.get("type"), 6), release.get("release_date") or "9999", label.strip())
+            if country not in selected or rank < selected[country]:
+                selected[country] = rank
+    return {country: choice[2] for country, choice in selected.items()}
+
+
 def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataProposal:  # ruff: ignore[complex-structure]
     result = MetadataProposal(kind)
+    if kind == "movie" and isinstance((data.get("release_dates") or {}).get("results"), list):
+        result.certifications = movie_certifications(data["release_dates"]["results"])
     if kind == "series" and data.get("status"):
         result.series_ended = data["status"] in ("Ended", "Canceled")
     fields: dict[str, Any] = {

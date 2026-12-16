@@ -8803,6 +8803,17 @@
             "title": "Metadata Status",
             "default": "pending"
           },
+          "age_rating": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Rating"
+          },
           "in_watchlist": {
             "type": "boolean",
             "title": "In Watchlist",

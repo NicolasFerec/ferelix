@@ -310,6 +310,7 @@
         "pagination": "Library pages"
     },
     "mediaDetail": {
+        "ageRating": "Age rating ({country}) · {rating}",
         "loading": "Loading media...",
         "loadFailed": "Failed to load media details. Please try again.",
         "notFound": "Media not found",
@@ -683,7 +684,7 @@
         "queued": "Metadata refresh queued.",
         "invalidJson": "A structured field contains invalid JSON. Check it before saving.",
         "locale": "Metadata language",
-        "localeHelp": "Language used for provider titles and descriptions, for example en-US or fr-FR.",
+        "localeHelp": "The language determines titles and descriptions. Include a country for local movie age ratings, for example en-US or en-GB.",
         "profile": "Metadata profile",
         "standard": "Standard",
         "anime": "Anime",

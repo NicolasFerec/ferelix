@@ -55,6 +55,7 @@ class MetadataProposal:
     artwork_errors: list[str] = field(default_factory=list)
     artwork_retry_at: datetime | None = None
     series_ended: bool | None = None
+    certifications: dict[str, str] | None = None
     deferred_still: str | None = None
     internal_export: bool = False
     release_year: int | None = None
