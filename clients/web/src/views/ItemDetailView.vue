@@ -161,11 +161,10 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
             <RouterLink :to="backLocation" class="mb-7 inline-flex items-center gap-2 text-sm text-muted hover:text-white">← {{ $t('common.back') }}</RouterLink>
             <div class="flex flex-col gap-8 md:flex-row">
               <div class="w-40 shrink-0 sm:w-48 md:w-56">
-                <component :is="playable ? 'RouterLink' : 'div'" v-bind="playable ? { to: playLocation, 'aria-label': playLabel } : {}"
-                  class="group/poster relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
-                  <img v-if="poster" :src="poster" :alt="playable ? '' : item.title" width="480" height="720" class="size-full object-cover" />
-                  <PosterOverlay v-if="playable" />
-                </component>
+                <div class="group/poster relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
+                  <img v-if="poster" :src="poster" :alt="item.title" width="480" height="720" class="size-full object-cover" />
+                  <PosterOverlay v-if="playable" :to="playLocation" :label="playLabel" />
+                </div>
               </div>
               <div class="min-w-0 flex-1 space-y-5">
                 <p class="text-xs uppercase tracking-widest text-muted">{{ $t(`items.kind.${item.kind}`) }}<span v-if="item.kind==='episode'"> · {{ $t('items.episodeNumber',{season:item.season_number ?? '?',episode:item.episode_number ?? '?'}) }}</span></p>

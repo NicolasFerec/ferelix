@@ -75,9 +75,14 @@ it("shows actual rewatch progress on physical recommendation cards", () => {
     );
     expect(view.get("watch-state-menu-stub").element.parentElement?.classList.contains("absolute")).toBe(true);
     const links = view.findAll("a");
-    expect(links[0].attributes("aria-label")).toBe("mediaDetail.resume · Film");
-    expect(links[1].attributes("aria-label")).toBe("Film · mediaDetail.watched");
-    expect(links[1].get("h3").text()).toBe("Film");
+    expect(links[0].attributes("aria-label")).toBe("Film · mediaDetail.watched");
+    const [poster, play, title] = view.findAllComponents(global.stubs.RouterLink);
+    expect(poster.props("to")).toEqual(title.props("to"));
+    expect(poster.props("to")).toMatchObject({ name: "item-detail", params: { id: "10" } });
+    expect(play.props("to")).toMatchObject({ name: "player", params: { id: "1" } });
+    expect(links[1].attributes("aria-label")).toBe("mediaDetail.resume · Film");
+    expect(links[2].attributes("aria-label")).toBe("Film · mediaDetail.watched");
+    expect(links[2].get("h3").text()).toBe("Film");
     view.unmount();
 });
 
@@ -107,8 +112,10 @@ it("plays an episode at its segment position while its title links to details", 
         },
         global,
     });
-    const [poster, detail] = view.findAllComponents(global.stubs.RouterLink);
-    expect(poster.props("to")).toEqual({
+    const [poster, play, detail] = view.findAllComponents(global.stubs.RouterLink);
+    expect(poster.props("to")).toEqual(detail.props("to"));
+    expect(play.element.closest("a a")).toBeNull();
+    expect(play.props("to")).toEqual({
         name: "player",
         params: { id: "8" },
         query: { item: "32", position: "1200", returnTo },
