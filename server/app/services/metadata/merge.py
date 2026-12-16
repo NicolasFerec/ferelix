@@ -57,11 +57,12 @@ def merge_proposal(item: MediaItem, proposal: MetadataProposal, mode: str = "unl
     }
     if proposal.certifications is not None:
         tmdb_id = proposal.fields.get("provider_ids", {}).get("tmdb")
-        existing = values["provider_data"].get("movie_ratings", {})
+        key = f"{proposal.kind}_ratings"
+        existing = values["provider_data"].get(key, {})
         ratings = proposal.certifications
         if mode == "missing" and existing.get("tmdb") == tmdb_id:
             ratings = {**ratings, **existing.get("countries", {})}
-        values["provider_data"]["movie_ratings"] = {"tmdb": tmdb_id, "countries": ratings}
+        values["provider_data"][key] = {"tmdb": tmdb_id, "countries": ratings}
     return values
 
 

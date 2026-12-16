@@ -684,7 +684,7 @@
         "queued": "Metadata refresh queued.",
         "invalidJson": "A structured field contains invalid JSON. Check it before saving.",
         "locale": "Metadata language",
-        "localeHelp": "The language determines titles and descriptions. Include a country for local movie age ratings, for example en-US or en-GB.",
+        "localeHelp": "The language determines titles and descriptions. Include a country for local age ratings for movies and series, for example en-US or en-GB.",
         "profile": "Metadata profile",
         "standard": "Standard",
         "anime": "Anime",

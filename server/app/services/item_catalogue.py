@@ -254,11 +254,11 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
     return [cards[id_] for id_ in item_ids if id_ in cards]
 
 
-def movie_age_rating(item: MediaItem) -> str | None:
-    """Never infer a jurisdiction from a language or show another film's rating."""
-    ratings = (item.provider_data or {}).get("movie_ratings") or {}
+def item_age_rating(item: MediaItem) -> str | None:
+    """Never infer a jurisdiction from a language or show another title's rating."""
+    ratings = (item.provider_data or {}).get(f"{item.kind}_ratings") or {}
     tmdb_id = (item.provider_ids or {}).get("tmdb")
-    if item.kind != "movie" or not tmdb_id or ratings.get("tmdb") != tmdb_id:
+    if item.kind not in ("movie", "series") or not tmdb_id or ratings.get("tmdb") != tmdb_id:
         return None
     region = item.metadata_locale.partition("-")[2]
     return ratings.get("countries", {}).get(region)
@@ -304,7 +304,7 @@ async def get_item_detail(session: AsyncSession, user_id: int, item_id: int) -> 
             credits = detail_credits(item.series_id, regular) + credits
     return ItemDetailSchema(
         **cards[0].model_dump(),
-        age_rating=movie_age_rating(item),
+        age_rating=item_age_rating(item),
         overview=item.overview,
         tagline=item.tagline,
         metadata_locale=item.metadata_locale,

@@ -49,6 +49,7 @@ def select_match(candidates: list[MatchCandidate], title: str, year: int | None)
 
 _DETAILS = "translations,credits,keywords,alternative_titles,external_ids"
 _MOVIE_DETAILS = _DETAILS + ",release_dates"
+_SERIES_DETAILS = _DETAILS + ",content_ratings"
 
 
 class TMDB:
@@ -181,7 +182,7 @@ class TMDB:
         data = await self.get(
             f"{endpoint}/{identifier}",
             language=locale,
-            append_to_response=_MOVIE_DETAILS if kind == "movie" else _DETAILS,
+            append_to_response=_MOVIE_DETAILS if kind == "movie" else _SERIES_DETAILS,
         )
         if str(data.get("id")) != identifier:
             raise ProviderUnavailable("TMDB returned a different identity")
@@ -276,10 +277,24 @@ def movie_certifications(releases: list[dict[str, Any]]) -> dict[str, str]:
     return {country: choice[2] for country, choice in selected.items()}
 
 
+def series_certifications(rows: list[dict[str, Any]]) -> dict[str, str]:
+    ratings: dict[str, str] = {}
+    for row in rows:
+        country = row.get("iso_3166_1")
+        label = row.get("rating")
+        if not isinstance(country, str) or not re.fullmatch(r"[A-Z]{2}", country):
+            continue
+        if isinstance(label, str) and label.strip():
+            ratings.setdefault(country, label.strip())
+    return ratings
+
+
 def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataProposal:  # ruff: ignore[complex-structure]
     result = MetadataProposal(kind)
     if kind == "movie" and isinstance((data.get("release_dates") or {}).get("results"), list):
         result.certifications = movie_certifications(data["release_dates"]["results"])
+    if kind == "series" and isinstance((data.get("content_ratings") or {}).get("results"), list):
+        result.certifications = series_certifications(data["content_ratings"]["results"])
     if kind == "series" and data.get("status"):
         result.series_ended = data["status"] in ("Ended", "Canceled")
     fields: dict[str, Any] = {

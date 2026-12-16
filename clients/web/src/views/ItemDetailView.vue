@@ -51,11 +51,11 @@ const poster=computed(()=>items.artworkUrl(item.value?.poster_url));
 const backdrop=computed(()=>items.artworkUrl(item.value?.backdrop_url));
 const directors = computed(() => item.value?.kind === "movie" ? directorNames(item.value.credits) : []);
 const ratingLabel = computed(() => {
-  const film = item.value;
-  if (!film?.age_rating) return "";
-  const region = film.metadata_locale.split("-")[1];
+  const media = item.value;
+  if (!media?.age_rating) return "";
+  const region = media.metadata_locale.split("-")[1];
   const country = new Intl.DisplayNames([locale.value], { type: "region" }).of(region);
-  return t("mediaDetail.ageRating", { country, rating: film.age_rating });
+  return t("mediaDetail.ageRating", { country, rating: media.age_rating });
 });
 const runtime = computed(() => {
   if (item.value?.kind !== "movie" || !item.value.duration_seconds) return "";
