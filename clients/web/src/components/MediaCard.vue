@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WatchedBadge from "@/components/WatchedBadge.vue";
 import PosterOverlay from "./PosterOverlay.vue";
 import { posterPlayback } from "@/services/posterPlayback";
 import AssociationWarning from "./AssociationWarning.vue";
@@ -38,7 +39,7 @@ const playback = computed(() => posterPlayback(props.mediaFile.id, props.mediaFi
     <RouterLink :to="destination" :aria-label="(mediaFile.watched ?? mediaFile.user_view?.watched) ? `${displayInfo.title} · ${$t('mediaDetail.watched')}` : displayInfo.title"
       class="relative block overflow-hidden rounded-sm bg-black" :class="mediaFile.item_kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
       <img v-if="poster" :src="poster" alt="" width="480" height="720" class="size-full object-cover" loading="lazy" decoding="async" @error="thumbnailFailed = true" />
-      <span v-if="mediaFile.watched ?? mediaFile.user_view?.watched" role="img" :aria-label="$t('mediaDetail.watched')" :class="needsAssociation ? 'right-12' : 'right-2'" class="absolute top-2 flex size-6 items-center justify-center rounded-full bg-black/70 text-gray-100"><svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m5 12 4 4L19 6" /></svg></span>
+      <WatchedBadge v-if="mediaFile.watched ?? mediaFile.user_view?.watched" :class="needsAssociation ? 'right-12' : 'right-2'" />
       <AnalysisBadge :item-id="mediaFile.item_id" :file-id="mediaFile.id" />
       <div v-if="progress > 0" role="progressbar" :aria-label="$t('mediaDetail.progress')" :aria-valuenow="Math.round(progress)" :aria-valuemin="0" :aria-valuemax="100" class="absolute inset-x-0 bottom-0 h-1.5 bg-black/30">
         <div class="h-full min-w-0.5 bg-white/45" :style="{ width: `${progress}%` }"></div>

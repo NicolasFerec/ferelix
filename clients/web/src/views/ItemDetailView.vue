@@ -15,6 +15,7 @@ import { useUser } from "@/composables/useUser";
 import { safeReturnTo } from "@/services/authNavigation";
 import { directorNames, formatReleaseDate } from "@/services/mediaDisplay";
 
+import WatchedBadge from "@/components/WatchedBadge.vue";
 import PosterOverlay from "@/components/PosterOverlay.vue";
 import MetadataEditor from "@/components/MetadataEditor.vue";
 const {t,locale}=useI18n();
@@ -172,6 +173,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                 <div class="group/poster relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
                   <img v-if="poster" :src="poster" :alt="item.title" width="480" height="720" class="size-full object-cover" />
                   <PosterOverlay full-poster v-if="playable" :to="playLocation" :label="playLabel" />
+                  <WatchedBadge v-if="item.watched" class="right-2" />
                 </div>
               </div>
               <div class="min-w-0 flex-1 space-y-5">
@@ -180,7 +182,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                   <h1 class="page-heading">{{ item.title }}</h1>
                   <p v-if="directors.length" class="mt-1 text-sm text-muted">{{ $t('metadata.directedBy', { names: directors.join(', ') }) }}</p>
                 </header>
-                <div class="flex flex-wrap gap-3 text-sm text-muted"><time v-if="item.kind==='episode' && item.release_date" :datetime="item.release_date">{{ formatReleaseDate(item.release_date,locale) }}</time><span v-else-if="item.year">{{ item.year }}</span><span v-if="runtime">{{ runtime }}</span><span v-for="genre in item.genres" :key="label(genre)">{{ label(genre) }}</span><span v-if="item.watched">{{ $t('mediaDetail.watched') }}</span></div>
+                <div class="flex flex-wrap gap-3 text-sm text-muted"><time v-if="item.kind==='episode' && item.release_date" :datetime="item.release_date">{{ formatReleaseDate(item.release_date,locale) }}</time><span v-else-if="item.year">{{ item.year }}</span><span v-if="runtime">{{ runtime }}</span><span v-for="genre in item.genres" :key="label(genre)">{{ label(genre) }}</span></div>
                 <p v-if="item.tagline" class="text-base italic text-gray-300">{{ item.tagline }}</p>
                 <div class="flex flex-wrap items-start gap-3">
                   <RouterLink v-if="playable" :to="playLocation" class="button-primary"><svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="currentColor"><path d="M9 5v14l11-7z"/></svg>{{ playLabel }}</RouterLink>

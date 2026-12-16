@@ -3,6 +3,7 @@ import { computed, onMounted, type Ref, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import { type MediaFile, media } from "@/api/client";
+import WatchedBadge from "@/components/WatchedBadge.vue";
 import PosterOverlay from "@/components/PosterOverlay.vue";
 import WatchlistButton from "@/components/WatchlistButton.vue";
 import { safeReturnTo } from "@/services/authNavigation";
@@ -168,6 +169,7 @@ onMounted(() => {
                 />
               </svg>
               <PosterOverlay full-poster :to="playbackLocation" :label="t('mediaDetail.play')" />
+              <WatchedBadge v-if="mediaFile.watched ?? mediaFile.user_view?.watched" class="right-2" />
               <div v-if="watchProgressPercent > 0" class="pointer-events-none absolute bottom-0 left-0 right-0 h-1.5 bg-black/60">
                 <div class="h-full bg-primary-500" :style="{ width: `${watchProgressPercent}%` }"></div>
               </div>
@@ -197,9 +199,7 @@ onMounted(() => {
               <span v-if="mediaFile.duration">{{ formatDuration(mediaFile.duration) }}</span>
               <span v-if="mediaFile.duration && displayInfo.year">•</span>
               <span v-if="displayInfo.year">{{ displayInfo.year }}</span>
-              <span v-if="mediaFile.user_view?.watched">•</span>
-              <span v-if="mediaFile.user_view?.watched">{{ t("mediaDetail.watched") }}</span>
-              <span v-else-if="resumePosition > 0">•</span>
+              <span v-if="resumePosition > 0 && (mediaFile.duration || displayInfo.year)">•</span>
               <span v-if="resumePosition > 0">{{ t("mediaDetail.resume") }} {{ formatDuration(resumePosition) }}</span>
             </div>
 
