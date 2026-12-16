@@ -37,7 +37,7 @@ async def test_portrait_requires_visible_credit_and_reuses_webp(
     response = await client.get(url, headers=auth_headers)
     actor, director = response.json()["credits"]
     assert actor["role"] == "The Captain" and actor["group"] == "cast"
-    assert "portrait" not in actor and director["group"] == "crew"
+    assert "portrait" not in actor and director["group"] == "director"
     portrait = actor["portrait_url"]
     assert portrait.startswith(url + "/portraits/")
     assert (await client.get(portrait)).status_code in (401, 403)
@@ -88,8 +88,31 @@ async def test_anime_uses_voice_actor_picture(monkeypatch):
     monkeypatch.setenv("FERELIX_ANIDB_CLIENT", "ferelix")
     http = AsyncMock()
     http.anidb.return_value = """<anime id="7"><type>Movie</type><titles><title xml:lang="en" type="main">Film</title></titles>
-    <characters><character><name>Fox</name><seiyuu id="2" picture="person.jpg">Aya</seiyuu></character></characters></anime>"""
+    <characters><character><name>Fox</name><seiyuu id="2" picture="person.jpg">Aya</seiyuu></character></characters>
+    <creators><name type="Direction">A</name><name type="Music">B</name></creators></anime>"""
     result = await AniDB(http).fetch("7", "movie", "fr-FR")
     actor = result.fields["credits"][0]
     assert actor["portrait"] == "https://cdn.anidb.net/images/main/person.jpg"
     assert actor["role"] == "Fox"
+    assert [row["role"] for row in result.fields["credits"]] == ["Fox", "Director"]
+
+
+def test_directors_survive_crew_limit():
+    crew = [{"name": f"Person {n}", "job": "Editor"} for n in range(175)]
+    crew.extend([{"name": "Lana", "job": "Director"}, {"name": "Lilly", "job": "Director"}])
+    proposal = tmdb_proposal({"id": 603, "credits": {"crew": crew}}, "movie", "fr-FR")
+    credits = proposal.fields["credits"]
+    assert len(credits) == 2
+    assert [row["name"] for row in credits if row["role"] == "Director"] == ["Lana", "Lilly"]
+
+
+def test_nfo_omits_writers_and_preserves_a_character_named_director(tmp_path):
+    path = tmp_path / "movie.nfo"
+    path.write_text(
+        "<movie><actor><name>A</name><role>Director</role></actor><director>B</director><writer>C</writer></movie>"
+    )
+    credits = read_nfo(path, "movie", "fr").fields["credits"]
+    assert [row["name"] for row in credits] == ["A", "B"]
+    export_nfo(MediaItem(kind="movie", title="Film", revision=1, credits=credits), path)
+    assert "<director>B</director>" in path.read_text()
+    assert "<name>A</name>" in path.read_text()

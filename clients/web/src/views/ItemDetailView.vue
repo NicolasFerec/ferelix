@@ -13,7 +13,7 @@ import WatchlistButton from "@/components/WatchlistButton.vue";
 import WatchStateMenu from "@/components/WatchStateMenu.vue";
 import { useUser } from "@/composables/useUser";
 import { safeReturnTo } from "@/services/authNavigation";
-import { formatReleaseDate } from "@/services/mediaDisplay";
+import { directorNames, formatReleaseDate } from "@/services/mediaDisplay";
 
 import PosterOverlay from "@/components/PosterOverlay.vue";
 import MetadataEditor from "@/components/MetadataEditor.vue";
@@ -48,6 +48,14 @@ const page=computed(()=>Math.max(1,Math.min(1000000,Math.floor(Number(route.quer
 const backLocation=computed(()=>route.query.returnTo ? safeReturnTo(route.query.returnTo) : item.value?.parent_id ? `/items/${item.value.parent_id}` : "/");
 const poster=computed(()=>items.artworkUrl(item.value?.poster_url));
 const backdrop=computed(()=>items.artworkUrl(item.value?.backdrop_url));
+const directors = computed(() => item.value?.kind === "movie" ? directorNames(item.value.credits) : []);
+const runtime = computed(() => {
+  if (item.value?.kind !== "movie" || !item.value.duration_seconds) return "";
+  const minutes = Math.floor(item.value.duration_seconds / 60);
+  return minutes >= 60
+    ? t("mediaDetail.duration.hoursMinutes", { hours: Math.floor(minutes / 60), minutes: minutes % 60 })
+    : t("mediaDetail.duration.minutes", { minutes });
+});
 const playable=computed(()=>item.value?.kind === "series" || item.value?.kind === "season" ? continuation.value?.status === "ready" ? continuation.value.item : null : item.value?.availability === "available" && item.value.playable_file_id ? item.value : null);
 const playableFileId = computed(() => playable.value?.playable_file_id);
 const trackFile = ref<MediaFile>();
@@ -167,12 +175,13 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                 </div>
               </div>
               <div class="min-w-0 flex-1 space-y-5">
-                <p class="text-xs uppercase tracking-widest text-muted">{{ $t(`items.kind.${item.kind}`) }}<span v-if="item.kind==='episode'"> · {{ $t('items.episodeNumber',{season:item.season_number ?? '?',episode:item.episode_number ?? '?'}) }}</span></p>
-                <h1 class="page-heading">{{ item.title }}</h1>
-                <p v-if="item.original_title && item.original_title!==item.title" class="text-sm text-muted">{{ item.original_title }}</p>
-                <div class="flex flex-wrap gap-3 text-sm text-muted"><time v-if="item.kind==='episode' && item.release_date" :datetime="item.release_date">{{ formatReleaseDate(item.release_date,locale) }}</time><span v-else-if="item.year">{{ item.year }}</span><span v-for="genre in item.genres" :key="label(genre)">{{ label(genre) }}</span><span v-if="item.watched">{{ $t('mediaDetail.watched') }}</span></div>
+                <p v-if="item.kind !== 'movie'" class="text-xs uppercase tracking-widest text-muted">{{ $t(`items.kind.${item.kind}`) }}<span v-if="item.kind==='episode'"> · {{ $t('items.episodeNumber',{season:item.season_number ?? '?',episode:item.episode_number ?? '?'}) }}</span></p>
+                <header>
+                  <h1 class="page-heading">{{ item.title }}</h1>
+                  <p v-if="directors.length" class="mt-1 text-sm text-muted">{{ $t('metadata.directedBy', { names: directors.join(', ') }) }}</p>
+                </header>
+                <div class="flex flex-wrap gap-3 text-sm text-muted"><time v-if="item.kind==='episode' && item.release_date" :datetime="item.release_date">{{ formatReleaseDate(item.release_date,locale) }}</time><span v-else-if="item.year">{{ item.year }}</span><span v-if="runtime">{{ runtime }}</span><span v-for="genre in item.genres" :key="label(genre)">{{ label(genre) }}</span><span v-if="item.watched">{{ $t('mediaDetail.watched') }}</span></div>
                 <p v-if="item.tagline" class="text-base italic text-gray-300">{{ item.tagline }}</p>
-                <p v-if="item.overview" class="max-w-3xl whitespace-pre-line text-sm leading-7 text-gray-300">{{ item.overview }}</p>
                 <div class="flex flex-wrap items-start gap-3">
                   <RouterLink v-if="playable" :to="playLocation" class="button-primary"><svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="currentColor"><path d="M9 5v14l11-7z"/></svg>{{ playLabel }}</RouterLink>
                   <WatchlistButton v-if="item.playable_file_id" :media-id="item.playable_file_id" :in-watchlist="item.in_watchlist" @updated="item.in_watchlist=$event" />
@@ -182,6 +191,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                   </button>
                   <ItemMetadataActions v-if="isAdmin" :key="item.id" :item="item" @associate="associating=true" @queued="revision++" />
                 </div>
+                <p v-if="item.overview" class="max-w-3xl whitespace-pre-line text-sm leading-7 text-gray-300">{{ item.overview }}</p>
                 <details v-if="playableFileId" class="max-w-2xl" @toggle="tracksRequested ||= ($event.currentTarget as HTMLDetailsElement).open">
                   <summary class="w-fit cursor-pointer rounded-sm py-2 text-sm text-muted hover:text-white">{{ $t('items.playbackOptions') }}</summary>
                   <PlaybackTrackOptions v-if="trackFile" v-model="tracks" :file="trackFile" />

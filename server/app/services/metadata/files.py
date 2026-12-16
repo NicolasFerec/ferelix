@@ -13,7 +13,7 @@ from PIL import Image, ImageOps
 
 from app.services.image_cache import reuse_image
 
-from .portraits import portrait_source
+from .portraits import credit_group, portrait_source
 from .types import LOCKABLE_FIELDS, MetadataProposal, parse_date
 
 _NFO_FIELDS = {
@@ -60,10 +60,9 @@ def _read_credits(root: ET.Element) -> list[dict[str, Any]]:
         for node in root.findall("actor")
         if node.findtext("name")
     ]
-    for tag, role in (("director", "Director"), ("writer", "Writer")):
-        credits.extend(
-            {"name": node.text or "", "role": role, "department": role} for node in root.findall(tag) if node.text
-        )
+    credits.extend(
+        {"name": node.text, "role": "Director", "group": "director"} for node in root.findall("director") if node.text
+    )
     return credits
 
 
@@ -176,9 +175,10 @@ def export_nfo(item: Any, path: Path, artwork: dict[str, str] | None = None) -> 
         ET.SubElement(root, "uniqueid", type=provider).text = str(identifier)
     for credit in getattr(item, "credits", []) or []:
         role = credit.get("role")
-        if role in {"Director", "Writer"}:
-            ET.SubElement(root, role.lower()).text = credit.get("name", "")
-        else:
+        group = credit_group(credit)
+        if group == "director":
+            ET.SubElement(root, "director").text = credit.get("name", "")
+        elif group == "cast":
             actor = ET.SubElement(root, "actor")
             ET.SubElement(actor, "name").text = credit.get("name", "")
             ET.SubElement(actor, "role").text = role or ""

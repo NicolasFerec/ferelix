@@ -279,6 +279,8 @@ def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataPropo
     if "credits" in data or data.get("guest_stars"):
         credits = data.get("credits") or {}
         cast = credits.get("cast") or data.get("guest_stars") or []
+        # Directors can appear hundreds of entries into a film's technical credits.
+        directors = [row for row in credits.get("crew") or [] if row.get("job") == "Director"]
         fields["credits"] = [
             {
                 "id": row.get("id"),
@@ -291,7 +293,7 @@ def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataPropo
                 if group == "cast"
                 else None,
             }
-            for group, people in (("cast", cast), ("crew", credits.get("crew") or []))
+            for group, people in (("cast", cast), ("director", directors))
             for row in people[:50]
         ]
     if "production_companies" in data:
@@ -488,11 +490,12 @@ class AniDB:
             {
                 "id": creator.get("id"),
                 "name": creator.text or "",
-                "role": creator.get("type"),
-                "group": "crew",
+                "role": "Director",
+                "group": "director",
                 "source": "anidb",
             }
             for creator in root.findall("creators/name")
+            if creator.get("type") in {"Direction", "Director"}
         )
         if credits:
             result.fields["credits"] = credits

@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { expect, it, vi } from "vitest";
 import ItemCredits from "@/components/ItemCredits.vue";
+import { directorNames } from "@/services/mediaDisplay";
 
 vi.mock("@/api/client", () => ({ items: { artworkUrl: (path: string) => path } }));
 
@@ -12,7 +13,7 @@ const actor = {
     portrait_url: "/api/v1/items/3/portraits/photo",
 };
 
-it("groups multiple roles under one portrait and separates crew", async () => {
+it("groups multiple roles under one portrait and hides the technical crew", async () => {
     const view = mount(ItemCredits, {
         props: {
             credits: [
@@ -27,7 +28,7 @@ it("groups multiple roles under one portrait and separates crew", async () => {
     expect(view.get("section").text()).toContain("The Captain · Narrator");
     expect(view.get("section").text()).toContain("Ranger");
     expect(view.get("section").text()).not.toContain("Director");
-    expect(view.get("details").text()).toContain("Director");
+    expect(view.find("details").exists()).toBe(false);
     expect(view.findAll("img")).toHaveLength(1);
     expect(view.get("img").attributes("loading")).toBe("lazy");
     await view.get("img").trigger("error");
@@ -48,4 +49,17 @@ it("keeps all cast members and never loads an external image URL from editable c
     expect(view.find("img").exists()).toBe(false);
     expect(view.find("details").exists()).toBe(false);
     view.unmount();
+});
+
+it("lists each director once, excluding assistant directors and characters named Director", () => {
+    expect(
+        directorNames([
+            { name: "Lana", role: "Director", department: "Directing" },
+            { name: "Lilly", job: "Director" },
+            { name: "Lana", role: "Director" },
+            { name: "Other", role: "First Assistant Director" },
+            { name: "Actor", role: "Director", group: "cast" },
+        ]),
+    ).toEqual(["Lana", "Lilly"]);
+    expect(directorNames([])).toEqual([]);
 });

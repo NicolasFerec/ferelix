@@ -52,3 +52,13 @@ export function formatReleaseDate(value: string, locale: string): string {
         ? value
         : new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(date);
 }
+
+export function directorNames(credits: Record<string, unknown>[]): string[] {
+    const names = new Set<string>();
+    for (const credit of credits) {
+        if (credit.group === "cast" || credit.department === "Acting") continue;
+        if ((credit.job ?? credit.role) !== "Director") continue;
+        if (typeof credit.name === "string" && credit.name.trim()) names.add(credit.name.trim());
+    }
+    return [...names];
+}

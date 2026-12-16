@@ -21,10 +21,24 @@ def portrait_key(source: str) -> str:
     return hashlib.sha256(source.encode()).hexdigest()
 
 
+def credit_group(credit: dict[str, Any]) -> str | None:
+    """Also recognize credits imported before explicit cast and director groups."""
+    if credit.get("group") == "cast" or credit.get("department") == "Acting":
+        return "cast"
+    if (credit.get("job") or credit.get("role")) == "Director":
+        return "director"
+    if credit.get("group") or credit.get("department") or credit.get("job") or credit.get("source") == "anidb":
+        return None
+    return "cast"
+
+
 def detail_credits(item_id: int, credits: list[dict[str, Any]]) -> list[dict[str, Any]]:
     rows = []
     for credit in credits:
-        row = dict(credit)
+        group = credit_group(credit)
+        if not group:
+            continue
+        row = dict(credit, group=group)
         row.pop("portrait_url", None)
         if source := portrait_source(row.pop("portrait", None)):
             row["portrait_url"] = f"/api/v1/items/{item_id}/portraits/{portrait_key(source)}"
