@@ -14,6 +14,7 @@ const pageSize = 48;
 const library = ref<Library | null>(null);
 const rows = ref<HomepageRow[]>([]);
 const items = ref<Card[]>([]);
+const requestBusy = ref(false);
 const loading = ref(true);
 const error = ref("");
 const hasNext = ref(false);
@@ -29,11 +30,12 @@ function displayName(row: HomepageRow) {
 }
 
 const live = ref(0);
-useCatalogueRefresh(() => { if (!error.value) live.value++; }, loading);
+useCatalogueRefresh(() => { if (!error.value) live.value++; }, requestBusy);
 watch(() => [libraryId.value, activeTab.value, page.value, revision.value, live.value], async (next, previous, onCleanup) => {
   const background = previous && next[4] !== previous[4] && next.slice(0,4).every((v,i)=>v===previous[i]);
   const controller = new AbortController();
   onCleanup(() => controller.abort());
+  requestBusy.value = true;
   loading.value = !background;
   error.value = "";
   try {
@@ -59,7 +61,7 @@ watch(() => [libraryId.value, activeTab.value, page.value, revision.value, live.
   } catch (cause) {
     if (!background && !controller.signal.aborted) error.value = cause instanceof Error ? cause.message : t("library.loadFailed");
   } finally {
-    if (!controller.signal.aborted) loading.value = false;
+    if (!controller.signal.aborted) { loading.value = false; requestBusy.value = false; }
   }
 }, { immediate: true });
 </script>

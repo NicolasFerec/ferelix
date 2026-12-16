@@ -18,6 +18,7 @@ const searchInput = ref(query.value);
 const searchField = ref<HTMLInputElement | null>(null);
 const items = ref<Array<MediaCardInfo|Card>>([]);
 const fetching = ref(false);
+const requestBusy = ref(false);
 const debouncing = ref(false);
 const error = ref("");
 const hasNext = ref(false);
@@ -43,7 +44,7 @@ watch(searchInput, value => {
   debounce = setTimeout(changeQuery, 300);
 });
 const live = ref(0);
-useCatalogueRefresh(() => { if (!error.value && searchInput.value.trim()===query.value) live.value++; }, loading);
+useCatalogueRefresh(() => { if (!error.value && searchInput.value.trim()===query.value) live.value++; }, computed(() => debouncing.value || requestBusy.value));
 watch(() => [route.name, query.value, page.value, revision.value, live.value], async (next, previous, onCleanup) => {
   const background = previous && next[4] !== previous[4] && next.slice(0,4).every((v,i)=>v===previous[i]);
   clearTimeout(debounce);
@@ -55,10 +56,12 @@ watch(() => [route.name, query.value, page.value, revision.value, live.value], a
   error.value = "";
   if (isSearch.value && !query.value) {
     items.value = [];
+    requestBusy.value = false;
     fetching.value = false;
     hasNext.value = false;
     return;
   }
+  requestBusy.value = true;
   fetching.value = !background;
   try {
     const cards = isSearch.value
@@ -70,7 +73,7 @@ watch(() => [route.name, query.value, page.value, revision.value, live.value], a
   } catch {
     if (!background && !controller.signal.aborted) error.value = t(isSearch.value ? "discovery.searchFailed" : "watchlist.loadFailed");
   } finally {
-    if (!controller.signal.aborted) fetching.value = false;
+    if (!controller.signal.aborted) { fetching.value = false; requestBusy.value = false; }
   }
 }, { immediate: true });
 onMounted(() => { if (isSearch.value) searchField.value?.focus({preventScroll:true}); });

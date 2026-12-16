@@ -121,18 +121,20 @@ watch([()=>route.params.id,revision],async(_,__ ,onCleanup)=>{
   finally{if(!controller.signal.aborted)loading.value=false;}
 },{immediate:true});
 const liveChildren = ref(0);
-useCatalogueRefresh(() => { if (!editing.value && !associating.value && hasChildren.value) liveChildren.value++; }, childrenLoading);
+const childrenBusy = ref(false);
+useCatalogueRefresh(() => { if (!editing.value && !associating.value && hasChildren.value) liveChildren.value++; }, childrenBusy);
 watch([()=>item.value?.id,childrenParent,page,revision,liveChildren],async(next,previous,onCleanup)=>{
   const background = previous.length > 0 && next[4] !== previous[4] && next.slice(0,4).every((v,i)=>v===previous[i]);
   const controller=new AbortController();childrenRequest=controller;onCleanup(()=>controller.abort());
   childrenError.value="";
-  if(!hasChildren.value || (item.value?.kind!=="collection" && !childrenParent.value)){children.value=[];childrenLoading.value=false;hasNext.value=false;return;}
+  if(!hasChildren.value || (item.value?.kind!=="collection" && !childrenParent.value)){children.value=[];childrenBusy.value=false;childrenLoading.value=false;hasNext.value=false;return;}
+  childrenBusy.value=true;
   childrenLoading.value=!background;
   try{
     const result=await items.list({...(item.value?.kind==="collection" ? {collection_id:item.value.id} : {parent_id:childrenParent.value ?? undefined,kind:"episode" as const}),skip:(page.value-1)*48,limit:49},controller.signal);
     controller.signal.throwIfAborted();hasNext.value=result.length>48;children.value=result.slice(0,48);
   }catch{if(!background && !controller.signal.aborted)childrenError.value=t("items.loadFailed");}
-  finally{if(!controller.signal.aborted)childrenLoading.value=false;}
+  finally{if(!controller.signal.aborted){childrenLoading.value=false;childrenBusy.value=false;}}
 },{immediate:true});
 watch(()=>route.query.season,async(_,__,onCleanup)=>{
   if(item.value?.kind!=="series")return;

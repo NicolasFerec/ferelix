@@ -12,6 +12,7 @@ const rows: Ref<HomepageRow[]> = ref([]);
 const watchlistItems = ref<MediaCardInfo[]>([]);
 const continueWatchingItems=ref<ItemCard[]>([]);
 const nextUpItems=ref<ItemCard[]>([]);
+const requestBusy = ref(false);
 const loading: Ref<boolean> = ref(false);
 const error: Ref<string> = ref("");
 let request:AbortController|undefined;
@@ -36,6 +37,7 @@ function getDisplayName(row: HomepageRow): string {
 async function loadRows(background=false): Promise<void> {
   request?.abort();
   const controller=new AbortController();request=controller;
+  requestBusy.value = true;
   loading.value = !loaded;
   error.value = "";
 
@@ -57,11 +59,11 @@ async function loadRows(background=false): Promise<void> {
     console.error("Failed to load homepage rows:", err);
     error.value = t("home.loadFailed");
   } finally {
-    if(!controller.signal.aborted) loading.value = false;
+    if (!controller.signal.aborted) { loading.value = false; requestBusy.value = false; }
   }
 }
 
-useCatalogueRefresh(() => { if (loaded) void loadRows(true); }, loading);
+useCatalogueRefresh(() => { if (loaded) void loadRows(true); }, requestBusy);
 onMounted(async () => {
   await loadRows();
 });
