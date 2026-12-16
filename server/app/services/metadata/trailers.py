@@ -30,8 +30,12 @@ def item_trailers(item: MediaItem) -> list[TrailerSchema]:
     tmdb_id = (item.provider_ids or {}).get("tmdb")
     if not tmdb_id or data.get("tmdb") != tmdb_id or data.get("locale") != item.metadata_locale:
         return []
+    return resolve_trailers(data.get("videos", [data]))
+
+
+def resolve_trailers(videos: list[dict[str, Any]]) -> list[TrailerSchema]:
     results = []
-    for video in data.get("videos", [data]):
+    for video in videos:
         site, key = video.get("site"), video.get("key")
         if not isinstance(site, str) or not isinstance(key, str) or not supported(site, key):
             continue

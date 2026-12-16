@@ -15,6 +15,19 @@ const vimeo = origin === "https://player.vimeo.com";
 const playing = ref(false);
 const position = ref(0);
 const duration = ref(0);
+const started = ref(false);
+const queuedFraction = ref<number | null>(null);
+const buffering = ref(false);
+const progress = computed(() => queuedFraction.value ?? (duration.value ? position.value / duration.value : 0));
+// YouTube reports a single fraction, not the disjoint ranges of a local video.
+const loadedFraction = ref(0);
+const bufferedPercentages = computed(() => {
+  const start = progress.value * 100;
+  const end = loadedFraction.value * 100;
+  return duration.value > 0 && queuedFraction.value === null && end > start
+    ? [{ start, width: end - start }]
+    : [];
+});
 const volume = ref(100);
 const nativeControls = ref(!youtube && !vimeo);
 const ready = ref(false);
@@ -85,10 +98,16 @@ function receive(event: MessageEvent) {
   const info = data.info;
   const state = data.event === "onStateChange" ? info : info?.playerState;
   if (state === 0) emit("close");
+  if (state === 1 || state === 2) started.value = true;
+  if (typeof state === "number") buffering.value = state === 3;
   if (state === 1 || state === 2 || state === 5 || state === -1) playing.value = state === 1;
   if (typeof state === "number" || data.event === "onReady") ready.value = true;
   if (Number.isFinite(info?.currentTime)) position.value = info.currentTime;
-  if (Number.isFinite(info?.duration)) duration.value = info.duration;
+  if (Number.isFinite(info?.duration) && info.duration > 0) duration.value = info.duration;
+  if (Number.isFinite(info?.videoLoadedFraction)) {
+    loadedFraction.value = Math.max(0, Math.min(1, info.videoLoadedFraction));
+  }
+  flushEarlySeek();
   if (Number.isFinite(info?.volume)) volume.value = info.volume;
   if (typeof info?.muted === "boolean") muted.value = info.muted;
 }
@@ -103,7 +122,36 @@ function togglePlay() {
   if (vimeo) send({ method: playing.value ? "pause" : "play" });
   else command(playing.value ? "pauseVideo" : "playVideo");
 }
-function seek(time: number) {
+function handleKeyDown(event: KeyboardEvent) {
+  if (nativeControls.value || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  if (event.target instanceof Element && event.target.closest("input, select, textarea, [contenteditable=true]")) return;
+  if (duration.value <= 0) return;
+  event.preventDefault();
+  seek(position.value + (event.key === "ArrowRight" ? 10 : -10));
+}
+defineExpose({ handleKeyDown });
+
+function seekFraction(fraction: number) {
+  queuedFraction.value = fraction;
+  flushEarlySeek();
+}
+function flushEarlySeek() {
+  if (queuedFraction.value !== null && started.value && duration.value > 0) {
+    seek(queuedFraction.value * duration.value);
+  }
+}
+function seek(target: number) {
+  if (youtube && !started.value) {
+    queuedFraction.value = Math.max(0, Math.min(1, target / duration.value));
+    return;
+  }
+  queuedFraction.value = null;
+  const time = Math.max(0, Math.min(target, duration.value));
+  // A backward seek can cross a gap left by a previous forward seek.
+  loadedFraction.value = 0;
+  position.value = time;
+  showControls();
   if (vimeo) send({ method: "setCurrentTime", value: time });
   else command("seekTo", time, true);
 }
@@ -131,12 +179,14 @@ onBeforeUnmount(() => {
   <iframe ref="frame" :src="src" :title="label" class="min-h-0 w-full flex-1 border-0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" @load="connect"></iframe>
   <!-- Cross-origin frames do not bubble pointer events. Keep the control strip reachable while faded. -->
   <div class="shrink-0 transition-opacity duration-300 has-[:focus-visible]:opacity-100" :class="{ 'opacity-0': !visible && !nativeControls }" @pointermove="showControls" @pointerdown="showControls" @focusin="showControls">
-    <PlayerControls v-if="!nativeControls" external visible :is-playing="playing" :display-current-time="position" :duration="duration"
-      :volume="volume / 100" :is-muted="muted" :is-fullscreen="fullscreen" :progress-percent="duration ? position / duration * 100 : 0"
-      :hover-time="hover" :hover-percent="hover && duration ? hover / duration * 100 : 0" :buffered-percentages="[]"
+    <PlayerControls v-if="!nativeControls" external visible :is-playing="playing" :display-current-time="queuedFraction !== null ? progress * duration : position" :duration="duration"
+      :volume="volume / 100" :is-muted="muted" :is-fullscreen="fullscreen" :progress-percent="progress * 100"
+      :allow-early-seek="youtube" @seek-fraction="seekFraction"
+      :hover-time="hover" :hover-percent="hover && duration ? hover / duration * 100 : 0" :buffered-percentages="bufferedPercentages"
       @toggle-play="togglePlay" @seek="seek" @set-volume="setVolume" @toggle-mute="toggleMute" @toggle-fullscreen="emit('fullscreen')"
       @progress-hover="hover = $event" @clear-hover="hover = null" @close="emit('close')">
       <template #actions>
+        <span v-if="buffering || queuedFraction !== null" role="status" class="size-4 animate-spin rounded-full border-2 border-white border-t-transparent" :aria-label="$t('player.buffering')" />
         <a :href="url" target="_blank" rel="noopener noreferrer" :title="$t('mediaDetail.openTrailer', { site })" :aria-label="$t('mediaDetail.openTrailer', { site })" class="hover:text-primary-400">
           <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6m0-6L10 14m0-9H4v15h15v-6"/></svg>
         </a>

@@ -46,7 +46,7 @@ async function open(initialPath = "/") {
     await router.push(initialPath);
     const view = mount(InlineSearch, { attachTo: document.body, global: { plugins: [router] } });
     wrapper = view;
-    await view.get("button").trigger("click");
+    view.get("input").element.focus();
     return { view, router };
 }
 it("opens in place and only requests five suggestions after typing settles", async () => {
@@ -57,7 +57,7 @@ it("opens in place and only requests five suggestions after typing settles", asy
     await vi.advanceTimersByTimeAsync(100);
     await view.get("input").setValue("Matrix");
     await vi.advanceTimersByTimeAsync(250);
-    expect(items.list).toHaveBeenCalledExactlyOnceWith({ q: "Matrix", skip: 0, limit: 5 }, expect.any(AbortSignal));
+    expect(items.list).toHaveBeenCalledExactlyOnceWith({ q: "Matrix", skip: 0, limit: 5, available_titles: true }, expect.any(AbortSignal));
     expect(router.currentRoute.value.path).toBe("/");
 });
 it("submits the trimmed query to the full search page without waiting for suggestions", async () => {
@@ -66,17 +66,18 @@ it("submits the trimmed query to the full search page without waiting for sugges
     await view.get("form").trigger("submit");
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe("/search?q=Matrix");
-    expect(view.find("input").exists()).toBe(false);
+    expect(view.find("#inline-search-panel").exists()).toBe(false);
     await vi.advanceTimersByTimeAsync(250);
     expect(items.list).not.toHaveBeenCalled();
 });
 it("opens all results from the link and closes the preview", async () => {
     const { view, router } = await open();
     await view.get("input").setValue("Matrix");
+    expect(view.get("[data-search-all] svg").attributes("aria-hidden")).toBe("true");
     await view.get("[data-search-all]").trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe("/search?q=Matrix");
-    expect(view.find("input").exists()).toBe(false);
+    expect(view.find("#inline-search-panel").exists()).toBe(false);
 });
 it("ignores late responses and clears stale suggestions as soon as the query changes", async () => {
     let finish: (value: ItemCard[]) => void = () => {};
@@ -108,8 +109,8 @@ it("supports arrow navigation, Escape focus restoration and cancels work on clos
     await view.get("input").trigger("keydown", { key: "ArrowDown" });
     expect(document.activeElement).toBe(view.get("[data-search-result]").element);
     await view.get("[data-search-result]").trigger("keydown", { key: "Escape" });
-    expect(view.find("input").exists()).toBe(false);
-    expect(document.activeElement).toBe(view.get("button").element);
+    expect(view.find("#inline-search-panel").exists()).toBe(false);
+    expect(document.activeElement).toBe(view.get("input").element);
     expect(vi.mocked(items.list).mock.calls[0][1]?.aborted).toBe(true);
 });
 it("shows an error and lets the user retry without leaving the page", async () => {
@@ -137,7 +138,7 @@ it("shows the localized catalogue title and artwork and opens its logical detail
     const { view, router } = await open();
     await view.get("input").setValue("Chihiro");
     await vi.advanceTimersByTimeAsync(250);
-    expect(items.list).toHaveBeenCalledExactlyOnceWith({ q: "Chihiro", skip: 0, limit: 5 }, expect.any(AbortSignal));
+    expect(items.list).toHaveBeenCalledExactlyOnceWith({ q: "Chihiro", skip: 0, limit: 5, available_titles: true }, expect.any(AbortSignal));
     const result = view.get("[data-search-result]");
     expect(result.text()).toContain("Le Voyage de Chihiro");
     expect(result.text()).toContain("2001");
@@ -147,33 +148,33 @@ it("shows the localized catalogue title and artwork and opens its logical detail
     expect(router.currentRoute.value.name).toBe("item-detail");
     expect(router.currentRoute.value.params.id).toBe("42");
     expect(router.currentRoute.value.query.returnTo).toBe("/search?q=Chihiro");
-    expect(view.find("input").exists()).toBe(false);
+    expect(view.find("#inline-search-panel").exists()).toBe(false);
 });
-it("opens a missing episode's catalogue detail without requiring a playable file or an image", async () => {
+it("opens a series without a direct file or an image", async () => {
     vi.mocked(items.list).mockResolvedValue([
-        card(91, "Épisode manquant", {
-            kind: "episode",
-            availability: "missing",
+        card(91, "Série sans affiche", {
+            kind: "series",
             playable_file_id: null,
             poster_url: null,
         }),
     ]);
     const { view, router } = await open();
-    await view.get("input").setValue("manquant");
+    await view.get("input").setValue("Série");
     await vi.advanceTimersByTimeAsync(250);
     const result = view.get("[data-search-result]");
-    expect(result.text()).toContain("Épisode manquant");
+    expect(result.text()).toContain("Série sans affiche");
     expect(result.find("img").exists()).toBe(false);
     await result.trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.path).toBe("/items/91");
 });
 
-it("limits a prefilled search to the catalogue API maximum", async () => {
+it("limits a prefilled full search and skips quick suggestions", async () => {
     const { view } = await open(`/search?q=${"a".repeat(201)}`);
     await vi.advanceTimersByTimeAsync(250);
     expect(view.get("input").element.value).toBe("a".repeat(200));
-    expect(vi.mocked(items.list).mock.calls[0][0].q).toBe("a".repeat(200));
+    expect(items.list).not.toHaveBeenCalled();
+    expect(view.find("#inline-search-panel").exists()).toBe(false);
 });
 it("closes when selecting the current item even without a route change", async () => {
     vi.mocked(items.list).mockResolvedValue([card(42, "Matrix")]);
@@ -182,5 +183,13 @@ it("closes when selecting the current item even without a route change", async (
     await vi.advanceTimersByTimeAsync(250);
     await view.get("[data-search-result]").trigger("click");
     await flushPromises();
-    expect(view.find("input").exists()).toBe(false);
+    expect(view.find("#inline-search-panel").exists()).toBe(false);
+});
+
+it("opens the full search from the magnifying glass even without a query", async () => {
+    const { view, router } = await open();
+    await view.get("button[type=submit]").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe("/search");
+    expect(items.list).not.toHaveBeenCalled();
 });

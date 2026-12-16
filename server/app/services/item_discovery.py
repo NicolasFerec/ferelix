@@ -250,7 +250,7 @@ async def attach_file(  # ruff: ignore[complex-structure]
         )
         session.add(item)
         await session.flush()
-        if new or series.metadata_status != "pending":
+        if new or (series.metadata_status != "pending" and not series.provider_data.get("detached")):
             await enqueue_metadata(session, series, force=not new)
         items.append(item)
     else:

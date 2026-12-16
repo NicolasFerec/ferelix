@@ -2,9 +2,11 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.services.languages import SubtitleInfo, audio_identity, subtitle_info
 
 from .base import Base
 from .media_view import MediaViewSchema
@@ -64,6 +66,7 @@ class MediaCardSchema(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    tmdb_score: float | None = Field(default=None, gt=0, le=10)
     id: int
     item_id: int | None = None
     item_kind: str | None = None
@@ -176,6 +179,14 @@ class AudioTrack(Base):
     # Relationship
     media_file: Mapped[MediaFile] = relationship(back_populates="audio_tracks")
 
+    @property
+    def effective_language(self) -> str | None:
+        return audio_identity(self.language, self.title)[0]
+
+    @property
+    def display_title(self) -> str | None:
+        return audio_identity(self.language, self.title)[1]
+
 
 class SubtitleTrack(Base):
     """Subtitle track information extracted from media files."""
@@ -188,11 +199,19 @@ class SubtitleTrack(Base):
     codec: Mapped[str] = mapped_column(String)
     language: Mapped[str | None] = mapped_column(String, nullable=True)
     title: Mapped[str | None] = mapped_column(String, nullable=True)
+    hearing_impaired: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    commentary: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     is_forced: Mapped[bool] = mapped_column(Boolean, default=False)
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
 
     # Relationship
     media_file: Mapped[MediaFile] = relationship(back_populates="subtitle_tracks")
+
+    @property
+    def presentation(self) -> SubtitleInfo:
+        return subtitle_info(
+            self.language, self.title, forced=self.is_forced, sdh=self.hearing_impaired, commentary=self.commentary
+        )
 
 
 class VideoTrackSchema(BaseModel):
@@ -229,7 +248,10 @@ class VideoTrackSchema(BaseModel):
 
 
 class AudioTrackSchema(BaseModel):
-    """Schema for AudioTrack API responses."""
+    """Raw container tags plus resolved audio metadata for playback clients."""
+
+    effective_language: str | None = None
+    display_title: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -256,5 +278,6 @@ class SubtitleTrackSchema(BaseModel):
     codec: str
     language: str | None = None
     title: str | None = None
+    presentation: SubtitleInfo | None = None
     is_forced: bool
     is_default: bool

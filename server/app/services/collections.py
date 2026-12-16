@@ -15,12 +15,13 @@ def member_filter(collection_id: int):
     )
 
 
-def manual_leaves(ids: Sequence[int]):
+def manual_leaves(ids: Sequence[int] | None):
     """Expand seasons and series, deduplicating episodes also selected directly."""
+    scope = CollectionMember.collection_id.in_(ids) if ids is not None else CollectionMember.collection_id.is_not(None)
     return union(*[
         select(CollectionMember.collection_id.label("container_id"), MediaItem.id.label("child_id"))
         .join(MediaItem, column == CollectionMember.item_id)
-        .where(CollectionMember.collection_id.in_(ids), MediaItem.kind.in_(("movie", "episode")))
+        .where(scope, MediaItem.kind.in_(("movie", "episode")))
         for column in (MediaItem.id, MediaItem.series_id, MediaItem.parent_id)
     ]).subquery()
 

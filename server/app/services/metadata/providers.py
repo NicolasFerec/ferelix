@@ -9,6 +9,7 @@ import re
 import unicodedata
 from datetime import UTC, datetime, timedelta
 from itertools import batched
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
@@ -82,14 +83,17 @@ class TMDB:
         return result
 
     async def search(self, query: str, kind: str, locale: str, *, year: int | None = None) -> list[MatchCandidate]:
-        endpoint = "movie" if kind == "movie" else "tv"
+        endpoint = "tv" if kind == "series" else kind
         filters: dict[str, Any] = (
-            {("primary_release_year" if kind == "movie" else "first_air_date_year"): year} if year else {}
+            {("primary_release_year" if kind == "movie" else "first_air_date_year"): year}
+            if year and kind != "collection"
+            else {}
         )
         data = await self.get(f"search/{endpoint}", query=query, language=locale, include_adult="false", **filters)
         results = []
         for row in data.get("results", [])[:20]:
             released = parse_date(row.get("release_date") or row.get("first_air_date"))
+            runtime = row.get("runtime")
             results.append(
                 MatchCandidate(
                     "tmdb",
@@ -100,9 +104,47 @@ class TMDB:
                     released.year if released else None,
                     row.get("overview", ""),
                     image_url(row.get("poster_path"), size="w342"),
+                    runtime=runtime if kind == "movie" and type(runtime) is int and runtime > 0 else None,
                 )
             )
         return results
+
+    async def identify_by_episodes(self, title: str, locale: str, files: dict[tuple[int, int], Path]) -> str:
+        """For undated series require an exact name and two distinct episode titles at their actual coordinates."""
+        evidence: dict[int, dict[int, str]] = {}
+        for (season, number), path in files.items():
+            marker = re.search(r"(?i)(?<![a-z0-9])S(\d{1,3})[ ._-]*E(\d{1,4})", path.stem)
+            if not marker or (int(marker[1]), int(marker[2])) != (season, number) or not season:
+                continue
+            suffix = normalized_title(path.stem[marker.end() :].replace("_", " "))
+            if suffix:
+                evidence.setdefault(season, {})[number] = suffix
+        seasons = sorted(evidence, key=lambda s: (-len(evidence[s]), s))
+        if not seasons or len(evidence[seasons[0]]) < 2:
+            raise IdentificationRequired("A year or at least two named episodes from one season are required")
+        season = seasons[0]
+        languages = (locale,) if locale.lower().startswith("en") else (locale, "en-US")
+        candidates = set()
+        for language in languages:
+            rows = await self.search(title, "series", language)
+            candidates.update(row.provider_id for row in _exact_titles(rows, title))
+        if len(candidates) != 1:
+            raise IdentificationRequired("Choose the series matching this title")
+        identifier = positive_id(candidates.pop())
+        for language in languages:
+            data = await self.get(
+                f"tv/{identifier}/season/{season}", language=language, append_to_response="translations"
+            )
+            matches = set()
+            for row in data.get("episodes", []):
+                name = normalized_title(row.get("name") or "")
+                if not name or re.fullmatch(r"[ée]pisode \d+|pilot|pilote", name):
+                    continue
+                if evidence[season].get(row.get("episode_number")) == name:
+                    matches.add(name)
+            if len(matches) >= 2:
+                return identifier
+        raise IdentificationRequired("Episode titles do not confirm this series")
 
     async def identify(self, title: str, kind: str, locale: str, year: int | None, duration: float | None) -> str:
         if not year or not normalized_title(title):
@@ -210,7 +252,6 @@ class TMDB:
                 default=0,
             )
             for batch in batched(seasons, 3):
-                numbers_in_batch = [season["season_number"] for season in batch]
                 responses = await asyncio.gather(
                     *(
                         self.get(
@@ -222,7 +263,10 @@ class TMDB:
                         for season in batch
                     )
                 )
-                for number, details in zip(numbers_in_batch, responses, strict=True):
+                for summary, details in zip(batch, responses, strict=True):
+                    number = summary["season_number"]
+                    if "vote_average" not in details and "vote_average" in summary:
+                        details = {**details, "vote_average": summary["vote_average"]}
                     child = tmdb_proposal(details, "season", locale)
                     child.fields["season_number"] = number
                     episodes = details.get("episodes")
@@ -303,23 +347,38 @@ def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataPropo
     videos = data.get("videos")
     if kind in ("movie", "series") and isinstance(videos, dict) and isinstance(videos.get("results"), list):
         result.trailers = select_trailers(videos["results"], locale)
-    if kind in ("movie", "series") and type(data.get("vote_count")) is int:
+    if kind in ("movie", "series", "season", "episode"):
+        votes = data.get("vote_count")
         score = data.get("vote_average")
-        if data["vote_count"] == 0:
+        # Season summaries often contain only the average.
+        if (type(votes) is int and votes == 0) or (kind == "season" and votes is None and score == 0):
             result.tmdb_score = 0
         elif (
-            data["vote_count"] > 0
+            ((type(votes) is int and votes > 0) or (kind == "season" and votes is None))
             and isinstance(score, (float, int))
             and not isinstance(score, bool)
             and 0 < score <= 10
         ):
             result.tmdb_score = score
+            result.tmdb_vote_count = votes
     if kind == "movie" and isinstance((data.get("release_dates") or {}).get("results"), list):
         result.certifications = movie_certifications(data["release_dates"]["results"])
     if kind == "series" and isinstance((data.get("content_ratings") or {}).get("results"), list):
         result.certifications = series_certifications(data["content_ratings"]["results"])
-    if kind == "series" and data.get("status"):
-        result.series_ended = data["status"] in ("Ended", "Canceled")
+    if kind == "series" and isinstance(data.get("status"), str):
+        result.series_status = {
+            "Returning Series": "returning",
+            "Planned": "planned",
+            "In Production": "production",
+            "Ended": "ended",
+            "Canceled": "canceled",
+            "Cancelled": "canceled",
+            "Pilot": "pilot",
+        }.get(data["status"].strip())
+        for key in ("last_episode_to_air", "next_episode_to_air"):
+            episode = data.get(key)
+            if isinstance(episode, dict) and (air_date := parse_date(episode.get("air_date"))):
+                result.episode_air_dates.append(air_date)
     fields: dict[str, Any] = {
         "title": data.get("title") or data.get("name", ""),
         "original_title": data.get("original_title") or data.get("original_name"),

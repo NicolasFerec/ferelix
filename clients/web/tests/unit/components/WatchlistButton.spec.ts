@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { watchlist } from "@/api/client";
 import WatchlistButton from "@/components/WatchlistButton.vue";
 
-vi.mock("@/api/client", () => ({ watchlist: { add: vi.fn(), remove: vi.fn() } }));
+vi.mock("@/api/client", () => ({ watchlist: { add: vi.fn(), follow: vi.fn(), remove: vi.fn() } }));
 beforeEach(() => vi.resetAllMocks());
 it("shows only the confirmed list state and serializes repeat clicks", async () => {
     let complete: (result: never) => void = () => {};
@@ -40,5 +40,17 @@ it("retains the confirmed state when an update fails", async () => {
     expect(wrapper.emitted("updated")).toBeUndefined();
     expect(wrapper.get('[role="alert"]').text()).toBe("watchlist.updateFailed");
     expect(wrapper.get("button").attributes("disabled")).toBeUndefined();
+    wrapper.unmount();
+});
+
+it("saves a remote series without using its TMDB id as a local file id", async () => {
+    const target = { kind: "series", tmdb_id: 35 } as const;
+    vi.mocked(watchlist.follow).mockResolvedValue(true);
+    const wrapper = mount(WatchlistButton, { props: { target, language: "fr-FR", inWatchlist: false } });
+    await wrapper.get("button").trigger("click");
+    await flushPromises();
+    expect(watchlist.follow).toHaveBeenCalledWith(target, "fr-FR", true);
+    expect(watchlist.add).not.toHaveBeenCalled();
+    expect(wrapper.emitted("updated")).toEqual([[true]]);
     wrapper.unmount();
 });

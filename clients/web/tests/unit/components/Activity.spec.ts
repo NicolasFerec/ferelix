@@ -11,6 +11,7 @@ vi.mock("vue-router", () => ({ useRoute: () => ({ fullPath: "/" }) }));
 
 const scan = {
     revision: 1,
+    manual_revision: 0,
     item_ids: [4],
     file_ids: [9],
     tasks: [
@@ -77,5 +78,21 @@ it("falls back to HTTP and discards late updates after logout", async () => {
     await nextTick();
     await send(scan);
     expect(wrapper.find("button").exists()).toBe(false);
+    wrapper.unmount();
+});
+
+it("prioritizes manual updates over an already scheduled catalogue refresh", async () => {
+    vi.useFakeTimers();
+    const { wrapper, send, refresh } = setup();
+    await send(scan);
+    await send({ ...scan, revision: 2 });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await send({ ...scan, revision: 3 });
+    await send({ ...scan, revision: 5, manual_revision: 4 });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(refresh).toHaveBeenCalledTimes(2);
     wrapper.unmount();
 });

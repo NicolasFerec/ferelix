@@ -134,8 +134,8 @@ async def create_library(
         library_id=library_path.id,
         name="Recently Added in %LIBRARY_NAME%",
         filter_criteria={
-            "order_by": "scanned_at",
-            "order": "DESC",
+            "catalogue": {"available_titles": True},
+            "sort": "added",
             "limit": 20,
         },
         visible_on_homepage=True,
@@ -734,7 +734,7 @@ def _audio_track_detail(
     if not track:
         return None
 
-    language = track.language or "Unknown"
+    language = track.effective_language or track.language or "Unknown"
     channels = f" {track.channels}.0" if track.channels else ""
     source_label = f"{language} ({_codec_label(track.codec)}{channels})"
     target_label = (
@@ -759,7 +759,7 @@ def _subtitle_track_detail(media_file: MediaFile, playback_session: PlaybackSess
     if not track:
         return None
 
-    language = track.language or "Unknown"
+    language = track.presentation.language or track.language or "Unknown"
     source_label = f"{language} ({_codec_label(track.codec)})"
     decision = "Burned in" if playback_session.play_method == "Transcode" else "Direct Stream"
     target_label = "Video burn-in" if decision == "Burned in" else "WEBVTT"
@@ -1710,8 +1710,9 @@ async def update_settings(
         await session.commit()
         await session.refresh(settings)
 
-    if update_data.scan_workers is not None:
-        settings.scan_workers = update_data.scan_workers
+    for field in ("scan_workers", "watched_threshold_percent", "next_up_retention_days"):
+        if (value := getattr(update_data, field)) is not None:
+            setattr(settings, field, value)
     if update_data.library_scan_interval_minutes is not None:
         if update_data.library_scan_interval_minutes < 1:
             raise HTTPException(
@@ -1751,11 +1752,6 @@ async def update_settings(
                 detail="Hardware transcoding device cannot be empty",
             )
         settings.hardware_transcoding_device = update_data.hardware_transcoding_device.strip()
-
-    if update_data.watched_threshold_percent is not None:
-        settings.watched_threshold_percent = update_data.watched_threshold_percent
-    if update_data.next_up_retention_days is not None:
-        settings.next_up_retention_days = update_data.next_up_retention_days
 
     session.add(settings)
     await session.commit()

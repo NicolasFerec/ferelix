@@ -1684,6 +1684,24 @@
         ],
         "parameters": [
           {
+            "name": "seed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 4294967295,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Seed"
+            }
+          },
+          {
             "name": "api_key",
             "in": "query",
             "required": false,
@@ -1749,6 +1767,24 @@
             "schema": {
               "type": "integer",
               "title": "Library Id"
+            }
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 4294967295,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Seed"
             }
           },
           {
@@ -5702,6 +5738,1026 @@
         }
       }
     },
+    "/api/v1/profile/ratings/{item_id}": {
+      "put": {
+        "tags": [
+          "reader"
+        ],
+        "summary": "Rate Item",
+        "operationId": "rate_item_api_v1_profile_ratings__item_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RatingInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatingInput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profile/activity": {
+      "get": {
+        "tags": [
+          "reader"
+        ],
+        "summary": "Activity",
+        "operationId": "activity_api_v1_profile_activity_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReaderActivity"
+                  },
+                  "title": "Response Activity Api V1 Profile Activity Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profile/tastes": {
+      "get": {
+        "tags": [
+          "reader"
+        ],
+        "summary": "Get Tastes",
+        "operationId": "get_tastes_api_v1_profile_tastes_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TasteList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "reader"
+        ],
+        "summary": "Save Tastes",
+        "operationId": "save_tastes_api_v1_profile_tastes_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TasteList"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TasteList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profile/search": {
+      "get": {
+        "tags": [
+          "reader"
+        ],
+        "summary": "Search Tastes",
+        "operationId": "search_tastes_api_v1_profile_search_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 120,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$",
+              "default": "en",
+              "title": "Language"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "movie",
+                "series"
+              ],
+              "type": "string",
+              "default": "all",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleSearch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/discovery/search": {
+      "get": {
+        "tags": [
+          "reader"
+        ],
+        "summary": "Discovery Search",
+        "operationId": "discovery_search_api_v1_discovery_search_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Q"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$",
+              "default": "en",
+              "title": "Language"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoveryResults"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/people/{person_id}": {
+      "get": {
+        "tags": [
+          "reader"
+        ],
+        "summary": "Person",
+        "operationId": "person_api_v1_people__person_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Person Id"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$",
+              "default": "en",
+              "title": "Language"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/discovery/series-status": {
+      "get": {
+        "tags": [
+          "reader"
+        ],
+        "summary": "Discovery Series Status",
+        "operationId": "discovery_series_status_api_v1_discovery_series_status_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "exclusiveMaximum": 9223372036854775808,
+                "exclusiveMinimum": 0
+              },
+              "minItems": 1,
+              "maxItems": 8,
+              "title": "Ids"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/SeriesStatus"
+                  },
+                  "title": "Response Discovery Series Status Api V1 Discovery Series Status Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/discovery/{kind}/{tmdb_id}": {
+      "get": {
+        "tags": [
+          "reader"
+        ],
+        "summary": "Discovery Detail",
+        "operationId": "discovery_detail_api_v1_discovery__kind___tmdb_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "movie",
+                "series"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "tmdb_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tmdb Id"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$",
+              "default": "en",
+              "title": "Language"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/me/followed": {
+      "get": {
+        "tags": [
+          "reader"
+        ],
+        "summary": "List Followed",
+        "operationId": "list_followed_api_v1_users_me_followed_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Skip"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 49,
+              "minimum": 0,
+              "default": 24,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "available_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Available Only"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowedPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/me/followed/{kind}/{tmdb_id}": {
+      "put": {
+        "tags": [
+          "reader"
+        ],
+        "summary": "Save Followed",
+        "operationId": "save_followed_api_v1_users_me_followed__kind___tmdb_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "movie",
+                "series"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "tmdb_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tmdb Id"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$",
+              "default": "en",
+              "title": "Language"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean",
+                  "title": "Response Save Followed Api V1 Users Me Followed  Kind   Tmdb Id  Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "reader"
+        ],
+        "summary": "Remove Followed",
+        "operationId": "remove_followed_api_v1_users_me_followed__kind___tmdb_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "movie",
+                "series"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "tmdb_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tmdb Id"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean",
+                  "title": "Response Remove Followed Api V1 Users Me Followed  Kind   Tmdb Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/me/followed/{kind}/{tmdb_id}/seen": {
+      "put": {
+        "tags": [
+          "reader"
+        ],
+        "summary": "Seen Followed",
+        "operationId": "seen_followed_api_v1_users_me_followed__kind___tmdb_id__seen_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "movie",
+                "series"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "tmdb_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tmdb Id"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/items/resume": {
       "get": {
         "tags": [
@@ -5988,6 +7044,70 @@
         }
       }
     },
+    "/api/v1/items/selection/watch-state": {
+      "post": {
+        "tags": [
+          "viewing"
+        ],
+        "summary": "Post Selection Watch State",
+        "operationId": "post_selection_watch_state_api_v1_items_selection_watch_state_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectionWatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkWatchStateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/items/{item_id}/continuation": {
       "get": {
         "tags": [
@@ -6065,6 +7185,489 @@
         }
       }
     },
+    "/api/v1/items/genres": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "Library Genres",
+        "operationId": "library_genres_api_v1_items_genres_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "library_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Library Id"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "movie",
+                "series"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Response Library Genres Api V1 Items Genres Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/items/filter-values": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "Library Filter Values",
+        "description": "Search the current local catalogue only, independent of external providers.",
+        "operationId": "library_filter_values_api_v1_items_filter_values_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "library_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Library Id"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "movie",
+                "series"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "field",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "genre",
+                "year",
+                "decade",
+                "director",
+                "actor"
+              ],
+              "type": "string",
+              "title": "Field"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 250,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Skip"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 51,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Response Library Filter Values Api V1 Items Filter Values Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/items/alphabet": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "Library Alphabet",
+        "operationId": "library_alphabet_api_v1_items_alphabet_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "available_titles",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Available Titles"
+            }
+          },
+          {
+            "name": "advanced",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "contentMediaType": "application/json",
+                  "contentSchema": {
+                    "$ref": "#/components/schemas/CatalogueGroup"
+                  }
+                },
+                {
+                  "$ref": "#/components/schemas/CatalogueGroup"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Advanced"
+            }
+          },
+          {
+            "name": "genres",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 150
+              },
+              "maxItems": 30,
+              "title": "Genres"
+            }
+          },
+          {
+            "name": "year_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9999,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year From"
+            }
+          },
+          {
+            "name": "year_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9999,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year To"
+            }
+          },
+          {
+            "name": "watched",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Watched"
+            }
+          },
+          {
+            "name": "preset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "duplicates",
+                    "unmatched"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preset"
+            }
+          },
+          {
+            "name": "director",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 250
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Director"
+            }
+          },
+          {
+            "name": "actor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 250
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actor"
+            }
+          },
+          {
+            "name": "min_score",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 100,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Score"
+            }
+          },
+          {
+            "name": "row_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Row Id"
+            }
+          },
+          {
+            "name": "library_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Library Id"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "movie",
+                "series",
+                "collection"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Library Alphabet Api V1 Items Alphabet Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/items": {
       "get": {
         "tags": [
@@ -6078,6 +7681,197 @@
           }
         ],
         "parameters": [
+          {
+            "name": "available_titles",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Available Titles"
+            }
+          },
+          {
+            "name": "advanced",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "contentMediaType": "application/json",
+                  "contentSchema": {
+                    "$ref": "#/components/schemas/CatalogueGroup"
+                  }
+                },
+                {
+                  "$ref": "#/components/schemas/CatalogueGroup"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Advanced"
+            }
+          },
+          {
+            "name": "genres",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 150
+              },
+              "maxItems": 30,
+              "title": "Genres"
+            }
+          },
+          {
+            "name": "year_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9999,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year From"
+            }
+          },
+          {
+            "name": "year_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9999,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year To"
+            }
+          },
+          {
+            "name": "watched",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Watched"
+            }
+          },
+          {
+            "name": "preset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "duplicates",
+                    "unmatched"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preset"
+            }
+          },
+          {
+            "name": "director",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 250
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Director"
+            }
+          },
+          {
+            "name": "actor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 250
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actor"
+            }
+          },
+          {
+            "name": "min_score",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 100,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Score"
+            }
+          },
+          {
+            "name": "row_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Row Id"
+            }
+          },
           {
             "name": "library_id",
             "in": "query",
@@ -6164,6 +7958,71 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "default": 0,
+              "title": "Seed"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "random",
+                    "title",
+                    "title_desc",
+                    "added",
+                    "added_asc",
+                    "release",
+                    "release_asc",
+                    "bitrate",
+                    "bitrate_asc",
+                    "resolution",
+                    "resolution_asc",
+                    "duration",
+                    "duration_asc",
+                    "score",
+                    "score_asc"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "enum": [
+                    "count",
+                    "count_asc",
+                    "latest_added",
+                    "latest_added_asc",
+                    "latest_release",
+                    "latest_release_asc",
+                    "progress",
+                    "progress_asc"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "enum": [
+                    "row",
+                    "row_reverse"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort"
             }
           },
           {
@@ -6587,13 +8446,32 @@
             }
           },
           {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2200,
+                  "minimum": 1800
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year"
+            }
+          },
+          {
             "name": "kind",
             "in": "query",
             "required": false,
             "schema": {
               "enum": [
                 "movie",
-                "series"
+                "series",
+                "collection"
               ],
               "type": "string",
               "default": "movie",
@@ -6652,6 +8530,110 @@
                     "$ref": "#/components/schemas/MatchCandidate"
                   },
                   "title": "Response Search Api V1 Dashboard Metadata Search Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/metadata/preview": {
+      "get": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Preview",
+        "operationId": "preview_api_v1_dashboard_metadata_preview_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "movie",
+                "series",
+                "collection"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "tmdb",
+                "anidb",
+                "imdb"
+              ],
+              "type": "string",
+              "title": "Provider"
+            }
+          },
+          {
+            "name": "provider_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "title": "Provider Id"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 32,
+              "default": "fr-FR",
+              "title": "Locale"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchCandidate"
                 }
               }
             }
@@ -6900,6 +8882,74 @@
         }
       }
     },
+    "/api/v1/dashboard/metadata/collection-suggestions": {
+      "get": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Suggest Collections",
+        "operationId": "suggest_collections_api_v1_dashboard_metadata_collection_suggestions_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "title": "Q"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CollectionRef"
+                  },
+                  "title": "Response Suggest Collections Api V1 Dashboard Metadata Collection Suggestions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard/metadata/suggestions": {
       "get": {
         "tags": [
@@ -6925,7 +8975,13 @@
                 "countries",
                 "aliases",
                 "directors",
-                "cast"
+                "cast",
+                "title",
+                "original_title",
+                "sort_title",
+                "tagline",
+                "overview",
+                "original_language"
               ],
               "type": "string",
               "title": "Field"
@@ -7126,6 +9182,79 @@
         }
       }
     },
+    "/api/v1/dashboard/metadata/items/{item_id}/detach": {
+      "post": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Detach",
+        "operationId": "detach_api_v1_dashboard_metadata_items__item_id__detach_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetadataItemSchema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard/metadata/items/{item_id}/identify": {
       "post": {
         "tags": [
@@ -7182,6 +9311,71 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MetadataJobSchema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/metadata/selection/refresh": {
+      "post": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Refresh Selection",
+        "description": "Queue manual refreshes in one transaction. A series already covers its seasons and episodes.",
+        "operationId": "refresh_selection_api_v1_dashboard_metadata_selection_refresh_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectionRefreshRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectionRefreshResponse"
                 }
               }
             }
@@ -7884,6 +10078,11 @@
           "revision": {
             "type": "integer",
             "title": "Revision"
+          },
+          "manual_revision": {
+            "type": "integer",
+            "title": "Manual Revision",
+            "default": 0
           }
         },
         "type": "object",
@@ -7964,6 +10163,28 @@
       },
       "AudioTrackSchema": {
         "properties": {
+          "effective_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Language"
+          },
+          "display_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Title"
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -8049,7 +10270,7 @@
           "is_default"
         ],
         "title": "AudioTrackSchema",
-        "description": "Schema for AudioTrack API responses."
+        "description": "Raw container tags plus resolved audio metadata for playback clients."
       },
       "Body_edit_with_files_api_v1_dashboard_metadata_items__item_id__edit_post": {
         "properties": {
@@ -8194,6 +10415,303 @@
         ],
         "title": "BulkWatchStateResponse"
       },
+      "CatalogueFilters": {
+        "properties": {
+          "available_titles": {
+            "type": "boolean",
+            "title": "Available Titles",
+            "default": false
+          },
+          "advanced": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueGroup"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advanced"
+          },
+          "genres": {
+            "items": {
+              "type": "string",
+              "maxLength": 150,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Genres"
+          },
+          "year_from": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9999.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year From"
+          },
+          "year_to": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9999.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year To"
+          },
+          "watched": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watched"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "duplicates",
+                  "unmatched"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
+          },
+          "director": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 250,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Director"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 250,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          },
+          "min_score": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Score"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CatalogueFilters"
+      },
+      "CatalogueGroup": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "and",
+              "or"
+            ],
+            "title": "Mode"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueRule"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Rules"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "rules"
+        ],
+        "title": "CatalogueGroup"
+      },
+      "CatalogueRow": {
+        "properties": {
+          "catalogue": {
+            "$ref": "#/components/schemas/CatalogueFilters"
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "random",
+              "title",
+              "title_desc",
+              "added",
+              "added_asc",
+              "release",
+              "release_asc",
+              "bitrate",
+              "bitrate_asc",
+              "resolution",
+              "resolution_asc",
+              "duration",
+              "duration_asc",
+              "score",
+              "score_asc"
+            ],
+            "title": "Sort",
+            "default": "title"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 24
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "catalogue"
+        ],
+        "title": "CatalogueRow"
+      },
+      "CatalogueRule": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "title",
+              "original_title",
+              "sort_title",
+              "overview",
+              "genre",
+              "director",
+              "actor",
+              "studio",
+              "country",
+              "collection",
+              "year",
+              "decade",
+              "added_year",
+              "release_date",
+              "added_date",
+              "score",
+              "rating",
+              "watched",
+              "unmatched",
+              "duplicates"
+            ],
+            "title": "Field"
+          },
+          "op": {
+            "type": "string",
+            "enum": [
+              "contains",
+              "excludes",
+              "eq",
+              "ne",
+              "starts",
+              "ends",
+              "lt",
+              "lte",
+              "gt",
+              "gte"
+            ],
+            "title": "Op"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "other": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "title",
+                  "original_title",
+                  "sort_title",
+                  "overview",
+                  "genre",
+                  "director",
+                  "actor",
+                  "studio",
+                  "country",
+                  "collection",
+                  "year",
+                  "decade",
+                  "added_year",
+                  "release_date",
+                  "added_date",
+                  "score",
+                  "rating",
+                  "watched",
+                  "unmatched",
+                  "duplicates"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field",
+          "op"
+        ],
+        "title": "CatalogueRule"
+      },
       "CodecProfile": {
         "properties": {
           "Type": {
@@ -8291,6 +10809,13 @@
           "status"
         ],
         "title": "ContinuationResponse"
+      },
+      "CreditGroup": {
+        "type": "string",
+        "enum": [
+          "cast",
+          "crew"
+        ]
       },
       "DeviceProfile": {
         "properties": {
@@ -8465,6 +10990,36 @@
         "title": "DirectoryItem",
         "description": "Schema for directory browser items."
       },
+      "DiscoveryResults": {
+        "properties": {
+          "results": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SearchTitle"
+                },
+                {
+                  "$ref": "#/components/schemas/SearchPerson"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Results"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More",
+            "default": false
+          },
+          "offline": {
+            "type": "boolean",
+            "title": "Offline",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "DiscoveryResults"
+      },
       "EpisodeAssociationRequest": {
         "properties": {
           "expected_revision": {
@@ -8503,6 +11058,105 @@
           "item_id"
         ],
         "title": "EpisodeAssociationResponse"
+      },
+      "FollowedCard": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/RemoteKind"
+          },
+          "tmdb_id": {
+            "type": "integer",
+            "title": "Tmdb Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "poster": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemCardSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "new_arrival": {
+            "type": "boolean",
+            "title": "New Arrival"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "tmdb_id",
+          "title",
+          "year",
+          "poster",
+          "item_id",
+          "new_arrival"
+        ],
+        "title": "FollowedCard"
+      },
+      "FollowedPage": {
+        "properties": {
+          "titles": {
+            "items": {
+              "$ref": "#/components/schemas/FollowedCard"
+            },
+            "type": "array",
+            "title": "Titles"
+          },
+          "arrivals": {
+            "type": "integer",
+            "title": "Arrivals"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "titles",
+          "arrivals",
+          "has_more"
+        ],
+        "title": "FollowedPage"
       },
       "HTTPValidationError": {
         "properties": {
@@ -8679,10 +11333,38 @@
           },
           "items": {
             "items": {
-              "$ref": "#/components/schemas/MediaCardSchema"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MediaCardSchema"
+                },
+                {
+                  "$ref": "#/components/schemas/ItemCardSchema"
+                }
+              ]
             },
             "type": "array",
             "title": "Items"
+          },
+          "browse": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shuffle_seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shuffle Seed"
           }
         },
         "type": "object",
@@ -8747,6 +11429,41 @@
       },
       "ItemCardSchema": {
         "properties": {
+          "sort_value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Value"
+          },
+          "tmdb_score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmdb Score"
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -8891,6 +11608,11 @@
             "type": "boolean",
             "title": "Watched",
             "default": false
+          },
+          "watched_episode_count": {
+            "type": "integer",
+            "title": "Watched Episode Count",
+            "default": 0
           },
           "state_revision": {
             "type": "integer",
@@ -8946,6 +11668,41 @@
       },
       "ItemDetailSchema": {
         "properties": {
+          "sort_value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Value"
+          },
+          "tmdb_score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmdb Score"
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -9091,6 +11848,11 @@
             "title": "Watched",
             "default": false
           },
+          "watched_episode_count": {
+            "type": "integer",
+            "title": "Watched Episode Count",
+            "default": 0
+          },
           "state_revision": {
             "type": "integer",
             "title": "State Revision",
@@ -9131,6 +11893,43 @@
             "type": "string",
             "title": "Metadata Status",
             "default": "pending"
+          },
+          "followed_tmdb_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Followed Tmdb Id"
+          },
+          "series_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "my_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Rating"
+          },
+          "association_detached": {
+            "type": "boolean",
+            "title": "Association Detached",
+            "default": false
           },
           "collections": {
             "items": {
@@ -9178,18 +11977,17 @@
             ],
             "title": "Age Rating"
           },
-          "tmdb_score": {
+          "tmdb_vote_count": {
             "anyOf": [
               {
-                "type": "number",
-                "maximum": 10.0,
+                "type": "integer",
                 "exclusiveMinimum": 0.0
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Tmdb Score"
+            "title": "Tmdb Vote Count"
           },
           "in_watchlist": {
             "type": "boolean",
@@ -9999,6 +12797,31 @@
               }
             ],
             "title": "Poster Url"
+          },
+          "directors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Directors"
+          },
+          "creators": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Creators"
+          },
+          "runtime": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime"
           }
         },
         "type": "object",
@@ -10012,6 +12835,19 @@
       },
       "MediaCardSchema": {
         "properties": {
+          "tmdb_score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmdb Score"
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -10199,6 +13035,19 @@
       },
       "MediaFileSchema": {
         "properties": {
+          "tmdb_score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmdb Score"
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -10654,6 +13503,28 @@
             "title": "Anime Profile",
             "default": false
           },
+          "search_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Title"
+          },
+          "search_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Year"
+          },
           "kind": {
             "type": "string",
             "enum": [
@@ -11030,6 +13901,124 @@
           "expected_revision"
         ],
         "title": "MetadataPatch"
+      },
+      "PersonDetail": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "known_for_department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known For Department"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonGender"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "biography": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Biography"
+          },
+          "birthday": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birthday"
+          },
+          "deathday": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deathday"
+          },
+          "birthplace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birthplace"
+          },
+          "portrait": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portrait"
+          },
+          "available": {
+            "items": {
+              "$ref": "#/components/schemas/ItemCardSchema"
+            },
+            "type": "array",
+            "title": "Available"
+          },
+          "works": {
+            "items": {
+              "$ref": "#/components/schemas/Work"
+            },
+            "type": "array",
+            "title": "Works"
+          },
+          "offline": {
+            "type": "boolean",
+            "title": "Offline"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "available",
+          "works",
+          "offline"
+        ],
+        "title": "PersonDetail"
+      },
+      "PersonGender": {
+        "type": "string",
+        "enum": [
+          "female",
+          "male",
+          "nonbinary"
+        ]
       },
       "PlayMethod": {
         "type": "string",
@@ -11631,6 +14620,78 @@
         ],
         "title": "ProviderStatus"
       },
+      "RatingInput": {
+        "properties": {
+          "stars": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stars"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stars"
+        ],
+        "title": "RatingInput"
+      },
+      "ReaderActivity": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ItemCardSchema"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "rating",
+              "partial",
+              "watched"
+            ],
+            "title": "Kind"
+          },
+          "date": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Date"
+          },
+          "stars": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stars"
+          },
+          "series_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item",
+          "kind",
+          "date"
+        ],
+        "title": "ReaderActivity"
+      },
       "RecommendationRowCreate": {
         "properties": {
           "library_id": {
@@ -11785,6 +14846,187 @@
         "title": "RecommendationRowUpdate",
         "description": "Schema for updating a recommendation row."
       },
+      "RemoteDetail": {
+        "properties": {
+          "series_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "in_watchlist": {
+            "type": "boolean",
+            "title": "In Watchlist",
+            "default": false
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RemoteKind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "metadata_locale": {
+            "type": "string",
+            "title": "Metadata Locale"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "tagline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tagline"
+          },
+          "overview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overview"
+          },
+          "genres": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Genres"
+          },
+          "credits": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Credits"
+          },
+          "age_rating": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Rating"
+          },
+          "tmdb_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmdb Score"
+          },
+          "tmdb_vote_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmdb Vote Count"
+          },
+          "poster_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Url"
+          },
+          "backdrop_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backdrop Url"
+          },
+          "trailer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrailerSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "title",
+          "metadata_locale",
+          "year",
+          "duration_seconds",
+          "tagline",
+          "overview",
+          "genres",
+          "credits",
+          "age_rating",
+          "tmdb_score",
+          "tmdb_vote_count",
+          "poster_url",
+          "backdrop_url",
+          "trailer"
+        ],
+        "title": "RemoteDetail"
+      },
+      "RemoteKind": {
+        "type": "string",
+        "enum": [
+          "movie",
+          "series"
+        ]
+      },
       "RestoreRequest": {
         "properties": {
           "expected_revision": {
@@ -11808,6 +15050,20 @@
           "fields"
         ],
         "title": "RestoreRequest"
+      },
+      "RevisionRequest": {
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "expected_revision"
+        ],
+        "title": "RevisionRequest"
       },
       "RunningTask": {
         "properties": {
@@ -11860,6 +15116,193 @@
           "total"
         ],
         "title": "RunningTask"
+      },
+      "SearchPerson": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "person",
+            "title": "Kind"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "portrait": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portrait"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "portrait"
+        ],
+        "title": "SearchPerson"
+      },
+      "SearchTitle": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "series"
+            ],
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "poster": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster"
+          },
+          "tmdb_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmdb Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "year",
+          "poster",
+          "tmdb_score"
+        ],
+        "title": "SearchTitle"
+      },
+      "SelectionRefreshRequest": {
+        "properties": {
+          "item_ids": {
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0.0
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Item Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_ids"
+        ],
+        "title": "SelectionRefreshRequest"
+      },
+      "SelectionRefreshResponse": {
+        "properties": {
+          "skipped": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "skipped"
+        ],
+        "title": "SelectionRefreshResponse"
+      },
+      "SelectionWatchRequest": {
+        "properties": {
+          "watched": {
+            "type": "boolean",
+            "title": "Watched"
+          },
+          "preview": {
+            "type": "boolean",
+            "title": "Preview",
+            "default": true
+          },
+          "revision_token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Token"
+          },
+          "item_ids": {
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0.0
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Item Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "watched",
+          "item_ids"
+        ],
+        "title": "SelectionWatchRequest"
+      },
+      "SeriesStatus": {
+        "type": "string",
+        "enum": [
+          "returning",
+          "airing",
+          "planned",
+          "production",
+          "ended",
+          "canceled",
+          "pilot"
+        ]
       },
       "SettingsSchema": {
         "properties": {
@@ -12399,6 +15842,58 @@
         "title": "StreamMediaTrackSchema",
         "description": "Admin-friendly stream track detail."
       },
+      "SubtitleInfo": {
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "forced": {
+            "type": "boolean",
+            "title": "Forced"
+          },
+          "full": {
+            "type": "boolean",
+            "title": "Full"
+          },
+          "sdh": {
+            "type": "boolean",
+            "title": "Sdh"
+          },
+          "commentary": {
+            "type": "boolean",
+            "title": "Commentary"
+          },
+          "extra": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra"
+          }
+        },
+        "type": "object",
+        "required": [
+          "language",
+          "forced",
+          "full",
+          "sdh",
+          "commentary",
+          "extra"
+        ],
+        "title": "SubtitleInfo"
+      },
       "SubtitleMode": {
         "type": "string",
         "enum": [
@@ -12468,6 +15963,16 @@
             ],
             "title": "Title"
           },
+          "presentation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubtitleInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "is_forced": {
             "type": "boolean",
             "title": "Is Forced"
@@ -12488,6 +15993,100 @@
         ],
         "title": "SubtitleTrackSchema",
         "description": "Schema for SubtitleTrack API responses."
+      },
+      "TasteList": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revision"
+          },
+          "titles": {
+            "items": {
+              "$ref": "#/components/schemas/TasteTitle"
+            },
+            "type": "array",
+            "title": "Titles"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision",
+          "titles"
+        ],
+        "title": "TasteList"
+      },
+      "TasteTitle": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^(tmdb|local):(movie|series):[1-9][0-9]{0,17}$",
+            "title": "Key"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9999.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "poster": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:/api/v1/items/[0-9]+/images/poster\\?v=[a-fA-F0-9]{1,64}|https://image\\.tmdb\\.org/t/p/w185/[a-zA-Z0-9_.-]{1,120})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "title"
+        ],
+        "title": "TasteTitle"
+      },
+      "TitleSearch": {
+        "properties": {
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More",
+            "default": false
+          },
+          "titles": {
+            "items": {
+              "$ref": "#/components/schemas/TasteTitle"
+            },
+            "type": "array",
+            "title": "Titles"
+          },
+          "offline": {
+            "type": "boolean",
+            "title": "Offline"
+          }
+        },
+        "type": "object",
+        "required": [
+          "titles",
+          "offline"
+        ],
+        "title": "TitleSearch"
       },
       "TokenResponse": {
         "properties": {
@@ -13152,6 +16751,11 @@
             ],
             "title": "Preferred Subtitle Language"
           },
+          "prefer_sdh": {
+            "type": "boolean",
+            "title": "Prefer Sdh",
+            "default": false
+          },
           "subtitle_mode": {
             "$ref": "#/components/schemas/SubtitleMode",
             "default": "off"
@@ -13311,6 +16915,17 @@
               }
             ],
             "title": "Preferred Subtitle Language"
+          },
+          "prefer_sdh": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prefer Sdh"
           },
           "subtitle_mode": {
             "anyOf": [
@@ -13687,6 +17302,111 @@
           "in_watchlist"
         ],
         "title": "WatchlistState"
+      },
+      "Work": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^(tmdb|local):(movie|series):[1-9][0-9]{0,17}$",
+            "title": "Key"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9999.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "poster": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:/api/v1/items/[0-9]+/images/poster\\?v=[a-fA-F0-9]{1,64}|https://image\\.tmdb\\.org/t/p/w185/[a-zA-Z0-9_.-]{1,120})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster"
+          },
+          "series_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "available_only": {
+            "type": "boolean",
+            "title": "Available Only",
+            "default": false
+          },
+          "tmdb_score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmdb Score"
+          },
+          "credits": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/CreditGroup"
+            },
+            "type": "object",
+            "title": "Credits"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "title"
+        ],
+        "title": "Work"
       },
       "app__routers__v1__auth__RefreshRequest": {
         "properties": {

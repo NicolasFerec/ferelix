@@ -3,7 +3,7 @@ import { ref } from "vue";
 import MetadataEditor from "@/components/MetadataEditor.vue";
 import { useUser } from "@/composables/useUser";
 
-defineProps<{ itemId: number }>();
+defineProps<{ itemId: number; durationSeconds?: number | null }>();
 const emit = defineEmits<{ changed: [] }>();
 const { isAdmin } = useUser();
 const open = ref(false);
@@ -23,6 +23,6 @@ function changed() {
         <path d="M12 9v5m0 3v.2" stroke="black" stroke-width="2.2" stroke-linecap="round"/>
       </svg>
     </button>
-    <MetadataEditor v-if="open" :item-id="itemId" association @close="open = false" @saved="changed" @associated="changed" />
+    <MetadataEditor v-if="open" :item-id="itemId" :duration-seconds="durationSeconds" association @close="open = false" @saved="changed" @associated="changed" />
   </template>
 </template>

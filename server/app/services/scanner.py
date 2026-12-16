@@ -254,6 +254,8 @@ def extract_video_metadata(file_path: Path) -> dict:  # ruff: ignore[complex-str
                     "codec": stream.get("codec_name"),
                     "language": stream.get("tags", {}).get("language"),
                     "title": stream.get("tags", {}).get("title"),
+                    "hearing_impaired": stream.get("disposition", {}).get("hearing_impaired", 0) == 1,
+                    "commentary": stream.get("disposition", {}).get("comment", 0) == 1,
                     "is_forced": stream.get("disposition", {}).get("forced", 0) == 1,
                     "is_default": stream.get("disposition", {}).get("default", 0) == 1,
                 }
@@ -347,6 +349,8 @@ def _add_tracks(session: AsyncSession, media_file: MediaFile, metadata: dict) ->
             codec=track_data.get("codec", "unknown"),
             language=track_data.get("language"),
             title=track_data.get("title"),
+            hearing_impaired=track_data.get("hearing_impaired", False),
+            commentary=track_data.get("commentary", False),
             is_forced=track_data.get("is_forced", False),
             is_default=track_data.get("is_default", False),
         )

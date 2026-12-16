@@ -11,6 +11,7 @@ from sqlalchemy import event, select
 from app.models import Library, MediaFile, MediaView, Settings
 from app.models.metadata import MediaItem, MediaItemFile, UserItemState
 from app.services.continuation import next_up_choices, resolve_continuation, resume_choices
+from app.services.item_catalogue import item_cards
 
 
 @pytest.fixture
@@ -367,3 +368,17 @@ async def test_complete_flag_cannot_hide_a_numeric_gap(db_session, test_user, se
     choice = await resolve_continuation(db_session, test_user.id, episodes[0].id, "next")
     assert choice.status == "unknown_order"
     assert choice.item_id is None
+
+
+async def test_series_and_season_count_only_watched_episodes(db_session, test_user, series):
+    root, season, episodes, _files = series
+    ids = [root.id, season.id]
+    assert [card.watched_episode_count for card in await item_cards(db_session, test_user.id, ids)] == [0, 0]
+    state = UserItemState(user_id=test_user.id, item_id=episodes[0].id, watched=True)
+    db_session.add(state)
+    await db_session.flush()
+    cards = await item_cards(db_session, test_user.id, ids)
+    assert [(card.watched_episode_count, card.watched) for card in cards] == [(1, False), (1, False)]
+    state.watched = False
+    await db_session.flush()
+    assert [card.watched_episode_count for card in await item_cards(db_session, test_user.id, ids)] == [0, 0]

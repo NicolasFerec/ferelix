@@ -19,6 +19,7 @@ it("uses server segment progress independently from physical file position", () 
                 position_seconds: 2500,
                 duration_seconds: 5000,
                 progress_percent: 25,
+                tmdb_score: 8.267,
                 resume_active: true,
                 watched: true,
                 availability: "available",
@@ -30,7 +31,12 @@ it("uses server segment progress independently from physical file position", () 
     const badge = view.get('[role="img"][aria-label="mediaDetail.watched"]');
     expect(badge.classes()).toEqual(expect.arrayContaining(["top-2", "right-2"]));
     expect(view.get("a").attributes("aria-label")).toBe("Episode · mediaDetail.watched");
-    expect(view.get("watch-state-menu-stub").element.parentElement?.classList.contains("absolute")).toBe(true);
+    const menu = view.get("watch-state-menu-stub").element.parentElement;
+    expect(Array.from(menu?.classList ?? [])).toEqual(expect.arrayContaining(["absolute", "bottom-1", "left-1", "right-1"]));
+    expect(menu?.parentElement?.classList.contains("group/poster")).toBe(true);
+    expect(view.get('img[alt="TMDB"]').element.parentElement?.textContent).toContain("83%");
+    expect(view.findAll("a")[0].find('img[alt="TMDB"]').exists()).toBe(false);
+    expect(view.get("p").text()).toContain("83%");
     view.unmount();
 });
 it("hides progress for an unavailable or ambiguous resume without hiding watched state", () => {
@@ -52,7 +58,10 @@ it("hides progress for an unavailable or ambiguous resume without hiding watched
     const badge = view.get('[role="img"][aria-label="mediaDetail.watched"]');
     expect(badge.classes()).toEqual(expect.arrayContaining(["top-2", "right-2"]));
     expect(view.get("a").attributes("aria-label")).toBe("Episode · mediaDetail.watched");
-    expect(view.get("watch-state-menu-stub").element.parentElement?.classList.contains("absolute")).toBe(true);
+    const menu = view.get("watch-state-menu-stub").element.parentElement;
+    expect(Array.from(menu?.classList ?? [])).toEqual(expect.arrayContaining(["absolute", "bottom-1", "left-1", "right-1"]));
+    expect(menu?.parentElement?.classList.contains("group/poster")).toBe(true);
+    expect(view.find('img[alt="TMDB"]').exists()).toBe(false);
     view.unmount();
 });
 it("shows actual rewatch progress on physical recommendation cards", () => {
@@ -61,6 +70,7 @@ it("shows actual rewatch progress on physical recommendation cards", () => {
             mediaFile: {
                 id: 1,
                 file_name: "Film.mkv",
+                tmdb_score: 8.267,
                 item_id: 10,
                 duration: 1000,
                 watched: true,
@@ -73,7 +83,9 @@ it("shows actual rewatch progress on physical recommendation cards", () => {
     expect(view.get('[role="img"][aria-label="mediaDetail.watched"]').classes()).toEqual(
         expect.arrayContaining(["top-2", "right-2"]),
     );
-    expect(view.get("watch-state-menu-stub").element.parentElement?.classList.contains("absolute")).toBe(true);
+    const menu = view.get("watch-state-menu-stub").element.parentElement;
+    expect(Array.from(menu?.classList ?? [])).toEqual(expect.arrayContaining(["absolute", "bottom-1", "left-1", "right-1"]));
+    expect(menu?.parentElement?.classList.contains("group/poster")).toBe(true);
     const links = view.findAll("a");
     expect(links[0].attributes("aria-label")).toBe("Film · mediaDetail.watched");
     const [poster, play, title] = view.findAllComponents(global.stubs.RouterLink);
@@ -83,6 +95,9 @@ it("shows actual rewatch progress on physical recommendation cards", () => {
     expect(links[1].attributes("aria-label")).toBe("mediaDetail.resume · Film");
     expect(links[2].attributes("aria-label")).toBe("Film · mediaDetail.watched");
     expect(links[2].get("h3").text()).toBe("Film");
+    expect(view.get('img[alt="TMDB"]').element.parentElement?.textContent).toContain("83%");
+    expect(view.findAll("a")[0].find('img[alt="TMDB"]').exists()).toBe(false);
+    expect(view.get("p").text()).toContain("83%");
     view.unmount();
 });
 
@@ -159,3 +174,17 @@ it.each(["ready", "unknown_order"])("resolves series playback on demand for %s",
     );
     view.unmount();
 });
+
+it.each([[7200, "2h00"], [7500, "2h05"], [8820, "2h27"], [2700, "45m"]])(
+    "places the score after the year and compact duration for %i seconds",
+    (duration, label) => {
+        const view = mount(ItemCard, {
+            props: {
+                item: { id: 1, title: "Test", kind: "movie", year: 1999, duration_seconds: duration, tmdb_score: 8.267, availability: "available" } as never,
+            },
+            global,
+        });
+        expect(view.get("p").findAll("span").map(node => node.text())).toEqual(["1999", label, "83%"]);
+        view.unmount();
+    },
+);

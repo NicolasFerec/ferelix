@@ -112,13 +112,58 @@ async def identify_metadata(
     if provider not in {"tmdb", "anidb"}:
         raise ValueError("Unsupported identification provider")
     current = await session.get(MediaItem, item_id)
-    if current is None or current.kind not in {"movie", "series"}:
+    if current is None or current.kind not in {"movie", "series", "collection"}:
         raise ValueError("Identify the containing series rather than an individual season or episode")
+    if current.kind == "collection" and provider != "tmdb":
+        raise ValueError("Collections can only be identified with TMDB")
     item = await apply_metadata_patch(
         session, item_id, expected_revision, {"provider_ids": {provider: positive_id(provider_id)}}
     )
-    item.provider_data = {**(item.provider_data or {}), "identification_source": provider}
-    return await enqueue_metadata(session, item, manual=True)
+    data = dict(item.provider_data or {})
+    data.pop("detached", None)
+    item.provider_data = {**data, "identification_source": provider}
+    job = await enqueue_metadata(session, item, manual=True)
+    if item.kind == "collection":
+        # Matching the collection itself must not import or move its provider's films.
+        job.recursive = False
+    return job
+
+
+async def detach_metadata(session: AsyncSession, item_id: int, expected_revision: int) -> MediaItem:
+    current = await session.get(MediaItem, item_id)
+    if not current or current.kind not in {"movie", "series", "collection"}:
+        raise ValueError("Only movies, series and collections can be detached")
+    if current.revision != expected_revision:
+        raise MetadataConflict("Metadata changed; reload before detaching")
+    if not current.provider_ids:
+        raise ValueError("This item has no association")
+    # Keep local fields, artwork, memberships and playback state. Pin an empty identity
+    # so file tags cannot reinstate it on the next scan.
+    item = await apply_metadata_patch(session, item_id, expected_revision, {"provider_ids": {}})
+    data = dict(item.provider_data or {})
+    for key in (
+        "identification_source",
+        "last_proposal",
+        "tmdb_score",
+        "movie_ratings",
+        "series_ratings",
+        "trailers",
+        "trailer",
+        "series_ended",
+        "series_status",
+        "unmatched_count",
+    ):
+        data.pop(key, None)
+    item.provider_data = {**data, "detached": True}
+    item.metadata_status = "needs_identification"
+    await session.execute(
+        update(MetadataJob)
+        .where(
+            MetadataJob.item_id == item.id, MetadataJob.status == "pending", MetadataJob.generation < item.generation
+        )
+        .values(status="cancelled", error="Association removed")
+    )
+    return item
 
 
 async def refresh_metadata(
@@ -129,6 +174,9 @@ async def refresh_metadata(
     *,
     recursive: bool | None = None,
 ) -> MetadataJob:
+    current = await session.get(MediaItem, item_id)
+    if current and (current.provider_data or {}).get("detached"):
+        raise ValueError("Choose a new association before refreshing")
     if mode not in {"missing", "unlocked"}:
         raise ValueError("Refresh mode must be missing or unlocked")
     item = await apply_metadata_patch(session, item_id, expected_revision, {})

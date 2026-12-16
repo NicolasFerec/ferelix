@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CardDetails from "./CardDetails.vue";
 import WatchedBadge from "@/components/WatchedBadge.vue";
 import PosterOverlay from "./PosterOverlay.vue";
 import { posterPlayback } from "@/services/posterPlayback";
@@ -25,11 +26,6 @@ const progress = computed(() => {
   if (!view || !duration || view.resume_active === false) return 0;
   return Math.min(100, Math.max(0, 100 * view.position_seconds / duration));
 });
-const durationLabel = computed(() => {
-  const minutes = Math.floor((props.mediaFile.duration || 0) / 60);
-  return minutes >= 60 ? t("mediaDetail.duration.hoursMinutes", { hours: Math.floor(minutes / 60), minutes: minutes % 60 }) : t("mediaDetail.duration.minutes", { minutes });
-});
-
 const playback = computed(() => posterPlayback(props.mediaFile.id, props.mediaFile.item_id, props.returnTo));
 </script>
 
@@ -46,12 +42,14 @@ const playback = computed(() => posterPlayback(props.mediaFile.id, props.mediaFi
       </div>
     </RouterLink>
     <PosterOverlay :to="playback" :label="`${t(progress > 0 ? 'mediaDetail.resume' : 'mediaDetail.play')} · ${displayInfo.title}`" />
+    <div v-if="mediaFile.item_id" class="absolute bottom-1 left-1 right-1"><WatchStateMenu :hide-watch-actions="hideWatchActions" :item-id="mediaFile.item_id" :kind="mediaFile.item_kind === 'episode' ? 'episode' : 'movie'" :poster="poster" :duration-seconds="mediaFile.duration" :watched="mediaFile.watched ?? mediaFile.user_view?.watched ?? false" :state-revision="mediaFile.state_revision ?? 0" @changed="emit('changed')" /></div>
   </div>
-    <RouterLink :to="destination" class="group/title mt-3 block min-w-0 rounded-sm" :aria-label="(mediaFile.watched ?? mediaFile.user_view?.watched) ? `${displayInfo.title} · ${$t('mediaDetail.watched')}` : displayInfo.title">
-      <h3 class="group-hover/title:underline group-focus-visible/title:underline underline-offset-4 truncate text-sm font-semibold text-gray-100" :title="displayInfo.title" :class="{ 'pr-10': mediaFile.item_id && !hideWatchActions }">{{ displayInfo.title }}</h3>
-    <p class="mt-1 flex gap-2 text-xs text-muted" :class="{ 'pr-10': mediaFile.item_id && !hideWatchActions }"><span v-if="displayInfo.year">{{ displayInfo.year }}</span><span v-if="displayInfo.year && mediaFile.duration" aria-hidden="true">·</span><span v-if="mediaFile.duration">{{ durationLabel }}</span></p>
+    <RouterLink :to="destination" class="@container group/title mt-3 block min-w-0 rounded-sm" :aria-label="(mediaFile.watched ?? mediaFile.user_view?.watched) ? `${displayInfo.title} · ${$t('mediaDetail.watched')}` : displayInfo.title">
+      <h3 class="group-hover/title:underline group-focus-visible/title:underline underline-offset-4 truncate text-sm font-semibold text-gray-100" :title="displayInfo.title">{{ displayInfo.title }}</h3>
+      <CardDetails :duration="mediaFile.duration" :score="mediaFile.tmdb_score">
+        <span v-if="displayInfo.year">{{ displayInfo.year }}</span>
+      </CardDetails>
   </RouterLink>
-    <AssociationWarning v-if="needsAssociation && mediaFile.item_id" :key="mediaFile.item_id" :item-id="mediaFile.item_id" @changed="emit('changed')" />
-  <div v-if="mediaFile.item_id && !hideWatchActions" class="absolute bottom-0 right-0"><WatchStateMenu :item-id="mediaFile.item_id" kind="movie" :watched="mediaFile.watched ?? mediaFile.user_view?.watched ?? false" :state-revision="mediaFile.state_revision ?? 0" @changed="emit('changed')" /></div>
+    <AssociationWarning v-if="needsAssociation && mediaFile.item_id" :key="mediaFile.item_id" :item-id="mediaFile.item_id" :duration-seconds="mediaFile.duration" @changed="emit('changed')" />
   </article>
 </template>

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import DropdownChevron from "./DropdownChevron.vue";
+import TrackFlag from "./TrackFlag.vue";
+import TranscodeWarning from "./TranscodeWarning.vue";
 import { computed } from "vue";
 import { useFloatingDropdown } from "@/composables/useFloatingDropdown";
 
@@ -7,6 +10,8 @@ type DropdownValue = string | number | null;
 export interface DropdownOption {
   value: DropdownValue;
   label: string;
+  requiresTranscode?: boolean;
+  flag?: string;
 }
 
 const props = defineProps<{
@@ -20,9 +25,8 @@ const emit = defineEmits<{
   "update:modelValue": [value: DropdownValue];
 }>();
 
-const selectedLabel = computed(() => {
-  return props.options.find((option) => option.value === props.modelValue)?.label || "";
-});
+const selected = computed(() => props.options.find(option => option.value === props.modelValue));
+const selectedLabel = computed(() => selected.value?.label || "");
 
 const canOpen = computed(() => !props.disabled && props.options.length > 1);
 const { isOpen, triggerRef, menuRef, menuStyle, toggle, close, onTriggerKeydown } = useFloatingDropdown({
@@ -43,27 +47,16 @@ function selectOption(value: DropdownValue): void {
     :aria-expanded="isOpen"
     aria-haspopup="listbox"
     type="button"
-    class="dropdown-select__trigger"
+    class="dropdown-trigger max-w-[min(42rem,100%)]"
     :disabled="!canOpen"
     :title="selectedLabel"
     @click="toggle"
     @keydown="onTriggerKeydown"
   >
-    <span class="dropdown-select__label">{{ selectedLabel }}</span>
-    <svg aria-hidden="true"
-      v-if="canOpen"
-      class="dropdown-select__chevron"
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-    >
-      <path
-        d="m6 8 4 4 4-4"
-        stroke-width="1.8"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
-    </svg>
+    <TrackFlag v-if="selected?.flag" :region="selected.flag" class="mr-1" />
+    <span class="min-w-0 truncate">{{ selectedLabel }}</span>
+    <TranscodeWarning v-if="selected?.requiresTranscode" />
+    <DropdownChevron v-if="canOpen" :open="isOpen" />
   </button>
 
   <Teleport to="body">
@@ -86,54 +79,13 @@ function selectOption(value: DropdownValue): void {
         :title="option.label"
         @click="selectOption(option.value)"
       >
-        {{ option.label }}
+        <TrackFlag v-if="option.flag" :region="option.flag" class="mr-2" />{{ option.label }} <TranscodeWarning v-if="option.requiresTranscode" />
       </button>
     </div>
   </Teleport>
 </template>
 
 <style scoped>
-.dropdown-select__trigger {
-  display: inline-flex;
-  min-width: 0;
-  max-width: min(42rem, 100%);
-  align-items: center;
-  gap: 0.25rem;
-  border: 1px solid transparent;
-  border-radius: var(--ui-radius);
-  color: rgb(209 213 219);
-  padding: 0.125rem 0.35rem;
-  text-align: left;
-  outline: none;
-  transition:
-    border-color 160ms ease,
-    color 160ms ease;
-}
-
-.dropdown-select__label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dropdown-select__trigger:hover:not(:disabled),
-.dropdown-select__trigger:focus {
-  border-color: rgba(59, 130, 246, 0.55);
-  color: white;
-}
-
-.dropdown-select__trigger:disabled {
-  cursor: default;
-}
-
-.dropdown-select__chevron {
-  width: 1rem;
-  height: 1rem;
-  flex: 0 0 auto;
-  color: rgb(156 163 175);
-}
-
 .dropdown-select__menu {
   position: fixed;
   z-index: 1000;

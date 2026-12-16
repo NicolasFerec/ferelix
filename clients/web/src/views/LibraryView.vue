@@ -1,38 +1,150 @@
 <script setup lang="ts">
-import { useCatalogueRefresh } from "@/composables/useActivity";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { useRoute } from "vue-router";
-import { type ItemCard as Card, type HomepageRow, items as itemApi, type Library, libraries } from "@/api/client";
-import ItemCard from "@/components/ItemCard.vue";
+import { useRoute, useRouter } from "vue-router";
+import type { LibrarySort } from "@/api/client";
+import { type HomepageRow, type Library, libraries } from "@/api/client";
+import CatalogueFilters from "@/components/CatalogueFilters.vue";
+import CatalogueSort from "@/components/CatalogueSort.vue";
+import LibraryFilters from "@/components/LibraryFilters.vue";
 import MediaRow from "@/components/MediaRow.vue";
 import MenuBar from "@/components/MenuBar.vue";
+import VirtualLibraryGrid from "@/components/VirtualLibraryGrid.vue";
+import { useCatalogueRefresh } from "@/composables/useActivity";
+import { collectionSorts, legacyRowSorts, newSeed, rowDestination, sorts, useCatalogueFilters } from "@/composables/useCatalogueFilters";
+import { useUser } from "@/composables/useUser";
 
 const { t } = useI18n();
 const route = useRoute();
-const pageSize = 48;
+const router = useRouter();
+const { user, loadUser } = useUser();
+const filters = useCatalogueFilters();
+const hasFilters = computed(() => Object.keys(filters.value).some(key => key !== "available_titles"));
+const showFilters = ref(!!filters.value.advanced);
 const library = ref<Library | null>(null);
 const rows = ref<HomepageRow[]>([]);
-const items = ref<Card[]>([]);
 const requestBusy = ref(false);
 const loading = ref(true);
 const error = ref("");
-const hasNext = ref(false);
 const revision = ref(0);
 const libraryId = computed(() => Number(route.params.id));
-const activeTab = computed(() => route.query.tab === "library" ? "library" : "recommended");
-const page = computed(() => Math.max(1, Math.min(1000000, Math.floor(Number(route.query.page) || 1))));
-function destination(tab: string, targetPage = 1) {
-  return { query: { ...route.query, tab, page: tab === "library" ? String(targetPage) : undefined } };
+watch([libraryId, () => route.query.tab], () => { showFilters.value = !!filters.value.advanced; });
+const tabs = [
+  { id: "recommended", label: "library.recommended" },
+  { id: "library", label: "library.title" },
+  { id: "collections", label: "library.collections" },
+] as const;
+type LibraryTab = (typeof tabs)[number]["id"];
+const activeTab = ref<LibraryTab>("recommended");
+const ready = ref(!!user.value);
+if (!ready.value) void loadUser().finally(() => { ready.value = true; });
+
+watch([ready, libraryId, () => user.value?.id, () => route.query.tab], ([loaded, id, userId, tab]) => {
+  if (!loaded || !Number.isSafeInteger(id) || id <= 0) return;
+  const explicit = tabs.find(entry => entry.id === tab)?.id;
+  let selected = explicit ?? "recommended";
+  if (userId != null) {
+    const key = `ferelix:user:${userId}:library:${id}:tab`;
+    try {
+      if (explicit) localStorage.setItem(key, explicit);
+      else {
+        const saved = localStorage.getItem(key);
+        selected = tabs.find(entry => entry.id === saved)?.id ?? "recommended";
+      }
+    } catch {
+      // Navigation still works when browser storage is disabled.
+    }
+  }
+  activeTab.value = selected;
+  // Pin this history entry so Back still restores it after another tab is selected.
+  if (!explicit || route.query.page !== undefined) void router.replace({ query: { ...route.query, tab: selected, page: undefined }, hash: route.hash });
+}, { immediate: true });
+const collections = computed(() => activeTab.value === "collections");
+const gridFilters = computed(() => collections.value ? {} : filters.value);
+const sortOptions = computed(() => collections.value ? collectionSorts : filters.value.row_id ? legacyRowSorts : sorts);
+const sort = ref<LibrarySort>("title");
+const sortKey = computed(() => user.value ? `ferelix:user:${user.value.id}:library:${libraryId.value}:${collections.value ? "collections:" : ""}sort` : null);
+const requestedSort = computed(() => collections.value ? route.query.collectionSort : route.query.sort);
+watch([sortKey, requestedSort, sortOptions], ([key, requested, options]) => {
+  if (options.some(option => option.forward === requested || option.reverse === requested)) {
+    sort.value = requested as LibrarySort;
+    return;
+  }
+  sort.value = "title";
+  try {
+    const saved = key && localStorage.getItem(key);
+    if (saved && sortOptions.value.some(option => option.forward === saved || option.reverse === saved)) sort.value = saved as LibrarySort;
+  } catch {
+    // Storage is optional.
+  }
+}, { immediate: true });
+const seedKey = computed(() => collections.value ? "collectionSeed" : "seed");
+const seed = ref<number>();
+watch([sort, seedKey, () => route.query[seedKey.value], activeTab, ready], ([order, key, raw, tab, loaded]) => {
+  if (!loaded || tab === "recommended" || order !== "random") {
+    seed.value = undefined;
+    return;
+  }
+  if (typeof raw === "string" && /^\d{1,10}$/.test(raw) && Number(raw) <= 0xffffffff) {
+    seed.value = Number(raw);
+    return;
+  }
+  seed.value = newSeed();
+  void router.replace({ query: { ...route.query, tab, [key]: seed.value, [collections.value ? "collectionSort" : "sort"]: order } });
+}, { immediate: true });
+
+function changeSort(value: LibrarySort) {
+  const key = seedKey.value;
+  if (value === "random" || requestedSort.value !== undefined) {
+    void router.replace({ query: {
+      ...route.query,
+      [collections.value ? "collectionSort" : "sort"]: value,
+      [key]: value === "random" ? newSeed() : undefined,
+    } });
+  } else {
+    sort.value = value;
+  }
+  if (value === "row" || value === "row_reverse") return;
+  try {
+    if (sortKey.value) localStorage.setItem(sortKey.value, value);
+  } catch {
+    // Retain the current choice for this view.
+  }
+}
+const gridKey = computed(() => JSON.stringify([libraryId.value, collections.value, sortKey.value, sort.value, seed.value, gridFilters.value]));
+const total = ref<number>();
+const restore = ref<{ index: number; delta: number }>();
+watch([gridKey, activeTab, ready], ([key, tab, loaded]) => {
+  total.value = undefined;
+  restore.value = undefined;
+  if (!loaded || tab === "recommended") return;
+  const saved = window.history.state?.libraryGrid;
+  if (saved?.key === key) {
+    restore.value = saved;
+    showFilters.value = saved.expanded;
+  }
+  if (saved) window.history.replaceState({ ...window.history.state, libraryGrid: null }, "");
+}, { immediate: true });
+function remember(index: number, delta: number) {
+  window.history.replaceState({ ...window.history.state,
+    libraryGrid: { key: gridKey.value, index, delta, expanded: showFilters.value } }, "");
+}
+function destination(tab: LibraryTab) {
+  return { query: { ...route.query, tab, page: undefined } };
 }
 function displayName(row: HomepageRow) {
   return row.name.startsWith("Recently Added") ? t("recommendationRows.recentlyAdded") : row.display_name;
 }
 
+let recommendationSeed: number | undefined;
 const live = ref(0);
-useCatalogueRefresh(() => { if (!error.value) live.value++; }, requestBusy);
-watch(() => [libraryId.value, activeTab.value, page.value, revision.value, live.value], async (next, previous, onCleanup) => {
-  const background = previous && next[4] !== previous[4] && next.slice(0,4).every((v,i)=>v===previous[i]);
+useCatalogueRefresh(() => { if (!error.value && activeTab.value === "recommended") live.value++; }, requestBusy);
+watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCleanup) => {
+  if (!ready.value) return;
+  if (activeTab.value === "recommended" && (previous?.[0] !== libraryId.value || previous?.[1] !== "recommended" || recommendationSeed === undefined)) {
+    recommendationSeed = newSeed();
+  }
+  const background = previous && next[4] !== previous[4] && next.every((v,i)=>i === 4 || v===previous[i]);
   const controller = new AbortController();
   onCleanup(() => controller.abort());
   requestBusy.value = true;
@@ -48,15 +160,9 @@ watch(() => [libraryId.value, activeTab.value, page.value, revision.value, live.
     }
     if (!library.value) throw new Error(t("library.notFound"));
     if (activeTab.value === "recommended") {
-      const response = await libraries.getLibraryRows(libraryId.value, controller.signal);
+      const response = await libraries.getLibraryRows(libraryId.value, controller.signal, recommendationSeed);
       controller.signal.throwIfAborted();
       rows.value = response;
-    } else {
-      // One look-ahead card tells us whether another page exists; no full-library crawl.
-      const response = await itemApi.list({library_id:libraryId.value,kind:library.value.library_type === "movie" ? "movie" : "series",skip:(page.value-1)*pageSize,limit:pageSize+1},controller.signal);
-      controller.signal.throwIfAborted();
-      hasNext.value = response.length > pageSize;
-      items.value = response.slice(0, pageSize);
     }
   } catch (cause) {
     if (!background && !controller.signal.aborted) error.value = cause instanceof Error ? cause.message : t("library.loadFailed");
@@ -70,31 +176,36 @@ watch(() => [libraryId.value, activeTab.value, page.value, revision.value, live.
   <div class="min-h-screen bg-background">
     <MenuBar />
     <main id="main-content" class="page-shell">
-      <div class="mb-8">
-        <p class="mb-2 text-xs font-semibold uppercase tracking-[.2em] text-primary-300">{{ $t('common.library') }}</p>
-        <h1 class="page-heading">{{ library?.name || $t('library.title') }}</h1>
+      <header class="mb-8">
+        <h1 class="mb-3 truncate text-sm text-muted md:sr-only">{{ library?.name || $t('library.title') }}</h1>
+        <nav class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-outline sm:gap-x-6" :aria-label="$t('library.title')">
+          <RouterLink v-for="tab in tabs" :key="tab.id" :to="destination(tab.id)"
+            :aria-current="activeTab === tab.id ? 'page' : 'false'"
+            class="inline-flex min-h-11 items-center border-b-2 text-xl font-semibold tracking-tight transition-colors focus-visible:outline-2 focus-visible:outline-white"
+            :class="activeTab === tab.id ? 'border-primary-400 text-white' : 'border-transparent text-muted hover:text-white'">
+            {{ $t(tab.label) }}
+          </RouterLink>
+        </nav>
+      </header>
+      <div v-if="activeTab !== 'recommended'" class="mb-5 flex flex-wrap items-center gap-3 text-sm text-muted">
+        <LibraryFilters v-if="!collections && library" :key="library.id" v-model="filters" v-model:advanced="showFilters"
+          :library-id="library.id" :kind="library.library_type === 'movie' ? 'movie' : 'series'" />
+        <CatalogueSort :options="sortOptions" :model-value="sort" @update:model-value="changeSort" @reshuffle="changeSort('random')" />
+        <button v-if="!collections && hasFilters" type="button" class="text-primary-300 hover:text-white" @click="filters = {}">{{ $t('filters.reset') }}</button>
+        <span v-if="total != null" class="ml-auto" role="status">{{ $t(collections ? 'library.collectionCount' : 'library.titleCount', { count: total }, total) }}</span>
       </div>
-      <nav class="mb-8 flex gap-2 border-b border-outline pb-4" :aria-label="$t('library.title')">
-        <RouterLink :to="destination('recommended')" class="rounded-xl px-4 py-2.5 text-sm font-medium" :class="activeTab === 'recommended' ? 'bg-white/10 text-white' : 'text-muted hover:text-white'" :aria-current="activeTab === 'recommended' ? 'page' : undefined">{{ $t('library.recommended') }}</RouterLink>
-        <RouterLink :to="destination('library')" class="rounded-xl px-4 py-2.5 text-sm font-medium" :class="activeTab === 'library' ? 'bg-white/10 text-white' : 'text-muted hover:text-white'" :aria-current="activeTab === 'library' ? 'page' : undefined">{{ $t('library.allItems') }}</RouterLink>
-      </nav>
+      <section v-if="activeTab === 'library' && showFilters && library" class="surface-panel mb-6 space-y-4 p-4">
+        <CatalogueFilters :key="library.id" v-model="filters" live :library-id="libraryId" :kind="library.library_type === 'movie' ? 'movie' : 'series'" />
+      </section>
       <p v-if="loading" role="status" class="empty-state">{{ $t('common.loading') }}</p>
       <div v-else-if="error" role="alert" class="empty-state"><p class="mb-5 text-red-200">{{ error }}</p><button type="button" class="button-secondary" @click="revision++">{{ $t('common.retry') }}</button></div>
       <template v-else-if="activeTab === 'recommended'">
         <p v-if="!rows.length" class="empty-state">{{ $t('home.noRows') }}</p>
-        <MediaRow v-for="row in rows" :key="`${row.playlist_id}-${row.library_id}`" :display-name="displayName(row)" :items="row.items" :source-library-id="libraryId" />
+        <MediaRow v-for="row in rows" :key="`${row.playlist_id}-${row.library_id}`" :display-name="displayName(row)" :title-to="rowDestination(row)" :items="row.items" :source-library-id="libraryId" @changed="revision++" />
       </template>
-      <template v-else>
-        <p class="mb-5 text-sm text-muted" role="status">{{ $t('library.pageInfo', { page, count: items.length }) }}</p>
-        <div v-if="items.length" class="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
-          <ItemCard v-for="item in items" :key="item.id" :item="item" :return-to="route.fullPath" @changed="revision++" />
-        </div>
-        <p v-else class="empty-state">{{ $t('home.noItems') }}</p>
-        <nav v-if="page > 1 || hasNext" class="mt-10 flex items-center justify-between gap-4" :aria-label="$t('library.pagination')">
-          <RouterLink v-if="page > 1" :to="destination('library', page - 1)" class="button-secondary">← {{ $t('common.previous') }}</RouterLink><span v-else></span>
-          <RouterLink v-if="hasNext" :to="destination('library', page + 1)" class="button-secondary">{{ $t('common.next') }} →</RouterLink>
-        </nav>
-      </template>
+      <VirtualLibraryGrid v-else-if="library" :key="gridKey" :library-id="library.id"
+        :kind="collections ? 'collection' : library.library_type === 'movie' ? 'movie' : 'series'"
+        :sort="sort" :seed="seed" :filters="gridFilters" :restore="restore" @remember="remember" @total="total = $event" />
     </main>
   </div>
 </template>

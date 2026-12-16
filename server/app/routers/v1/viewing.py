@@ -44,6 +44,10 @@ class BulkWatchStateRequest(BaseModel):
     revision_token: str | None = Field(default=None, max_length=64)
 
 
+class SelectionWatchRequest(BulkWatchStateRequest):
+    item_ids: list[Annotated[int, Field(gt=0)]] = Field(min_length=1, max_length=100)
+
+
 class BulkWatchStateResponse(BaseModel):
     count: int
     revision_token: str
@@ -113,11 +117,26 @@ async def post_bulk_watch_state(
     user: Annotated[User, Depends(get_current_active_user)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> BulkWatchStateResponse:
+    return await _apply_watch_request(session, user.id, item_id, payload)
+
+
+@router.post("/selection/watch-state", response_model=BulkWatchStateResponse)
+async def post_selection_watch_state(
+    payload: SelectionWatchRequest,
+    user: Annotated[User, Depends(get_current_active_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> BulkWatchStateResponse:
+    return await _apply_watch_request(session, user.id, payload.item_ids, payload)
+
+
+async def _apply_watch_request(
+    session: AsyncSession, user_id: int, item_id: int | list[int], payload: BulkWatchStateRequest
+) -> BulkWatchStateResponse:
     if not payload.preview and not payload.revision_token:
         raise HTTPException(status_code=422, detail="Preview revision_token is required")
     try:
         result = await bulk_watch_state(
-            session, user.id, item_id, payload.watched, preview=payload.preview, revision_token=payload.revision_token
+            session, user_id, item_id, payload.watched, preview=payload.preview, revision_token=payload.revision_token
         )
         if not payload.preview:
             await session.commit()

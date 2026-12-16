@@ -50,6 +50,7 @@ class User(Base):
     autoplay_next_episode: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     preferred_audio_language: Mapped[str | None] = mapped_column(String, nullable=True)
     preferred_subtitle_language: Mapped[str | None] = mapped_column(String, nullable=True)
+    prefer_sdh: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     subtitle_mode: Mapped[str] = mapped_column(String, default=SubtitleMode.OFF, server_default="off")
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
@@ -96,6 +97,7 @@ class UserSchema(BaseModel):
     autoplay_next_episode: bool = True
     preferred_audio_language: str | None = None
     preferred_subtitle_language: str | None = None
+    prefer_sdh: bool = False
     subtitle_mode: SubtitleMode = SubtitleMode.OFF
     created_at: datetime
     updated_at: datetime
@@ -135,6 +137,7 @@ class UserUpdate(BaseModel):
     preferred_subtitle_language: str | None = Field(
         default=None, pattern=r"^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$", max_length=35
     )
+    prefer_sdh: bool | None = None
     subtitle_mode: SubtitleMode | None = None
 
     @field_validator("preferred_audio_language", "preferred_subtitle_language", mode="before")

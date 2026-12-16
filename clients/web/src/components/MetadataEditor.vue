@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import MetadataTags from "@/components/MetadataTags.vue";
+import AssociationCandidate from "@/components/AssociationCandidate.vue";
+import MetadataValueInput from "@/components/MetadataValueInput.vue";
 import MetadataGallery from "@/components/MetadataGallery.vue";
 import {
   type ArtworkDraft,
@@ -20,6 +21,7 @@ const modalFormId = useId();
 const props = defineProps<{
   itemId: number;
   association?: boolean;
+  durationSeconds?: number | null;
   poster?: string | null;
   backdrop?: string | null;
 }>();
@@ -34,6 +36,17 @@ const reloadRequired = ref(false);
 const draft = ref<Record<string, string>>({});
 const locks = ref<string[]>([]);
 const searchQuery = ref("");
+const searchYear = ref<number | "">("");
+const fileMinutes = computed(() => value.value?.kind === "movie" && props.durationSeconds && props.durationSeconds > 0
+  ? props.durationSeconds / 60 : undefined);
+const currentMatch = computed(() => {
+  const item = value.value;
+  const ids = item?.provider_ids ?? {};
+  const preferred = item?.provider_data?.identification_source;
+  const key = typeof preferred === "string" && ids[preferred] ? preferred :
+    ["tmdb", "anidb", "imdb", ...Object.keys(ids)].find((name) => ids[name]);
+  return key ? { provider: key, id: ids[key] } : null;
+});
 const matches = ref<Awaited<ReturnType<typeof metadata.search>>>([]);
 const searchLoading = ref(false);
 const searched = ref(false);
@@ -42,6 +55,13 @@ const providerError = ref("");
 const providerStatus = ref<Awaited<ReturnType<typeof metadata.providers>> | null>(null);
 const lifetime = new AbortController();
 let searchRequest: AbortController | undefined;
+const supportsYear = computed(() => provider.value === "tmdb" && value.value?.kind !== "collection");
+watch([searchQuery, searchYear, provider], () => {
+  searchRequest?.abort();
+  searchLoading.value = false;
+  searched.value = false;
+  matches.value = [];
+}, { flush: "sync" });
 const textFields = [
   "title",
   "original_title",
@@ -68,12 +88,15 @@ const hiddenNumberingLocks = computed(() => {
   const item = value.value;
   return item?.locked_fields.filter((field) => !isTextFieldVisible(field, item)) ?? [];
 });
-const canIdentify = computed(() => value.value?.kind === "movie" || value.value?.kind === "series");
-const hasProvider = computed(() => providerStatus.value?.tmdb_configured || providerStatus.value?.anidb_configured);
+const searchKind = computed(() => {
+  const kind = value.value?.kind;
+  return kind === "movie" || kind === "series" || kind === "collection" ? kind : null;
+});
+const supportsAniDB = computed(() => value.value?.kind !== "collection" && providerStatus.value?.anidb_configured);
+const hasProvider = computed(() => providerStatus.value?.tmdb_configured || supportsAniDB.value);
 const tabs = {
   general: "M4 6h16M4 12h16M4 18h10",
   tags: "M3 3h9l9 9-9 9-9-9z M8 8h.1",
-  cast: "M16 21v-2a6 6 0 0 0-12 0v2 M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M17 4q6 3 0 6 M18 14q4 1 3 7",
   poster: "M5 2h14v20H5z M5 17l5-6 3 3 3-3 3 3 M10 7h.1",
   backdrop: "M2 5h20v14H2z M2 17l6-6 4 4 4-5 6 7 M8 9h.1",
   advanced: "M3 6h4m4 0h10M3 12h10m4 0h4M3 18h6m4 0h8M7 4h4v4H7zM13 10h4v4h-4zM9 16h4v4H9z",
@@ -110,7 +133,6 @@ function isActor(e: Record<string, unknown>) {
 const directors = computed(() =>
   people.value.filter(({ entry: e }) => !isActor(e) && (e.group === "director" || (e.job ?? e.role) === "Director")),
 );
-const actors = computed(() => people.value.filter(({ entry: e }) => isActor(e)));
 const artwork = ref<ArtworkDraft>({});
 const options = ref<ArtworkOption[]>();
 const imagesLoading = ref(false);
@@ -196,9 +218,12 @@ async function load(): Promise<boolean> {
     const result = await metadata.get(props.itemId, lifetime.signal);
     lifetime.signal.throwIfAborted();
     adopt(result);
-    if (providerStatus.value?.anidb_configured && (result.anime_profile || result.provider_ids?.anidb))
+    if (result.kind === "collection") provider.value = "tmdb";
+    else if (supportsAniDB.value && (result.anime_profile || result.provider_ids?.anidb))
       provider.value = "anidb";
-    searchQuery.value = result.title;
+    const discovery = result.provider_data?.discovery as { title?: string; year?: number } | undefined;
+    searchQuery.value = result.search_title || discovery?.title || result.title;
+    searchYear.value = result.search_year ?? discovery?.year ?? "";
     reloadRequired.value = false;
     return true;
   } catch (cause) {
@@ -211,7 +236,7 @@ async function load(): Promise<boolean> {
     if (!lifetime.signal.aborted) loading.value = false;
   }
 }
-async function mutate(action: () => Promise<MetadataItem | MetadataJob>, message = "metadata.saved") {
+async function mutate(action: () => Promise<MetadataItem | MetadataJob>) {
   if (pending.value || reloadRequired.value) return;
   pending.value = true;
   error.value = "";
@@ -220,12 +245,12 @@ async function mutate(action: () => Promise<MetadataItem | MetadataJob>, message
     const result = await action();
     if (lifetime.signal.aborted) return;
     // Synchronous edits return the authoritative new revision: no extra GET race.
-    if (result && "locked_fields" in result) adopt(result);
-    else if (!(await load())) {
-      emit("saved");
-      return;
+    if (result && "locked_fields" in result) {
+      adopt(result);
+      notice.value = t("metadata.saved");
+    } else {
+      await load();
     }
-    notice.value = t(message);
     emit("saved");
   } catch (cause) {
     if (!lifetime.signal.aborted) {
@@ -269,7 +294,8 @@ async function save() {
   );
 }
 async function search() {
-  if (!value.value || !canIdentify.value || !searchQuery.value.trim()) return;
+  const kind = searchKind.value;
+  if (!value.value || !kind || !hasProvider.value || !searchQuery.value.trim()) return;
   searchRequest?.abort();
   const controller = new AbortController();
   searchRequest = controller;
@@ -278,15 +304,17 @@ async function search() {
   error.value = "";
   matches.value = [];
   try {
+    const year = supportsYear.value && searchYear.value ? searchYear.value : undefined;
     const result = await metadata.search(
       searchQuery.value.trim(),
-      value.value.kind === "movie" ? "movie" : "series",
+      kind,
       value.value.metadata_locale,
       provider.value,
       controller.signal,
+      year,
     );
     controller.signal.throwIfAborted();
-    matches.value = rankSuggestions(result, searchQuery.value, value.value);
+    matches.value = rankSuggestions(result, searchQuery.value, year, fileMinutes.value);
     searched.value = true;
   } catch (cause) {
     if (!controller.signal.aborted) error.value = errorMessage(cause);
@@ -299,7 +327,6 @@ async function identify(candidate: Awaited<ReturnType<typeof metadata.search>>[n
   const revision = value.value.revision;
   await mutate(
     () => metadata.identify(props.itemId, revision, candidate.provider as "tmdb" | "anidb", candidate.provider_id),
-    "metadata.queued",
   );
 }
 async function loadProviders() {
@@ -309,7 +336,7 @@ async function loadProviders() {
     lifetime.signal.throwIfAborted();
     providerStatus.value = result;
     if (
-      result.anidb_configured &&
+      supportsAniDB.value &&
       (!result.tmdb_configured || value.value?.anime_profile || value.value?.provider_ids?.anidb)
     )
       provider.value = "anidb";
@@ -398,7 +425,7 @@ onUnmounted(() => {
               {{ $t("metadata." + key) }}
             </button>
           </nav>
-          <div ref="panel" class="min-w-0 flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6">
+          <div ref="panel" data-metadata-panel class="min-w-0 flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6">
             <div v-show="tab === 'general'" class="grid gap-5 sm:grid-cols-2" @invalid.capture="tab = 'general'">
               <div
                 v-for="field in visibleTextFields"
@@ -414,21 +441,20 @@ onUnmounted(() => {
                     :automatic="editedFields.has(field)"
                     @toggle="toggleLock(field)"
                   />
-                  <textarea
-                    v-if="field === 'overview'"
-                    :id="`metadata-${field}`"
-                    v-model="draft[field]"
-                    rows="4"
-                    class="field-input min-w-0 rounded-l-none"
-                  ></textarea>
                   <input
-                    v-else
+                    v-if="field === 'release_date' || field === 'season_number' || field === 'episode_number'"
                     :id="`metadata-${field}`"
                     v-model="draft[field]"
-                    :type="field === 'release_date' ? 'date' : field.endsWith('_number') ? 'number' : 'text'"
-                    :min="field.endsWith('_number') ? 0 : undefined"
-                    :required="field === 'title'"
+                    :type="field === 'release_date' ? 'date' : 'number'"
+                    :min="field === 'release_date' ? undefined : 0"
                     class="field-input min-w-0 rounded-l-none"
+                  />
+                  <MetadataValueInput
+                    v-else
+                    :key="value.revision"
+                    v-model="draft[field]"
+                    :field="field"
+                    :label="$t('metadata.fields.' + field)"
                   />
                 </div>
               </div>
@@ -443,7 +469,7 @@ onUnmounted(() => {
                     :automatic="editedFields.has('collections')"
                     @toggle="toggleLock('collections')"
                   />
-                  <MetadataTags
+                  <MetadataValueInput
                     :key="value.revision"
                     field="collections"
                     :label="$t('metadata.collections')"
@@ -462,7 +488,7 @@ onUnmounted(() => {
                     :automatic="editedFields.has(field)"
                     @toggle="toggleLock(field)"
                   />
-                  <MetadataTags
+                  <MetadataValueInput
                     :key="value.revision"
                     :field="field"
                     :label="$t('metadata.fields.' + field)"
@@ -472,52 +498,26 @@ onUnmounted(() => {
                   />
                 </div>
               </div>
-            </div>
-            <div v-show="tab === 'cast'" class="space-y-3">
-              <label class="field-label" for="metadata-directors">{{ $t("metadata.directors") }}</label>
-              <div class="flex">
-                <MetadataLockButton
-                  :label="$t('metadata.credits')"
-                  :locked="locks.includes('credits') || editedFields.has('credits')"
-                  :automatic="editedFields.has('credits')"
-                  @toggle="toggleLock('credits')"
-                />
-                <MetadataTags
-                  :key="value.revision"
-                  field="directors"
-                  :label="$t('metadata.directors')"
-                  :names="directors.map((d) => String(d.entry.name))"
-                  @add="
-                    lists.credits.push({ name: $event, role: 'Director', group: 'director', department: 'Directing' })
-                  "
-                  @remove="lists.credits.splice(directors[$event].index, 1)"
-                />
-              </div>
-              <label class="field-label mt-5" for="metadata-cast">{{ $t("metadata.cast") }}</label>
-              <MetadataTags
-                :key="'cast-' + value.revision"
-                field="cast"
-                input-only
-                :label="$t('metadata.cast')"
-                :names="actors.map((a) => String(a.entry.name))"
-                @add="lists.credits.unshift({ name: $event, role: '', group: 'cast', department: 'Acting' })"
-              />
-              <div v-for="{ entry, index } in actors" :key="index" class="flex items-center gap-2">
-                <span class="min-w-0 flex-1 break-words text-sm">{{ entry.name }}</span>
-                <input
-                  v-model="entry.role"
-                  class="field-input min-w-0 flex-1 text-sm"
-                  :placeholder="$t('metadata.role')"
-                  :aria-label="$t('metadata.role') + ' · ' + entry.name"
-                />
-                <button
-                  type="button"
-                  class="button-icon"
-                  :aria-label="$t('metadata.remove', { name: entry.name })"
-                  @click="lists.credits.splice(index, 1)"
-                >
-                  ×
-                </button>
+              <div class="space-y-2">
+                <label class="field-label" for="metadata-directors">{{ $t("metadata.directors") }}</label>
+                <div class="flex">
+                  <MetadataLockButton
+                    :label="$t('metadata.credits')"
+                    :locked="locks.includes('credits') || editedFields.has('credits')"
+                    :automatic="editedFields.has('credits')"
+                    @toggle="toggleLock('credits')"
+                  />
+                  <MetadataValueInput
+                    :key="value.revision"
+                    field="directors"
+                    :label="$t('metadata.directors')"
+                    :names="directors.map((d) => String(d.entry.name))"
+                    @add="
+                      lists.credits.push({ name: $event, role: 'Director', group: 'director', department: 'Directing' })
+                    "
+                    @remove="lists.credits.splice(directors[$event].index, 1)"
+                  />
+                </div>
               </div>
             </div>
             <MetadataGallery
@@ -543,7 +543,7 @@ onUnmounted(() => {
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <h3 class="font-semibold">{{ $t("metadata.fields.provider_ids") }}</h3>
                 <button
-                  v-if="canIdentify || value.can_associate_episode"
+                  v-if="searchKind || value.can_associate_episode"
                   data-associate
                   type="button"
                   class="button-secondary"
@@ -553,7 +553,7 @@ onUnmounted(() => {
                   {{ $t(associationLabel(value)) }}
                 </button>
               </div>
-              <p v-if="dirty && (canIdentify || value.can_associate_episode)" class="text-sm text-muted">
+              <p v-if="dirty && (searchKind || value.can_associate_episode)" class="text-sm text-muted">
                 {{ $t("metadata.saveFirst") }}
               </p>
               <dl
@@ -582,35 +582,47 @@ onUnmounted(() => {
           </div>
         </fieldset>
       </form>
-      <p v-if="association && !canIdentify && !value.can_associate_episode" class="text-sm text-muted">
+      <p v-if="association && !searchKind && !value.can_associate_episode" class="text-sm text-muted">
         {{ $t("metadata.associationUnsupported") }}
       </p>
-      <fieldset v-if="association && canIdentify" :disabled="pending || reloadRequired" class="space-y-5">
+      <fieldset v-if="association && searchKind" :disabled="pending || reloadRequired" class="space-y-5">
         <p v-if="providerError" role="alert" class="form-error">
           {{ providerError }}
           <button type="button" class="underline" @click="loadProviders">{{ $t("common.retry") }}</button>
         </p>
-        <section v-if="canIdentify" class="space-y-4">
-          <h3 class="font-semibold">{{ $t("metadata.identify") }}</h3>
+        <section v-if="currentMatch" class="space-y-3">
+          <h3 class="font-semibold">{{ $t("metadata.currentMatch") }}</h3>
+          <AssociationCandidate :key="value.revision" :kind="searchKind" :locale="value.metadata_locale"
+            :provider="currentMatch.provider" :identifier="currentMatch.id" />
+        </section>
+        <section class="space-y-4">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 class="font-semibold">{{ $t("metadata.identify") }}</h3>
+            <span v-if="fileMinutes" class="text-sm tabular-nums text-muted">
+              {{ $t("metadata.fileRuntime", { count: Math.round(fileMinutes) }) }}
+            </span>
+          </div>
           <p v-if="providerStatus && !hasProvider" class="text-sm text-muted">
-            {{ $t("metadata.providerUnavailable") }}
+            {{ $t(value.kind === "collection" ? "metadata.collectionProviderUnavailable" : "metadata.providerUnavailable") }}
           </p>
-          <label v-if="providerStatus?.tmdb_configured && providerStatus?.anidb_configured" class="block space-y-2"
+          <label v-if="providerStatus?.tmdb_configured && supportsAniDB" class="block space-y-2"
             ><span class="field-label">{{ $t("metadata.provider") }}</span
             ><select v-model="provider" class="field-input">
               <option value="tmdb">TMDB</option>
               <option value="anidb">AniDB</option>
             </select></label
           >
-          <form class="flex flex-wrap gap-3" @submit.prevent="search">
-            <label for="metadata-query" class="sr-only">{{ $t("discovery.title") }}</label><input
-              id="metadata-query"
-              v-model="searchQuery"
-              type="search"
-              class="field-input min-w-0 flex-1"
-              required
-              maxlength="200"
-            /><button type="submit" :disabled="searchLoading || !hasProvider" class="button-secondary">
+          <form class="flex flex-wrap items-end gap-3" @submit.prevent="search">
+            <label class="min-w-36 flex-1 space-y-2">
+              <span class="field-label">{{ $t("metadata.fields.title") }}</span>
+              <input id="metadata-query" v-model="searchQuery" type="search" class="field-input" required maxlength="200" />
+            </label>
+            <label v-if="supportsYear" class="w-28 space-y-2">
+              <span class="field-label">{{ $t("metadata.year") }}</span>
+              <input id="metadata-year" v-model.number="searchYear" type="number" min="1800" max="2200"
+                :placeholder="$t('metadata.anyYear')" class="field-input" />
+            </label>
+            <button type="submit" :disabled="searchLoading || !hasProvider" class="button-primary">
               {{ $t("discovery.action") }}
             </button>
           </form>
@@ -619,23 +631,15 @@ onUnmounted(() => {
             {{ $t("metadata.noMatches") }}
           </p>
           <ul class="space-y-3">
-            <li
-              v-for="candidate in matches"
-              :key="`${candidate.provider}:${candidate.provider_id}`"
-              class="rounded-sm border border-outline p-4"
-            >
-              <div class="flex items-start justify-between gap-4">
-                <div>
-                  <p class="font-medium">
-                    {{ candidate.title }} <span class="text-muted">{{ candidate.year }}</span>
-                  </p>
-                  <p class="mt-1 text-xs text-muted">{{ candidate.provider }} · {{ candidate.provider_id }}</p>
-                </div>
-                <button type="button" class="button-secondary" @click="identify(candidate)">
+            <li v-for="candidate in matches" :key="`${candidate.provider}:${candidate.provider_id}`">
+              <AssociationCandidate :kind="searchKind" :locale="value.metadata_locale"
+                :provider="candidate.provider" :identifier="candidate.provider_id" :candidate="candidate">
+                <span v-if="candidate.provider === currentMatch?.provider && candidate.provider_id === currentMatch?.id"
+                  class="ml-auto text-sm text-primary-300">{{ $t("metadata.currentMatch") }}</span>
+                <button v-else type="button" class="button-secondary ml-auto" @click="identify(candidate)">
                   {{ $t("metadata.identifyAction") }}
                 </button>
-              </div>
-              <p v-if="candidate.overview" class="mt-3 text-sm leading-6 text-muted">{{ candidate.overview }}</p>
+              </AssociationCandidate>
             </li>
           </ul>
         </section>

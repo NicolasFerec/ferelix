@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, type Ref, shallowRef, watch } from "vue";
+import { computed, onScopeDispose, type Ref, reactive, shallowRef, watch } from "vue";
 import { activity, type ServerActivity, type User } from "@/api/client";
 
 const current = shallowRef<ServerActivity>();
@@ -6,8 +6,26 @@ export const runningTasks = computed(() => current.value?.tasks ?? []);
 const items = computed(() => new Set(current.value?.item_ids));
 const files = computed(() => new Set(current.value?.file_ids));
 
+// Bridge the request and the first activity snapshot, even across route changes.
+const localRefreshes = reactive(new Map<number, symbol>());
+export function beginMetadataRefresh(item: number) {
+    const token = Symbol();
+    localRefreshes.set(item, token);
+    function clear() {
+        if (localRefreshes.get(item) === token) localRefreshes.delete(item);
+    }
+    const timeout = setTimeout(clear, 60000);
+    return (queued: boolean) => {
+        clearTimeout(timeout);
+        if (queued) setTimeout(clear, 1500);
+        else clear();
+    };
+}
+
 export function isAnalysing(item?: number | null, file?: number | null) {
-    return (item != null && items.value.has(item)) || (file != null && files.value.has(file));
+    return (
+        (item != null && (items.value.has(item) || localRefreshes.has(item))) || (file != null && files.value.has(file))
+    );
 }
 
 // One connection per signed-in tab, shared by the header and every card.
@@ -44,7 +62,7 @@ export function useActivityConnection(user: Ref<User | null>) {
                     if (!controller.signal.aborted) current.value = state;
                 } catch {
                     if (!disposed && request === controller && current.value) {
-                        current.value = { tasks: [], file_ids: [], item_ids: [], revision: current.value.revision };
+                        current.value = { ...current.value, tasks: [], file_ids: [], item_ids: [] };
                     }
                 } finally {
                     clearTimeout(timeout);
@@ -104,6 +122,7 @@ export function useActivityConnection(user: Ref<User | null>) {
             document.addEventListener("visibilitychange", visibilityChanged);
             cleanup(() => {
                 disposed = true;
+                localRefreshes.clear();
                 stop();
                 current.value = undefined;
                 document.removeEventListener("visibilitychange", visibilityChanged);
@@ -127,12 +146,16 @@ export function useCatalogueRefresh(refresh: () => void, busy?: Ref<boolean>) {
         last = Date.now();
         refresh();
     }
-    watch(
-        () => current.value?.revision,
-        (revision, previous) => {
-            if (previous == null || revision == null || timer) return;
-            timer = setTimeout(run, Math.max(250, last + 5000 - Date.now()));
-        },
-    );
+    let urgent = false;
+    watch(current, (state, previous) => {
+        if (!state || state.revision === previous?.revision) return;
+        const manual = (state.manual_revision ?? 0) > (previous?.revision ?? 0);
+        if (!previous && !manual) return;
+        // A manual change can preempt the five-second import throttle.
+        if (timer && (!manual || urgent)) return;
+        clearTimeout(timer);
+        urgent = manual;
+        timer = setTimeout(run, manual ? 50 : Math.max(250, last + 5000 - Date.now()));
+    });
     onScopeDispose(() => clearTimeout(timer));
 }

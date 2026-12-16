@@ -1,0 +1,71 @@
+import { flushPromises, mount } from "@vue/test-utils";
+import { expect, it, vi } from "vitest";
+import { libraries, watchlist } from "@/api/client";
+import HomeView from "@/views/HomeView.vue";
+
+vi.mock("@/api/client", () => ({
+    libraries: { getHomepageRows: vi.fn(async () => []) },
+    items: { resume: async () => [], nextUp: async () => [] },
+    watchlist: { list: async () => [], followed: vi.fn() },
+}));
+
+it("only shows the Watchlist row once a followed title is available", async () => {
+    const title = { kind: "movie" as const, tmdb_id: 42, title: "Test", year: 2000, poster: null };
+    for (const item_id of [null, 15]) {
+        vi.mocked(watchlist.followed).mockResolvedValue({
+            titles: [{ ...title, item_id, new_arrival: !!item_id, item: item_id ? {
+                id: item_id, kind: "series", title: "Available", availability: "available",
+                watched: false, watched_episode_count: 0, state_revision: 0, position_seconds: 0, progress_percent: 0,
+                resume_active: false, hierarchy_complete: true, metadata_status: "ready",
+            } : null }], arrivals: Number(!!item_id), has_more: false,
+        });
+        const view = mount(HomeView, {
+            global: { stubs: { MenuBar: true, RouterLink: true, FollowedTitleCard: true } },
+        });
+        await flushPromises();
+        expect(watchlist.followed).toHaveBeenCalledWith(0, 12, expect.any(AbortSignal), { availableOnly: true });
+        expect(view.find("section").exists()).toBe(!!item_id);
+        expect(view.find("followed-title-card-stub").exists()).toBe(!!item_id);
+        view.unmount();
+    }
+});
+
+it("links the recently added heading to the source library with its availability filter", async () => {
+    vi.mocked(libraries.getHomepageRows).mockResolvedValueOnce([{
+        playlist_id: 1, library_id: 4, library_name: "Films", name: "Recently Added", display_name: "Recently Added",
+        items: [], browse: { catalogue: { available_titles: true }, sort: "added", limit: 20 },
+    }]);
+    vi.mocked(watchlist.followed).mockResolvedValueOnce({ titles: [], arrivals: 0, has_more: false });
+    const view = mount(HomeView, { global: { stubs: { MenuBar: true, RouterLink: true } } });
+    await flushPromises();
+    expect(view.getComponent({ name: "MediaRow" }).props("titleTo")).toMatchObject({
+        path: "/library/4", query: { tab: "library", available: "true", sort: "added" },
+    });
+    view.unmount();
+});
+
+it("keeps the home shuffle until a new visit and opens the returned row order", async () => {
+    const rows = vi.mocked(libraries.getHomepageRows);
+    rows.mockClear();
+    rows.mockResolvedValue([{
+        playlist_id: 7, library_id: 4, library_name: "Films", name: "Mix", display_name: "Mix",
+        items: [], browse: { catalogue: { available_titles: true }, sort: "random", limit: 20 }, shuffle_seed: 123,
+    }]);
+    vi.mocked(watchlist.followed).mockResolvedValue({ titles: [], arrivals: 0, has_more: false });
+    const visit = () => mount(HomeView, { global: { stubs: { MenuBar: true, MediaRow: true } } });
+    const view = visit();
+    await flushPromises();
+    const row = view.getComponent({ name: "MediaRow" });
+    expect(row.props("titleTo")).toMatchObject({ query: { sort: "random", seed: 123 } });
+    const seed = rows.mock.calls[0][1];
+    expect(seed).toEqual(expect.any(Number));
+    row.vm.$emit("changed");
+    await flushPromises();
+    expect(rows.mock.calls[1][1]).toBe(seed);
+    view.unmount();
+    const next = visit();
+    await flushPromises();
+    expect(rows.mock.calls[2][1]).not.toBe(seed);
+    next.unmount();
+    rows.mockResolvedValue([]);
+});

@@ -6,10 +6,10 @@ from typing import Literal
 
 from PIL import Image
 from pydantic import BaseModel
-from sqlalchemy import func, select, true
+from sqlalchemy import case, func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.metadata import Artwork, MediaItem
+from app.models.metadata import Artwork, CollectionRef, MediaItem
 
 from .credentials import tmdb_token
 from .files import store_artwork
@@ -17,7 +17,21 @@ from .http import CachedHTTP, download, paced_download
 from .providers import TMDB, image_url
 from .types import positive_id
 
-SuggestionField = Literal["genres", "keywords", "studios", "countries", "aliases", "directors", "cast"]
+SuggestionField = Literal[
+    "genres",
+    "keywords",
+    "studios",
+    "countries",
+    "aliases",
+    "directors",
+    "cast",
+    "title",
+    "original_title",
+    "sort_title",
+    "tagline",
+    "overview",
+    "original_language",
+]
 ImageRole = Literal["poster", "backdrop"]
 
 
@@ -28,18 +42,40 @@ class ArtworkOption(BaseModel):
     language: str | None
 
 
+def _ranked(query, name, q: str):
+    key = func.ferelix_search_key(name)
+    term = func.ferelix_search_key(q)
+    position = func.instr(key, term)
+    return query.where(position > 0).order_by(case((key == term, 0), (position == 1, 1), else_=2), key, name)
+
+
+async def collection_suggestions(session: AsyncSession, q: str) -> list[CollectionRef]:
+    query = select(MediaItem.id, MediaItem.title).where(MediaItem.kind == "collection", MediaItem.title != "")
+    rows = await session.execute(_ranked(query, MediaItem.title, q).order_by(MediaItem.id).limit(20))
+    return [CollectionRef(id=id_, title=title) for id_, title in rows]
+
+
 async def suggestions(session: AsyncSession, field: SuggestionField, q: str) -> list[str]:
-    people = field in {"directors", "cast"}
-    column = MediaItem.credits if people else getattr(MediaItem, field)
-    rows = func.json_each(column).table_valued("value", "type")
-    entry = rows.c.value
-    plain = field in {"countries", "aliases"}
-    name = entry if plain else func.json_extract(entry, "$.name")
-    query = select(name).select_from(MediaItem).join(rows, true()).where(rows.c.type == ("text" if plain else "object"))
-    if people:
-        query = query.where(func.json_extract(entry, "$.group") == ("director" if field == "directors" else "cast"))
-    query = query.where(name.icontains(q, autoescape=True), func.typeof(name) == "text", name != "")
-    return list(await session.scalars(query.distinct().limit(300 if field == "countries" else 12)))
+    if field in {"title", "original_title", "sort_title", "tagline", "overview", "original_language"}:
+        column = getattr(MediaItem, field)
+        if field == "sort_title":
+            column = func.coalesce(func.nullif(column, ""), MediaItem.title)
+        query = select(column.label("name")).where(column != "")
+    else:
+        people = field in {"directors", "cast"}
+        column = MediaItem.credits if people else getattr(MediaItem, field)
+        rows = func.json_each(column).table_valued("value", "type")
+        entry = rows.c.value
+        plain = field in {"countries", "aliases"}
+        name = entry if plain else func.json_extract(entry, "$.name")
+        query = select(name.label("name")).select_from(MediaItem).join(rows, true())
+        query = query.where(rows.c.type == ("text" if plain else "object"), func.typeof(name) == "text", name != "")
+        if people:
+            query = query.where(func.json_extract(entry, "$.group") == ("director" if field == "directors" else "cast"))
+    # Fold distinct values, not every copy of a genre across the library.
+    values = query.distinct().subquery()
+    ranked = _ranked(select(values.c.name), values.c.name, q)
+    return list(await session.scalars(ranked.limit(300 if field == "countries" else 20)))
 
 
 async def _endpoint(session: AsyncSession, item: MediaItem) -> str | None:

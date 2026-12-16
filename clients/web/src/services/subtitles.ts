@@ -8,6 +8,20 @@ export interface SubtitleTrackLike {
 
 export const TEXT_SUBTITLE_CODECS = new Set(["subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text"]);
 
+const imageCodecs = new Set([
+    "hdmv_pgs_subtitle",
+    "pgssub",
+    "dvd_subtitle",
+    "dvdsub",
+    "dvb_subtitle",
+    "xsub",
+    "vobsub",
+]);
+
+export function requiresSubtitleTranscode(codec: string): boolean {
+    return imageCodecs.has(codec.toLowerCase());
+}
+
 export function isTextSubtitleCodec(codec?: string): boolean {
     return TEXT_SUBTITLE_CODECS.has(codec?.toLowerCase() || "");
 }

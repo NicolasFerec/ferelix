@@ -39,16 +39,40 @@ _active: set[int] = set()
 _NETWORK_WORKERS = 4
 
 
+_runtime_slots = asyncio.Semaphore(4)
+
+
+async def _load_runtime(tmdb: TMDB, candidate: MatchCandidate, locale: str) -> None:
+    try:
+        async with _runtime_slots:
+            data = await tmdb.get(f"movie/{candidate.provider_id}", language=locale)
+    except (ProviderUnavailable, OSError):
+        return
+    runtime = data.get("runtime")
+    if str(data.get("id")) == candidate.provider_id and type(runtime) is int and runtime > 0:
+        candidate.runtime = runtime
+
+
 async def search_metadata(
-    query: str, kind: str = "movie", locale: str = "fr-FR", provider: str = "tmdb"
+    query: str, kind: str = "movie", locale: str = "fr-FR", provider: str = "tmdb", year: int | None = None
 ) -> list[MatchCandidate]:
-    if kind not in {"movie", "series"} or not query.strip() or len(query) > 200:
-        raise ValueError("Search requires a movie/series title of at most 200 characters")
-    if provider == "anidb":
+    if kind not in {"movie", "series", "collection"} or not query.strip() or len(query) > 200:
+        raise ValueError("Search requires a movie, series or collection title of at most 200 characters")
+    if provider == "anidb" and kind != "collection":
         return await AniDB(CachedHTTP()).search(query, kind, locale)
     if provider != "tmdb":
         raise ValueError("Unsupported metadata provider")
-    return await TMDB(CachedHTTP()).search(query, kind, locale)
+    tmdb = TMDB(CachedHTTP())
+    results = await tmdb.search(query, kind, locale, year=year)
+    if kind == "movie":
+        # Only manual searches need durations for every result. Return partial
+        # enrichment rather than holding the entire list during a provider outage.
+        try:
+            async with asyncio.timeout(2):
+                await asyncio.gather(*(_load_runtime(tmdb, row, locale) for row in results if not row.runtime))
+        except TimeoutError:
+            pass
+    return results
 
 
 async def _one_artwork(
@@ -176,6 +200,7 @@ async def _claim(session_factory: Any) -> ClaimedMetadata | None:
         if item is None or item.generation != job.generation:
             job.status = "cancelled"
             await session.commit()
+            activity.manual_cancelled(job.item_id, job.id)
             return None
         source = item
         if job.mode != "export" and item.kind in {"season", "episode"} and item.series_id is not None:
@@ -183,6 +208,7 @@ async def _claim(session_factory: Any) -> ClaimedMetadata | None:
             if series is None:
                 job.status, job.error = "failed", "Containing series is unavailable"
                 await session.commit()
+                activity.manual_cancelled(job.item_id, job.id)
                 return None
             source = series
         library = await session.get(Library, item.metadata_library_id) if item.metadata_library_id else None
@@ -242,7 +268,11 @@ async def process_metadata_jobs(
             scope = claimed.item.series_id or claimed.item.collection_id or claimed.item.id
             _active.add(scope)
         try:
-            with activity.track("export" if claimed.mode == "export" else "metadata", item_id=claimed.item.id):
+            with activity.track(
+                "export" if claimed.mode == "export" else "metadata",
+                item_id=claimed.item.id,
+                manual_job=claimed.id if claimed.manual and claimed.mode != "export" else None,
+            ):
                 completed += await _process_claim(claimed, session_factory, http)
         finally:
             _active.discard(scope)
@@ -332,6 +362,8 @@ async def _fetch_collection_members(
 
 async def _fetch_claimed(claimed: ClaimedMetadata, http: CachedHTTP, session_factory: Any) -> MetadataProposal:
     item, source = claimed.item, claimed.source
+    if (source.provider_data or {}).get("detached"):
+        raise IdentificationRequired("Choose a new association before refreshing")
     if item.locked and (item.kind not in {"series", "season", "collection"} or claimed.recursive is False):
         return MetadataProposal(item.kind)
     proposal = await _fetch(

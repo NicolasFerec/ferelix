@@ -49,7 +49,6 @@ def merge_proposal(item: MediaItem, proposal: MetadataProposal, mode: str = "unl
     values["provider_data"] = {
         **(item.provider_data or {}),
         "unmatched_count": 0,
-        **({"series_ended": proposal.series_ended} if proposal.series_ended is not None else {}),
         "last_proposal": {
             "fields": json.loads(json.dumps(proposal.fields, default=str)),
             "provenance": proposal.provenance,
@@ -61,11 +60,23 @@ def merge_proposal(item: MediaItem, proposal: MetadataProposal, mode: str = "unl
 
 def _merge_tmdb_data(data: dict[str, Any], proposal: MetadataProposal, mode: str) -> None:
     tmdb_id = proposal.fields.get("provider_ids", {}).get("tmdb")
+    if proposal.series_status and tmdb_id:
+        data["series_status"] = {
+            "tmdb": tmdb_id,
+            "value": proposal.series_status,
+            "air_dates": [day.isoformat() for day in proposal.episode_air_dates],
+        }
+        data["series_ended"] = proposal.series_status in ("ended", "canceled")
     if proposal.tmdb_score is not None and tmdb_id:
         previous = data.get("tmdb_score", {})
-        if mode != "missing" or previous.get("tmdb") != tmdb_id:
+        fill_count = previous.get("vote_count") is None and previous.get("value") == proposal.tmdb_score
+        if mode != "missing" or previous.get("tmdb") != tmdb_id or fill_count:
             if proposal.tmdb_score:
-                data["tmdb_score"] = {"tmdb": tmdb_id, "value": proposal.tmdb_score}
+                data["tmdb_score"] = {
+                    "tmdb": tmdb_id,
+                    "value": proposal.tmdb_score,
+                    "vote_count": proposal.tmdb_vote_count,
+                }
             else:
                 data.pop("tmdb_score", None)
     if proposal.trailers is not None and tmdb_id:

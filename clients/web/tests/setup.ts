@@ -3,6 +3,8 @@
  */
 import { config } from "@vue/test-utils";
 import { createI18n } from "vue-i18n";
+import en from "@/i18n/locales/en.json";
+import fr from "@/i18n/locales/fr.json";
 
 // Mock i18n for tests
 const i18n = createI18n({
@@ -10,8 +12,14 @@ const i18n = createI18n({
     locale: "en",
     fallbackLocale: "en",
     messages: {
+        fr: { reader: { professions: fr.reader.professions } },
         en: {
-            // Add minimal translations for tests
+            items: { tmdbVotes: en.items.tmdbVotes },
+            reader: en.reader,
+            library: { memberCount: en.library.memberCount },
+            discovery: { resultsFor: en.discovery.resultsFor },
+            mediaDetail: { duration: en.mediaDetail.duration },
+            metadata: { directedBy: en.metadata.directedBy },
             settings: { libraryScanner: { autoWorkers: "Automatic ({count})" } },
             common: {
                 loading: "Loading...",

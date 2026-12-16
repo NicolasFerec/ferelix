@@ -170,3 +170,30 @@ async def test_local_homonym_does_not_hide_english_release(monkeypatch):
     monkeypatch.setattr(tmdb, "get", AsyncMock(side_effect=[{"id": 1, "runtime": 8}, {"id": 2, "runtime": 100}]))
     assert await tmdb.identify("Moon", "movie", "fr-FR", 2020, 6000) == "2"
     assert [call.kwargs["year"] for call in search.await_args_list] == [2020, 2020]
+
+
+async def test_undated_series_needs_two_matching_coordinates_and_unique_identity():
+    files = {
+        (1, 1): Path("Happy! - S01E01 - Saint Nick.mkv"),
+        (1, 2): Path("Happy! - S01E02 - What Smiles Are For.mkv"),
+    }
+    tmdb = TMDB(AsyncMock())
+    first = MatchCandidate("tmdb", "1", "series", "HAPPY!", year=2017)
+    tmdb.search = AsyncMock(return_value=[first])
+    tmdb.get = AsyncMock(
+        return_value={
+            "episodes": [
+                {"episode_number": 1, "name": "Saint Nick"},
+                {"episode_number": 2, "name": "What Smiles Are For"},
+            ]
+        }
+    )
+    assert await tmdb.identify_by_episodes("Happy!", "fr-FR", files) == "1"
+    tmdb.get.return_value["episodes"][1]["episode_number"] = 3
+    with pytest.raises(IdentificationRequired):
+        await tmdb.identify_by_episodes("Happy!", "fr-FR", files)
+    tmdb.get.reset_mock()
+    tmdb.search.return_value.append(MatchCandidate("tmdb", "2", "series", "Happy", year=2020))
+    with pytest.raises(IdentificationRequired):
+        await tmdb.identify_by_episodes("Happy!", "fr-FR", files)
+    tmdb.get.assert_not_awaited()

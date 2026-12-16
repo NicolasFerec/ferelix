@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { formatDirectors } from "@/services/mediaDisplay";
+import { formatDirectors, formatVoteCount } from "@/services/mediaDisplay";
 
 it("joins directors in the UI language without a serial comma", () => {
     const names = ["Ava Smith", "Ben Ward", "Cleo Fox"];
@@ -16,4 +16,9 @@ it("groups matching family names and preserves names without a clear split", () 
     expect(formatDirectors(["Ava Smith", "Ben Ward Smith"], "en")).toBe("Ava Smith and Ben Ward Smith");
     expect(formatDirectors(["Smith", "Ava Smith"], "en")).toBe("Smith and Ava Smith");
     expect(formatDirectors(["李 安", "張 安"], "fr")).toBe("李 安 et 張 安");
+});
+
+it("formats compact French vote counts and rounds across units", () => {
+    expect(formatVoteCount(29529, "fr")).toBe("29,5\u00a0K");
+    expect(formatVoteCount(999999, "fr")).toBe("1\u00a0M");
 });

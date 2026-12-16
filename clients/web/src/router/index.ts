@@ -38,6 +38,9 @@ const routes: RouteRecordRaw[] = [
         name: "setup",
         component: () => import("../views/SetupView.vue"),
     },
+    { path: "/profile", name: "profile", component: () => import("../views/ProfileView.vue") },
+    { path: "/discovery/:kind(movie|series)/:id([1-9][0-9]*)", name: "remote-detail", component: () => import("../views/RemoteDetailView.vue") },
+    { path: "/people/:id", name: "person", component: () => import("../views/PersonView.vue") },
     {
         path: "/settings",
         name: "settings",

@@ -22,6 +22,7 @@ from app.routers.v1 import (
     media,
     metadata,
     metadata_associations,
+    reader,
     streaming,
     users,
     viewing,
@@ -123,6 +124,7 @@ app.include_router(users.router)
 app.include_router(media.router)
 app.include_router(streaming.router)
 app.include_router(dashboard.router)
+app.include_router(reader.router)
 app.include_router(viewing.router)
 app.include_router(items.router)
 app.include_router(metadata.router)

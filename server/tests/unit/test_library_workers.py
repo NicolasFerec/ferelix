@@ -184,6 +184,7 @@ async def test_refresh_cutoffs(db_session, monkeypatch, test_library):
         entry("old", 40, release_date=now.date() - timedelta(days=400)),
         entry("classic", 91, release_date=now.date() - timedelta(days=400)),
         entry("locked", 100, locked=True),
+        entry("detached", 100, metadata_status="needs_identification", provider_data={"detached": True}),
         entry("active", 2, "series"),
         entry("ended", 20, "series", provider_data={"series_ended": True}),
         entry("overdue", 31, "series", provider_data={"series_ended": True}),

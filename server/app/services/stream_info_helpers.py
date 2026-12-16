@@ -44,19 +44,22 @@ def build_media_streams(media_file: MediaFile) -> list[dict]:
             "SampleRate": audio_track.sample_rate,
             "BitRate": audio_track.bitrate,
             "IsDefault": audio_track.is_default,
-            "Language": audio_track.language,
+            "Language": audio_track.effective_language or audio_track.language,
             "Title": audio_track.title,
         }
         streams.append({key: value for key, value in stream.items() if value is not None})
 
     for subtitle_track in media_file.subtitle_tracks:
+        info = subtitle_track.presentation
         stream = {
             "Index": subtitle_track.stream_index,
             "Type": "Subtitle",
             "Codec": subtitle_track.codec,
             "IsDefault": subtitle_track.is_default,
-            "IsForced": subtitle_track.is_forced,
-            "Language": subtitle_track.language,
+            "IsForced": info.forced,
+            "IsHearingImpaired": info.sdh,
+            "IsCommentary": info.commentary,
+            "Language": info.language or subtitle_track.language,
             "Title": subtitle_track.title,
         }
         streams.append({key: value for key, value in stream.items() if value is not None})

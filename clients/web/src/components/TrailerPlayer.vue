@@ -9,6 +9,7 @@ const props = defineProps<{ trailer: NonNullable<ItemDetail["trailer"]>; label: 
 const emit = defineEmits<{ close: [] }>();
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
 const screen = useTemplateRef<HTMLDivElement>("screen");
+const hosted = useTemplateRef<InstanceType<typeof HostedTrailer>>("hosted");
 const fullscreen = ref(false);
 const file = shallowRef<MediaFile>();
 const failed = ref(false);
@@ -47,8 +48,8 @@ onBeforeUnmount(() => {
 
 <template>
   <dialog ref="dialog" :aria-label="label" class="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-black p-0 text-white" @cancel.prevent="emit('close')" @keydown.esc.stop.prevent="emit('close')">
-    <div ref="screen" tabindex="-1" class="outline-none flex size-full flex-col bg-black">
-      <HostedTrailer v-if="'embed_url' in trailer && trailer.embed_url" :src="trailer.embed_url" :label="label" :site="trailer.site" :url="trailer.url"
+    <div ref="screen" @keydown="hosted?.handleKeyDown($event)" tabindex="-1" class="outline-none flex size-full flex-col bg-black">
+      <HostedTrailer ref="hosted" v-if="'embed_url' in trailer && trailer.embed_url" :src="trailer.embed_url" :label="label" :site="trailer.site" :url="trailer.url"
         :fullscreen="fullscreen" @fullscreen="fullscreen ? emit('close') : enterFullscreen()" @close="emit('close')" />
       <CustomVideoPlayer v-else-if="file" :key="version" :media-file="file" :initial-position-seconds="0"
         :initial-audio-stream-index="file.default_audio_stream_index ?? undefined"

@@ -54,7 +54,15 @@ async def _fetch(
         year = await video_budget.run(tag_year, path)
     try:
         remote = await _fetch_remote(
-            item, library, ids, http, absolute_numbers or [], duration, year, include_collection=include_collection
+            item,
+            library,
+            ids,
+            http,
+            absolute_numbers or [],
+            duration,
+            year,
+            child_files=child_files,
+            include_collection=include_collection,
         )
     except ProviderPaused:
         raise
@@ -90,6 +98,7 @@ async def _fetch_remote(
     duration: float | None = None,
     year: int | None = None,
     *,
+    child_files: dict[tuple[int, int], Path] | None = None,
     include_collection: bool = True,
 ) -> MetadataProposal:
     anime_profile = library is not None and library.metadata_profile == "anime" and item.kind != "collection"
@@ -110,6 +119,8 @@ async def _fetch_remote(
     if "tmdb" not in ids:
         if imdb_lookup is not None:
             ids["tmdb"] = await tmdb.find_imdb(imdb_lookup, item.kind, item.metadata_locale)
+        elif item.kind == "series" and not year and child_files:
+            ids["tmdb"] = await tmdb.identify_by_episodes(item.title, item.metadata_locale, child_files)
         else:
             ids["tmdb"] = await tmdb.identify(item.title, item.kind, item.metadata_locale, year, duration)
     remote = await tmdb.fetch(ids["tmdb"], item.kind, item.metadata_locale, include_collection=include_collection)

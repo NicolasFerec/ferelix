@@ -1,14 +1,16 @@
-import { isTextSubtitleCodec } from "@/services/subtitles";
+import type { components } from "@/api/types";
 
 export interface AudioTrackOption {
     id: number;
     stream_index: number;
     codec?: string;
-    language?: string;
+    language?: string | null;
+    effective_language?: string | null;
+    display_title?: string | null;
     channels?: number;
     bitrate?: number | null;
     sample_rate?: number | null;
-    title?: string;
+    title?: string | null;
     is_default?: boolean;
 }
 
@@ -18,6 +20,7 @@ export interface SubtitleTrackOption {
     codec: string;
     language?: string;
     title?: string;
+    presentation?: components["schemas"]["SubtitleInfo"] | null;
     is_forced: boolean;
     is_default: boolean;
 }
@@ -52,44 +55,84 @@ export function formatTime(seconds: number): string {
     return `${minutes}:${secs.toString().padStart(2, "0")}`;
 }
 
-export function getAudioTrackLabel(track: AudioTrackOption): string {
-    const parts: string[] = [];
-
-    if (track.language) {
-        parts.push(track.language.toUpperCase());
+function languageName(code: string | null | undefined, locale: string): string {
+    if (!code) return "";
+    try {
+        const name = new Intl.DisplayNames([locale], {
+            type: "language",
+            languageDisplay: "standard",
+            fallback: "none",
+        }).of(code);
+        if (name) return name.charAt(0).toLocaleUpperCase(locale) + name.slice(1);
+    } catch {
+        // A container can store arbitrary text instead of a valid language code.
     }
-    if (track.channels) {
-        parts.push(formatChannelCount(track.channels));
-    }
-    if (track.title) {
-        parts.push(track.title);
-    }
-
-    return parts.length > 0 ? parts.join(" ") : `Track ${track.stream_index}`;
+    return code.toUpperCase();
 }
 
-export function getSubtitleTrackLabel(track: SubtitleTrackOption): string {
-    const parts: string[] = [];
+export function getAudioTrackLabel(track: AudioTrackOption, locale: string, fallback: string): string {
+    const language = languageName(
+        track.effective_language === undefined ? track.language : track.effective_language,
+        locale,
+    );
+    const codec = track.codec?.toUpperCase();
+    const layout = track.channels ? formatChannelCount(track.channels) : "";
+    const title = track.display_title === undefined ? track.title : track.display_title;
+    const tokens = (title ?? "").split(/\s+/).filter((token) => {
+        const value = token.replace(/^[([]+|[)\]]+$/g, "").toUpperCase();
+        if (codec && value.replaceAll("-", "") === codec.replaceAll("-", "")) return false;
+        if (layout && value === layout) return false;
+        if (layout === "2.0" && ["STEREO", "STÉRÉO"].includes(value)) return false;
+        return !(layout === "1.0" && value === "MONO");
+    });
+    const extra = tokens.join(" ").replace(/^[\s·|–-]+|[\s·|–-]+$/g, "");
+    const variant = extra.match(/^\(?(VFF|VFQ|VFI|TRUEFRENCH)\)?$/i);
+    const label =
+        language && variant
+            ? `${language} (${variant[1].toUpperCase()})`
+            : [language, extra].filter(Boolean).join(" · ");
+    const parts = [label, [codec, layout].filter(Boolean).join(" ")];
+    const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+    if (track.bitrate && track.bitrate > 0) {
+        parts.push(
+            track.bitrate >= 1_000_000
+                ? `${number.format(track.bitrate / 1_000_000)} Mbps`
+                : `${number.format(Math.round(track.bitrate / 1000))} Kbps`,
+        );
+    }
+    if (track.sample_rate && track.sample_rate > 0) parts.push(`${number.format(track.sample_rate / 1000)} kHz`);
+    return parts.filter(Boolean).join(" · ") || fallback;
+}
 
-    if (track.language) {
-        parts.push(track.language.toUpperCase());
-    }
-    if (track.is_forced) {
-        parts.push("(Forced)");
-    }
-    if (track.title) {
-        parts.push(track.title);
-    }
-    if (!isTextSubtitleCodec(track.codec)) {
-        parts.push("!");
-    }
+const subtitleFormats: Record<string, string> = {
+    subrip: "SRT",
+    webvtt: "WebVTT",
+    mov_text: "TX3G",
+    hdmv_pgs_subtitle: "PGS",
+    pgssub: "PGS",
+    dvd_subtitle: "VobSub",
+    dvdsub: "VobSub",
+    vobsub: "VobSub",
+    dvb_subtitle: "DVB",
+};
 
-    return parts.length > 0 ? parts.join(" ") : `Track ${track.stream_index}`;
+export function getSubtitleTrackLabel(track: SubtitleTrackOption, locale: string, t: (key: string) => string): string {
+    const info = track.presentation;
+    const language = languageName(info ? info.language : track.language, locale);
+    const parts = [language || t("mediaDetail.track.unknown")];
+    if (info?.forced ?? track.is_forced) parts.push(t("mediaDetail.track.forced"));
+    else if (info?.full) parts.push(t("mediaDetail.track.full"));
+    if (info?.sdh) parts.push("SDH");
+    if (info?.commentary) parts.push(t("mediaDetail.track.commentary"));
+    const extra = info ? info.extra : track.title;
+    if (extra) parts.push(extra);
+    if (track.codec) parts.push(subtitleFormats[track.codec.toLowerCase()] ?? track.codec.toUpperCase());
+    return parts.join(" · ");
 }
 
 function formatChannelCount(channels: number): string {
-    if (channels === 2) {
-        return "Stereo";
+    if (channels === 1 || channels === 2) {
+        return `${channels}.0`;
     }
     if (channels === 6) {
         return "5.1";

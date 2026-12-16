@@ -36,6 +36,9 @@ class MatchCandidate:
     year: int | None = None
     overview: str = ""
     poster_url: str | None = None
+    directors: list[str] = field(default_factory=list)
+    creators: list[str] = field(default_factory=list)
+    runtime: int | None = None
 
 
 @dataclass
@@ -54,8 +57,10 @@ class MetadataProposal:
     absolute_placements: dict[int, tuple[int, int]] = field(default_factory=dict)
     artwork_errors: list[str] = field(default_factory=list)
     artwork_retry_at: datetime | None = None
-    series_ended: bool | None = None
+    series_status: str | None = None
+    episode_air_dates: list[date] = field(default_factory=list)
     tmdb_score: float | None = None
+    tmdb_vote_count: int | None = None
     trailers: list[dict[str, str]] | None = None
     certifications: dict[str, str] | None = None
     deferred_still: str | None = None

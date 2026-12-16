@@ -65,6 +65,7 @@ async def enqueue_due_metadata(limit: int = 20) -> int:
                     Library.metadata_refresh_days != -1,
                     MediaItem.kind.in_(("movie", "series", "collection")),
                     MediaItem.locked.is_(False),
+                    MediaItem.provider_data["detached"].as_boolean().is_not(True),
                     ~active,
                     func.coalesce(latest.c.last_attempt, MediaItem.updated_at) < cutoff,
                 )

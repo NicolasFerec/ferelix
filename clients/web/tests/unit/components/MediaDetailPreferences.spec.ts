@@ -7,6 +7,7 @@ import MediaDetailView from "@/views/MediaDetailView.vue";
 
 vi.mock("@/api/client", () => ({
     media: { getMediaFile: vi.fn(), getThumbnailUrl: () => "/thumbnail" },
+    items: { artworkUrl: (path: string) => path },
     watchlist: {},
 }));
 beforeEach(() => {
@@ -14,6 +15,8 @@ beforeEach(() => {
     vi.mocked(media.getMediaFile).mockResolvedValue({
         id: 5,
         file_name: "Film.mkv",
+        title: "Catalogue title",
+        poster_url: "/poster-v2",
         duration: 1200,
         in_watchlist: true,
         video_tracks: [{ stream_index: 0, is_default: true }],
@@ -40,6 +43,8 @@ it("starts with automatic preferences and carries only explicitly selected audio
         global: { plugins: [router], stubs: { MenuBar: true, WatchlistButton: true, DropdownSelect: true } },
     });
     await flushPromises();
+    expect(wrapper.text()).toContain("Catalogue title");
+    expect(wrapper.get("img").attributes("src")).toBe("/poster-v2");
     let destination = new URL(wrapper.get<HTMLAnchorElement>('a[href^="/play/"]').element.href, "http://localhost");
     expect(destination.searchParams.has("audio")).toBe(false);
     expect(destination.searchParams.has("subtitle")).toBe(false);

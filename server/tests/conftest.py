@@ -26,11 +26,9 @@ test_engine = create_async_engine(
 )
 
 
-@event.listens_for(test_engine.sync_engine, "connect")
-def _set_sqlite_foreign_keys(dbapi_connection: Any, _connection_record: Any) -> None:
-    cursor = dbapi_connection.cursor()
-    cursor.execute("PRAGMA foreign_keys=ON")
-    cursor.close()
+from app.database import configure_sqlite
+
+event.listen(test_engine.sync_engine, "connect", configure_sqlite)
 
 
 test_session_maker = async_sessionmaker(

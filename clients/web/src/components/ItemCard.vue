@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CardDetails from "./CardDetails.vue";
 import WatchedBadge from "@/components/WatchedBadge.vue";
 import PosterOverlay from "./PosterOverlay.vue";
 import { posterPlayback } from "@/services/posterPlayback";
@@ -12,14 +13,19 @@ import WatchStateMenu from "@/components/WatchStateMenu.vue";
 import { formatReleaseDate } from "@/services/mediaDisplay";
 
 const {locale,t}=useI18n();
-const props=defineProps<{item:Card;returnTo?:string; hideWatchActions?: boolean;showKind?:boolean}>();
-const needsAssociation = computed(() => props.item.metadata_status === 'needs_identification' && (['movie', 'series'].includes(props.item.kind) || (props.item.kind === 'episode' && (props.item.season_number == null || props.item.episode_number == null))));
-const emit=defineEmits<{changed:[]}>();
+const props=defineProps<{item:Card;returnTo?:string; hideWatchActions?: boolean;showKind?:boolean;seasonContext?:boolean}>();
+const inSeason = computed(() => props.seasonContext && props.item.kind === "episode");
+const needsAssociation = computed(() => props.item.metadata_status === 'needs_identification' && (['movie', 'series', 'collection'].includes(props.item.kind) || (props.item.kind === 'episode' && (props.item.season_number == null || props.item.episode_number == null))));
+const emit=defineEmits<{changed:[]; opened:[]}>();
 const failed=ref(false);
 watch(() => props.item.poster_url, () => { failed.value = false; });
 const poster=computed(()=>failed.value ? null : items.artworkUrl(props.item.poster_url));
 const progress=computed(()=>Math.min(100,Math.max(0,props.item.progress_percent || 0)));
-const destination=computed(()=>({name:"item-detail",params:{id:String(props.item.id)},query:props.returnTo ? {returnTo:props.returnTo} : {}}));
+const destination = computed(() => {
+  // A collection preview includes the current title. Keep its original back link.
+  if (props.returnTo?.split(/[?#]/, 1)[0] === `/items/${props.item.id}`) return props.returnTo;
+  return { name: "item-detail", params: { id: String(props.item.id) }, query: props.returnTo ? { returnTo: props.returnTo } : {} };
+});
 
 const container = computed(() => props.item.availability === "available" && ["series", "season"].includes(props.item.kind));
 const playback = computed(() => {
@@ -29,7 +35,7 @@ const playback = computed(() => {
     : null;
 });
 const actionLabel = computed(() => {
-  const action = container.value ? "items.continue" : props.item.resume_active ? "mediaDetail.resume" : "mediaDetail.play";
+  const action = container.value && props.item.watched_episode_count ? "items.continue" : props.item.resume_active ? "mediaDetail.resume" : "mediaDetail.play";
   return playback.value || container.value ? `${t(action)} · ${props.item.title}` : detailLabel.value;
 });
 const detailLabel = computed(() => props.item.watched ? `${props.item.title} · ${t("mediaDetail.watched")}` : props.item.title);
@@ -66,21 +72,28 @@ async function continueSeries(router: Router) {
 <template>
   <article class="item-card relative min-w-0">
     <div class="group/poster relative rounded-sm">
-      <RouterLink :to="destination" :aria-label="detailLabel" class="relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
+      <RouterLink :to="destination" @click="emit('opened')" :aria-label="detailLabel" class="relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
         <img v-if="poster" :src="poster" alt="" width="480" height="720" loading="lazy" decoding="async" class="size-full object-cover" @error="failed=true" />
-        <span v-if="item.availability !== 'available'" class="absolute left-2 top-2 max-w-[calc(100%-3.5rem)] rounded-sm bg-black/75 px-2 py-1 text-xs text-gray-200">{{ $t(`items.availability.${item.availability}`) }}</span>
+        <span v-if="item.availability !== 'available'" class="absolute top-2 left-2 max-w-[calc(100%-3.5rem)] group-hover/select:left-8 group-focus-within/select:left-8 [@media(hover:none)]:left-8 rounded-sm bg-black/75 px-2 py-1 text-xs text-gray-200">{{ $t(`items.availability.${item.availability}`) }}</span>
         <WatchedBadge v-if="item.watched" :class="needsAssociation ? 'right-12' : 'right-2'" />
         <AnalysisBadge :item-id="item.id" :file-id="item.playable_file_id" />
         <div v-if="progress>0 && item.resume_active" role="progressbar" :aria-label="$t('mediaDetail.progress')" :aria-valuenow="Math.round(progress)" :aria-valuemin="0" :aria-valuemax="100" class="absolute inset-x-0 bottom-0 h-1.5 bg-black/30"><div class="h-full min-w-0.5 bg-white/45" :style="{width:`${progress}%`}"></div></div>
       </RouterLink>
-      <PosterOverlay v-if="playback || container" :to="playback" :label="actionLabel" :pending="pending" @continue="continueSeries($router)" />
+      <slot name="poster" />
+      <PosterOverlay @click="emit('opened')" v-if="playback || container" :to="playback" :label="actionLabel" :pending="pending" @continue="continueSeries($router)" />
+      <div class="absolute bottom-1 left-1 right-1"><WatchStateMenu :hide-watch-actions="hideWatchActions" :item-id="item.id" :poster="poster" :duration-seconds="item.duration_seconds" :kind="item.kind" :watched="item.watched" :state-revision="item.state_revision" @changed="emit('changed')" /></div>
     </div>
-    <RouterLink :to="destination" class="group/title mt-3 block min-w-0 rounded-sm" :aria-label="detailLabel">
-      <h3 class="group-hover/title:underline group-focus-visible/title:underline underline-offset-4 truncate text-sm font-semibold" :title="item.title" :class="{ 'pr-10': !hideWatchActions }">{{ item.title }}</h3>
-      <p class="mt-1 text-xs text-muted" :class="{ 'pr-10': !hideWatchActions }"><template v-if="showKind">{{ $t('items.kind.'+item.kind) }}<span v-if="item.year || item.kind==='episode'"> · </span></template><template v-if="item.kind==='episode'">{{ $t('items.episodeNumber',{season:item.season_number ?? '?',episode:item.episode_number ?? '?'}) }}</template><template v-else>{{ item.year || (showKind ? "" : $t(`items.kind.${item.kind}`)) }}</template></p>
-      <time v-if="item.kind==='episode' && item.release_date" :datetime="item.release_date" class="mt-1 block text-xs text-muted" :class="{ 'pr-10': !hideWatchActions }">{{ formatReleaseDate(item.release_date,locale) }}</time>
+    <RouterLink :to="destination" @click="emit('opened')" class="@container group/title mt-3 block min-w-0 rounded-sm" :aria-label="detailLabel">
+      <h3 class="group-hover/title:underline group-focus-visible/title:underline underline-offset-4 truncate text-sm font-semibold" :title="item.title">{{ item.title }}</h3>
+      <CardDetails :duration="item.duration_seconds" :score="inSeason ? null : item.tmdb_score">
+        <span v-if="showKind">{{ $t('items.kind.'+item.kind) }}</span>
+        <span v-if="inSeason">{{ $t('items.episodeLabel', { episode: item.episode_number ?? '?' }) }}</span>
+        <span v-else-if="item.kind==='episode'">{{ $t('items.episodeNumber',{season:item.season_number ?? '?',episode:item.episode_number ?? '?'}) }}</span>
+        <span v-else-if="item.year">{{ item.year }}</span>
+        <span v-else-if="!showKind">{{ $t('items.kind.'+item.kind) }}</span>
+      </CardDetails>
+      <time v-if="item.kind==='episode' && item.release_date" :datetime="item.release_date" class="mt-1 block text-xs text-muted">{{ formatReleaseDate(item.release_date,locale) }}</time>
     </RouterLink>
-    <AssociationWarning v-if="needsAssociation" :key="item.id" :item-id="item.id" @changed="emit('changed')" />
-    <div v-if="!hideWatchActions" class="absolute bottom-0 right-0"><WatchStateMenu :item-id="item.id" :kind="item.kind" :watched="item.watched" :state-revision="item.state_revision" @changed="emit('changed')" /></div>
+    <AssociationWarning v-if="needsAssociation" :key="item.id" :item-id="item.id" :duration-seconds="item.duration_seconds" @changed="emit('changed')" />
   </article>
 </template>

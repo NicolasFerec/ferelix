@@ -78,6 +78,24 @@ class MediaItemFile(Base):
     end_seconds: Mapped[float | None] = mapped_column(Float)
 
 
+class ItemRating(Base):
+    __tablename__ = "item_rating"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("media_item.id", ondelete="CASCADE"), primary_key=True, index=True)
+    stars: Mapped[float] = mapped_column(Float)
+    favorite_hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class ReaderTastes(Base):
+    __tablename__ = "reader_tastes"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    titles: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+
+
 class UserItemState(Base):
     __tablename__ = "user_item_state"
 
@@ -134,6 +152,8 @@ class Artwork(Base):
 class ItemCardSchema(BaseModel):
     """Bounded projection used by catalogue, search and viewing rows."""
 
+    sort_value: int | float | datetime | date | None = None
+    tmdb_score: float | None = Field(default=None, gt=0, le=10)
     id: int
     kind: ItemKind
     title: str
@@ -149,6 +169,7 @@ class ItemCardSchema(BaseModel):
     availability: Availability
     playable_file_id: int | None = None
     watched: bool = False
+    watched_episode_count: int = 0
     state_revision: int = 0
     position_seconds: float = 0
     duration_seconds: float | None = None
@@ -170,12 +191,19 @@ class TrailerSchema(BaseModel):
     embed_url: str | None = Field(default=None, description="Optional web player URL, never a direct media stream.")
 
 
+type SeriesStatus = Literal["returning", "airing", "planned", "production", "ended", "canceled", "pilot"]
+
+
 class ItemDetailSchema(ItemCardSchema):
+    followed_tmdb_id: int | None = None
+    series_status: SeriesStatus | None = None
+    my_rating: float | None = None
+    association_detached: bool = False
     collections: list[CollectionRef] = Field(default_factory=list)
     trailer: LocalTrailerSchema | TrailerSchema | None = None
     trailers: list[LocalTrailerSchema | TrailerSchema] = Field(default_factory=list)
     age_rating: str | None = None
-    tmdb_score: float | None = Field(default=None, gt=0, le=10)
+    tmdb_vote_count: int | None = Field(default=None, gt=0)
     in_watchlist: bool = False
     overview: str | None = None
     tagline: str | None = None
@@ -199,6 +227,8 @@ class MetadataItemSchema(BaseModel):
     id: int
     metadata_library_id: int | None
     anime_profile: bool = False
+    search_title: str | None = None
+    search_year: int | None = None
     kind: ItemKind
     title: str
     original_title: str | None

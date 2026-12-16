@@ -375,3 +375,35 @@ async def test_unmatched_status_on_file_cards(db_session, test_library, test_use
     (card,) = await enrich_file_cards(db_session, test_user.id, [MediaCardSchema.model_validate(file)])
     assert card.item_id == item.id
     assert card.metadata_status == "needs_identification"
+
+
+async def test_library_alphabet_and_sort_before_pagination(client, db_session, test_library, auth_headers):
+    for title, sort_title, year in [
+        ("Zoo", None, 1999),
+        ("Été", None, 2020),
+        ("300", None, None),
+        ("Le Film", "film", 2010),
+        ("avion", "", 2000),
+    ]:
+        db_session.add(
+            MediaItem(
+                kind="movie",
+                metadata_library_id=test_library.id,
+                title=title,
+                sort_title=sort_title,
+                release_date=date(year, 1, 1) if year else None,
+            )
+        )
+    db_session.add(MediaItem(kind="series", metadata_library_id=test_library.id, title="Autre"))
+    await db_session.commit()
+    params = {"library_id": test_library.id, "kind": "movie"}
+    index = await client.get("/api/v1/items/alphabet", headers=auth_headers, params=params)
+    assert index.json() == {"#": 1, "A": 1, "E": 1, "F": 1, "Z": 1}
+
+    async def titles(sort, **options):
+        response = await client.get("/api/v1/items", headers=auth_headers, params={**params, "sort": sort, **options})
+        return [card["title"] for card in response.json()]
+
+    assert await titles("title", skip=1, limit=3) == ["avion", "Été", "Le Film"]
+    assert await titles("title_desc") == ["Zoo", "Le Film", "Été", "avion", "300"]
+    assert await titles("release") == ["Été", "Le Film", "avion", "Zoo", "300"]

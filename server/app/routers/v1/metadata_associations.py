@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.dependencies import require_admin
+from app.services import activity
 from app.services.item_association import associate_episode
 
 router = APIRouter(prefix="/api/v1/dashboard/metadata", tags=["metadata"], dependencies=[Depends(require_admin)])
@@ -32,6 +33,8 @@ async def associate(
             session, item_id, payload.target_item_id, payload.expected_revision, payload.target_expected_revision
         )
         await session.commit()
+        activity.manual_cancelled(item_id)
+        activity.catalogue_changed(manual=True)
         return EpisodeAssociationResponse(item_id=target_id)
     except Exception:
         await session.rollback()

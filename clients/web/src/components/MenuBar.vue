@@ -2,14 +2,19 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { auth, getAccessToken, type Library, libraries as libraryApi } from "@/api/client";
+import ModalDialog from "./ModalDialog.vue";
 import ActivityIndicator from "./ActivityIndicator.vue";
 import InlineSearch from "@/components/InlineSearch.vue";
 import { useUser } from "@/composables/useUser";
 
+import { useWatchlistArrivals } from "@/composables/useWatchlistArrivals";
+
 const route = useRoute();
 const router = useRouter();
 const { user, isAdmin, clearUser, loadUser } = useUser();
+const arrivals = useWatchlistArrivals(user);
 const libraries = ref<Library[]>([]);
+const aboutOpen = ref(false);
 const mobileOpen = ref(false);
 const mobileTrigger = ref<HTMLButtonElement | null>(null);
 const userMenu = ref<HTMLDetailsElement | null>(null);
@@ -47,14 +52,14 @@ watch(() => route.fullPath, () => closeMenus());
   <header class="sticky top-0 z-50 border-b border-white/5 bg-background/95 backdrop-blur-md">
     <div class="mx-auto flex h-18 max-w-[1600px] items-center gap-2 px-3 sm:gap-5 sm:px-8 lg:px-12">
       <RouterLink to="/" class="shrink-0">
-        <img src="/assets/brand/ferelix-wordmark.svg" alt="Ferelix" width="110" height="35" class="block h-auto w-27.5" />
+        <img src="/assets/brand/ferelix-wordmark.svg" alt="Ferelix" width="110" height="35" class="block h-auto w-20 sm:w-27.5" />
       </RouterLink>
       <nav class="ferelix-hide-scrollbar hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto md:flex" :aria-label="$t('common.menu')">
         <RouterLink to="/" class="shrink-0 rounded-lg px-3 py-2 text-sm transition-colors" :class="route.name === 'home' ? 'bg-white/8 text-white' : 'text-muted hover:text-white'">{{ $t('common.homepage') }}</RouterLink>
-        <RouterLink to="/watchlist" class="shrink-0 rounded-lg px-3 py-2 text-sm transition-colors" :class="route.name === 'watchlist' ? 'bg-white/8 text-white' : 'text-muted hover:text-white'">{{ $t('watchlist.title') }}</RouterLink>
+        <RouterLink to="/watchlist" class="shrink-0 rounded-lg px-3 py-2 text-sm transition-colors" :class="route.name === 'watchlist' ? 'bg-white/8 text-white' : 'text-muted hover:text-white'">{{ $t('watchlist.title') }}<span v-if="arrivals" role="status" class="ml-1.5 inline-flex min-w-5 justify-center rounded-full bg-primary-600 px-1 text-xs font-semibold leading-5 text-white" :title="$t('watchlist.arrivals', arrivals)" :aria-label="$t('watchlist.arrivals', arrivals)">{{ arrivals }}</span></RouterLink>
         <RouterLink v-for="library in libraries" :key="library.id" :to="`/library/${library.id}`" class="max-w-48 shrink-0 truncate rounded-lg px-3 py-2 text-sm transition-colors" :class="activeLibrary === library.id ? 'bg-white/8 text-white' : 'text-muted hover:text-white'">{{ library.name }}</RouterLink>
       </nav>
-      <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-3">
+      <div class="ml-auto flex min-w-0 items-center gap-1 sm:gap-3 md:shrink-0">
         <InlineSearch />
         <RouterLink v-if="isAdmin" to="/dashboard" class="hidden rounded-lg px-3 py-2 text-sm text-muted hover:bg-white/5 hover:text-white lg:block">{{ $t('common.dashboard') }}</RouterLink>
         <ActivityIndicator v-if="isAdmin" />
@@ -64,8 +69,10 @@ watch(() => route.fullPath, () => closeMenus());
           </summary>
           <div class="absolute right-0 z-70 mt-3 min-w-56 overflow-hidden rounded-xl border border-outline bg-surface p-2 shadow-2xl">
             <p class="truncate border-b border-outline px-3 py-3 text-sm font-semibold">{{ user?.username }}</p>
+            <RouterLink to="/profile" class="mt-1 block rounded-lg px-3 py-3 text-sm text-gray-200 hover:bg-white/5">{{ $t('reader.profile') }}</RouterLink>
             <RouterLink to="/settings" class="mt-1 block rounded-lg px-3 py-3 text-sm text-gray-200 hover:bg-white/5">{{ $t('common.settings') }}</RouterLink>
             <RouterLink v-if="isAdmin" to="/dashboard" class="block rounded-lg px-3 py-3 text-sm text-gray-200 hover:bg-white/5 lg:hidden">{{ $t('common.dashboard') }}</RouterLink>
+            <button type="button" class="block w-full rounded-lg px-3 py-3 text-left text-sm text-gray-200 hover:bg-white/5" aria-haspopup="dialog" @click="closeMenus(); aboutOpen=true">{{ $t('settings.aboutFerelix') }}</button>
             <button type="button" class="block w-full rounded-lg px-3 py-3 text-left text-sm text-gray-200 hover:bg-white/5" @click="logout">{{ $t('common.logout') }}</button>
           </div>
         </details>
@@ -76,8 +83,16 @@ watch(() => route.fullPath, () => closeMenus());
     </div>
     <nav v-if="mobileOpen" id="mobile-navigation" class="max-h-[60dvh] overflow-y-auto border-t border-outline px-5 py-3 md:hidden" :aria-label="$t('common.menu')">
       <RouterLink to="/" class="block rounded-lg px-3 py-3 text-sm hover:bg-surface">{{ $t('common.homepage') }}</RouterLink>
-      <RouterLink to="/watchlist" class="block rounded-lg px-3 py-3 text-sm hover:bg-surface" :class="route.name === 'watchlist' ? 'text-primary-300' : 'text-gray-200'">{{ $t('watchlist.title') }}</RouterLink>
+      <RouterLink to="/watchlist" class="block rounded-lg px-3 py-3 text-sm hover:bg-surface" :class="route.name === 'watchlist' ? 'text-primary-300' : 'text-gray-200'">{{ $t('watchlist.title') }}<span v-if="arrivals" role="status" class="ml-1.5 inline-flex min-w-5 justify-center rounded-full bg-primary-600 px-1 text-xs font-semibold leading-5 text-white" :title="$t('watchlist.arrivals', arrivals)" :aria-label="$t('watchlist.arrivals', arrivals)">{{ arrivals }}</span></RouterLink>
       <RouterLink v-for="library in libraries" :key="library.id" :to="`/library/${library.id}`" class="block truncate rounded-lg px-3 py-3 text-sm hover:bg-surface" :class="activeLibrary === library.id ? 'text-primary-300' : 'text-gray-200'">{{ library.name }}</RouterLink>
     </nav>
+    <ModalDialog v-if="aboutOpen" width="sm" :label="$t('settings.aboutFerelix')" @close="aboutOpen=false">
+      <div class="text-sm text-muted">
+        <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" aria-label="The Movie Database">
+          <img src="/tmdb.svg" alt="TMDB" width="120" height="16" class="mb-3 h-auto w-30" />
+        </a>
+        <p>{{ $t('settings.tmdbAttribution') }}</p>
+      </div>
+    </ModalDialog>
   </header>
 </template>

@@ -11,7 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_session
 from app.dependencies import require_admin
 from app.models import Library, MediaItem, MetadataJob
-from app.models.metadata import MetadataItemSchema, MetadataJobSchema, MetadataPatch
+from app.models.metadata import CollectionRef, MetadataItemSchema, MetadataJobSchema, MetadataPatch
+from app.services import activity
 from app.services.collections import memberships, set_memberships
 from app.services.metadata import (
     MetadataConflict,
@@ -25,12 +26,14 @@ from app.services.metadata import (
     save_manual_artwork,
     search_metadata,
 )
+from app.services.metadata.association import preview_match, search_hint
 from app.services.metadata.credentials import tmdb_token
-from app.services.metadata.editor import set_manual_artwork
+from app.services.metadata.editor import detach_metadata, set_manual_artwork
 from app.services.metadata.editor_options import (
     ArtworkOption,
     SuggestionField,
     artwork_options,
+    collection_suggestions,
     prepare_artwork,
     suggestions,
 )
@@ -91,12 +94,26 @@ async def providers() -> ProviderStatus:
 @router.get("/search", response_model=list[MatchCandidate])
 async def search(
     q: Annotated[str, Query(min_length=1, max_length=200)],
-    kind: Literal["movie", "series"] = "movie",
+    year: Annotated[int | None, Query(ge=1800, le=2200)] = None,
+    kind: Literal["movie", "series", "collection"] = "movie",
     locale: str = "fr-FR",
     provider: Literal["tmdb", "anidb"] = "tmdb",
 ) -> list[MatchCandidate]:
     try:
-        return await search_metadata(q, kind, locale, provider)
+        return await search_metadata(q, kind, locale, provider, year)
+    except (ValueError, ProviderUnavailable) as error:
+        raise metadata_error(error) from error
+
+
+@router.get("/preview")
+async def preview(
+    kind: Literal["movie", "series", "collection"],
+    provider: Literal["tmdb", "anidb", "imdb"],
+    provider_id: Annotated[str, Query(min_length=1, max_length=100)],
+    locale: Annotated[str, Query(max_length=32)] = "fr-FR",
+) -> MatchCandidate:
+    try:
+        return await preview_match(provider, provider_id, kind, locale)
     except (ValueError, ProviderUnavailable) as error:
         raise metadata_error(error) from error
 
@@ -124,11 +141,17 @@ async def get_metadata(item_id: int, session: Session) -> MetadataItemSchema:
     result = MetadataItemSchema.model_validate(item)
     result.collections = await memberships(session, item)
     if item.metadata_library_id:
-        result.anime_profile = (
-            await session.scalar(select(Library.metadata_profile).where(Library.id == item.metadata_library_id))
-            == "anime"
-        )
+        library = await session.get(Library, item.metadata_library_id)
+        if library:
+            result.anime_profile = library.metadata_profile == "anime"
+            if item.kind in {"movie", "series"}:
+                result.search_title, result.search_year = await search_hint(session, item, library)
     return result
+
+
+@router.get("/collection-suggestions")
+async def suggest_collections(session: Session, q: Annotated[str, Query(max_length=100)]) -> list[CollectionRef]:
+    return await collection_suggestions(session, q.strip())
 
 
 @router.get("/suggestions")
@@ -208,8 +231,24 @@ async def _edit(
         await queue_nfo_export(session, item)
         result = await get_metadata(item_id, session)
         await session.commit()
+        activity.manual_cancelled(item_id)
+        activity.catalogue_changed(manual=True)
         return result
     except (ValueError, ProviderUnavailable) as error:
+        await session.rollback()
+        raise metadata_error(error) from error
+
+
+@router.post("/items/{item_id}/detach", response_model=MetadataItemSchema)
+async def detach(item_id: int, payload: RevisionRequest, session: Session) -> MetadataItemSchema:
+    await admin_item(session, item_id)
+    try:
+        await detach_metadata(session, item_id, payload.expected_revision)
+        await session.commit()
+        activity.manual_cancelled(item_id)
+        activity.catalogue_changed(manual=True)
+        return await get_metadata(item_id, session)
+    except ValueError as error:
         await session.rollback()
         raise metadata_error(error) from error
 
@@ -222,10 +261,51 @@ async def identify(item_id: int, payload: IdentifyRequest, session: Session) -> 
             session, item_id, payload.expected_revision, payload.provider, payload.provider_id
         )
         await session.commit()
+        activity.manual_queued(job.item_id, job.id)
         await session.refresh(job)
         return job
     except (ValueError, ProviderUnavailable) as error:
         raise metadata_error(error) from error
+
+
+class SelectionRefreshRequest(BaseModel):
+    item_ids: list[Annotated[int, Field(gt=0)]] = Field(min_length=1, max_length=100)
+
+
+class SelectionRefreshResponse(BaseModel):
+    skipped: list[int]
+
+
+@router.post("/selection/refresh")
+async def refresh_selection(payload: SelectionRefreshRequest, session: Session) -> SelectionRefreshResponse:
+    """Queue manual refreshes in one transaction. A series already covers its seasons and episodes."""
+    ids = set(payload.item_ids)
+    roots = list(await session.scalars(select(MediaItem).where(MediaItem.id.in_(ids)).order_by(MediaItem.id)))
+    if len(roots) != len(ids):
+        raise HTTPException(404, "Metadata item not found")
+    skipped = [
+        item.id
+        for item in roots
+        if (item.provider_data or {}).get("detached")
+        or (item.kind in {"season", "episode"} and (item.series_id is None or item.season_number is None))
+        or (item.kind == "episode" and item.episode_number is None)
+        or (item.kind == "collection" and not item.provider_ids.get("tmdb"))
+    ]
+    series = {item.id for item in roots if item.kind == "series" and item.id not in skipped}
+    jobs = []
+    try:
+        for item in roots:
+            if item.id in skipped or (item.kind in {"season", "episode"} and item.series_id in series):
+                continue
+            job = await refresh_metadata(session, item.id, item.revision, recursive=item.kind == "series")
+            jobs.append((job.item_id, job.id))
+        await session.commit()
+    except (ValueError, ProviderUnavailable) as error:
+        await session.rollback()
+        raise metadata_error(error) from error
+    for item_id, job_id in jobs:
+        activity.manual_queued(item_id, job_id)
+    return SelectionRefreshResponse(skipped=skipped)
 
 
 @router.post("/items/{item_id}/refresh", response_model=MetadataJobSchema)
@@ -236,6 +316,7 @@ async def refresh(item_id: int, payload: RefreshRequest, session: Session) -> Me
             session, item_id, payload.expected_revision, payload.mode, recursive=payload.recursive
         )
         await session.commit()
+        activity.manual_queued(job.item_id, job.id)
         await session.refresh(job)
         return job
     except (ValueError, ProviderUnavailable) as error:
@@ -249,6 +330,8 @@ async def restore(item_id: int, payload: RestoreRequest, session: Session) -> Me
         item = await restore_metadata_fields(session, item_id, payload.expected_revision, payload.fields)
         await queue_nfo_export(session, item)
         await session.commit()
+        activity.manual_cancelled(item_id)
+        activity.catalogue_changed(manual=True)
         return item
     except (ValueError, ProviderUnavailable) as error:
         raise metadata_error(error) from error
@@ -270,6 +353,8 @@ async def upload_image(
         await save_manual_artwork(session, item_id, expected_revision, role, payload)
         await queue_nfo_export(session, await admin_item(session, item_id))
         await session.commit()
+        activity.manual_cancelled(item_id)
+        activity.catalogue_changed(manual=True)
         return await admin_item(session, item_id)
     except (ValueError, ProviderUnavailable) as error:
         raise metadata_error(error) from error

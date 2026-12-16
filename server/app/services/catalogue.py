@@ -1,5 +1,6 @@
 """Bounded catalogue queries, independent from playback detail loading."""
 
+import secrets
 from collections.abc import Sequence
 
 from sqlalchemy import ColumnElement, Select, and_, func, literal, select, union_all
@@ -10,11 +11,15 @@ from app.models import (
     Library,
     MediaCardSchema,
     MediaFile,
+    MediaItem,
+    MediaItemFile,
     MediaView,
     MediaViewSchema,
     RecommendationRow,
     WatchlistEntry,
 )
+from app.models.metadata import ItemCardSchema
+from app.services.catalogue_filters import CatalogueFilters, CatalogueRow, catalogue_order
 from app.services.recommendation_row import apply_filter_criteria, recommendation_ordering
 
 
@@ -72,7 +77,119 @@ def media_card(media_file: MediaFile, view: MediaView | None, in_watchlist: bool
     return card
 
 
+def legacy_titles(row: RecommendationRow, library: Library):
+    """Project legacy file ranks onto unique library titles, without the preview limit."""
+    from app.services.item_catalogue import visible_item_filter
+
+    criteria = dict(row.filter_criteria)
+    criteria.pop("limit", None)
+    offset = criteria.pop("offset", 0)
+    movie = library.library_type == "movie"
+    ranked = (
+        apply_filter_criteria(
+            select(MediaFile.id, func.row_number().over(order_by=recommendation_ordering(criteria)).label("position")),
+            criteria,
+            library.path,
+        )
+        .order_by(None)
+        .subquery()
+    )
+    title_id = MediaItem.id if movie else MediaItem.series_id
+    titles = (
+        select(title_id.label("id"), func.min(ranked.c.position).label("position"))
+        .select_from(ranked)
+        .join(MediaItemFile, MediaItemFile.media_file_id == ranked.c.id)
+        .join(MediaItem, MediaItem.id == MediaItemFile.item_id)
+        .where(MediaItem.kind == ("movie" if movie else "episode"), title_id.is_not(None))
+        .group_by(title_id)
+        .subquery()
+    )
+    return (
+        select(titles)
+        .join(MediaItem, MediaItem.id == titles.c.id)
+        .where(visible_item_filter(library.id))
+        .order_by(titles.c.position, titles.c.id)
+        .offset(offset)
+    )
+
+
+def browse_spec(row: RecommendationRow) -> CatalogueRow | None:
+    if "catalogue" in row.filter_criteria:
+        return CatalogueRow.model_validate(row.filter_criteria)
+    if row.is_special:
+        # Existing Recently Added rows predate the title catalogue.
+        return CatalogueRow(
+            catalogue=CatalogueFilters(available_titles=True),
+            sort="added",
+            limit=min(row.filter_criteria.get("limit", 20), 100),
+        )
+    return None
+
+
+def row_seeds(rows: Sequence[tuple[RecommendationRow, Library]], user_id: int, seed: int | None) -> dict[int, int]:
+    """Derive a distinct order per row for the lifetime of a page visit."""
+    if seed is None:
+        seed = secrets.randbits(32)
+    return {
+        row.id: hash((seed, user_id, row.id)) & 0xFFFFFFFF
+        for row, _ in rows
+        if row.filter_criteria.get("sort") == "random"
+    }
+
+
+async def _title_rows(
+    session: AsyncSession, user_id: int, rows: Sequence[tuple[RecommendationRow, Library]], seeds: dict[int, int]
+) -> dict[int, list[ItemCardSchema]]:
+    """Batch dynamic title rows with the same ordering as the library."""
+    from app.services.item_catalogue import item_cards, visible_item_filter
+
+    selections = []
+    for row, library in rows:
+        spec = browse_spec(row)
+        if spec is None:
+            continue
+        query, _, order = catalogue_order(select(MediaItem.id), spec.sort, library.id, user_id, seeds.get(row.id, 0))
+        kind = "movie" if library.library_type == "movie" else "series"
+        page = (
+            query
+            .add_columns(func.row_number().over(order_by=order).label("position"))
+            .where(
+                visible_item_filter(library.id),
+                MediaItem.kind == kind,
+                *spec.catalogue.conditions(user_id, library.id),
+            )
+            .order_by(*order)
+            .limit(spec.limit)
+            .subquery()
+        )
+        selections.append(select(literal(row.id).label("row_id"), page.c.id, page.c.position))
+    if not selections:
+        return {}
+    candidates = union_all(*selections).subquery()
+    pairs = (
+        await session.execute(select(candidates).order_by(candidates.c.row_id, candidates.c.position, candidates.c.id))
+    ).all()
+    ids = list(dict.fromkeys(pair.id for pair in pairs))
+    cards = {card.id: card for card in await item_cards(session, user_id, ids)}
+    result: dict[int, list[ItemCardSchema]] = {
+        row.id: [] for row, _ in rows if row.is_special or "catalogue" in row.filter_criteria
+    }
+    for pair in pairs:
+        if pair.id in cards:
+            result[pair.row_id].append(cards[pair.id])
+    return result
+
+
 async def recommendation_cards(
+    session: AsyncSession, user_id: int, rows: Sequence[tuple[RecommendationRow, Library]], seeds: dict[int, int]
+) -> dict[int, Sequence[MediaCardSchema | ItemCardSchema]]:
+    result: dict[int, Sequence[MediaCardSchema | ItemCardSchema]] = {}
+    result.update(await _title_rows(session, user_id, rows, seeds))
+    result.update(await _file_cards(session, user_id, [(row, lib) for row, lib in rows if row.id not in result]))
+    return result
+
+
+async def _file_cards(
     session: AsyncSession, user_id: int, rows: Sequence[tuple[RecommendationRow, Library]]
 ) -> dict[int, list[MediaCardSchema]]:
     """Fetch all row cards and current-user progress in one bounded SQL request."""

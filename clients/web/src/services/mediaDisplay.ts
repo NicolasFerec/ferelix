@@ -53,6 +53,12 @@ export function formatReleaseDate(value: string, locale: string): string {
         : new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(date);
 }
 
+export function formatVoteCount(count: number, locale: string): string {
+    return new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 })
+        .format(count)
+        .replace(/k$/, "K");
+}
+
 export function directorNames(credits: Record<string, unknown>[]): string[] {
     const names = new Set<string>();
     for (const credit of credits) {
@@ -64,6 +70,10 @@ export function directorNames(credits: Record<string, unknown>[]): string[] {
 }
 
 export function formatDirectors(names: string[], locale: string): string {
+    return directorParts(names, locale).map(part => part.text).join("");
+}
+
+export function directorParts(names: string[], locale: string) {
     // British English omits the serial comma. Keep other languages' native conjunctions.
     const list = new Intl.ListFormat(locale.split("-")[0] === "en" ? "en-GB" : locale);
     const groups = new Map<string, string[]>();
@@ -85,5 +95,29 @@ export function formatDirectors(names: string[], locale: string): string {
             entries.push({ name: surname, given: firstNames });
         }
     }
-    return list.format(entries.map(({ name, given }) => (given.length ? `${list.format(given)} ${name}` : name)));
+    const parts: { text: string; name?: string }[] = [];
+    let index = 0;
+    for (const part of list.formatToParts(entries.map(entry => entry.name))) {
+        if (part.type === "literal") {
+            parts.push({ text: part.value });
+            continue;
+        }
+        const { name, given } = entries[index++];
+        if (!given.length) parts.push({ name, text: name });
+        for (const first of list.formatToParts(given)) {
+            if (first.type === "literal") parts.push({ text: first.value });
+            else parts.push({ text: first.value, name: `${first.value} ${name}` });
+        }
+        if (given.length) parts[parts.length - 1].text += ` ${name}`;
+    }
+    return parts;
+}
+
+export function formatRuntime(seconds: number, t: (key: string, values: Record<string, string | number>) => string) {
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return t("mediaDetail.duration.minutes", { minutes });
+    return t("mediaDetail.duration.hoursMinutes", {
+        hours: Math.floor(minutes / 60),
+        minutes: String(minutes % 60).padStart(2, "0"),
+    });
 }
