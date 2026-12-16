@@ -31,6 +31,8 @@ it("groups multiple roles under one portrait and hides the technical crew", asyn
     expect(view.find("details").exists()).toBe(false);
     expect(view.findAll("img")).toHaveLength(1);
     expect(view.get("img").attributes("loading")).toBe("lazy");
+    expect(view.get("img").classes()).toContain("object-contain");
+    expect(view.get("img").element.parentElement?.classList).toContain("rounded-sm");
     await view.get("img").trigger("error");
     expect(view.find("img").exists()).toBe(false);
     expect(view.get("section").text()).toContain("Ada");
