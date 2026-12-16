@@ -37,9 +37,9 @@ const people = computed(() => {
   <div v-if="people.cast.length || people.crew.length" class="page-shell pt-0">
     <HorizontalRow v-if="people.cast.length" :display-name="$t('metadata.cast')" :count="people.cast.length">
       <div v-for="actor in people.cast" :key="actor.key" class="cast-member shrink-0 snap-start text-center">
-        <div class="mx-auto mb-3 grid aspect-square w-24 max-w-full place-items-center overflow-hidden rounded-full bg-white/5 ring-1 ring-white/10 sm:w-32">
+        <div class="relative mx-auto mb-3 grid aspect-square w-24 max-w-full place-items-center overflow-hidden rounded-full bg-white/5 ring-1 ring-white/10 sm:w-32">
           <img v-if="actor.portrait && !failed.has(actor.portrait)" :src="actor.portrait" alt=""
-            loading="lazy" decoding="async" width="128" height="128" class="size-full object-cover object-[50%_42%]"
+            loading="lazy" decoding="async" width="128" height="128" class="absolute inset-0 size-full object-cover object-center"
             @error="failed.add(actor.portrait)" />
           <svg v-else aria-hidden="true" class="size-3/5 text-white/25" viewBox="0 0 24 24" fill="currentColor">
             <circle cx="12" cy="8" r="5" /><path d="M2 22a10 8 0 0 1 20 0Z" />
