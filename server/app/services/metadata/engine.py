@@ -16,6 +16,7 @@ from app.database import async_session_maker
 from app.models.library import Library
 from app.models.media_file import MediaFile
 from app.models.metadata import Artwork, EpisodeArtworkJob, MediaItem, MediaItemFile, MetadataJob
+from app.services import activity
 
 from .enrichment import _fetch
 from .files import artwork_path, export_managed_nfo, metadata_directory, store_artwork
@@ -215,7 +216,8 @@ async def process_metadata_jobs(
             scope = claimed.item.series_id or claimed.item.collection_id or claimed.item.id
             _active.add(scope)
         try:
-            completed += await _process_claim(claimed, session_factory, http)
+            with activity.track("export" if claimed.mode == "export" else "metadata", item_id=claimed.item.id):
+                completed += await _process_claim(claimed, session_factory, http)
         finally:
             _active.discard(scope)
     return completed
@@ -638,7 +640,12 @@ async def process_episode_images(session_factory: Any = async_session_maker) -> 
                 .limit(3)
             )
         )
+
+    async def download_still(job: EpisodeArtworkJob) -> None:
+        with activity.track("export" if job.mode == "export" else "artwork", item_id=job.item_id):
+            await _episode_image(job, session_factory)
+
     async with asyncio.TaskGroup() as group:
         for job in jobs:
-            group.create_task(_episode_image(job, session_factory))
+            group.create_task(download_still(job))
     return len(jobs)

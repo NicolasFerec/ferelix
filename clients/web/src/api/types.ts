@@ -172,6 +172,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Activity */
+        get: operations["get_activity_api_v1_activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me": {
         parameters: {
             query?: never;
@@ -2054,6 +2071,17 @@ export interface components {
             user_agent?: string | null;
             acceleration?: components["schemas"]["StreamAccelerationSchema"] | null;
         };
+        /** ActivitySnapshot */
+        ActivitySnapshot: {
+            /** Tasks */
+            tasks: components["schemas"]["RunningTask"][];
+            /** Item Ids */
+            item_ids: number[];
+            /** File Ids */
+            file_ids: number[];
+            /** Revision */
+            revision: number;
+        };
         /**
          * AdminSetupRequest
          * @description Request schema for first-run admin setup.
@@ -3484,6 +3512,21 @@ export interface components {
             /** Fields */
             fields: string[];
         };
+        /** RunningTask */
+        RunningTask: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Name Key */
+            name_key: string;
+            /** Count */
+            count: number;
+            /** Processed */
+            processed: number | null;
+            /** Total */
+            total: number | null;
+        };
         /**
          * SettingsSchema
          * @description Schema for Settings API responses.
@@ -4283,6 +4326,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_activity_api_v1_activity_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivitySnapshot"];
+                };
             };
             /** @description Validation Error */
             422: {

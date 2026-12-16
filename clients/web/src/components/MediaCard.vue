@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AnalysisBadge from "./AnalysisBadge.vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { items, type MediaCardInfo } from "@/api/client";
@@ -37,6 +38,7 @@ const durationLabel = computed(() => {
         </span>
       </span>
       <span v-if="mediaFile.watched ?? mediaFile.user_view?.watched" role="img" :aria-label="$t('mediaDetail.watched')" class="absolute right-2 top-2 flex size-6 items-center justify-center rounded-full bg-black/70 text-gray-100"><svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m5 12 4 4L19 6" /></svg></span>
+      <AnalysisBadge :item-id="mediaFile.item_id" :file-id="mediaFile.id" />
       <div v-if="progress > 0" role="progressbar" :aria-label="$t('mediaDetail.progress')" :aria-valuenow="Math.round(progress)" :aria-valuemin="0" :aria-valuemax="100" class="absolute inset-x-0 bottom-0 h-1.5 bg-black/30">
         <div class="h-full min-w-0.5 bg-white/45" :style="{ width: `${progress}%` }"></div>
       </div>

@@ -3,12 +3,14 @@ import { onMounted, onUnmounted, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import ToastViewport from "@/components/ToastViewport.vue";
+import { useActivityConnection } from "@/composables/useActivity";
 import { useUser } from "@/composables/useUser";
 import { SESSION_EXPIRED_EVENT, safeReturnTo } from "@/services/authNavigation";
 
 const { locale } = useI18n();
 watch(locale, language => { document.documentElement.lang = language; }, { immediate: true });
-const { loadUser, clearUser } = useUser();
+const { loadUser, clearUser, user: account } = useUser();
+useActivityConnection(account);
 const router = useRouter();
 const route = useRoute();
 function handleSessionExpired() {

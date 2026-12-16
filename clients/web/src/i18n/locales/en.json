@@ -348,6 +348,17 @@
             "minutes": "{minutes}m"
         }
     },
+    "activity": {
+        "title": "Server activity",
+        "analysing": "Analysis in progress",
+        "scan": "Scanning {library}",
+        "files": "{done} of {total} files",
+        "metadata": "Refreshing metadata",
+        "artwork": "Episode artwork",
+        "thumbnail": "Generating thumbnails",
+        "export": "Exporting NFO files",
+        "discovery": "Identifying media"
+    },
     "jobs": {
         "scheduled": "Scheduled Jobs",
         "historyPage": "Page {page}",
@@ -388,6 +399,7 @@
         },
         "neverRun": "Never",
         "names": {
+            "transcode_cleanup": "Transcode cleanup",
             "library_scanner": "Library Scanner",
             "database_maintenance": "Database Maintenance",
             "scan_library": "Scan Library",

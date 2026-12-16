@@ -280,6 +280,60 @@
         }
       }
     },
+    "/api/v1/activity": {
+      "get": {
+        "tags": [
+          "activity"
+        ],
+        "summary": "Get Activity",
+        "operationId": "get_activity_api_v1_activity_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivitySnapshot"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users/me": {
       "get": {
         "tags": [
@@ -7508,6 +7562,43 @@
         "title": "ActiveStreamSchema",
         "description": "Admin view of an active playback/transcoding stream."
       },
+      "ActivitySnapshot": {
+        "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/RunningTask"
+            },
+            "type": "array",
+            "title": "Tasks"
+          },
+          "item_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Item Ids"
+          },
+          "file_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "File Ids"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tasks",
+          "item_ids",
+          "file_ids",
+          "revision"
+        ],
+        "title": "ActivitySnapshot"
+      },
       "AdminSetupRequest": {
         "properties": {
           "username": {
@@ -11181,6 +11272,58 @@
           "fields"
         ],
         "title": "RestoreRequest"
+      },
+      "RunningTask": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "name_key": {
+            "type": "string",
+            "title": "Name Key"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "processed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processed"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "name_key",
+          "count",
+          "processed",
+          "total"
+        ],
+        "title": "RunningTask"
       },
       "SettingsSchema": {
         "properties": {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useCatalogueRefresh } from "@/composables/useActivity";
 import { onMounted, onUnmounted, type Ref, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { type HomepageRow, type ItemCard, items, libraries as libraryApi, type MediaCardInfo, watchlist } from "@/api/client";
@@ -11,6 +12,7 @@ const rows: Ref<HomepageRow[]> = ref([]);
 const watchlistItems = ref<MediaCardInfo[]>([]);
 const continueWatchingItems=ref<ItemCard[]>([]);
 const nextUpItems=ref<ItemCard[]>([]);
+const requestBusy = ref(false);
 const loading: Ref<boolean> = ref(false);
 const error: Ref<string> = ref("");
 let request:AbortController|undefined;
@@ -32,9 +34,10 @@ function getDisplayName(row: HomepageRow): string {
   return row.display_name;
 }
 
-async function loadRows(): Promise<void> {
+async function loadRows(background=false): Promise<void> {
   request?.abort();
   const controller=new AbortController();request=controller;
+  requestBusy.value = true;
   loading.value = !loaded;
   error.value = "";
 
@@ -52,14 +55,15 @@ async function loadRows(): Promise<void> {
     watchlistItems.value = savedItems;
     nextUpItems.value=nextItems;
   } catch (err) {
-    if(controller.signal.aborted)return;
+    if(controller.signal.aborted || background)return;
     console.error("Failed to load homepage rows:", err);
     error.value = t("home.loadFailed");
   } finally {
-    if(!controller.signal.aborted) loading.value = false;
+    if (!controller.signal.aborted) { loading.value = false; requestBusy.value = false; }
   }
 }
 
+useCatalogueRefresh(() => { if (loaded) void loadRows(true); }, requestBusy);
 onMounted(async () => {
   await loadRows();
 });
@@ -79,7 +83,7 @@ onMounted(async () => {
         <p class="text-red-400 mb-4">{{ error }}</p>
         <button
           type="button"
-          @click="loadRows"
+          @click="loadRows()"
           class="px-4 py-2 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-md"
         >
           {{ $t('common.retry') }}

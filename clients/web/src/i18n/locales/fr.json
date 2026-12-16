@@ -348,6 +348,17 @@
             "minutes": "{minutes} min"
         }
     },
+    "activity": {
+        "title": "Activité du serveur",
+        "analysing": "Analyse en cours",
+        "scan": "Analyse de {library}",
+        "files": "{done} sur {total} fichiers",
+        "metadata": "Actualisation des métadonnées",
+        "artwork": "Illustrations des épisodes",
+        "thumbnail": "Création des miniatures",
+        "export": "Export des fichiers NFO",
+        "discovery": "Identification des médias"
+    },
     "jobs": {
         "scheduled": "Tâches planifiées",
         "historyPage": "Page {page}",
@@ -388,6 +399,7 @@
         },
         "neverRun": "Jamais",
         "names": {
+            "transcode_cleanup": "Nettoyage du transcodage",
             "library_scanner": "Analyseur de bibliothèque",
             "database_maintenance": "Maintenance de la base de données",
             "scan_library": "Analyseur de bibliothèque",

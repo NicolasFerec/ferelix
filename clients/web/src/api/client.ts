@@ -1416,3 +1416,24 @@ export const recommendationRows = {
         }
     },
 };
+
+export type ServerActivity = components["schemas"]["ActivitySnapshot"];
+
+export const activity = {
+    connect() {
+        const url = new URL("/api/v1/activity/live", window.location.href);
+        url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+        const socket = new WebSocket(url);
+        socket.onopen = () => {
+            const token = getAccessToken();
+            if (token) socket.send(token);
+            else socket.close();
+        };
+        return socket;
+    },
+    async snapshot(signal: AbortSignal): Promise<ServerActivity> {
+        const { data, error } = await client.GET("/api/v1/activity", { signal });
+        if (error || !data) throw new Error("Cannot read server activity");
+        return data;
+    },
+};

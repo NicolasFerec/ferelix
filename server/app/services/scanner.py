@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import async_session_maker
 from app.models import AudioTrack, Library, MediaFile, SubtitleTrack, VideoTrack
+from app.services import activity
 from app.services.jobs import is_cancellation_requested, mark_job_cancelled, update_job_progress
 from app.services.library_paths import library_file_filter
 from app.services.scan_workers import BACKGROUND_PREFIX, video_budget
@@ -361,9 +362,10 @@ def _stat_batch(entries: list[tuple[Path, str, str]]) -> dict[Path, os.stat_resu
     return result
 
 
-async def _probe(path: Path) -> tuple[Path, dict | MetadataExtractionError]:
+async def _probe(path: Path, file_id: int | None = None) -> tuple[Path, dict | MetadataExtractionError]:
     try:
-        return path, await video_budget.run(extract_video_metadata, path)
+        with activity.track("probe", file_id=file_id):
+            return path, await video_budget.run(extract_video_metadata, path)
     except MetadataExtractionError as error:
         return path, error
 
@@ -381,6 +383,7 @@ async def _persist_batch(session: AsyncSession, rows: list[tuple[MediaFile, dict
         if metadata is not None:
             _add_tracks(session, row, metadata)
     await session.commit()
+    activity.catalogue_changed()
     rows.clear()
 
 
@@ -433,6 +436,8 @@ async def scan_library_path(
         library_path.last_scan_at = datetime.now(UTC).replace(tzinfo=None)
         session.add(library_path)
         await session.commit()
+        if missing:
+            activity.catalogue_changed()
     if job_id:
         update_job_progress(job_id, files_processed=len(entries), current_file=None)
     return stats
@@ -515,7 +520,7 @@ async def _scan_batch(
                 path = next(remaining, None)
                 if path is None:
                     break
-                pending.add(group.create_task(_probe(path)))
+                pending.add(group.create_task(_probe(path, existing[str(path)].id if str(path) in existing else None)))
             if not pending:
                 break
             done, pending = await asyncio.wait(

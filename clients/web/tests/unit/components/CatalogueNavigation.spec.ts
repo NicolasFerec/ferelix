@@ -1,11 +1,14 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { effectScope, nextTick, ref } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { items, libraries } from "@/api/client";
+import { activity, items, libraries, type User } from "@/api/client";
 import MediaRow from "@/components/MediaRow.vue";
+import { useActivityConnection } from "@/composables/useActivity";
 import LibraryView from "@/views/LibraryView.vue";
 
 vi.mock("@/api/client", () => ({
+    activity: { connect: vi.fn() },
     items: { list: vi.fn() },
     libraries: { getLibraries: vi.fn(), getLibraryRows: vi.fn(), getLibraryItems: vi.fn() },
 }));
@@ -108,4 +111,44 @@ it("disables row arrows when there is no content left to scroll", async () => {
     resized();
     await flushPromises();
     expect(buttons.map((button) => button.attributes("disabled") !== undefined)).toEqual([true, true]);
+});
+
+it("finishes a slow background refresh and coalesces revisions received while busy", async () => {
+    vi.useFakeTimers();
+    const scope = effectScope();
+    try {
+        const socket = { close: vi.fn() } as unknown as WebSocket;
+        vi.mocked(activity.connect).mockReturnValue(socket);
+        scope.run(() => useActivityConnection(ref({ id: 1 } as User)));
+        async function send(revision: number) {
+            const data = JSON.stringify({ tasks: [], item_ids: [], file_ids: [], revision });
+            socket.onmessage?.(new MessageEvent("message", { data }));
+            await nextTick();
+        }
+        await send(1);
+        vi.mocked(items.list).mockResolvedValueOnce([{ id: 1, title: "Initial" }] as never);
+        await openLibrary("/library/1?tab=library");
+        let complete!: (cards: never) => void;
+        vi.mocked(items.list).mockReturnValueOnce(
+            new Promise((resolve) => {
+                complete = resolve;
+            }),
+        );
+        await send(2);
+        await vi.advanceTimersByTimeAsync(300);
+        expect(items.list).toHaveBeenCalledTimes(2);
+        await send(3);
+        await vi.advanceTimersByTimeAsync(6000);
+        await send(4);
+        expect(vi.mocked(items.list).mock.calls[1][1]?.aborted).toBe(false);
+        expect(wrapper?.text()).toContain("Initial");
+        complete([{ id: 1, title: "Updated" }] as never);
+        await flushPromises();
+        expect(wrapper?.text()).toContain("Updated");
+        await vi.advanceTimersByTimeAsync(1100);
+        expect(items.list).toHaveBeenCalledTimes(3);
+    } finally {
+        scope.stop();
+        vi.useRealTimers();
+    }
 });

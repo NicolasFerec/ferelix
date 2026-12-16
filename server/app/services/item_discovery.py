@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import async_session_maker
 from app.models import Library, MediaFile, MediaItem, MediaItemFile, MediaView, MetadataJob, UserItemState
+from app.services import activity
 from app.services.metadata import enqueue_metadata
 
 _discovery_lock = asyncio.Lock()
@@ -320,11 +321,15 @@ async def discover_items(limit: int = 100, session_factory=async_session_maker) 
         )
         if not files:
             return 0
-        batch = _DiscoveryBatch(files)
-        for view in await session.scalars(select(MediaView).where(MediaView.media_file_id.in_([f.id for f in files]))):
-            if view.media_file_id is not None:
-                batch.views[view.media_file_id].append(view)
-        for file in files:
-            await attach_file(session, file, libraries, batch=batch)
-        await session.commit()
+        with activity.track("discovery"):
+            batch = _DiscoveryBatch(files)
+            for view in await session.scalars(
+                select(MediaView).where(MediaView.media_file_id.in_([f.id for f in files]))
+            ):
+                if view.media_file_id is not None:
+                    batch.views[view.media_file_id].append(view)
+            for file in files:
+                await attach_file(session, file, libraries, batch=batch)
+            await session.commit()
+        activity.catalogue_changed()
         return len(files)

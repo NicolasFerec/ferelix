@@ -14,7 +14,18 @@ from fastapi.staticfiles import StaticFiles
 
 from app.database import async_session_maker
 from app.dependencies import set_scheduler
-from app.routers.v1 import auth, dashboard, items, media, metadata, metadata_associations, streaming, users, viewing
+from app.routers.v1 import (
+    activity,
+    auth,
+    dashboard,
+    items,
+    media,
+    metadata,
+    metadata_associations,
+    streaming,
+    users,
+    viewing,
+)
 from app.services.jobs import init_job_tracking
 from app.services.logging_config import configure_logging, protect_access_logs
 from app.services.metadata_jobs import start_consumers
@@ -107,6 +118,7 @@ app.add_middleware(
 # Include routers (v1 API)
 app.include_router(setup_router)
 app.include_router(auth.router)
+app.include_router(activity.router)
 app.include_router(users.router)
 app.include_router(media.router)
 app.include_router(streaming.router)
