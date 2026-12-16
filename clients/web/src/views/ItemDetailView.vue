@@ -163,7 +163,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
               <div class="w-40 shrink-0 sm:w-48 md:w-56">
                 <div class="group/poster relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
                   <img v-if="poster" :src="poster" :alt="item.title" width="480" height="720" class="size-full object-cover" />
-                  <PosterOverlay v-if="playable" :to="playLocation" :label="playLabel" />
+                  <PosterOverlay full-poster v-if="playable" :to="playLocation" :label="playLabel" />
                 </div>
               </div>
               <div class="min-w-0 flex-1 space-y-5">
