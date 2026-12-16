@@ -14,6 +14,7 @@ import { useUser } from "@/composables/useUser";
 import { safeReturnTo } from "@/services/authNavigation";
 import { formatReleaseDate } from "@/services/mediaDisplay";
 
+import PosterOverlay from "@/components/PosterOverlay.vue";
 import MetadataEditor from "@/components/MetadataEditor.vue";
 const {t,locale}=useI18n();
 const route=useRoute();
@@ -69,6 +70,7 @@ watch([playableFileId, tracksRequested, tracksRetry], async ([id, requested], _,
     if (!controller.signal.aborted) tracksError.value = true;
   }
 });
+const playLabel = computed(() => t(playable.value?.resume_active ? "mediaDetail.resume" : item.value?.kind === "series" || item.value?.kind === "season" ? "items.continue" : "mediaDetail.play"));
 const playLocation=computed(()=>({name:"player",params:{id:String(playable.value?.playable_file_id)},query:{...tracks.value,item:String(playable.value?.id),position:String(continuation.value?.status === "ready" ? continuation.value.position_seconds : playable.value?.position_seconds ?? 0),returnTo:route.fullPath}}));
 const childrenParent=computed(()=>item.value?.kind === "series" ? selectedSeason.value : item.value?.kind === "season" ? item.value.id : null);
 const hasChildren=computed(()=>item.value && ["series","season","collection"].includes(item.value.kind));
@@ -152,12 +154,18 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
       <div v-else-if="error" role="alert" class="page-shell empty-state"><p class="mb-4 text-red-200">{{ error }}</p><button type="button" class="button-secondary" @click="revision++">{{ $t('common.retry') }}</button></div>
       <template v-else-if="item">
         <div class="relative overflow-hidden">
-          <img v-if="backdrop" :src="backdrop" alt="" class="pointer-events-none absolute inset-0 size-full object-cover opacity-20" />
+          <img v-if="backdrop" :src="backdrop" alt="" class="pointer-events-none absolute inset-0 size-full object-cover object-top opacity-20" />
           <div class="pointer-events-none absolute inset-0 bg-linear-to-t from-background via-background/60 to-transparent"></div>
           <div class="page-shell relative">
             <RouterLink :to="backLocation" class="mb-7 inline-flex items-center gap-2 text-sm text-muted hover:text-white">← {{ $t('common.back') }}</RouterLink>
             <div class="flex flex-col gap-8 md:flex-row">
-              <div class="w-40 shrink-0 sm:w-48 md:w-56"><div class="overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'"><img v-if="poster" :src="poster" :alt="item.title" width="480" height="720" class="size-full object-cover" /></div></div>
+              <div class="w-40 shrink-0 sm:w-48 md:w-56">
+                <component :is="playable ? 'RouterLink' : 'div'" v-bind="playable ? { to: playLocation, 'aria-label': playLabel } : {}"
+                  class="group/poster relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
+                  <img v-if="poster" :src="poster" :alt="playable ? '' : item.title" width="480" height="720" class="size-full object-cover" />
+                  <PosterOverlay v-if="playable" />
+                </component>
+              </div>
               <div class="min-w-0 flex-1 space-y-5">
                 <p class="text-xs uppercase tracking-widest text-muted">{{ $t(`items.kind.${item.kind}`) }}<span v-if="item.kind==='episode'"> · {{ $t('items.episodeNumber',{season:item.season_number ?? '?',episode:item.episode_number ?? '?'}) }}</span></p>
                 <h1 class="page-heading">{{ item.title }}</h1>
@@ -166,7 +174,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                 <p v-if="item.tagline" class="text-base italic text-gray-300">{{ item.tagline }}</p>
                 <p v-if="item.overview" class="max-w-3xl whitespace-pre-line text-sm leading-7 text-gray-300">{{ item.overview }}</p>
                 <div class="flex flex-wrap items-start gap-3">
-                  <RouterLink v-if="playable" :to="playLocation" class="button-primary"><svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="currentColor"><path d="M9 5v14l11-7z"/></svg>{{ $t(playable.resume_active ? 'mediaDetail.resume' : item.kind==='series' || item.kind==='season' ? 'items.continue' : 'mediaDetail.play') }}</RouterLink>
+                  <RouterLink v-if="playable" :to="playLocation" class="button-primary"><svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="currentColor"><path d="M9 5v14l11-7z"/></svg>{{ playLabel }}</RouterLink>
                   <WatchlistButton v-if="item.playable_file_id" :media-id="item.playable_file_id" :in-watchlist="item.in_watchlist" @updated="item.in_watchlist=$event" />
                   <WatchStateMenu direct :item-id="item.id" :kind="item.kind" :watched="item.watched" :state-revision="item.state_revision" @changed="revision++" />
                   <button v-if="isAdmin" type="button" class="button-icon" :aria-label="$t('metadata.edit')" :title="$t('metadata.edit')" @click="editing=true">

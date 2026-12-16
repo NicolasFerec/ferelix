@@ -1,10 +1,14 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { expect, it, vi } from "vitest";
+import { items } from "@/api/client";
 import ItemCard from "@/components/ItemCard.vue";
 import MediaCard from "@/components/MediaCard.vue";
 
-vi.mock("@/api/client", () => ({ items: { artworkUrl: () => null }, media: { getThumbnailUrl: () => "/thumbnail" } }));
-const global = { stubs: { RouterLink: { template: "<a><slot/></a>" }, WatchStateMenu: true } };
+vi.mock("@/api/client", () => ({
+    items: { continuation: vi.fn(), artworkUrl: () => null },
+    media: { getThumbnailUrl: () => "/thumbnail" },
+}));
+const global = { stubs: { RouterLink: { props: ["to"], template: "<a><slot/></a>" }, WatchStateMenu: true } };
 it("uses server segment progress independently from physical file position", () => {
     const view = mount(ItemCard, {
         props: {
@@ -70,7 +74,10 @@ it("shows actual rewatch progress on physical recommendation cards", () => {
         expect.arrayContaining(["top-2", "right-2"]),
     );
     expect(view.get("watch-state-menu-stub").element.parentElement?.classList.contains("absolute")).toBe(true);
-    expect(view.get("a").attributes("aria-label")).toBe("Film · mediaDetail.watched");
+    const links = view.findAll("a");
+    expect(links[0].attributes("aria-label")).toBe("mediaDetail.resume · Film");
+    expect(links[1].attributes("aria-label")).toBe("Film · mediaDetail.watched");
+    expect(links[1].get("h3").text()).toBe("Film");
     view.unmount();
 });
 
@@ -82,4 +89,66 @@ it("keeps films black without an image request and uses landscape episode slots"
     const episode = mount(ItemCard, { props: { item: { id: 1, title: "Test", kind: "episode" } as never }, global });
     expect(episode.get(".bg-black").classes()).toContain("aspect-video");
     episode.unmount();
+});
+
+it("plays an episode at its segment position while its title links to details", () => {
+    const returnTo = "/library/1?page=3";
+    const view = mount(ItemCard, {
+        props: {
+            item: {
+                id: 32,
+                kind: "episode",
+                title: "Episode",
+                availability: "available",
+                playable_file_id: 8,
+                position_seconds: 1200,
+            } as never,
+            returnTo,
+        },
+        global,
+    });
+    const [poster, detail] = view.findAllComponents(global.stubs.RouterLink);
+    expect(poster.props("to")).toEqual({
+        name: "player",
+        params: { id: "8" },
+        query: { item: "32", position: "1200", returnTo },
+    });
+    expect(detail.props("to")).toEqual({ name: "item-detail", params: { id: "32" }, query: { returnTo } });
+    expect(detail.find("h3").exists()).toBe(true);
+    expect(poster.find("h3").exists()).toBe(false);
+    view.unmount();
+});
+
+it("keeps unavailable artwork linked to details without a play affordance", () => {
+    const view = mount(ItemCard, {
+        props: { item: { id: 12, kind: "movie", title: "Film", availability: "missing" } as never },
+        global,
+    });
+    expect(view.findComponent(global.stubs.RouterLink).props("to")).toMatchObject({ name: "item-detail" });
+    expect(view.find("svg").exists()).toBe(false);
+    view.unmount();
+});
+
+it.each(["ready", "unknown_order"])("resolves series playback on demand for %s", async (status) => {
+    const push = vi.fn();
+    vi.mocked(items.continuation)
+        .mockReset()
+        .mockResolvedValue({ status, item: { id: 32 }, media_file_id: 8, position_seconds: 123 } as never);
+    const view = mount(ItemCard, {
+        props: {
+            item: { id: 12, kind: "series", title: "Show", availability: "available" } as never,
+            returnTo: "/library/1",
+        },
+        global: { ...global, mocks: { $router: { push } } },
+    });
+    expect(items.continuation).not.toHaveBeenCalled();
+    await view.get("button").trigger("click");
+    await flushPromises();
+    expect(items.continuation).toHaveBeenCalledWith(12, "continue", expect.any(AbortSignal));
+    expect(push).toHaveBeenCalledWith(
+        status === "ready"
+            ? { name: "player", params: { id: "8" }, query: { item: "32", position: "123", returnTo: "/library/1" } }
+            : { name: "item-detail", params: { id: "12" }, query: { returnTo: "/library/1" } },
+    );
+    view.unmount();
 });

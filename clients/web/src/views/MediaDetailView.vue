@@ -113,7 +113,7 @@ onMounted(() => {
           alt=""
           width="1280"
           height="720"
-          class="absolute inset-0 h-full w-full object-cover opacity-50 blur-sm scale-105"
+          class="absolute inset-0 h-full w-full object-cover object-top origin-top opacity-50 blur-sm scale-105"
           @error="thumbnailFailed = true"
         />
         <div
