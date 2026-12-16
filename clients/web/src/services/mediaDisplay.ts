@@ -62,3 +62,28 @@ export function directorNames(credits: Record<string, unknown>[]): string[] {
     }
     return [...names];
 }
+
+export function formatDirectors(names: string[], locale: string): string {
+    // British English omits the serial comma. Keep other languages' native conjunctions.
+    const list = new Intl.ListFormat(locale.split("-")[0] === "en" ? "en-GB" : locale);
+    const groups = new Map<string, string[]>();
+    const entries: { name: string; given: string[] }[] = [];
+    for (const name of names) {
+        // TMDB supplies display names only. Require an exact shared surname after a single given name.
+        const match = name.match(/^([\p{Script=Latin}’'-]+) ([\p{Script=Latin}’' -]+)$/u);
+        if (!match) {
+            entries.push({ name, given: [] });
+            continue;
+        }
+        const [, given, surname] = match;
+        const group = groups.get(surname);
+        if (group) {
+            group.push(given);
+        } else {
+            const firstNames = [given];
+            groups.set(surname, firstNames);
+            entries.push({ name: surname, given: firstNames });
+        }
+    }
+    return list.format(entries.map(({ name, given }) => (given.length ? `${list.format(given)} ${name}` : name)));
+}

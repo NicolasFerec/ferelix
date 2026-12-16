@@ -211,3 +211,17 @@ it("shows the TMDB logo and rounded score only for rated titles", async () => {
     await flushPromises();
     expect(view.find('img[alt="TMDB"]').exists()).toBe(false);
 });
+
+it("places the score between runtime and comma-separated genres", async () => {
+    vi.mocked(items.get).mockResolvedValueOnce({
+        ...series,
+        kind: "movie",
+        duration_seconds: 8160,
+        tmdb_score: 8.267,
+        genres: [{ name: "Action" }, {}, { name: "Science-Fiction" }],
+    } as never);
+    const { view } = await open();
+    const score = view.get('img[alt="TMDB"]').element.parentElement;
+    expect(score?.previousElementSibling?.textContent).toBe("mediaDetail.duration.hoursMinutes");
+    expect(score?.nextElementSibling?.textContent).toBe("Action, Science-Fiction");
+});

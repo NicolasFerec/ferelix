@@ -14,7 +14,7 @@ import WatchlistButton from "@/components/WatchlistButton.vue";
 import WatchStateMenu from "@/components/WatchStateMenu.vue";
 import { useUser } from "@/composables/useUser";
 import { safeReturnTo } from "@/services/authNavigation";
-import { directorNames, formatReleaseDate } from "@/services/mediaDisplay";
+import { directorNames, formatDirectors, formatReleaseDate } from "@/services/mediaDisplay";
 
 import WatchedBadge from "@/components/WatchedBadge.vue";
 import PosterOverlay from "@/components/PosterOverlay.vue";
@@ -50,7 +50,7 @@ const page=computed(()=>Math.max(1,Math.min(1000000,Math.floor(Number(route.quer
 const backLocation=computed(()=>route.query.returnTo ? safeReturnTo(route.query.returnTo) : item.value?.parent_id ? `/items/${item.value.parent_id}` : "/");
 const poster=computed(()=>items.artworkUrl(item.value?.poster_url));
 const backdrop=computed(()=>items.artworkUrl(item.value?.backdrop_url));
-const directors = computed(() => item.value?.kind === "movie" ? directorNames(item.value.credits) : []);
+const directors = computed(() => item.value?.kind === "movie" ? formatDirectors(directorNames(item.value.credits), locale.value) : "");
 const ratingLabel = computed(() => {
   const media = item.value;
   if (!media?.age_rating) return "";
@@ -92,7 +92,9 @@ const playLabel = computed(() => t(playable.value?.resume_active ? "mediaDetail.
 const playLocation=computed(()=>({name:"player",params:{id:String(playable.value?.playable_file_id)},query:{...tracks.value,item:String(playable.value?.id),position:String(continuation.value?.status === "ready" ? continuation.value.position_seconds : playable.value?.position_seconds ?? 0),returnTo:route.fullPath}}));
 const childrenParent=computed(()=>item.value?.kind === "series" ? selectedSeason.value : item.value?.kind === "season" ? item.value.id : null);
 const hasChildren=computed(()=>item.value && ["series","season","collection"].includes(item.value.kind));
-function label(value:Record<string,unknown>){return typeof value.name==="string" ? value.name : "";}
+const genres = computed(() => item.value?.genres
+  .map(genre => typeof genre.name === "string" ? genre.name.trim() : "")
+  .filter(Boolean).join(", "));
 async function selectSeasonFromQuery(signal:AbortSignal){
   const selection=++seasonSelectionRevision;
   const parent=item.value?.id;
@@ -188,15 +190,18 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                 <p v-if="item.kind !== 'movie'" class="text-xs uppercase tracking-widest text-muted">{{ $t(`items.kind.${item.kind}`) }}<span v-if="item.kind==='episode'"> · {{ $t('items.episodeNumber',{season:item.season_number ?? '?',episode:item.episode_number ?? '?'}) }}</span></p>
                 <header>
                   <h1 class="page-heading">{{ item.title }}</h1>
-                  <p v-if="directors.length" class="mt-1 text-sm text-muted">{{ $t('metadata.directedBy', { names: directors.join(', ') }) }}</p>
+                  <p v-if="directors" class="mt-1 text-sm text-muted">{{ $t('metadata.directedBy', { names: directors }) }}</p>
                 </header>
                 <div class="flex flex-wrap items-center gap-3 text-sm text-muted">
                   <span v-if="item.age_rating" :title="ratingLabel" :aria-label="ratingLabel" class="rounded-sm border border-white/20 bg-black/50 px-1.5 py-0.5 text-xs font-semibold text-white">{{ item.age_rating }}</span>
-                  <time v-if="item.kind==='episode' && item.release_date" :datetime="item.release_date">{{ formatReleaseDate(item.release_date,locale) }}</time><span v-else-if="item.year">{{ item.year }}</span><span v-if="runtime">{{ runtime }}</span><span v-for="genre in item.genres" :key="label(genre)">{{ label(genre) }}</span>
+                  <time v-if="item.kind==='episode' && item.release_date" :datetime="item.release_date">{{ formatReleaseDate(item.release_date,locale) }}</time>
+                  <span v-else-if="item.year">{{ item.year }}</span>
+                  <span v-if="runtime">{{ runtime }}</span>
                   <span v-if="item.tmdb_score" class="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold text-white">
                     <img src="/tmdb-compact.svg" alt="TMDB" width="32" height="14" class="h-auto w-8" />
                     <span>{{ item.tmdb_score.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }}<span class="text-xs font-normal text-muted">/10</span></span>
                   </span>
+                  <span v-if="genres">{{ genres }}</span>
                 </div>
                 <p v-if="item.tagline" class="text-base italic text-gray-300">{{ item.tagline }}</p>
                 <div class="flex flex-wrap items-start gap-3">
