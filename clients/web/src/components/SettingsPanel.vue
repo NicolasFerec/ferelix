@@ -7,6 +7,7 @@ import {
   type SettingsUpdate,
   settings as settingsApi,
 } from "@/api/client";
+import ImageStorage from "./ImageStorage.vue";
 import { useToast } from "@/composables/useToast";
 
 const { t } = useI18n();
@@ -240,6 +241,8 @@ onMounted(() => {
           </div>
         </div>
       </div>
+
+      <ImageStorage />
 
       <!-- Database Cleanup Settings -->
       <div class="surface-panel p-5 sm:p-6">

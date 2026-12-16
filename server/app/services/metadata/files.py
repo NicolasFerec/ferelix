@@ -11,6 +11,8 @@ from typing import Any
 
 from PIL import Image, ImageOps
 
+from app.services.image_cache import reuse_image
+
 from .types import LOCKABLE_FIELDS, MetadataProposal, parse_date
 
 _NFO_FIELDS = {
@@ -221,6 +223,6 @@ def store_artwork(payload: bytes, episode: bool = False) -> tuple[str, str]:
     digest = hashlib.sha256(content).hexdigest()
     relative = f"artwork/{digest[:2]}/{digest}.webp"
     path = artwork_path(relative)
-    if not path.exists():
+    if not reuse_image(path):
         atomic_write(path, content)
     return relative, digest

@@ -1,16 +1,19 @@
 """LibraryPath model and schema."""
 
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import Boolean, DateTime, String, func
+from sqlalchemy import Boolean, DateTime, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
 
 if TYPE_CHECKING:
     from .recommendation_row import RecommendationRow
+
+
+RefreshDays = Literal[-1, 0, 1, 7, 30, 90]
 
 
 class Library(Base):
@@ -25,6 +28,8 @@ class Library(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     metadata_locale: Mapped[str] = mapped_column(String, default="fr-FR", server_default="fr-FR")
     metadata_profile: Mapped[str] = mapped_column(String, default="standard", server_default="standard")
+    compact_stills: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    metadata_refresh_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     metadata_export_nfo: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
 
@@ -47,6 +52,8 @@ class LibrarySchema(BaseModel):
     enabled: bool = True
     metadata_locale: str = "fr-FR"
     metadata_profile: str = "standard"
+    compact_stills: bool = False
+    metadata_refresh_days: RefreshDays = 0
     metadata_export_nfo: bool = False
     created_at: datetime
     last_scan_at: datetime | None = None
@@ -61,6 +68,8 @@ class LibraryCreate(BaseModel):
     enabled: bool = True
     metadata_locale: str = Field(default="fr-FR", pattern=r"^[a-z]{2,3}(?:-[A-Z]{2})?$")
     metadata_profile: str = Field(default="standard", pattern=r"^(standard|anime)$")
+    compact_stills: bool = False
+    metadata_refresh_days: RefreshDays = 0
     metadata_export_nfo: bool = False
 
 
@@ -73,4 +82,6 @@ class LibraryUpdate(BaseModel):
     enabled: bool | None = None
     metadata_locale: str | None = Field(default=None, pattern=r"^[a-z]{2,3}(?:-[A-Z]{2})?$")
     metadata_profile: str | None = Field(default=None, pattern=r"^(standard|anime)$")
+    compact_stills: bool | None = None
+    metadata_refresh_days: RefreshDays | None = None
     metadata_export_nfo: bool | None = None

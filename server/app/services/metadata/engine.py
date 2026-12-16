@@ -32,7 +32,10 @@ from .types import (
 )
 
 logger = logging.getLogger(__name__)
-_worker = asyncio.Lock()
+_claim_lock = asyncio.Lock()
+_write_lock = asyncio.Lock()
+_active: set[int] = set()
+_NETWORK_WORKERS = 4
 
 
 async def search_metadata(
@@ -120,6 +123,7 @@ class ClaimedMetadata:
     absolute_numbers: list[int]
     mode: str
     recursive: bool | None
+    manual: bool = False
 
 
 async def _claim(session_factory: Any) -> ClaimedMetadata | None:
@@ -131,6 +135,12 @@ async def _claim(session_factory: Any) -> ClaimedMetadata | None:
         # Compare just the two queue heads. OR + ORDER BY sorts the entire backlog on SQLite.
         order = (MetadataJob.manual.desc(), MetadataJob.next_attempt_at, MetadataJob.id)
         head = select(MetadataJob.id).order_by(*order).limit(1).correlate(None)
+        if _active:
+            # A movie can also merge its entire collection. Reserve the shared root.
+            busy = select(MediaItem.id).where(
+                or_(MediaItem.id.in_(_active), MediaItem.series_id.in_(_active), MediaItem.collection_id.in_(_active))
+            )
+            head = head.where(MetadataJob.item_id.not_in(busy))
         candidates = [head.where(condition).scalar_subquery() for condition in (pending, expired)]
         job = await session.scalar(select(MetadataJob).where(MetadataJob.id.in_(candidates)).order_by(*order).limit(1))
         if job is None:
@@ -185,7 +195,7 @@ async def _claim(session_factory: Any) -> ClaimedMetadata | None:
                     absolute_numbers.append(child.provider_data["absolute_number"])
         await session.commit()
         return ClaimedMetadata(
-            job.id, item, source, library, path, child_files, absolute_numbers, job.mode, job.recursive
+            job.id, item, source, library, path, child_files, absolute_numbers, job.mode, job.recursive, job.manual
         )
 
 
@@ -193,53 +203,65 @@ async def process_metadata_jobs(
     limit: int = 1, session_factory: Any = async_session_maker, http: CachedHTTP | None = None
 ) -> int:
     """Process bounded durable jobs; safe to schedule repeatedly in the single API worker."""
-    if _worker.locked():
-        return 0
     completed = 0
-    async with _worker:
-        for _ in range(min(max(limit, 0), 10)):
-            claimed = await _claim(session_factory)
+    for _ in range(min(max(limit, 0), 10)):
+        async with _claim_lock:
+            if len(_active) >= _NETWORK_WORKERS:
+                break
+            async with _write_lock:
+                claimed = await _claim(session_factory)
             if not claimed:
                 break
-            job_id, item, library = claimed.id, claimed.item, claimed.library
-            try:
-                if claimed.mode == "export":
-                    await _finish_export(job_id, item, session_factory, recursive=claimed.recursive is not False)
-                    completed += 1
-                    continue
-                async with asyncio.timeout(120):
-                    proposal = await _fetch_claimed(claimed, http or CachedHTTP(session_factory), session_factory)
-                    proposal.artwork = {
-                        role: source
-                        for role, source in proposal.artwork.items()
-                        if not item.locked and role not in (item.locked_fields or [])
-                    }
-                try:
-                    async with asyncio.timeout(60):
-                        assets = await _prepare_artwork(proposal, claimed.path, http or CachedHTTP(session_factory))
-                except TimeoutError:
-                    proposal.artwork_errors.append("Artwork download deadline reached; remaining images will retry")
-                    assets = proposal.prepared_artwork
-                await _apply_downloaded(session_factory, job_id, item, library, proposal, assets, source=claimed.source)
-                if library and library.metadata_export_nfo:
-                    if proposal.artwork_errors:
-                        await export_metadata_nfo(item.id, session_factory, recursive=claimed.recursive is not False)
-                    else:
-                        await _finish_export(job_id, item, session_factory, recursive=claimed.recursive is not False)
-                completed += int(not proposal.artwork_errors)
-            except (
-                ProviderUnavailable,
-                IdentificationRequired,
-                MetadataConflict,
-                ValueError,
-                OSError,
-                TimeoutError,
-            ) as error:
-                await _record_failure(session_factory, job_id, item, error)
-            except Exception as error:
-                logger.exception("Unexpected metadata processing failure for job %s", job_id)
-                await _record_failure(session_factory, job_id, item, error)
+            scope = claimed.item.series_id or claimed.item.collection_id or claimed.item.id
+            _active.add(scope)
+        try:
+            completed += await _process_claim(claimed, session_factory, http)
+        finally:
+            _active.discard(scope)
     return completed
+
+
+async def _process_claim(claimed: ClaimedMetadata, session_factory: Any, http: CachedHTTP | None) -> int:
+    client = http or CachedHTTP(session_factory, fresh=claimed.manual)
+    job_id, item, library = claimed.id, claimed.item, claimed.library
+    try:
+        if claimed.mode == "export":
+            await _finish_export(job_id, item, session_factory, recursive=claimed.recursive is not False)
+            return 1
+        async with asyncio.timeout(120):
+            proposal = await _fetch_claimed(claimed, client, session_factory)
+            proposal.artwork = {
+                role: source
+                for role, source in proposal.artwork.items()
+                if not item.locked and role not in (item.locked_fields or [])
+            }
+        try:
+            async with asyncio.timeout(60):
+                assets = await _prepare_artwork(proposal, claimed.path, client)
+        except TimeoutError:
+            proposal.artwork_errors.append("Artwork download deadline reached; remaining images will retry")
+            assets = proposal.prepared_artwork
+        async with _write_lock:
+            await _apply_downloaded(session_factory, job_id, item, library, proposal, assets, source=claimed.source)
+        if library and library.metadata_export_nfo:
+            if proposal.artwork_errors:
+                await export_metadata_nfo(item.id, session_factory, recursive=claimed.recursive is not False)
+            else:
+                await _finish_export(job_id, item, session_factory, recursive=claimed.recursive is not False)
+        return int(not proposal.artwork_errors)
+    except (
+        ProviderUnavailable,
+        IdentificationRequired,
+        MetadataConflict,
+        ValueError,
+        OSError,
+        TimeoutError,
+    ) as error:
+        await _record_failure(session_factory, job_id, item, error)
+    except Exception as error:
+        logger.exception("Unexpected metadata processing failure for job %s", job_id)
+        await _record_failure(session_factory, job_id, item, error)
+    return 0
 
 
 async def _fetch_collection_members(
@@ -475,6 +497,20 @@ async def _record_failure(session_factory: Any, job_id: int, snapshot: MediaItem
         job = await session.get(MetadataJob, job_id)
         item = await session.get(MediaItem, snapshot.id)
         if not job:
+            return
+        # On first import the common collection may only become known after
+        # both downloads started. Retry under its scope, unless superseded.
+        if (
+            isinstance(error, MetadataConflict)
+            and item is not None
+            and item.kind == "movie"
+            and item.generation == snapshot.generation
+            and snapshot.collection_id is None
+            and item.collection_id is not None
+        ):
+            job.status, job.next_attempt_at, job.lease_until = "pending", utcnow(), None
+            job.attempts = max(0, job.attempts - 1)
+            await session.commit()
             return
         stale = isinstance(error, MetadataConflict) or item is None or item.generation != snapshot.generation
         if not stale and isinstance(error, ProviderPaused):

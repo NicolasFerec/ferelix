@@ -2,6 +2,8 @@
 
 import asyncio
 import re
+from collections import defaultdict
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -9,7 +11,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import async_session_maker
-from app.models import Library, MediaFile, MediaItem, MediaItemFile, MediaView, UserItemState
+from app.models import Library, MediaFile, MediaItem, MediaItemFile, MediaView, MetadataJob, UserItemState
 from app.services.metadata import enqueue_metadata
 
 _discovery_lock = asyncio.Lock()
@@ -32,19 +34,69 @@ def parse_name(value: str) -> tuple[str, int | None, dict[str, str]]:
     return title or value, int(year[1]) if year else None, provider_ids
 
 
+@dataclass
+class _DiscoveryBatch:
+    files: list[MediaFile]
+    views: dict[int, list[MediaView]] = field(default_factory=lambda: defaultdict(list))
+    series: dict[tuple, MediaItem] = field(default_factory=dict)
+    children: dict[tuple[int, str], dict[tuple, list[MediaItem]]] = field(default_factory=dict)
+
+    movie_titles: set[str] | None = None
+
+    async def unseen_movie(self, session: AsyncSession, title: str) -> bool:
+        # Only skip identity resolution when the existing SQL predicate cannot match.
+        if self.movie_titles is None:
+            names = [parse_name(Path(f.file_path).stem)[0].lower() for f in self.files]
+            fields = (
+                func.lower(MediaItem.title),
+                func.lower(MediaItem.original_title),
+                func.lower(MediaItem.provider_data["discovery"]["title"].as_string()),
+            )
+            rows = await session.execute(
+                select(*fields).where(MediaItem.kind == "movie", or_(*(field.in_(names) for field in fields)))
+            )
+            self.movie_titles = {name for row in rows for name in row if name}
+        fresh = title.lower() not in self.movie_titles
+        self.movie_titles.add(title.lower())
+        return fresh
+
+    async def siblings(self, session: AsyncSession, parent: MediaItem, kind: str) -> dict[tuple, list[MediaItem]]:
+        key = (parent.id, kind)
+        if key not in self.children:
+            index: dict[tuple, list[MediaItem]] = defaultdict(list)
+            for child in await session.scalars(
+                select(MediaItem).where(
+                    MediaItem.parent_id == parent.id,
+                    MediaItem.kind == kind,
+                    MediaItem.metadata_library_id == parent.metadata_library_id,
+                )
+            ):
+                index[child.season_number, child.episode_number].append(child)
+            self.children[key] = index
+        return self.children[key]
+
+
 async def _local_item(
     session: AsyncSession,
     library: Library,
     kind: str,
     title: str,
     *,
+    batch: _DiscoveryBatch | None = None,
     parent: MediaItem | None = None,
     series: MediaItem | None = None,
     season: int | None = None,
     episode: int | None = None,
     year: int | None = None,
+    available: datetime | None = None,
     provider_ids: dict[str, str] | None = None,
 ) -> tuple[MediaItem, bool]:
+    siblings = None
+    if batch and parent:
+        siblings = await batch.siblings(session, parent, kind)
+        matches = siblings[season, episode]
+        if len(matches) == 1:
+            return matches[0], False
     query = select(MediaItem).where(MediaItem.metadata_library_id == library.id, MediaItem.kind == kind)
     if kind in ("season", "episode"):
         query = query.where(
@@ -76,7 +128,12 @@ async def _local_item(
             if len(exact) == 1:
                 return exact[0], False
         query = query.where(title_match)
-    candidates = list(await session.scalars(query.order_by(MediaItem.id).limit(2)))
+    if siblings is not None:
+        candidates = siblings[season, episode]
+    elif batch and kind == "movie" and await batch.unseen_movie(session, title) and not provider_ids:
+        candidates = []
+    else:
+        candidates = list(await session.scalars(query.order_by(MediaItem.id).limit(2)))
     existing = candidates[0] if len(candidates) == 1 else None
     if existing:
         if provider_ids and "provider_ids" not in existing.locked_fields and not existing.locked:
@@ -88,6 +145,7 @@ async def _local_item(
     item = MediaItem(
         kind=kind,
         title=title,
+        first_available_at=available,
         metadata_library_id=library.id,
         metadata_locale=library.metadata_locale,
         parent_id=parent.id if parent else None,
@@ -99,12 +157,18 @@ async def _local_item(
     )
     session.add(item)
     await session.flush()
+    if siblings is not None:
+        siblings[season, episode].append(item)
     return item, True
 
 
-async def attach_file(session: AsyncSession, file: MediaFile, libraries: list[Library]) -> list[MediaItem]:  # ruff: ignore[complex-structure]
-    existing_ids = list(
-        await session.scalars(select(MediaItemFile.item_id).where(MediaItemFile.media_file_id == file.id))
+async def attach_file(  # ruff: ignore[complex-structure]
+    session: AsyncSession, file: MediaFile, libraries: list[Library], *, batch: _DiscoveryBatch | None = None
+) -> list[MediaItem]:
+    existing_ids = (
+        []
+        if batch
+        else list(await session.scalars(select(MediaItemFile.item_id).where(MediaItemFile.media_file_id == file.id)))
     )
     if existing_ids:
         return list(await session.scalars(select(MediaItem).where(MediaItem.id.in_(existing_ids))))
@@ -118,13 +182,24 @@ async def attach_file(session: AsyncSession, file: MediaFile, libraries: list[Li
         # Keep ambiguous ranges in the catalogue for manual association instead
         # of repeatedly starving the durable backlog with the same invalid file.
         match = None
+    available = file.created_at if file.deleted_at is None else None
     items: list[MediaItem] = []
     is_tv_library = library.library_type in {"show", "tv_show"}
+
+    async def find_series(title: str, year: int | None, identifiers: dict[str, str]) -> tuple[MediaItem, bool]:
+        key = (library.id, title, year, tuple(sorted(identifiers.items())))
+        if batch and key in batch.series:
+            return batch.series[key], False
+        result, created = await _local_item(session, library, "series", title, year=year, provider_ids=identifiers)
+        if batch:
+            batch.series[key] = result
+        return result, created
+
     if is_tv_library and match:
         relative = path.relative_to(Path(library.path))
         series_name = relative.parts[0] if len(relative.parts) > 1 else path.stem[: match.start()]
         title, year, identifiers = parse_name(series_name)
-        series, new = await _local_item(session, library, "series", title, year=year, provider_ids=identifiers)
+        series, new = await find_series(title, year, identifiers)
         if new:
             directory = Path(library.path) / relative.parts[0] if len(relative.parts) > 1 else Path(library.path)
             series.provider_data = {**series.provider_data, "directory": str(directory)}
@@ -133,7 +208,14 @@ async def attach_file(session: AsyncSession, file: MediaFile, libraries: list[Li
         season_number, first = int(match[1]), int(match[2])
         last = int(match[3]) if match[3] else first
         season, _ = await _local_item(
-            session, library, "season", f"Season {season_number}", parent=series, series=series, season=season_number
+            session,
+            library,
+            "season",
+            f"Season {season_number}",
+            batch=batch,
+            parent=series,
+            series=series,
+            season=season_number,
         )
         for number in range(first, last + 1):
             item, _ = await _local_item(
@@ -141,16 +223,18 @@ async def attach_file(session: AsyncSession, file: MediaFile, libraries: list[Li
                 library,
                 "episode",
                 f"{title} — S{season_number:02d}E{number:02d}",
+                batch=batch,
                 parent=season,
                 series=series,
                 season=season_number,
                 episode=number,
+                available=available,
             )
             items.append(item)
     elif is_tv_library:
         relative = path.relative_to(Path(library.path))
         title, year, identifiers = parse_name(relative.parts[0] if len(relative.parts) > 1 else library.name)
-        series, new = await _local_item(session, library, "series", title, year=year, provider_ids=identifiers)
+        series, new = await find_series(title, year, identifiers)
         if new:
             directory = Path(library.path) / relative.parts[0] if len(relative.parts) > 1 else Path(library.path)
             series.provider_data = {**series.provider_data, "directory": str(directory)}
@@ -160,6 +244,7 @@ async def attach_file(session: AsyncSession, file: MediaFile, libraries: list[Li
             parent_id=series.id,
             series_id=series.id,
             title=path.stem,
+            first_available_at=available,
             metadata_library_id=library.id,
             metadata_locale=library.metadata_locale,
             metadata_status="needs_identification",
@@ -172,9 +257,12 @@ async def attach_file(session: AsyncSession, file: MediaFile, libraries: list[Li
         items.append(item)
     else:
         title, year, identifiers = parse_name(path.stem)
-        item, new = await _local_item(session, library, "movie", title, year=year, provider_ids=identifiers)
+        item, new = await _local_item(
+            session, library, "movie", title, batch=batch, year=year, provider_ids=identifiers, available=available
+        )
         if new:
-            await enqueue_metadata(session, item)
+            # The row was just inserted in this transaction, so generation zero is unique.
+            session.add(MetadataJob(item_id=item.id, generation=item.generation))
         items.append(item)
     for position, item in enumerate(items):
         session.add(MediaItemFile(item_id=item.id, media_file_id=file.id, position=position))
@@ -183,7 +271,12 @@ async def attach_file(session: AsyncSession, file: MediaFile, libraries: list[Li
     await session.flush()
     if len(items) == 1:
         # Seed only unambiguous associations; keep physical positions untouched.
-        for old in await session.scalars(select(MediaView).where(MediaView.media_file_id == file.id)):
+        views = (
+            batch.views[file.id]
+            if batch
+            else await session.scalars(select(MediaView).where(MediaView.media_file_id == file.id))
+        )
+        for old in views:
             state = await session.get(UserItemState, (old.user_id, items[0].id))
             if state is None:
                 session.add(
@@ -225,7 +318,13 @@ async def discover_items(limit: int = 100, session_factory=async_session_maker) 
                 .limit(limit)
             )
         )
+        if not files:
+            return 0
+        batch = _DiscoveryBatch(files)
+        for view in await session.scalars(select(MediaView).where(MediaView.media_file_id.in_([f.id for f in files]))):
+            if view.media_file_id is not None:
+                batch.views[view.media_file_id].append(view)
         for file in files:
-            await attach_file(session, file, libraries)
+            await attach_file(session, file, libraries, batch=batch)
         await session.commit()
         return len(files)

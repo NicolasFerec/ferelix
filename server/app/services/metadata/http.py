@@ -125,8 +125,12 @@ async def paced_download(fetch: Callable[..., bytes], url: str, *args: Any) -> b
             retried = True
 
 
+_cache_writer = asyncio.Lock()
+
+
 class CachedHTTP:
-    def __init__(self, session_factory: Any = async_session_maker):
+    def __init__(self, session_factory: Any = async_session_maker, *, fresh: bool = False):
+        self.fresh = fresh
         self.sessions = session_factory
 
     async def cached(self, key: str, *, stale: bool = False) -> Any | None:
@@ -137,7 +141,7 @@ class CachedHTTP:
         return None
 
     async def put(self, key: str, provider: str, payload: Any, seconds: int) -> None:
-        async with self.sessions() as session:
+        async with _cache_writer, self.sessions() as session:
             await session.merge(
                 MetadataCache(
                     key=key,
@@ -156,10 +160,11 @@ class CachedHTTP:
         *,
         headers: dict[str, str] | None = None,
         days: int = 7,
+        version: str = "",
         maximum: int = 20_000_000,
     ) -> Any:
-        key = f"{provider}:{hashlib.sha256(url.encode()).hexdigest()}"
-        cached = await self.cached(key)
+        key = f"{provider}:{hashlib.sha256((url + version).encode()).hexdigest()}"
+        cached = None if self.fresh and provider == "tmdb" else await self.cached(key)
         if cached is not None:
             return cached
         raw = await paced_download(download, url, headers, maximum)

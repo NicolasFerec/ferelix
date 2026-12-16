@@ -11,7 +11,7 @@ from app.database import async_session_maker
 from app.models import Library, MediaItem, MetadataJob, PlaybackSession, PlaybackSessionStatus
 from app.services.item_discovery import discover_items
 from app.services.metadata import enqueue_metadata, process_metadata_jobs
-from app.services.metadata.engine import process_episode_images
+from app.services.metadata.engine import _NETWORK_WORKERS, process_episode_images
 from app.services.scan_workers import video_budget
 from app.services.thumbnails import fill_thumbnails
 
@@ -31,6 +31,7 @@ async def enqueue_due_metadata(limit: int = 20) -> int:
         # Ordered SQL cutoffs avoid repeatedly loading the first page of non-due items.
         count = MediaItem.provider_data["unmatched_count"].as_integer()
         cutoff = case(
+            *((Library.metadata_refresh_days == days, now - timedelta(days=days)) for days in (1, 7, 30, 90)),
             (
                 MediaItem.metadata_status == "needs_identification",
                 case(
@@ -61,6 +62,7 @@ async def enqueue_due_metadata(limit: int = 20) -> int:
                 .outerjoin(latest, latest.c.item_id == MediaItem.id)
                 .where(
                     Library.enabled.is_(True),
+                    Library.metadata_refresh_days != -1,
                     MediaItem.kind.in_(("movie", "series", "collection")),
                     MediaItem.locked.is_(False),
                     ~active,
@@ -107,13 +109,13 @@ async def _consume(operation: Callable[[], Awaitable[int]], idle: float) -> None
 
 
 def start_consumers() -> list[asyncio.Task[None]]:
-    # Keep one metadata writer, but never let a provider stall discovery or image processing.
+    # Independent slots accept manual work as soon as any request finishes.
     return [
         asyncio.create_task(_consume(operation, idle), name=operation.__name__)
         for operation, idle in [
             (check_playback, 5),
             (discover_items, 5),
-            (process_metadata_jobs, 1),
+            *[(process_metadata_jobs, 1)] * _NETWORK_WORKERS,
             (process_episode_images, 2),
             (fill_thumbnails, 10),
         ]

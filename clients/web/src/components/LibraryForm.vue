@@ -10,13 +10,13 @@ const modalFormId = useId();
 const props=defineProps<{library?:Library|null}>();
 const emit=defineEmits<{close:[];saved:[]}>();
 const {t}=useI18n();
-const defaults=():LibraryCreate=>({name:"",path:"",library_type:"movie",enabled:true,metadata_locale:"fr-FR",metadata_profile:"standard",metadata_export_nfo:false});
+const defaults=():LibraryCreate=>({name:"",path:"",library_type:"movie",enabled:true,metadata_locale:"fr-FR",metadata_profile:"standard",compact_stills:false,metadata_refresh_days:0,metadata_export_nfo:false});
 const form=ref<LibraryCreate>(defaults());
 const loading=ref(false);
 const error=ref("");
 const showBrowser=ref(false);
 watch(()=>props.library,library=>{
-  form.value=library ? {name:library.name,path:library.path,library_type:library.library_type,enabled:library.enabled,metadata_locale:library.metadata_locale,metadata_profile:library.metadata_profile,metadata_export_nfo:library.metadata_export_nfo} : defaults();
+  form.value=library ? {name:library.name,path:library.path,library_type:library.library_type,enabled:library.enabled,metadata_locale:library.metadata_locale,metadata_profile:library.metadata_profile,compact_stills:library.compact_stills ?? false,metadata_refresh_days:library.metadata_refresh_days ?? 0,metadata_export_nfo:library.metadata_export_nfo} : defaults();
   error.value="";
 },{immediate:true});
 async function handleSubmit(){
@@ -93,7 +93,21 @@ function handlePathSelect(path:string){form.value.path=path;showBrowser.value=fa
 
         <div class="space-y-2"><label for="metadata-locale" class="field-label">{{ $t('metadata.locale') }}</label><input id="metadata-locale" v-model="form.metadata_locale" class="field-input" required pattern="[a-z]{2,3}(-[A-Z]{2})?" placeholder="fr-FR" /><p class="text-xs text-muted">{{ $t('metadata.localeHelp') }}</p></div>
         <div class="space-y-2"><label for="metadata-profile" class="field-label">{{ $t('metadata.profile') }}</label><select id="metadata-profile" v-model="form.metadata_profile" class="field-input"><option value="standard">{{ $t('metadata.standard') }}</option><option value="anime">{{ $t('metadata.anime') }}</option></select></div>
+        <div class="space-y-2">
+          <label for="metadata-refresh" class="field-label">{{ t("metadata.refreshSchedule") }}</label>
+          <select id="metadata-refresh" v-model.number="form.metadata_refresh_days" class="field-input" aria-describedby="refresh-hint">
+            <option :value="0">{{ t("metadata.adaptive") }}</option>
+            <option v-for="days in [1, 7, 30, 90]" :key="days" :value="days">{{ t("metadata.intervalDays", days) }}</option>
+            <option :value="-1">{{ t("metadata.manualOnly") }}</option>
+          </select>
+          <p id="refresh-hint" class="text-xs text-muted">{{ t(form.metadata_refresh_days === 0 ? "metadata.adaptiveHelp" : "metadata.refreshHelp") }}</p>
+        </div>
         <label class="flex items-start gap-3 text-sm leading-5"><input v-model="form.metadata_export_nfo" type="checkbox" class="mt-1 size-4 accent-primary-500" /><span>{{ $t('metadata.exportNfo') }}</span></label>
+
+        <label v-if="form.library_type === 'tv_show' || form.library_type === 'show'" class="flex items-start gap-3 text-sm leading-5">
+          <input id="compact-stills" v-model="form.compact_stills" type="checkbox" class="mt-1 size-4 accent-primary-500" />
+          <span>{{ t("metadata.compactStills") }}<span class="block text-xs text-muted">{{ t("metadata.compactHelp") }}</span></span>
+        </label>
 
         <!-- Enabled -->
         <div class="flex items-center">

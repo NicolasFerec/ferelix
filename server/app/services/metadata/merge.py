@@ -1,5 +1,6 @@
 """Lock-aware provider merges and identity-preserving catalogue reconciliation."""
 
+import asyncio
 import hashlib
 import json
 from datetime import UTC, datetime
@@ -11,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.metadata import Artwork, EpisodeArtworkJob, MediaItem, MediaItemFile, UserItemState
 from app.models.playback_session import PlaybackSession
 
+from .files import artwork_path
 from .types import EDITABLE_FIELDS, IdentificationRequired, MetadataConflict, MetadataProposal
 
 
@@ -65,6 +67,8 @@ async def _save_proposal(
     mode: str = "unlocked",
     *,
     manual: bool = False,
+    existing_still: str | None = None,
+    pending_still: EpisodeArtworkJob | None = None,
 ) -> None:
     values = merge_proposal(item, proposal, mode)
     if item.locked and item.kind in {"series", "season", "collection"} and "order" not in (item.locked_fields or []):
@@ -76,16 +80,27 @@ async def _save_proposal(
         }
     if not values:
         return
-    result = await session.execute(
-        update(MediaItem)
-        .where(MediaItem.id == item.id, MediaItem.generation == generation, MediaItem.revision == revision)
-        .values(**values)
-        .returning(MediaItem.id)
-        .execution_options(synchronize_session=False)
-    )
-    if result.scalar_one_or_none() is None:
-        raise MetadataConflict("Discarded metadata fetched before an administrator change")
-    await session.refresh(item)
+    # Compare effective values, including locks and provenance. The hash alone
+    # cannot distinguish changes in authority over an otherwise identical field.
+    changed = any(getattr(item, name) != value for name, value in values.items() if name != "revision")
+    if changed:
+        result = await session.execute(
+            update(MediaItem)
+            .where(MediaItem.id == item.id, MediaItem.generation == generation, MediaItem.revision == revision)
+            .values(**values)
+            .returning(MediaItem.id)
+            .execution_options(synchronize_session=False)
+        )
+        if result.scalar_one_or_none() is None:
+            raise MetadataConflict("Discarded metadata fetched before an administrator change")
+        await session.refresh(item)
+    elif item.generation != generation or item.revision != revision:
+        raise MetadataConflict("Item changed during metadata refresh")
+    if existing_still and (existing_still == proposal.deferred_still or mode == "missing"):
+        # A no-op keeps the revision, so explicitly revoke an older download's claim.
+        if pending_still and pending_still.mode != "export":
+            await session.delete(pending_still)
+        return
     if proposal.deferred_still and not item.locked and "backdrop" not in item.locked_fields:
         await session.merge(
             EpisodeArtworkJob(
@@ -115,6 +130,19 @@ async def _save_children(
     if "order" in (parent.locked_fields or []):
         return
     existing = list(await session.scalars(select(MediaItem).where(MediaItem.parent_id == parent.id)))
+    stills: dict[int, tuple[str, EpisodeArtworkJob | None]] = {}
+    if existing and any(child.deferred_still for child in proposal.children):
+        rows = (
+            await session.execute(
+                select(Artwork.item_id, Artwork.source, Artwork.path, EpisodeArtworkJob)
+                .join(MediaItem, MediaItem.id == Artwork.item_id)
+                .outerjoin(EpisodeArtworkJob, EpisodeArtworkJob.item_id == Artwork.item_id)
+                .where(MediaItem.parent_id == parent.id, Artwork.role == "backdrop")
+            )
+        ).all()
+        stills = await asyncio.to_thread(
+            lambda: {key: (source, pending) for key, source, path, pending in rows if artwork_path(path).is_file()}
+        )
     for child in proposal.children:
         identifiers = child.fields.get("provider_ids", {})
         match = next(
@@ -159,7 +187,18 @@ async def _save_children(
             session.add(match)
             await session.flush()
             existing.append(match)
-        await _save_proposal(session, match, child, match.generation, match.revision, mode, manual=manual)
+        still, pending = stills.get(match.id, (None, None))
+        await _save_proposal(
+            session,
+            match,
+            child,
+            match.generation,
+            match.revision,
+            mode,
+            manual=manual,
+            existing_still=still,
+            pending_still=pending,
+        )
         await _save_artwork(session, match, child.prepared_artwork, mode)
         if child.children:
             await _save_children(session, match, child, series_id, mode, placeholders, placements, manual=manual)
