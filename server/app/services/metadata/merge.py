@@ -9,7 +9,15 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.metadata import Artwork, EpisodeArtworkJob, MediaItem, MediaItemFile, UserItemState
+from app.models.metadata import (
+    Artwork,
+    EpisodeArtworkJob,
+    ItemRating,
+    MediaItem,
+    MediaItemFile,
+    ReaderTastes,
+    UserItemState,
+)
 from app.models.playback_session import PlaybackSession
 from app.services.collections import transfer_memberships
 
@@ -407,6 +415,7 @@ async def _merge_collection_movie(session: AsyncSession, movie: MediaItem, dupli
                 art.source,
             )
 
+    await _merge_movie_ratings(session, movie.id, duplicate.id)
     await _merge_movie_watch_state(session, movie.id, duplicate.id)
     await session.execute(
         update(PlaybackSession)
@@ -416,6 +425,31 @@ async def _merge_collection_movie(session: AsyncSession, movie: MediaItem, dupli
     await session.flush()
     await session.delete(duplicate)
     await session.flush()
+
+
+async def _merge_movie_ratings(session: AsyncSession, movie_id: int, duplicate_id: int) -> None:
+    """Keep the latest rating per viewer, preferring the survivor on a tie."""
+    ratings = list(await session.scalars(select(ItemRating).where(ItemRating.item_id.in_((movie_id, duplicate_id)))))
+    retained = {row.user_id: row for row in ratings if row.item_id == movie_id}
+    affected = []
+    for row in ratings:
+        if row.item_id != duplicate_id:
+            continue
+        affected.append(row.user_id)
+        current = retained.get(row.user_id)
+        if current is None:
+            row.item_id = movie_id
+        else:
+            if row.updated_at > current.updated_at:
+                current.stars = row.stars
+                current.favorite_hidden = row.favorite_hidden
+                current.updated_at = row.updated_at
+            await session.delete(row)
+    if affected:
+        # An open favorites editor may still reference the old inferred favorite.
+        await session.execute(
+            update(ReaderTastes).where(ReaderTastes.user_id.in_(affected)).values(revision=ReaderTastes.revision + 1)
+        )
 
 
 async def _merge_movie_watch_state(session: AsyncSession, movie_id: int, duplicate_id: int) -> None:
