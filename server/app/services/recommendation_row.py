@@ -174,6 +174,7 @@ def apply_filter_criteria[*Ts](
     query = query.where(
         library_file_filter(library_path),
         MediaFile.deleted_at.is_(None),
+        MediaFile.trailer_for.is_(None),
     )
 
     # Apply where clauses if present

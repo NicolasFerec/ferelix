@@ -344,13 +344,14 @@ async def get_media_file(
             detail="Media file not found",
         )
 
-    view = await get_user_media_view(session, user.id, media_id)
+    view = await get_user_media_view(session, user.id, media_id) if media_file.trailer_for is None else None
     schema = media_file_with_user_view(media_file, view)
     schema.in_watchlist = bool(media_result and media_result[1])
     video = select_video_track(media_file)
     schema.default_video_stream_index = video.stream_index if video else None
     schema.default_audio_stream_index, schema.default_subtitle_stream_index = resolve_playback_tracks(media_file, user)
-    await enrich_file_cards(session, user.id, [schema])
+    if media_file.trailer_for is None:
+        await enrich_file_cards(session, user.id, [schema])
     return schema
 
 
@@ -560,7 +561,7 @@ async def get_library_rows(
 
 async def require_media_file(session: AsyncSession, media_id: int) -> MediaFile:
     media_file = await session.get(MediaFile, media_id)
-    if not media_file or media_file.deleted_at is not None:
+    if not media_file or media_file.deleted_at is not None or media_file.trailer_for is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media file not found")
     return media_file
 

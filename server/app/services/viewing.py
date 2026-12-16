@@ -135,6 +135,14 @@ async def _logical_progress(
 
 async def record_playback_progress(session: AsyncSession, playback: PlaybackSession) -> bool:
     """Persist progress only while the session's manual-state revision is current."""
+    if playback.file_state_revision is None and await session.scalar(
+        select(MediaFile.trailer_for.is_not(None)).where(MediaFile.id == playback.media_file_id)
+    ):
+        return False
+    return await _record_tracked_progress(session, playback)
+
+
+async def _record_tracked_progress(session: AsyncSession, playback: PlaybackSession) -> bool:
     view = await get_or_create_media_view(session, playback.user_id, playback.media_file_id)
     file_revision = playback.file_state_revision
     if file_revision is None:

@@ -17,6 +17,7 @@ class MediaFile(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     file_path: Mapped[str] = mapped_column(String, index=True, unique=True)
+    trailer_for: Mapped[str | None] = mapped_column(String, index=True)
     file_name: Mapped[str] = mapped_column(String)
     file_size: Mapped[int] = mapped_column(Integer)
     file_extension: Mapped[str] = mapped_column(String)

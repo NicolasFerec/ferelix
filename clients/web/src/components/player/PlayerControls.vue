@@ -10,8 +10,9 @@ import {
   type SubtitleTrackOption,
 } from "@/services/playerUi";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   visible: boolean;
+  external?: boolean;
   isPlaying: boolean;
   displayCurrentTime: number;
   duration: number;
@@ -22,17 +23,21 @@ const props = defineProps<{
   hoverTime: number | null;
   hoverPercent: number;
   bufferedPercentages: BufferedPercentage[];
-  audioTracks: AudioTrackOption[];
-  subtitleTracks: SubtitleTrackOption[];
-  availableResolutions: ResolutionOption[];
-  selectedAudioTrack: AudioTrackOption | null;
-  selectedSubtitleTrack: SubtitleTrackOption | null;
-  selectedResolution: ResolutionOption | null;
-  selectedResolutionLabel: string;
-  showAudioMenu: boolean;
-  showSubtitleMenu: boolean;
-  showResolutionMenu: boolean;
-}>();
+  audioTracks?: AudioTrackOption[];
+  subtitleTracks?: SubtitleTrackOption[];
+  availableResolutions?: ResolutionOption[];
+  selectedAudioTrack?: AudioTrackOption | null;
+  selectedSubtitleTrack?: SubtitleTrackOption | null;
+  selectedResolution?: ResolutionOption | null;
+  selectedResolutionLabel?: string;
+  showAudioMenu?: boolean;
+  showSubtitleMenu?: boolean;
+  showResolutionMenu?: boolean;
+}>(), {
+  audioTracks: () => [],
+  subtitleTracks: () => [],
+  availableResolutions: () => [],
+});
 
 const emit = defineEmits<{
   "toggle-play": [];
@@ -77,7 +82,8 @@ function onProgressHover(event: MouseEvent) {
 <template>
   <div
     v-show="visible"
-    class="controls-overlay absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent flex flex-col justify-end transition-opacity duration-300"
+    class="controls-overlay flex flex-col justify-end transition-opacity duration-300"
+    :class="external ? 'pt-4 bg-black' : 'absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent'"
   >
     <div class="progress-container px-4 mb-2">
       <div
@@ -156,6 +162,7 @@ function onProgressHover(event: MouseEvent) {
         />
       </div>
 
+      <template v-if="!external">
       <div class="relative z-50">
         <button type="button"
           class="text-white hover:text-primary-400 transition-colors px-3 py-1 text-sm"
@@ -252,6 +259,8 @@ function onProgressHover(event: MouseEvent) {
         </svg>
       </button>
 
+      </template>
+      <slot name="actions" />
       <button type="button"
         class="text-white hover:text-primary-400 transition-colors ml-auto"
         :aria-label="isFullscreen ? $t('player.exit_fullscreen') : $t('player.fullscreen')"

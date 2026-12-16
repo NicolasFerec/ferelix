@@ -68,19 +68,15 @@ def _merge_tmdb_data(data: dict[str, Any], proposal: MetadataProposal, mode: str
                 data["tmdb_score"] = {"tmdb": tmdb_id, "value": proposal.tmdb_score}
             else:
                 data.pop("tmdb_score", None)
-    if proposal.trailer is not None and tmdb_id:
-        trailer = data.get("trailer", {})
+    if proposal.trailers is not None and tmdb_id:
+        previous = data.get("trailers", {})
         locale = proposal.fields.get("metadata_locale")
-        if (
-            mode != "missing"
-            or not trailer.get("language")
-            or trailer.get("tmdb") != tmdb_id
-            or trailer.get("locale") != locale
-        ):
-            if proposal.trailer:
-                data["trailer"] = {"tmdb": tmdb_id, "locale": locale, **proposal.trailer}
+        if mode != "missing" or previous.get("tmdb") != tmdb_id or previous.get("locale") != locale:
+            data.pop("trailer", None)
+            if proposal.trailers:
+                data["trailers"] = {"tmdb": tmdb_id, "locale": locale, "videos": proposal.trailers}
             else:
-                data.pop("trailer", None)
+                data.pop("trailers", None)
     if proposal.certifications is not None:
         key = f"{proposal.kind}_ratings"
         existing = data.get(key, {})

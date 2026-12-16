@@ -155,6 +155,8 @@ async def _local_item(
 async def attach_file(  # ruff: ignore[complex-structure]
     session: AsyncSession, file: MediaFile, libraries: list[Library], *, batch: _DiscoveryBatch | None = None
 ) -> list[MediaItem]:
+    if file.trailer_for is not None:
+        return []
     existing_ids = (
         []
         if batch
@@ -302,6 +304,7 @@ async def discover_items(limit: int = 100, session_factory=async_session_maker) 
                 select(MediaFile)
                 .where(
                     MediaFile.deleted_at.is_(None),
+                    MediaFile.trailer_for.is_(None),
                     select(Library.id)
                     .where(
                         func.substr(MediaFile.file_path, 1, func.length(func.rtrim(Library.path, "/")) + 1)

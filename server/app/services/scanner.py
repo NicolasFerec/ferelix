@@ -19,6 +19,7 @@ from app.models import AudioTrack, Library, MediaFile, SubtitleTrack, VideoTrack
 from app.services import activity
 from app.services.jobs import is_cancellation_requested, mark_job_cancelled, update_job_progress
 from app.services.library_paths import library_file_filter
+from app.services.local_trailers import trailer_targets
 from app.services.scan_workers import BACKGROUND_PREFIX, video_budget
 
 logger = logging.getLogger(__name__)
@@ -412,10 +413,13 @@ async def scan_library_path(
     if job_id:
         update_job_progress(job_id, files_total=len(entries), files_processed=0)
     seen = {str(p) for p, _, _ in entries}
+    trailers = await asyncio.to_thread(
+        trailer_targets, [p for p, _, _ in entries], path, library_path.library_type in {"show", "tv_show"}
+    )
     for batch in batched(entries, 500):
         if job_id and is_cancellation_requested(job_id):
             break
-        await _scan_batch(session, list(batch), stats, job_id)
+        await _scan_batch(session, list(batch), stats, job_id, trailers)
     stats.pop("processed", None)
     if job_id and is_cancellation_requested(job_id):
         stats.pop("io_error", None)
@@ -481,7 +485,11 @@ def _apply_probe(
 
 
 async def _scan_batch(
-    session: AsyncSession, entries: list[tuple[Path, str, str]], stats: dict[str, int | bool], job_id: str | None
+    session: AsyncSession,
+    entries: list[tuple[Path, str, str]],
+    stats: dict[str, int | bool],
+    job_id: str | None,
+    trailers: dict[Path, str],
 ) -> None:
     files = await asyncio.to_thread(_stat_batch, entries)
     if len(files) != len(entries):
@@ -500,7 +508,8 @@ async def _scan_batch(
         if row is None or row.scan_error or _has_file_changed(row, info, modified) or not _has_scanned_metadata(row):
             probes.append(path)
             continue
-        if row.deleted_at is not None or row.file_modified_at is None:
+        if row.deleted_at is not None or row.file_modified_at is None or row.trailer_for != trailers.get(path):
+            row.trailer_for = trailers.get(path)
             if row.deleted_at is not None:
                 stats["restored"] += 1
                 row.deleted_at = None
@@ -528,7 +537,9 @@ async def _scan_batch(
             )
             for task in done:
                 path, result = task.result()
-                rows.append(_apply_probe(path, files[path], existing.get(str(path)), result, stats))
+                probed = _apply_probe(path, files[path], existing.get(str(path)), result, stats)
+                probed[0].trailer_for = trailers.get(path)
+                rows.append(probed)
                 stats["processed"] = stats.get("processed", 0) + 1
                 if job_id:
                     update_job_progress(job_id, files_processed=int(stats["processed"]), current_file=str(path))

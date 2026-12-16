@@ -24,30 +24,36 @@ def supported(site: str, key: str) -> bool:
     return site in _HOSTS and re.fullmatch(_HOSTS[site][0], key) is not None
 
 
-def item_trailer(item: MediaItem) -> TrailerSchema | None:
-    data = (item.provider_data or {}).get("trailer") or {}
+def item_trailers(item: MediaItem) -> list[TrailerSchema]:
+    provider = item.provider_data or {}
+    data = provider.get("trailers") or provider.get("trailer") or {}
     tmdb_id = (item.provider_ids or {}).get("tmdb")
     if not tmdb_id or data.get("tmdb") != tmdb_id or data.get("locale") != item.metadata_locale:
-        return None
-    site, key = data.get("site"), data.get("key")
-    if not isinstance(site, str) or not isinstance(key, str) or not supported(site, key):
-        return None
-    _, link, embed = _HOSTS[site]
-    return TrailerSchema(
-        site=site,
-        language=data.get("language"),
-        url=link.format(key=key),
-        embed_url=embed.format(key=key) if embed else None,
-    )
+        return []
+    results = []
+    for video in data.get("videos", [data]):
+        site, key = video.get("site"), video.get("key")
+        if not isinstance(site, str) or not isinstance(key, str) or not supported(site, key):
+            continue
+        _, link, embed = _HOSTS[site]
+        results.append(
+            TrailerSchema(
+                site=site,
+                kind=video.get("kind", "Trailer"),
+                language=video.get("language"),
+                url=link.format(key=key),
+                embed_url=embed.format(key=key) if embed else None,
+            )
+        )
+    return results
 
 
-def select_trailer(rows: list[dict[str, Any]], locale: str) -> dict[str, str]:
-    """Keep only a host and validated video ID. An empty result clears a withdrawn trailer."""
+def select_trailers(rows: list[dict[str, Any]], locale: str) -> list[dict[str, str]]:
+    """Rank actual trailers first, then teasers. Only retain validated host IDs."""
     language, _, country = locale.partition("-")
-    best = {}
-    rank = ()
+    ranked = []
     for row in rows:
-        if not isinstance(row, dict) or row.get("type") != "Trailer":
+        if not isinstance(row, dict) or row.get("type") not in ("Trailer", "Teaser"):
             continue
         site, key = row.get("site"), row.get("key")
         if not isinstance(site, str) or not isinstance(key, str) or not supported(site, key):
@@ -56,12 +62,14 @@ def select_trailer(rows: list[dict[str, Any]], locale: str) -> dict[str, str]:
         if lang not in (language, "en"):
             continue
         priority = (
+            row["type"] == "Trailer",
             lang == language,
             bool(country) and row.get("iso_3166_1") == country,
             row.get("official") is True,
             str(row.get("published_at") or ""),
         )
-        if priority > rank:
-            best = {"site": site, "key": key, "language": lang}
-            rank = priority
-    return best
+        ranked.append((priority, {"site": site, "key": key, "language": lang, "kind": row["type"]}))
+    unique = {}
+    for _, video in sorted(ranked, key=lambda pair: pair[0], reverse=True):
+        unique.setdefault((video["site"], video["key"]), video)
+    return list(unique.values())

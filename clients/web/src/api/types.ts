@@ -2572,7 +2572,10 @@ export interface components {
              * @default pending
              */
             metadata_status: string;
-            trailer?: components["schemas"]["TrailerSchema"] | null;
+            /** Trailer */
+            trailer?: components["schemas"]["LocalTrailerSchema"] | components["schemas"]["TrailerSchema"] | null;
+            /** Trailers */
+            trailers?: (components["schemas"]["LocalTrailerSchema"] | components["schemas"]["TrailerSchema"])[];
             /** Age Rating */
             age_rating?: string | null;
             /** Tmdb Score */
@@ -2810,6 +2813,11 @@ export interface components {
             metadata_refresh_days?: (-1 | 0 | 1 | 7 | 30 | 90) | null;
             /** Metadata Export Nfo */
             metadata_export_nfo?: boolean | null;
+        };
+        /** LocalTrailerSchema */
+        LocalTrailerSchema: {
+            /** Media File Id */
+            media_file_id: number;
         };
         /**
          * LogLineSchema
@@ -3803,6 +3811,12 @@ export interface components {
         };
         /** TrailerSchema */
         TrailerSchema: {
+            /**
+             * Kind
+             * @default Trailer
+             * @enum {string}
+             */
+            kind: "Trailer" | "Teaser";
             /** Site */
             site: string;
             /** Language */

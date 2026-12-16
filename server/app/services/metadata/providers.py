@@ -16,7 +16,7 @@ from .credentials import tmdb_token
 from .files import parse_xml
 from .http import CachedHTTP, download
 from .portraits import portrait_source
-from .trailers import select_trailer
+from .trailers import select_trailers
 from .types import (
     IdentificationRequired,
     MatchCandidate,
@@ -302,7 +302,7 @@ def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataPropo
     result = MetadataProposal(kind)
     videos = data.get("videos")
     if kind in ("movie", "series") and isinstance(videos, dict) and isinstance(videos.get("results"), list):
-        result.trailer = select_trailer(videos["results"], locale)
+        result.trailers = select_trailers(videos["results"], locale)
     if kind in ("movie", "series") and type(data.get("vote_count")) is int:
         score = data.get("vote_average")
         if data["vote_count"] == 0:

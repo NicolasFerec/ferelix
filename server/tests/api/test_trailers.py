@@ -5,7 +5,7 @@ import pytest
 from app.models import MediaItem
 from app.services.metadata.merge import merge_proposal
 from app.services.metadata.providers import TMDB
-from app.services.metadata.trailers import select_trailer
+from app.services.metadata.trailers import select_trailers
 
 EN = {"type": "Trailer", "site": "YouTube", "key": "FVI84Dfx2-I", "iso_639_1": "en", "official": True}
 FR = {**EN, "iso_639_1": "fr", "iso_3166_1": "FR", "key": "8xx91zoASLY"}
@@ -14,12 +14,13 @@ CA = {**FR, "iso_3166_1": "CA", "site": "Vimeo", "key": "123456789"}
 
 def test_trailer_region_language_and_safe_fallback():
     videos = [EN, FR, CA]
-    assert select_trailer(videos, "fr-CA")["key"] == CA["key"]
-    assert select_trailer(videos, "fr-FR")["key"] == FR["key"]
-    assert select_trailer([EN, FR], "fr-CA")["key"] == FR["key"]
-    assert select_trailer(videos, "es-ES")["key"] == EN["key"]
+    assert select_trailers(videos, "fr-CA")[0]["key"] == CA["key"]
+    assert select_trailers(videos, "fr-FR")[0]["key"] == FR["key"]
+    assert select_trailers([EN, FR], "fr-CA")[0]["key"] == FR["key"]
+    assert select_trailers(videos, "es-ES")[0]["key"] == EN["key"]
     assert (
-        select_trailer([{**FR, "type": "Clip"}, {**FR, "key": "../unsafe"}, {**FR, "site": "other"}, CA], "en-US") == {}
+        select_trailers([{**FR, "type": "Clip"}, {**FR, "key": "../unsafe"}, {**FR, "site": "other"}, CA], "en-US")
+        == []
     )
 
 
@@ -59,6 +60,13 @@ async def test_trailer_on_detail(client, db_session, test_library, auth_headers,
     item.provider_ids = {"tmdb": "43"}
     assert await detail() is None
     item.provider_ids = {"tmdb": "42"}
-    proposal.trailer = {}
+    proposal.trailers = []
     item.provider_data = merge_proposal(item, proposal)["provider_data"]
     assert await detail() is None
+
+
+def test_ranked_trailers_and_teaser_fallback():
+    teaser = {**FR, "type": "Teaser", "key": "123456789ab"}
+    results = select_trailers([teaser, EN, FR, CA, FR], "fr-CA")
+    assert [r["key"] for r in results] == [CA["key"], FR["key"], EN["key"], teaser["key"]]
+    assert select_trailers([teaser], "fr-CA")[0]["kind"] == "Teaser"

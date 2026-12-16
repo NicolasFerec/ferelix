@@ -26,7 +26,7 @@ def watchlist_membership(user_id: int) -> ColumnElement[bool]:
     )
 
 
-def visible_media_filter(library_id: int | None = None) -> ColumnElement[bool]:
+def available_file_filter(library_id: int | None = None) -> ColumnElement[bool]:
     """Match an enabled library by a literal directory prefix, never a LIKE pattern."""
     prefix = func.rtrim(Library.path, "/").concat("/")
     library = select(Library.id).where(
@@ -38,9 +38,14 @@ def visible_media_filter(library_id: int | None = None) -> ColumnElement[bool]:
     return and_(MediaFile.deleted_at.is_(None), library.exists())
 
 
+def visible_media_filter(library_id: int | None = None) -> ColumnElement[bool]:
+    return and_(MediaFile.trailer_for.is_(None), available_file_filter(library_id))
+
+
 def media_card_query(user_id: int) -> Select[MediaFile, MediaView, bool]:
     return (
         select(MediaFile, MediaView, watchlist_membership(user_id))
+        .where(MediaFile.trailer_for.is_(None))
         .outerjoin(MediaView, and_(MediaView.media_file_id == MediaFile.id, MediaView.user_id == user_id))
         .options(
             load_only(

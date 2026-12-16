@@ -10,10 +10,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, load_only
 
 from app.models import Artwork, Library, MediaCardSchema, MediaFile, MediaItem, MediaItemFile, MediaView, UserItemState
-from app.models.metadata import Availability, ItemCardSchema, ItemDetailSchema, ItemKind
+from app.models.metadata import (
+    Availability,
+    ItemCardSchema,
+    ItemDetailSchema,
+    ItemKind,
+    LocalTrailerSchema,
+    TrailerSchema,
+)
 from app.services.catalogue import visible_media_filter, watchlist_membership
+from app.services.local_trailers import local_trailer_ids
 from app.services.metadata.portraits import detail_credits
-from app.services.metadata.trailers import item_trailer
+from app.services.metadata.trailers import item_trailers
 
 
 def visible_item_filter(library_id: int | None = None) -> ColumnElement[bool]:
@@ -47,7 +55,15 @@ def visible_item_filter(library_id: int | None = None) -> ColumnElement[bool]:
         )
         .exists()
     )
-    return or_(libraries.exists(), physical)
+    # Older scans may have created standalone catalogue entries for extras.
+    # Preserve their metadata and any other versions while excluding trailer-only entries.
+    legacy_extras = (
+        select(MediaItemFile.item_id)
+        .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
+        .where(MediaFile.trailer_for.is_not(None))
+        .correlate(None)
+    )
+    return or_(and_(libraries.exists(), MediaItem.id.not_in(legacy_extras)), physical)
 
 
 async def require_item(session: AsyncSession, item_id: int) -> MediaItem:
@@ -304,8 +320,13 @@ async def get_item_detail(session: AsyncSession, user_id: int, item_id: int) -> 
         if regular:
             credits = detail_credits(item.series_id, regular) + credits
     score = (item.provider_data or {}).get("tmdb_score", {})
+    trailers: list[LocalTrailerSchema | TrailerSchema] = [
+        LocalTrailerSchema(media_file_id=file_id) for file_id in await local_trailer_ids(session, item, file_ids)
+    ]
+    trailers.extend(item_trailers(item))
     return ItemDetailSchema(
-        trailer=item_trailer(item),
+        trailer=trailers[0] if trailers else None,
+        trailers=trailers,
         tmdb_score=score.get("value") if score.get("tmdb") == item.provider_ids.get("tmdb") else None,
         **cards[0].model_dump(),
         age_rating=item_age_rating(item),

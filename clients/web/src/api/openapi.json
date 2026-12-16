@@ -8806,12 +8806,30 @@
           "trailer": {
             "anyOf": [
               {
+                "$ref": "#/components/schemas/LocalTrailerSchema"
+              },
+              {
                 "$ref": "#/components/schemas/TrailerSchema"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Trailer"
+          },
+          "trailers": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LocalTrailerSchema"
+                },
+                {
+                  "$ref": "#/components/schemas/TrailerSchema"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Trailers"
           },
           "age_rating": {
             "anyOf": [
@@ -9420,6 +9438,19 @@
         "type": "object",
         "title": "LibraryUpdate",
         "description": "Schema for updating a library."
+      },
+      "LocalTrailerSchema": {
+        "properties": {
+          "media_file_id": {
+            "type": "integer",
+            "title": "Media File Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "media_file_id"
+        ],
+        "title": "LocalTrailerSchema"
       },
       "LogLineSchema": {
         "properties": {
@@ -12117,6 +12148,15 @@
       },
       "TrailerSchema": {
         "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Trailer",
+              "Teaser"
+            ],
+            "title": "Kind",
+            "default": "Trailer"
+          },
           "site": {
             "type": "string",
             "title": "Site"
