@@ -1909,6 +1909,57 @@ export interface paths {
         patch: operations["edit_metadata_api_v1_dashboard_metadata_items__item_id__patch"];
         trace?: never;
     };
+    "/api/v1/dashboard/metadata/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Suggest Metadata */
+        get: operations["suggest_metadata_api_v1_dashboard_metadata_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/metadata/items/{item_id}/artwork-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Artwork Options */
+        get: operations["get_artwork_options_api_v1_dashboard_metadata_items__item_id__artwork_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/metadata/items/{item_id}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Edit With Files */
+        post: operations["edit_with_files_api_v1_dashboard_metadata_items__item_id__edit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/metadata/items/{item_id}/identify": {
         parameters: {
             query?: never;
@@ -2114,6 +2165,20 @@ export interface components {
              */
             language: string;
         };
+        /** ArtworkOption */
+        ArtworkOption: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "poster" | "backdrop";
+            /** Path */
+            path: string;
+            /** Preview Url */
+            preview_url: string;
+            /** Language */
+            language: string | null;
+        };
         /**
          * AudioTrackSchema
          * @description Schema for AudioTrack API responses.
@@ -2139,6 +2204,15 @@ export interface components {
             is_default: boolean;
             /** Sample Rate */
             sample_rate?: number | null;
+        };
+        /** Body_edit_with_files_api_v1_dashboard_metadata_items__item_id__edit_post */
+        Body_edit_with_files_api_v1_dashboard_metadata_items__item_id__edit_post: {
+            /** Payload */
+            payload: string;
+            /** Poster */
+            poster?: string | null;
+            /** Backdrop */
+            backdrop?: string | null;
         };
         /** Body_upload_current_user_profile_image_api_v1_users_me_profile_image_put */
         Body_upload_current_user_profile_image_api_v1_users_me_profile_image_put: {
@@ -3233,6 +3307,10 @@ export interface components {
         };
         /** MetadataPatch */
         MetadataPatch: {
+            /** Artwork */
+            artwork?: {
+                [key: string]: string;
+            };
             /** Expected Revision */
             expected_revision: number;
             /** Changes */
@@ -7368,6 +7446,109 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MetadataPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataItemSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggest_metadata_api_v1_dashboard_metadata_suggestions_get: {
+        parameters: {
+            query: {
+                field: "genres" | "keywords" | "studios" | "countries" | "aliases" | "directors" | "cast";
+                q: string;
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_artwork_options_api_v1_dashboard_metadata_items__item_id__artwork_options_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkOption"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_with_files_api_v1_dashboard_metadata_items__item_id__edit_post: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_edit_with_files_api_v1_dashboard_metadata_items__item_id__edit_post"];
             };
         };
         responses: {

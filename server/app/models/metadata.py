@@ -222,6 +222,7 @@ class MetadataItemSchema(BaseModel):
 
 
 class MetadataPatch(BaseModel):
+    artwork: dict[Literal["poster", "backdrop"], str] = Field(default_factory=dict)
     expected_revision: int = Field(ge=0)
     changes: dict[str, Any] = Field(default_factory=dict)
     locked_fields: list[str] | None = None

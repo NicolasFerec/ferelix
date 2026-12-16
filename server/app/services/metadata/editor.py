@@ -188,6 +188,13 @@ async def save_manual_artwork(
     await apply_metadata_patch(
         session, item_id, expected_revision, {}, locks=sorted(set(current.locked_fields or []) | {role})
     )
+    return await set_manual_artwork(session, current, role, location, digest)
+
+
+async def set_manual_artwork(
+    session: AsyncSession, current: MediaItem, role: str, location: str, digest: str
+) -> Artwork:
+    item_id = current.id
     art = await session.scalar(select(Artwork).where(Artwork.item_id == item_id, Artwork.role == role))
     if art is None:
         art = Artwork(item_id=item_id, role=role)

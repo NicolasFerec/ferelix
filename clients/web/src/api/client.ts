@@ -458,7 +458,42 @@ export const items = {
     },
 };
 
+export type ArtworkOption = components["schemas"]["ArtworkOption"];
+export type ArtworkDraft = Partial<Record<ArtworkOption["role"], File | string>>;
+export type SuggestionField = "genres" | "keywords" | "studios" | "countries" | "aliases" | "directors" | "cast";
+
 export const metadata = {
+    async suggestions(field: SuggestionField, q: string, signal: AbortSignal) {
+        const { data, error } = await client.GET("/api/v1/dashboard/metadata/suggestions", {
+            params: { query: { field, q } },
+            signal,
+        });
+        if (error || !data) throw new Error("Suggestions unavailable");
+        return data;
+    },
+    async artworkOptions(itemId: number, signal: AbortSignal) {
+        const { data, error } = await client.GET("/api/v1/dashboard/metadata/items/{item_id}/artwork-options", {
+            params: { path: { item_id: itemId } },
+            signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+        });
+        if (error || !data) throw new Error("Artwork unavailable");
+        return data;
+    },
+    async updateWithFiles(itemId: number, patch: MetadataPatch, files: FormData) {
+        const payload = JSON.stringify(patch);
+        files.set("payload", payload);
+        const { data, error, response } = await client.POST("/api/v1/dashboard/metadata/items/{item_id}/edit", {
+            params: { path: { item_id: itemId } },
+            signal: AbortSignal.timeout(60000),
+            body: { payload },
+            bodySerializer: () => files,
+        });
+        if (error || !data)
+            throw Object.assign(new Error(apiErrorMessage(error, "Failed to update metadata")), {
+                status: response.status,
+            });
+        return data;
+    },
     async get(itemId: number, signal?: AbortSignal): Promise<MetadataItem> {
         const { data, error } = await client.GET("/api/v1/dashboard/metadata/items/{item_id}", {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),

@@ -12,6 +12,9 @@ vi.mock("@/api/client", () => ({
         identify: vi.fn(),
         refresh: vi.fn(),
         uploadImage: vi.fn(),
+        suggestions: vi.fn(),
+        artworkOptions: vi.fn(),
+        updateWithFiles: vi.fn(),
     },
 }));
 let wrapper: VueWrapper | undefined;
@@ -73,13 +76,70 @@ it("submits only changed values with current revision and preserved locks", asyn
     });
     expect(view.emitted("saved")).toHaveLength(1);
 });
-it("rejects malformed structured data without sending a mutation", async () => {
+it("adds existing and free-form tags without duplicating names or dropping provider data", async () => {
+    vi.mocked(metadata.get).mockResolvedValue({ ...item, genres: [{ name: "Drama", id: 12 }] } as never);
+    vi.mocked(metadata.suggestions).mockResolvedValue(["Thriller"]);
     const view = await open();
-    await view.get("#metadata-genres").setValue("{broken");
+    expect(view.text()).not.toContain("fr-FR");
+    await view.get('[data-section="tags"]').trigger("click");
+    const input = view.get("#metadata-genres");
+    await input.trigger("focus");
+    await input.setValue("Th");
+    await vi.waitFor(() => expect(view.get('[role="option"]').text()).toBe("Thriller"));
+    await input.trigger("keydown", { key: "ArrowDown" });
+    await input.trigger("keydown", { key: "Enter" });
+    for (const text of ["drama", "Noir"]) {
+        await input.setValue(text);
+        await input.trigger("keydown", { key: "Enter" });
+    }
     await view.get("form").trigger("submit");
-    await flushPromises();
+    expect(metadata.update).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+            changes: { genres: [{ name: "Drama", id: 12 }, { name: "Thriller" }, { name: "Noir" }] },
+            locked_fields: ["overview", "genres"],
+        }),
+    );
+});
+it("loads choices on demand, saves both images and the title with one revision", async () => {
+    vi.mocked(metadata.artworkOptions).mockResolvedValue([
+        { role: "poster", path: "/a.jpg", preview_url: "/a", language: "fr" },
+        { role: "backdrop", path: "/b.jpg", preview_url: "/b", language: null },
+    ]);
+    const view = await open();
+    await view.get("#metadata-title").setValue("New");
+    expect(metadata.artworkOptions).not.toHaveBeenCalled();
+    for (const role of ["poster", "backdrop"]) {
+        await view.get(`[data-section="${role}"]`).trigger("click");
+        await flushPromises();
+        await view.get(`img[src="/${role === "poster" ? "a" : "b"}"]`).trigger("click");
+    }
+    expect(metadata.artworkOptions).toHaveBeenCalledTimes(1);
     expect(metadata.update).not.toHaveBeenCalled();
-    expect(view.get('[role="alert"]').text()).toContain("metadata.invalidJson");
+    vi.mocked(metadata.update).mockResolvedValue(item as never);
+    await view.get("form").trigger("submit");
+    expect(metadata.update).toHaveBeenCalledWith(1, {
+        changes: { title: "New" },
+        artwork: { poster: "/a.jpg", backdrop: "/b.jpg" },
+        expected_revision: 7,
+        locked: false,
+        locked_fields: ["overview", "title", "poster", "backdrop"],
+    });
+});
+it("preserves cast identifiers and portraits when editing directors", async () => {
+    const actor = { name: "Actor", role: "Hero", group: "cast", id: 1, profile_path: "/actor.jpg" };
+    vi.mocked(metadata.get).mockResolvedValue({ ...item, credits: [actor] } as never);
+    const view = await open();
+    await view.get('[data-section="cast"]').trigger("click");
+    await view.get("#metadata-directors").setValue("Jane");
+    await view.get("#metadata-directors").trigger("keydown", { key: "Enter" });
+    await view.get("form").trigger("submit");
+    expect(metadata.update).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+            changes: { credits: [actor, expect.objectContaining({ name: "Jane", group: "director" })] },
+        }),
+    );
 });
 it("shows a revision conflict and never reports a successful save", async () => {
     vi.mocked(metadata.update).mockRejectedValue(Object.assign(new Error("changed"), { status: 409 }));
@@ -218,7 +278,7 @@ it.each([{ numberingLocks: [] }, { numberingLocks: ["season_number", "episode_nu
 
         expect(view.find("#metadata-season_number").exists()).toBe(false);
         expect(view.find("#metadata-episode_number").exists()).toBe(false);
-        view.get("details").element.open = true;
+
         for (const lock of view.findAll('button[aria-pressed="true"]')) await lock.trigger("click");
         await view.get("form").trigger("submit");
         await flushPromises();

@@ -250,7 +250,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
 
       </template>
     </main>
-    <MetadataEditor v-if="editing && isAdmin && item" :key="item.id" :item-id="item.id" @close="editing=false" @saved="revision++" />
+    <MetadataEditor v-if="editing && isAdmin && item" :key="item.id" :item-id="item.id" :poster="poster" :backdrop="backdrop" @close="editing=false" @saved="revision++" />
     <MetadataEditor v-if="associating && isAdmin && item" :key="`association-${item.id}`" :item-id="item.id" association @close="associating=false" @saved="revision++" @associated="openAssociatedItem" />
   </div>
 </template>

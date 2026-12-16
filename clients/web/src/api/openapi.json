@@ -6900,6 +6900,232 @@
         }
       }
     },
+    "/api/v1/dashboard/metadata/suggestions": {
+      "get": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Suggest Metadata",
+        "operationId": "suggest_metadata_api_v1_dashboard_metadata_suggestions_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "field",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "genres",
+                "keywords",
+                "studios",
+                "countries",
+                "aliases",
+                "directors",
+                "cast"
+              ],
+              "type": "string",
+              "title": "Field"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "title": "Q"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Response Suggest Metadata Api V1 Dashboard Metadata Suggestions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/metadata/items/{item_id}/artwork-options": {
+      "get": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Get Artwork Options",
+        "operationId": "get_artwork_options_api_v1_dashboard_metadata_items__item_id__artwork_options_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ArtworkOption"
+                  },
+                  "title": "Response Get Artwork Options Api V1 Dashboard Metadata Items  Item Id  Artwork Options Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/metadata/items/{item_id}/edit": {
+      "post": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Edit With Files",
+        "operationId": "edit_with_files_api_v1_dashboard_metadata_items__item_id__edit_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_edit_with_files_api_v1_dashboard_metadata_items__item_id__edit_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetadataItemSchema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard/metadata/items/{item_id}/identify": {
       "post": {
         "tags": [
@@ -7697,6 +7923,45 @@
         "title": "AdminSetupRequest",
         "description": "Request schema for first-run admin setup."
       },
+      "ArtworkOption": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "poster",
+              "backdrop"
+            ],
+            "title": "Role"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "preview_url": {
+            "type": "string",
+            "title": "Preview Url"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "path",
+          "preview_url",
+          "language"
+        ],
+        "title": "ArtworkOption"
+      },
       "AudioTrackSchema": {
         "properties": {
           "id": {
@@ -7785,6 +8050,45 @@
         ],
         "title": "AudioTrackSchema",
         "description": "Schema for AudioTrack API responses."
+      },
+      "Body_edit_with_files_api_v1_dashboard_metadata_items__item_id__edit_post": {
+        "properties": {
+          "payload": {
+            "type": "string",
+            "title": "Payload"
+          },
+          "poster": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "binary",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster"
+          },
+          "backdrop": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "binary",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backdrop"
+          }
+        },
+        "type": "object",
+        "required": [
+          "payload"
+        ],
+        "title": "Body_edit_with_files_api_v1_dashboard_metadata_items__item_id__edit_post"
       },
       "Body_upload_current_user_profile_image_api_v1_users_me_profile_image_put": {
         "properties": {
@@ -10618,6 +10922,19 @@
       },
       "MetadataPatch": {
         "properties": {
+          "artwork": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "poster",
+                "backdrop"
+              ]
+            },
+            "type": "object",
+            "title": "Artwork"
+          },
           "expected_revision": {
             "type": "integer",
             "minimum": 0.0,

@@ -25,6 +25,14 @@ from app.services.metadata import (
     search_metadata,
 )
 from app.services.metadata.credentials import tmdb_token
+from app.services.metadata.editor import set_manual_artwork
+from app.services.metadata.editor_options import (
+    ArtworkOption,
+    SuggestionField,
+    artwork_options,
+    prepare_artwork,
+    suggestions,
+)
 from app.services.metadata.types import MatchCandidate
 
 router = APIRouter(prefix="/api/v1/dashboard/metadata", tags=["metadata"], dependencies=[Depends(require_admin)])
@@ -121,20 +129,68 @@ async def get_metadata(item_id: int, session: Session) -> MetadataItemSchema:
     return result
 
 
+@router.get("/suggestions")
+async def suggest_metadata(
+    session: Session, field: SuggestionField, q: Annotated[str, Query(max_length=100)]
+) -> list[str]:
+    return await suggestions(session, field, q.strip())
+
+
+@router.get("/items/{item_id}/artwork-options")
+async def get_artwork_options(item_id: int, session: Session) -> list[ArtworkOption]:
+    try:
+        return await artwork_options(session, await admin_item(session, item_id))
+    except (ValueError, ProviderUnavailable) as error:
+        raise metadata_error(error) from error
+
+
+@router.post("/items/{item_id}/edit", response_model=MetadataItemSchema)
+async def edit_with_files(
+    item_id: int,
+    session: Session,
+    payload: Annotated[str, Form()],
+    poster: UploadFile | None = None,
+    backdrop: UploadFile | None = None,
+) -> MediaItem:
+    try:
+        patch = MetadataPatch.model_validate_json(payload)
+    except ValueError as error:
+        raise HTTPException(422, "Invalid metadata patch") from error
+    files = {}
+    for role, upload in (("poster", poster), ("backdrop", backdrop)):
+        if upload:
+            files[role] = await upload.read(12_000_001)
+            if len(files[role]) > 12_000_000:
+                raise HTTPException(413, "Artwork exceeds 12 MB")
+    return await _edit(item_id, patch, session, files)
+
+
 @router.patch("/items/{item_id}", response_model=MetadataItemSchema)
 async def edit_metadata(item_id: int, payload: MetadataPatch, session: Session) -> MediaItem:
-    await admin_item(session, item_id)
+    return await _edit(item_id, payload, session, {})
+
+
+async def _edit(item_id: int, payload: MetadataPatch, session: AsyncSession, files: dict[str, bytes]) -> MediaItem:
+    current = await admin_item(session, item_id)
+    if current.revision != payload.expected_revision:
+        raise HTTPException(409, "Metadata changed; reload before saving")
+    if payload.artwork and {"provider_ids", "season_number", "episode_number"} & payload.changes.keys():
+        raise HTTPException(422, "Save the association before selecting artwork")
     if "metadata_locale" in payload.changes:
         raise HTTPException(422, "Configure the metadata language on the library")
     try:
+        prepared = await prepare_artwork(session, current, payload.artwork, files)
+        locks = current.locked_fields if payload.locked_fields is None else payload.locked_fields
         item = await apply_metadata_patch(
             session,
             item_id,
             payload.expected_revision,
             payload.changes,
-            locks=payload.locked_fields,
+            locks=[*locks, *prepared],
             locked=payload.locked,
         )
+        for role, (location, digest) in prepared.items():
+            await set_manual_artwork(session, item, role, location, digest)
         await queue_nfo_export(session, item)
         await session.commit()
         return item
