@@ -60,7 +60,7 @@ async function loadRows(background=false): Promise<void> {
     ]);
     controller.signal.throwIfAborted();
     loaded=true;
-    rows.value = homepageRows;
+    rows.value = homepageRows.filter(row => row.items.length > 0);
     continueWatchingItems.value = continueItems;
     watchlistItems.value = savedItems;
     followed.value = tracked?.titles.filter(title => title.item?.availability === "available") ?? [];

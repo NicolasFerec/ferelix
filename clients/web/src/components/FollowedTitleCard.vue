@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PosterImage from "@/components/PosterImage.vue";
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { watchlist, type FollowedCard } from "@/api/client";
@@ -43,8 +44,7 @@ async function opened() {
     <div v-observe-series="title" class="group/poster relative">
       <RouterLink class="relative block aspect-2/3 overflow-hidden rounded-sm bg-surface"
         :to="destination" :aria-label="title.title">
-        <img v-if="title.poster" :src="title.poster" referrerpolicy="no-referrer" alt="" loading="lazy" class="size-full object-cover" />
-        <span v-else class="grid size-full place-items-center p-4 text-center text-sm text-muted">{{ title.title }}</span>
+        <PosterImage :src="title.poster" />
         <SeriesStatusBanner :status="statusFor(title)" />
       </RouterLink>
       <div class="absolute bottom-1 right-1">

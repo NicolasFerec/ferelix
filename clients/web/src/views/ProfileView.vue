@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PosterImage from "@/components/PosterImage.vue";
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { reader, items, type ReaderActivity, type TasteList } from "@/api/client";
@@ -87,7 +88,7 @@ onMounted(() => load());
       </div>
       <ul v-if="tastes.titles.length" class="flex gap-4 overflow-x-auto pb-2">
         <li v-for="taste in tastes.titles" :key="taste.key" class="poster-tile">
-          <div class="grid aspect-2/3 place-items-center overflow-hidden rounded-sm bg-black/40 text-3xl text-muted"><img v-if="taste.poster" :src="reader.posterUrl(taste.poster)" loading="lazy" referrerpolicy="no-referrer" alt="" class="size-full object-cover" /><span v-else>{{ taste.title[0] }}</span></div>
+          <div class="grid aspect-2/3 place-items-center overflow-hidden rounded-sm bg-black/40 text-3xl text-muted"><PosterImage :src="taste.poster ? reader.posterUrl(taste.poster) : null" /></div>
           <p class="mt-2 truncate text-sm font-medium" :title="taste.title">{{ taste.title }}</p>
           <p class="text-xs text-muted">{{ [$t('items.kind.'+taste.key.split(':')[1]),taste.year].filter(Boolean).join(' · ') }}</p>
         </li>
@@ -100,7 +101,7 @@ onMounted(() => load());
       <ul>
         <li v-for="entry in activity" :key="entry.kind+entry.item.id" class="flex items-center gap-4 border-t border-outline py-4">
           <RouterLink :to="'/items/'+entry.item.id" tabindex="-1" aria-hidden="true" class="w-14 shrink-0 overflow-hidden rounded-sm bg-black" :class="entry.item.kind==='episode'?'aspect-video sm:w-24':'aspect-2/3'">
-            <img v-if="entry.item.poster_url" :src="items.artworkUrl(entry.item.poster_url) ?? undefined" loading="lazy" alt="" class="size-full object-cover" />
+            <PosterImage :src="items.artworkUrl(entry.item.poster_url)" />
           </RouterLink>
           <div class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
             <div class="min-w-0">

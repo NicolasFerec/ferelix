@@ -52,10 +52,29 @@ def _contiguous_numbers(numbers: list[int]) -> bool:
 type SequenceMember = MediaItem | ItemCardSchema
 
 
+def _absolute_order(root: MediaItem, items: list[SequenceMember]) -> list[SequenceMember] | None:
+    # Old scans may have created empty TMDB seasons before file numbering was detected.
+    episodes = [item for item in items if isinstance(item, MediaItem) and item.kind == "episode"]
+    if any(
+        item.parent_id != root.id
+        or item.series_id != root.id
+        or item.season_number is not None
+        or not item.order_confirmed
+        or (item.episode_number or 0) < 1
+        for item in episodes
+    ):
+        return None
+    if len({item.episode_number for item in episodes}) != len(episodes):
+        return None
+    return sorted(episodes, key=lambda item: item.episode_number or 0)
+
+
 def ordered_leaves(root: MediaItem, items: list[SequenceMember]) -> list[SequenceMember] | None:
     """Do not use filenames, available files, IDs or scan order to invent an order."""
     if root.kind == "movie":
         return [root]
+    if root.kind == "series" and any(item.kind == "episode" and item.parent_id == root.id for item in items):
+        return _absolute_order(root, items)
     if not root.hierarchy_complete or not root.order_confirmed:
         return None
     if root.kind == "collection":
@@ -64,9 +83,7 @@ def ordered_leaves(root: MediaItem, items: list[SequenceMember]) -> list[Sequenc
         if None in dates or len(set(dates)) != len(dates):
             return None
         return sorted(leaves, key=lambda item: item.release_date or date.min)
-    if root.kind not in {"series", "season"}:
-        return None
-    if root.kind == "season" and root.season_number == 0:
+    if root.kind not in {"series", "season"} or (root.kind == "season" and root.season_number == 0):
         return None
     seasons = {item.id: item for item in items if isinstance(item, MediaItem) and item.kind == "season"}
     if root.kind == "season":
@@ -154,6 +171,10 @@ def choose_logical_target(
         target = next((item for item in leaves if item.id not in watched), None)
         if root.kind == "movie":
             target = root  # Explicitly continuing a standalone movie also supports rewatching.
+    if target and target.kind == "episode" and target.season_number is None:
+        index = leaves.index(target)
+        if index and target.episode_number != (leaves[index - 1].episode_number or 0) + 1:
+            return ContinuationChoice("missing")
     if isinstance(target, ItemCardSchema):
         return _unavailable(target)
     return ContinuationChoice("missing", target.id) if target is not None else ContinuationChoice("complete")

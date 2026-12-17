@@ -155,7 +155,8 @@ function numberInput(event: Event) {
           <label class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer">
             <input
               type="checkbox"
-              class="order-last ml-auto size-4 shrink-0 accent-primary-500"
+              role="switch"
+              class="admin-switch order-last ml-auto shrink-0"
               checked
               @change="change(key, rule, { enabled: false })"
             />
@@ -221,7 +222,8 @@ function numberInput(event: Event) {
         >
           <input
             type="checkbox"
-            class="size-4 accent-primary-500"
+            role="switch"
+            class="admin-switch order-last ml-auto shrink-0"
             @change="change(group.key, group.rule, { enabled: true })"
           />
           <span>{{ group.name }}</span>
@@ -235,6 +237,6 @@ function numberInput(event: Event) {
 .gpu-grid {
   display: grid;
   gap: 1rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(24rem, 46%)), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(24rem, 46%)), 1fr));
 }
 </style>

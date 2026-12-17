@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { type Job, type JobExecution, jobs as jobsApi } from "@/api/client";
 import { useToast } from "@/composables/useToast";
-import DashboardTable from "./DashboardTable.vue";
+import AdminIcon from "./AdminIcon.vue";
 
 const { t, locale } = useI18n();
 const toast = useToast();
@@ -11,9 +11,13 @@ const toast = useToast();
 const jobs = ref<Job[]>([]);
 const jobHistory = ref<JobExecution[]>([]);
 const pageSize = 20;
-const cursors = ref<number[]>([]);
+// Both the API limit and the server's in-memory retention are 100 runs.
+const historyLimit = 100;
+const sentinel = ref<HTMLElement>();
+const observing = typeof IntersectionObserver !== "undefined";
+const loadingMore = ref(false);
 const hasNext = ref(false);
-const changingPage = ref(false);
+
 let request: AbortController | undefined;
 let pollTimer: ReturnType<typeof setTimeout>;
 let disposed = false;
@@ -23,29 +27,28 @@ const triggeringJobs = ref(new Set());
 const cancellingJobs = ref(new Set());
 
 
-// Date formatter using browser's Intl API
-function formatDate(dateString) {
-  if (!dateString) {
-    return t("jobs.neverRun");
-  }
+const dateFormatter = computed(() => new Intl.DateTimeFormat(locale.value, {
+  year: "numeric", month: "short", day: "numeric",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+}));
 
-  try {
-    const date = new Date(dateString);
-    // Use browser's locale for date/time formatting
-    const formatter = new Intl.DateTimeFormat(locale.value, {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false,
-    });
-    return formatter.format(date);
-  } catch (err) {
-    console.error("Failed to format date:", err);
-    return dateString;
-  }
+function formatDate(dateString) {
+  if (!dateString) return t("jobs.neverRun");
+  const date = new Date(dateString);
+  return Number.isNaN(date.getTime()) ? dateString : dateFormatter.value.format(date);
+}
+
+const settingsTargets: Record<string, string> = {
+  library_scanner: "/dashboard/settings#library_scan_interval_minutes",
+  database_maintenance: "/dashboard/settings#cleanup_schedule_hour",
+};
+
+function jobIcon(id: string) {
+  if (id.startsWith("scan_library_") || id === "library_scanner") return "folderSearch";
+  if (id === "metadata_catalogue") return "tag";
+  if (id === "transcode_cleanup") return "eraser";
+  if (id === "database_maintenance") return "database";
+  return "jobs";
 }
 
 function getJobName(job) {
@@ -94,16 +97,39 @@ function getHistoryJobName(record) {
   return record?.job_name || record?.job_id || "";
 }
 
-function truncatePath(path, maxLength = 50) {
-  if (!path || path.length <= maxLength) {
-    return path;
+const now = ref(Date.now());
+let clockTimer: ReturnType<typeof setInterval>;
+
+function compactTime(seconds: number) {
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.ceil(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  return [hours && `${hours}h`, minutes % 60 && `${minutes % 60}m`].filter(Boolean).join(" ");
+}
+
+function nextRun(value: string | null) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (date.toDateString() !== new Date(now.value).toDateString()) return formatDate(value);
+  const seconds = Math.ceil((date.getTime() - now.value) / 1000);
+  return seconds <= 0 ? t("jobs.now") : t("jobs.inTime", { time: compactTime(seconds) });
+}
+
+function frequency(job: Job) {
+  if (job.daily_run_time) {
+    const date = new Date(job.daily_run_time);
+    const time = locale.value.startsWith("fr")
+      ? `${date.getHours()}h${String(date.getMinutes()).padStart(2, "0")}`
+      : date.toLocaleTimeString(locale.value, { hour: "numeric", minute: "2-digit" });
+    return t("jobs.dailyAt", { time });
   }
-  const parts = path.split("/");
-  if (parts.length <= 2) {
-    return `${path.substring(0, maxLength)}...`;
-  }
-  // Keep first and last parts, truncate middle
-  return `${parts[0]}/.../${parts[parts.length - 1]}`;
+  const seconds = job.interval_seconds;
+  if (!seconds) return "—";
+  if (seconds === 60) return t("jobs.everyMinute");
+  if (seconds === 3600) return t("jobs.everyHour");
+  if (seconds === 86400) return t("jobs.everyDay");
+  if (seconds < 3600) return t("jobs.everyMinutes", { count: seconds / 60 });
+  return t("jobs.everyInterval", { time: compactTime(seconds) });
 }
 
 function getStatusLabel(status) {
@@ -121,33 +147,14 @@ function getStatusLabel(status) {
   }
 }
 
-function getStatusClass(status) {
+function statusColor(status) {
   switch (status) {
-    case "running":
-      return "bg-blue-100 text-blue-800";
+    case "running": return "text-blue-400";
     case "success":
-      return "bg-green-100 text-green-800";
-    case "failed":
-      return "bg-red-100 text-red-800";
-    case "cancelled":
-      return "bg-orange-100 text-orange-800";
-    default:
-      return "bg-yellow-100 text-yellow-800";
-  }
-}
-
-function getHistoryStatusClass(status) {
-  switch (status) {
-    case "running":
-      return "bg-blue-100 text-blue-800";
-    case "completed":
-      return "bg-green-100 text-green-800";
-    case "failed":
-      return "bg-red-100 text-red-800";
-    case "cancelled":
-      return "bg-orange-100 text-orange-800";
-    default:
-      return "bg-gray-100 text-gray-800";
+    case "completed": return "text-emerald-400";
+    case "failed": return "text-red-400";
+    case "cancelled": return "text-orange-400";
+    default: return "text-muted";
   }
 }
 
@@ -178,6 +185,11 @@ function getJobTypeLabel(type) {
 function formatDuration(seconds) {
   if (seconds === null || seconds === undefined) {
     return "-";
+  }
+
+  if (seconds < 1) {
+    if (seconds > 0 && seconds < 0.001) return "< 1 ms";
+    return `${Math.round(seconds * 1000)} ms`;
   }
 
   if (seconds < 60) {
@@ -217,42 +229,37 @@ function removeCancelling(jobId) {
   cancellingJobs.value = next;
 }
 
-async function refresh(target = cursors.value, initial = false) {
+async function refresh(mode: "initial" | "more" | "poll" = "poll") {
   if (disposed) return;
+  const append = mode === "more";
+  if (append && (!hasNext.value || loadingMore.value)) return;
   clearTimeout(pollTimer);
   request?.abort();
   const controller = new AbortController();
   request = controller;
   const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
-  loading.value = initial;
-  changingPage.value = target !== cursors.value;
+  loading.value = mode === "initial";
+  loadingMore.value = append;
   error.value = "";
   try {
-    // Older pages stay anchored even when new executions arrive.
-    const readHistory = initial || changingPage.value || !target.length ||
-      jobHistory.value.some(record => record.status === "running");
+    // Poll the loaded prefix so older running jobs also update, even after a server restart.
+    const count = append ? pageSize : Math.max(1, Math.ceil(jobHistory.value.length / pageSize)) * pageSize;
+    const before = append ? jobHistory.value.at(-1)?.execution_id : undefined;
     const [scheduled, records] = await Promise.all([
-      jobsApi.getJobs(signal),
-      readHistory ? jobsApi.getJobHistory(target.at(-1), pageSize + 1, signal) : undefined,
+      append ? undefined : jobsApi.getJobs(signal),
+      jobsApi.getJobHistory(before, Math.min(count + 1, historyLimit), signal),
     ]);
     if (controller.signal.aborted) return;
-    jobs.value = scheduled;
-    if (records) {
-      // The bounded server history may have rolled over or been reset.
-      if (target.length && !records.length) {
-        void refresh([]);
-        return;
-      }
-      cursors.value = target;
-      jobHistory.value = records.slice(0, pageSize);
-      hasNext.value = records.length > pageSize;
-    }
+    if (scheduled) jobs.value = scheduled;
+    const batch = records.slice(0, count);
+    jobHistory.value = append ? [...jobHistory.value, ...batch] : batch;
+    hasNext.value = records.length > count && jobHistory.value.length < historyLimit;
   } catch {
     if (!controller.signal.aborted) error.value = t("jobs.loadFailed");
   } finally {
     if (!controller.signal.aborted) {
       loading.value = false;
-      changingPage.value = false;
+      loadingMore.value = false;
       const active = jobs.value.some(job => job.status === "running") ||
         jobHistory.value.some(record => record.status === "running");
       if (!document.hidden) pollTimer = setTimeout(() => refresh(), active ? 2000 : 10000);
@@ -260,14 +267,21 @@ async function refresh(target = cursors.value, initial = false) {
   }
 }
 
-function nextPage() {
-  const last = jobHistory.value.at(-1);
-  if (last && hasNext.value) void refresh([...cursors.value, last.execution_id]);
-}
+watch(sentinel, (target, _, onCleanup) => {
+  if (!target || !observing) return;
+  const observer = new IntersectionObserver(entries => {
+    if (target === sentinel.value && entries.some(entry => entry.isIntersecting)) void refresh("more");
+  }, { rootMargin: "0px 0px 160px" });
+  observer.observe(target);
+  onCleanup(() => observer.disconnect());
+}, { flush: "post" });
 
 function visibilityChanged() {
   if (document.hidden) clearTimeout(pollTimer);
-  else void refresh();
+  else {
+    now.value = Date.now();
+    void refresh();
+  }
 }
 
 async function triggerJob(jobId) {
@@ -301,12 +315,16 @@ async function cancelJob(jobId) {
 }
 
 onMounted(() => {
-  void refresh([], true);
+  clockTimer = setInterval(() => {
+    if (!document.hidden) now.value = Date.now();
+  }, 1000);
+  void refresh('initial');
   document.addEventListener("visibilitychange", visibilityChanged);
 });
 
 onBeforeUnmount(() => {
   disposed = true;
+  clearInterval(clockTimer);
   clearTimeout(pollTimer);
   request?.abort();
   document.removeEventListener("visibilitychange", visibilityChanged);
@@ -328,7 +346,7 @@ onBeforeUnmount(() => {
     <div v-else-if="error" class="text-center text-red-400 py-12">
       <p>{{ error }}</p>
       <button type="button"
-        @click="refresh(cursors, true)"
+        @click="refresh('initial')"
         class="mt-4 px-4 py-2 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-md"
       >
         {{ $t('common.retry') }}
@@ -344,192 +362,123 @@ onBeforeUnmount(() => {
         <p>{{ $t('jobs.noJobs') }}</p>
       </div>
 
-      <!-- Jobs table -->
-      <DashboardTable v-else scrollable>
-          <thead class="bg-surface-raised">
-            <tr>
-              <th
-                class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider"
-              >
-                {{ $t('jobs.name') }}
-              </th>
-              <th
-                class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider"
-              >
-                {{ $t('jobs.lastRun') }}
-              </th>
-              <th
-                class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider"
-              >
-                {{ $t('jobs.nextRun') }}
-              </th>
-              <th
-                class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider"
-              >
-                {{ $t('jobs.statusLabel') }}
-              </th>
-              <th
-                class="px-6 py-3 text-right text-xs font-medium text-gray-300 uppercase tracking-wider"
-              >
-                {{ $t('jobs.actions') }}
-              </th>
-            </tr>
-          </thead>
-          <tbody class="bg-surface divide-y divide-outline">
-            <tr v-for="job in jobs" :key="job.id" class="hover:bg-white/5">
-              <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-white">
-                {{ getJobName(job) }}
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-300">
-                {{ formatDate(job.last_run_time) }}
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-300">
-                {{ formatDate(job.next_run_time) }}
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap">
-                <span
-                  :class="[
-                    'px-2 inline-flex text-xs leading-5 font-semibold rounded-full',
-                    getStatusClass(job.status),
-                  ]"
-                >
-                  {{ getStatusLabel(job.status) }}
-                </span>
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                <button type="button"
-                  @click="triggerJob(job.id)"
-                  :disabled="triggeringJobs.has(job.id)"
-                  class="px-4 py-2 bg-primary-600 hover:bg-primary-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-white rounded-md transition-colors text-sm"
-                >
-                  {{ triggeringJobs.has(job.id) ? $t('jobs.triggering') : $t('jobs.trigger') }}
-                </button>
-              </td>
-            </tr>
-          </tbody>
-      </DashboardTable>
+      <div v-else class="scheduled-grid grid gap-4">
+        <article v-for="job in jobs" :key="job.id"
+          class="flex min-w-0 flex-col rounded-xl border border-outline bg-surface p-4">
+          <div class="mb-3 flex items-start justify-between gap-3">
+            <h4 class="flex items-start gap-2.5 text-base font-semibold leading-5 text-white">
+              <AdminIcon :name="jobIcon(job.id)" class="size-5 text-primary-300" />
+              {{ getJobName(job) }}
+            </h4>
+            <div class="-mr-1.5 -mt-2 flex shrink-0 items-center">
+              <RouterLink v-if="settingsTargets[job.id]" :to="settingsTargets[job.id]"
+                class="grid size-9 place-items-center rounded-full text-muted transition-colors hover:text-white"
+                :title="$t('common.edit')" :aria-label="`${$t('common.edit')} · ${getJobName(job)}`">
+                <AdminIcon name="edit" class="size-4" />
+              </RouterLink>
+              <button type="button" class="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-muted transition-colors hover:text-primary-400 disabled:cursor-default disabled:opacity-50"
+                :title="$t('jobs.trigger')"
+                :aria-label="`${$t('jobs.trigger')} · ${getJobName(job)}`"
+                :disabled="triggeringJobs.has(job.id) || job.status === 'running'"
+                @click="triggerJob(job.id)">
+                <AdminIcon v-if="triggeringJobs.has(job.id)" name="scan" class="size-5 animate-spin" />
+                <AdminIcon v-else name="playback" class="size-6" />
+              </button>
+            </div>
+          </div>
+          <dl class="mt-auto grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1.5 text-sm text-muted">
+            <dt>{{ $t('jobs.nextRun') }}</dt>
+            <dd class="text-right font-medium tabular-nums text-primary-300">
+              <time v-if="job.next_run_time" :datetime="job.next_run_time" :title="formatDate(job.next_run_time)">{{ nextRun(job.next_run_time) }}</time>
+              <span v-else>—</span>
+            </dd>
+            <dt>{{ $t('jobs.frequency') }}</dt>
+            <dd class="text-right text-gray-200">{{ frequency(job) }}</dd>
+          </dl>
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-1 border-t border-outline pt-2.5 text-xs text-muted">
+            <span :title="$t('jobs.lastRun')">{{ formatDate(job.last_run_time) }}</span>
+            <span :class="statusColor(job.status)">{{ getStatusLabel(job.status) }}</span>
+          </div>
+          <p v-if="job.error" class="mt-2 wrap-anywhere text-xs text-red-400">{{ job.error }}</p>
+        </article>
+      </div>
     </div>
 
-    <!-- Job History Section -->
-    <div>
-      <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h3 class="text-xl font-semibold text-white">{{ $t('jobs.history') }}</h3>
-        <nav v-if="cursors.length || hasNext" class="flex items-center gap-3" :aria-label="$t('jobs.history')">
-          <button type="button" class="button-secondary" :disabled="changingPage || !cursors.length"
-            @click="refresh(cursors.slice(0, -1))">{{ $t('common.previous') }}</button>
-          <span class="text-sm text-muted" aria-live="polite">{{ $t('jobs.historyPage', { page: cursors.length + 1 }) }}</span>
-          <button type="button" class="button-secondary" :disabled="changingPage || !hasNext"
-            @click="nextPage">{{ $t('common.next') }}</button>
-        </nav>
+    <section class="job-history">
+      <h3 class="mb-3 text-xl font-semibold text-white">{{ $t('jobs.history') }}</h3>
+      <p v-if="!loading && !jobHistory.length" class="py-6 text-sm text-muted">{{ $t('jobs.noHistory') }}</p>
+      <div v-if="jobHistory.length" class="history-header mb-1 px-2 py-1 text-xs font-medium text-muted">
+        <span class="pl-6">{{ $t('jobs.name') }}</span>
+        <span>{{ $t('jobs.statusLabel') }}</span>
+        <span>{{ $t('jobs.startedAt') }}</span>
+        <span class="text-right">{{ $t('jobs.duration') }}</span>
+        <span class="text-right">{{ $t('jobs.triggerLabel') }}</span>
       </div>
-
-      <!-- Empty state -->
-      <div
-        v-if="!loading && jobHistory.length === 0"
-        class="text-center text-gray-400 py-12 bg-surface rounded-lg"
-      >
-        <p>{{ $t('jobs.noHistory') }}</p>
+      <ul v-if="jobHistory.length" class="text-sm">
+        <li v-for="record in jobHistory" :key="record.execution_id"
+          class="history-entry rounded-md px-2 py-2 hover:bg-white/5">
+          <span class="flex min-w-0 items-center gap-2">
+            <AdminIcon :name="jobIcon(record.job_id)" class="size-4 text-muted" />
+            <span class="truncate font-medium text-white" :title="getHistoryJobName(record)">{{ getHistoryJobName(record) }}</span>
+          </span>
+          <span class="history-status flex items-center gap-2 text-xs">
+            <span :class="statusColor(record.status)">{{ getHistoryStatusLabel(record.status) }}</span>
+            <button type="button" v-if="record.status === 'running'"
+              @click="cancelJob(record.job_id)" :disabled="cancellingJobs.has(record.job_id)"
+              class="cursor-pointer text-red-400 hover:text-red-300 disabled:opacity-50">
+              {{ cancellingJobs.has(record.job_id) ? $t('jobs.cancelling') : $t('jobs.cancel') }}
+            </button>
+          </span>
+          <time :datetime="record.started_at" class="history-date text-xs tabular-nums text-muted">{{ formatDate(record.started_at) }}</time>
+          <span class="history-duration text-right text-xs tabular-nums text-muted" :title="$t('jobs.duration')">{{ formatDuration(record.duration_seconds) }}</span>
+          <span class="history-type text-right text-xs text-muted">{{ getJobTypeLabel(record.job_type) }}</span>
+          <div v-if="record.files_total" class="col-span-full flex items-center gap-3 pl-6 text-xs text-muted">
+            <progress v-if="record.status === 'running'" class="h-1 w-32 accent-primary-500"
+              :aria-label="$t('jobs.progress')" :value="record.files_processed || 0" :max="record.files_total" />
+            {{ record.files_processed || 0 }} / {{ record.files_total }} {{ $t('jobs.files') }}
+          </div>
+          <p v-if="record.error" class="col-span-full wrap-anywhere pl-6 text-xs text-red-400">{{ record.error }}</p>
+        </li>
+      </ul>
+      <div v-if="hasNext && !error" class="text-center text-sm text-muted">
+        <span v-if="loadingMore" role="status">{{ $t('common.loading') }}</span>
+        <div v-else-if="observing" ref="sentinel" class="h-px" aria-hidden="true" />
+        <button v-else type="button" class="button-secondary" @click="refresh('more')">{{ $t('common.next') }}</button>
       </div>
-
-      <!-- History table -->
-      <DashboardTable v-else-if="jobHistory.length" scrollable>
-          <thead class="bg-surface-raised">
-            <tr>
-              <th
-                class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider"
-              >
-                {{ $t('jobs.name') }}
-              </th>
-              <th
-                class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider"
-              >
-                {{ $t('jobs.typeLabel') }}
-              </th>
-              <th
-                class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider"
-              >
-                {{ $t('jobs.startedAt') }}
-              </th>
-              <th
-                class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider"
-              >
-                {{ $t('jobs.duration') }}
-              </th>
-              <th
-                class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider"
-              >
-                {{ $t('jobs.progress') }}
-              </th>
-              <th
-                class="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider"
-              >
-                {{ $t('jobs.statusLabel') }}
-              </th>
-            </tr>
-          </thead>
-          <tbody class="bg-surface divide-y divide-outline">
-            <tr v-for="record in jobHistory" :key="record.execution_id" class="hover:bg-white/5">
-              <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-white">
-                {{ getHistoryJobName(record) }}
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-300">
-                <span class="px-2 py-1 rounded-sm text-xs bg-surface-raised text-gray-300">
-                  {{ getJobTypeLabel(record.job_type) }}
-                </span>
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-300">
-                {{ formatDate(record.started_at) }}
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-300">
-                {{ formatDuration(record.duration_seconds) }}
-              </td>
-              <td class="px-6 py-4 text-sm">
-                <div v-if="record.files_total">
-                  <div class="text-gray-300 mb-1">
-                    {{ record.files_processed || 0 }} / {{ record.files_total }}
-                    {{ $t('jobs.files') }}
-                  </div>
-                  <div class="w-full bg-surface-raised rounded-full h-2">
-                    <div
-                      class="bg-primary-600 h-2 rounded-full transition-all duration-300"
-                      :style="{
-                        width: `${((record.files_processed || 0) / record.files_total) * 100}%`,
-                      }"
-                    ></div>
-                  </div>
-                </div>
-                <span v-else class="text-gray-500">-</span>
-              </td>
-              <td class="px-6 py-4">
-                <div class="flex items-center justify-between">
-                  <div>
-                    <span
-                      :class="[
-                        'px-2 inline-flex text-xs leading-5 font-semibold rounded-full',
-                        getHistoryStatusClass(record.status),
-                      ]"
-                    >
-                      {{ getHistoryStatusLabel(record.status) }}
-                    </span>
-                    <div v-if="record.error" class="mt-1 text-xs text-red-400">
-                      {{ record.error }}
-                    </div>
-                  </div>
-                  <button type="button"
-                    v-if="record.status === 'running'"
-                    @click="cancelJob(record.job_id)"
-                    :disabled="cancellingJobs.has(record.job_id)"
-                    class="ml-4 px-3 py-1 bg-red-600 hover:bg-red-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-white rounded-md transition-colors text-xs"
-                  >
-                    {{
-                      cancellingJobs.has(record.job_id) ? $t('jobs.cancelling') : $t('jobs.cancel')
-                    }}
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-      </DashboardTable>
-    </div>
+    </section>
   </div>
 </template>
+
+<style scoped>
+.jobs-panel,
+.job-history {
+  container-type: inline-size;
+}
+.scheduled-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@container (min-width: 1340px) {
+  .scheduled-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container (max-width: 670px) {
+  .scheduled-grid { grid-template-columns: 1fr; }
+}
+.history-header,
+.history-entry {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 9rem 12rem 5rem 8rem;
+  gap: 0.25rem 1rem;
+}
+@container (max-width: 760px) {
+  .history-header { display: none; }
+  .history-entry {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: 0.5rem;
+  }
+  .history-status { grid-column: 2 / -1; grid-row: 1; justify-content: flex-end; }
+  .history-date { grid-column: 1; grid-row: 2; padding-left: 1.5rem; }
+  .history-type { grid-column: 3; grid-row: 2; }
+  .history-duration { grid-column: 2; grid-row: 2; }
+}
+</style>

@@ -9,17 +9,18 @@ const { t } = useI18n();
 const toast = useToast();
 
 const lines = shallowRef<LogLine[]>([]);
-const pageSize = 250;
-const page = ref(0);
-let requestVersion = 0;
-let polling = false;
-let retainedLines = 0;
+
+const retainedLines = 2000;
+let request: AbortController | undefined;
+let searchTimer: number | undefined;
+let disposed = false;
+let hasOlder = false;
+let hasNewer = false;
+let end: string | null = null;
 const loading = ref(false);
 const autoscroll = ref(true);
 const logPath = ref("");
-const nextOffset = ref(0);
 const searchQuery = ref("");
-const selectedRange = ref<"500" | "2000" | "10000" | "all">("2000");
 const levelOptions = ref(["INFO", "WARNING", "ERROR", "CRITICAL"]);
 const channelOptions = ["web", "api", "auth", "scheduler", "scanner", "transcode", "database", "server"];
 const selectedLevels = ref<string[]>(["INFO", "WARNING", "ERROR", "CRITICAL"]);
@@ -46,13 +47,6 @@ const {
   onTriggerKeydown: onChannelTriggerKeydown,
 } = useFloatingDropdown();
 
-const rangeOptions = computed(() => [
-  { value: "500", label: t("logs.ranges.last500") },
-  { value: "2000", label: t("logs.ranges.last2000") },
-  { value: "10000", label: t("logs.ranges.last10000") },
-  { value: "all", label: t("logs.ranges.all") },
-] as const);
-
 const activeLevels = computed(() => {
   if (selectedLevels.value.length === levelOptions.value.length) return undefined;
   if (selectedLevels.value.length === 0) return ["__none__"];
@@ -76,55 +70,138 @@ const channelSummary = computed(() => {
 const areAllLevelsSelected = computed(() => selectedLevels.value.length === levelOptions.value.length);
 const areAllChannelsSelected = computed(() => selectedChannels.value.length === channelOptions.length);
 const searchTerms = computed(() => normalizeSearchTerms(searchQuery.value));
-const displayedLines = computed(() => {
-  if (searchTerms.value.length === 0) return lines.value;
-  return lines.value.filter((line) => lineMatchesSearch(line, searchTerms.value));
+// Keep a small overscan on both sides and use a single scroll surface for both axes.
+const lineHeight = 20;
+const overscan = 10;
+const scrollTop = ref(0);
+const viewportHeight = ref(400);
+const logContent = ref<HTMLElement | null>(null);
+const widestLine = ref(0);
+// Keep horizontal position when a wide message leaves the rendered window.
+watch(logContent, (content, _, onCleanup) => {
+  if (!content || typeof ResizeObserver === "undefined") return;
+  const widthObserver = new ResizeObserver(() => {
+    if (content.offsetWidth > (logViewport.value?.clientWidth ?? 0)) {
+      widestLine.value = Math.max(widestLine.value, content.offsetWidth);
+    }
+  });
+  widthObserver.observe(content);
+  onCleanup(() => widthObserver.disconnect());
 });
+watch(searchQuery, () => { widestLine.value = 0; });
+const windowStart = computed(() => Math.max(0, Math.floor(scrollTop.value / lineHeight) - overscan));
+const visibleLines = computed(() =>
+  lines.value.slice(windowStart.value, Math.ceil((scrollTop.value + viewportHeight.value) / lineHeight) + overscan),
+);
 
-// Full history can contain tens of thousands of variable-height rows.
-// Search all rows but only mount one page, following the latest page by default.
-const lastPage = computed(() => Math.max(0, Math.ceil(displayedLines.value.length / pageSize) - 1));
-const start = computed(() => page.value * pageSize);
-const pageLines = computed(() => displayedLines.value.slice(start.value, start.value + pageSize));
-watch(searchQuery, () => {
-  if (!searchTerms.value.length && autoscroll.value) {
-    page.value = lastPage.value;
-    void scrollToBottom();
-    return;
-  }
-  page.value = 0;
-  if (logViewport.value) logViewport.value.scrollTop = 0;
-});
+let observer: ResizeObserver | undefined;
 
-function movePage(delta: number) {
-  autoscroll.value = false;
-  page.value = Math.max(0, Math.min(lastPage.value, page.value + delta));
-  if (logViewport.value) logViewport.value.scrollTop = 0;
+function scrollToLineOffset(offset: number) {
+  const max = Math.max(0, lines.value.length * lineHeight - viewportHeight.value);
+  scrollTop.value = Math.max(0, Math.min(offset, max));
+  if (logViewport.value) logViewport.value.scrollTop = scrollTop.value;
 }
 
-async function loadLogs(): Promise<void> {
-  const version = ++requestVersion;
+function trackScroll() {
+  const viewport = logViewport.value;
+  if (!viewport || viewport.scrollTop === scrollTop.value) return;
+  if (autoscroll.value && viewport.scrollTop < scrollTop.value) autoscroll.value = false;
+  scrollTop.value = Math.max(0, viewport.scrollTop);
+  checkEdges();
+}
+
+function measureViewport() {
+  const viewport = logViewport.value;
+  if (!viewport?.clientHeight) return;
+  viewportHeight.value = viewport.clientHeight;
+  scrollToLineOffset(autoscroll.value ? Infinity : scrollTop.value);
+}
+
+watch(searchQuery, () => {
+  request?.abort();
+  window.clearTimeout(searchTimer);
   loading.value = true;
+  searchTimer = window.setTimeout(loadLogs, 300);
+});
+
+function checkEdges() {
+  if (loading.value || request || disposed) return;
+  const remaining = lines.value.length * lineHeight - viewportHeight.value - scrollTop.value;
+  if (hasOlder && scrollTop.value < 400) void fetchLines("older");
+  else if (hasNewer && remaining < 400) void fetchLines("newer");
+}
+
+function loadLogs() {
+  window.clearTimeout(searchTimer);
+  request?.abort();
+  return fetchLines("reset");
+}
+
+async function fetchLines(direction: "reset" | "older" | "newer") {
+  const reset = direction === "reset";
+  const older = direction === "older";
+  const controller = new AbortController();
+  request = controller;
+  if (reset) loading.value = true;
   try {
     const response = await serverLogs.getLogs({
-      maxLines: selectedRange.value === "all" ? 1000 : Number(selectedRange.value),
-      allLines: selectedRange.value === "all",
+      limit: 250,
+      cursor: reset ? null : older ? lines.value[0]?.before : end,
+      forward: direction === "newer",
+      search: searchQuery.value.trim(),
       levels: activeLevels.value,
       channels: activeChannels.value,
-    });
-    if (version !== requestVersion) return;
-    retainedLines = selectedRange.value === "all" ? response.lines.length + 10000 : Number(selectedRange.value);
-    lines.value = response.lines;
-    page.value = autoscroll.value && !searchTerms.value.length ? lastPage.value : 0;
+    }, controller.signal);
+    if (controller.signal.aborted) return;
+    if (response.expired) {
+      if (!reset) await loadLogs();
+      return;
+    }
+    const batch = response.lines;
     logPath.value = response.path;
-    nextOffset.value = response.next_offset;
-    await maybeScrollToBottom();
+    let offset = scrollTop.value;
+    if (reset) {
+      widestLine.value = 0;
+      if (logViewport.value) logViewport.value.scrollLeft = 0;
+      lines.value = batch;
+      hasOlder = response.more;
+      hasNewer = false;
+      end = response.end;
+      offset = Infinity;
+    } else if (older) {
+      hasOlder = response.more;
+      const combined = [...batch, ...lines.value];
+      lines.value = combined.slice(0, retainedLines);
+      if (combined.length > retainedLines) {
+        hasNewer = true;
+        end = lines.value.at(-1)?.after ?? null;
+      }
+      offset += batch.length * lineHeight;
+    } else {
+      end = response.end;
+      hasNewer = response.more;
+      if (!batch.length) return;
+      const combined = [...lines.value, ...batch];
+      const removed = Math.max(0, combined.length - retainedLines);
+      lines.value = combined.slice(removed);
+      if (removed) hasOlder = true;
+      offset = autoscroll.value ? Infinity : offset - removed * lineHeight;
+    }
+    await nextTick();
+    if (controller.signal.aborted) return;
+    scrollToLineOffset(offset);
+    request = undefined;
+    loading.value = false;
+    checkEdges();
   } catch (err) {
-    if (version !== requestVersion) return;
+    if (controller.signal.aborted) return;
     console.error("Failed to load server logs:", err);
     toast.error(t("logs.loadFailed"));
   } finally {
-    if (version === requestVersion) loading.value = false;
+    if (request === controller) {
+      request = undefined;
+      loading.value = false;
+    }
   }
 }
 
@@ -141,43 +218,14 @@ async function loadLogConfig(): Promise<void> {
   }
 }
 
-async function pollTail(): Promise<void> {
-  if (loading.value || polling) return;
-  const version = requestVersion;
-  polling = true;
-
-  try {
-    const response = await serverLogs.tail(nextOffset.value, {
-      levels: activeLevels.value,
-      channels: activeChannels.value,
-    });
-    if (version !== requestVersion) return;
-    nextOffset.value = response.next_offset;
-    logPath.value = response.path;
-    if (response.lines.length > 0) {
-      const previousNumber = lines.value.at(-1)?.number ?? 0;
-      const newLines = response.lines.map((line, index) => ({
-        ...line,
-        number: previousNumber + index + 1,
-      }));
-      const combined = [...lines.value, ...newLines];
-      lines.value = combined.slice(-retainedLines);
-      page.value = Math.min(page.value, lastPage.value);
-      await maybeScrollToBottom();
-    }
-  } catch (err) {
-    console.error("Failed to tail server logs:", err);
-  } finally {
-    polling = false;
-  }
+function pollTail() {
+  if (document.hidden || request || loading.value || !autoscroll.value) return;
+  void fetchLines(end ? "newer" : "reset");
 }
 
 function setAutoscroll(enabled: boolean): void {
   autoscroll.value = enabled;
-  if (autoscroll.value) {
-    page.value = lastPage.value;
-    scrollToBottom();
-  }
+  if (enabled) void loadLogs();
 }
 
 function toggleLevel(level: string): void {
@@ -265,34 +313,6 @@ function normalizeSearchTerms(query: string): string[] {
     .filter(Boolean);
 }
 
-const searchIndex = new WeakMap<LogLine, string>();
-function searchableText(line: LogLine): string {
-  const cached = searchIndex.get(line);
-  if (cached !== undefined) return cached;
-  const text = [formatLogTimestamp(line.timestamp), line.timestamp, line.channel, line.level, logMessage(line)].filter(Boolean).join(" ").toLowerCase();
-  searchIndex.set(line, text);
-  return text;
-}
-
-function lineMatchesSearch(line: LogLine, terms: string[]): boolean {
-  const text = searchableText(line);
-  return terms.every((term) => text.includes(term) || (terms.length === 1 && fuzzyPositions(text, term).length > 0));
-}
-
-function fuzzyPositions(text: string, term: string): number[] {
-  if (!term) return [];
-
-  const positions: number[] = [];
-  let cursor = 0;
-  for (const char of term) {
-    const foundAt = text.indexOf(char, cursor);
-    if (foundAt === -1) return [];
-    positions.push(foundAt);
-    cursor = foundAt + 1;
-  }
-  return positions;
-}
-
 function highlightedSegments(value: string | null | undefined) {
   const text = value || "-";
   const terms = searchTerms.value;
@@ -307,11 +327,6 @@ function highlightedSegments(value: string | null | undefined) {
       index = lowerText.indexOf(term, index + Math.max(term.length, 1));
     }
 
-    if (terms.length === 1 && !lowerText.includes(term)) {
-      for (const position of fuzzyPositions(lowerText, term)) {
-        ranges.push([position, position + 1]);
-      }
-    }
   }
 
   return buildHighlightedSegments(text, ranges);
@@ -357,39 +372,34 @@ function formatLogTimestamp(timestamp: string | null | undefined): string {
   return timestampFormatter.format(date);
 }
 
-async function scrollToBottom(): Promise<void> {
-  await nextTick();
-  if (logViewport.value) {
-    logViewport.value.scrollTop = logViewport.value.scrollHeight;
+onMounted(async () => {
+  if (logViewport.value && typeof ResizeObserver !== "undefined") {
+    observer = new ResizeObserver(measureViewport);
+    observer.observe(logViewport.value);
   }
-}
-
-async function maybeScrollToBottom(): Promise<void> {
-  if (autoscroll.value && !searchTerms.value.length) {
-    page.value = lastPage.value;
-    await scrollToBottom();
-  }
-}
-
-onMounted(() => {
-  loadLogConfig().then(loadLogs);
-  followTimer = window.setInterval(pollTail, 2000);
+  measureViewport();
+  await loadLogConfig();
+  if (disposed) return;
+  await loadLogs();
+  if (!disposed) followTimer = window.setInterval(pollTail, 2000);
 });
 
 onBeforeUnmount(() => {
-  if (followTimer) {
-    window.clearInterval(followTimer);
-  }
+  disposed = true;
+  request?.abort();
+  window.clearTimeout(searchTimer);
+  observer?.disconnect();
+  window.clearInterval(followTimer);
 });
 </script>
 
 <template>
-  <div class="server-logs-panel flex h-full min-h-[calc(100vh-137px)] flex-col">
+  <div class="server-logs-panel flex h-[calc(100dvh-13rem)] min-h-[32rem] flex-col lg:h-[calc(100dvh-9.5rem-1px)]">
     <div class="mb-4 flex flex-wrap items-start justify-between gap-4">
       <div>
         <h2 class="page-heading">{{ $t("logs.title") }}</h2>
         <p class="mt-1 text-sm text-gray-400">{{ $t("logs.subtitle") }}</p>
-        <p v-if="logPath" class="mt-2 font-mono text-xs text-gray-500">{{ logPath }}</p>
+        <p v-if="logPath" class="mt-2 break-all font-mono text-xs text-gray-500">{{ logPath }}</p>
       </div>
       <label class="relative w-full sm:w-80">
         <span class="sr-only">{{ $t("logs.search") }}</span>
@@ -410,6 +420,7 @@ onBeforeUnmount(() => {
         <input
           v-model="searchQuery"
           type="search"
+          maxlength="256"
           class="w-full rounded-md border border-gray-600 bg-surface py-2 pl-9 pr-3 text-sm text-white placeholder:text-gray-500"
           :placeholder="$t('logs.search')"
         />
@@ -417,18 +428,6 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="mb-4 flex flex-wrap items-center gap-3">
-      <div>
-        <select
-          v-model="selectedRange"
-          class="rounded-md border border-gray-600 bg-surface px-3 py-2 text-sm text-white"
-          @change="loadLogs"
-        >
-          <option v-for="option in rangeOptions" :key="option.value" :value="option.value">
-            {{ option.label }}
-          </option>
-        </select>
-      </div>
-
       <div>
         <button
           ref="levelTriggerRef"
@@ -534,52 +533,68 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div v-if="lastPage" class="mb-2 flex items-center justify-end gap-3 text-xs text-muted">
-      <button type="button" class="hover:text-white disabled:opacity-40" :disabled="page === 0" @click="movePage(-1)">{{ t("common.previous") }}</button>
-      <span>{{ t("logs.lineRange", { start: start + 1, end: start + pageLines.length, total: displayedLines.length }) }}</span>
-      <button type="button" class="hover:text-white disabled:opacity-40" :disabled="page === lastPage" @click="movePage(1)">{{ t("common.next") }}</button>
-    </div>
-    <div
-      ref="logViewport"
-      class="min-h-0 flex-1 overflow-auto rounded-md border border-outline bg-black px-4 py-3 font-mono text-xs leading-5 text-gray-200"
-    >
-      <div v-if="lines.length === 0" class="py-12 text-center font-sans text-sm text-gray-500">
-        {{ loading ? $t("common.loading") : $t("logs.empty") }}
-      </div>
-      <div v-else-if="displayedLines.length === 0" class="py-12 text-center font-sans text-sm text-gray-500">
-        {{ $t("logs.searchNoResults") }}
-      </div>
-      <div
-        v-for="line in pageLines"
-        :key="`${line.number}-${line.text}`"
-        class="grid grid-cols-[4rem_11rem_6rem_5rem_minmax(0,1fr)] gap-3 whitespace-pre-wrap"
+    <div class="relative min-h-0 flex-1">
+      <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: Allow keyboard scrolling on both axes. -->
+      <section tabindex="0"
+        ref="logViewport"
+        class="log-viewport h-full overflow-auto rounded-md border border-outline bg-black font-mono text-xs text-gray-200"
+        :aria-label="t('logs.title')"
+        @scroll.passive="trackScroll"
       >
-        <span class="select-none text-right text-gray-600">{{ line.number }}</span>
-        <span class="select-none text-gray-500">
-          <template v-for="(segment, index) in highlightedSegments(formatLogTimestamp(line.timestamp))" :key="`ts-${line.number}-${index}`">
-            <mark v-if="segment.highlighted" class="rounded-sm bg-yellow-300 px-0.5 text-gray-950">{{ segment.text }}</mark>
-            <template v-else>{{ segment.text }}</template>
-          </template>
-        </span>
-        <span class="select-none text-gray-500">
-          <template v-for="(segment, index) in highlightedSegments(line.channel || 'server')" :key="`ch-${line.number}-${index}`">
-            <mark v-if="segment.highlighted" class="rounded-sm bg-yellow-300 px-0.5 text-gray-950">{{ segment.text }}</mark>
-            <template v-else>{{ segment.text }}</template>
-          </template>
-        </span>
-        <span class="select-none" :class="levelClass(line.level)">
-          <template v-for="(segment, index) in highlightedSegments(line.level)" :key="`lv-${line.number}-${index}`">
-            <mark v-if="segment.highlighted" class="rounded-sm bg-yellow-300 px-0.5 text-gray-950">{{ segment.text }}</mark>
-            <template v-else>{{ segment.text }}</template>
-          </template>
-        </span>
-        <span :class="levelClass(line.level)">
-          <template v-for="(segment, index) in highlightedSegments(logMessage(line))" :key="`msg-${line.number}-${index}`">
-            <mark v-if="segment.highlighted" class="rounded-sm bg-yellow-300 px-0.5 text-gray-950">{{ segment.text }}</mark>
-            <template v-else>{{ segment.text }}</template>
-          </template>
-        </span>
-      </div>
+        <div v-if="lines.length === 0" class="py-12 text-center font-sans text-sm text-gray-500">
+          {{ loading ? $t("common.loading") : searchTerms.length ? $t("logs.searchNoResults") : $t("logs.empty") }}
+        </div>
+        <div
+          v-else
+          ref="logContent"
+          class="box-border w-max min-w-full px-2"
+          :style="{ height: `${lines.length * lineHeight}px`, paddingTop: `${windowStart * lineHeight}px`, minWidth: `max(100%, ${widestLine}px)` }"
+        >
+          <div
+            v-for="line in visibleLines"
+            :key="line.number"
+            class="log-line grid whitespace-pre hover:bg-white/5"
+            :style="{ height: `${lineHeight}px`, lineHeight: `${lineHeight}px` }"
+          >
+            <span class="select-none text-right text-gray-600">{{ line.number }}</span>
+            <span class="select-none text-gray-500">
+              <template v-for="(segment, index) in highlightedSegments(formatLogTimestamp(line.timestamp))" :key="`ts-${line.number}-${index}`">
+                <mark v-if="segment.highlighted" class="rounded-sm bg-yellow-300 text-gray-950">{{ segment.text }}</mark>
+                <template v-else>{{ segment.text }}</template>
+              </template>
+            </span>
+            <span class="select-none text-gray-500">
+              <template v-for="(segment, index) in highlightedSegments(line.channel || 'server')" :key="`ch-${line.number}-${index}`">
+                <mark v-if="segment.highlighted" class="rounded-sm bg-yellow-300 text-gray-950">{{ segment.text }}</mark>
+                <template v-else>{{ segment.text }}</template>
+              </template>
+            </span>
+            <span class="select-none" :class="levelClass(line.level)">
+              <template v-for="(segment, index) in highlightedSegments(line.level)" :key="`lv-${line.number}-${index}`">
+                <mark v-if="segment.highlighted" class="rounded-sm bg-yellow-300 text-gray-950">{{ segment.text }}</mark>
+                <template v-else>{{ segment.text }}</template>
+              </template>
+            </span>
+            <span :class="levelClass(line.level)">
+              <template v-for="(segment, index) in highlightedSegments(logMessage(line))" :key="`msg-${line.number}-${index}`">
+                <mark v-if="segment.highlighted" class="rounded-sm bg-yellow-300 text-gray-950">{{ segment.text }}</mark>
+                <template v-else>{{ segment.text }}</template>
+              </template>
+            </span>
+          </div>
+        </div>
+      </section>
+      <button
+        v-if="!autoscroll"
+        type="button"
+        class="return-live absolute bottom-5 left-1/2 flex -translate-x-1/2 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-primary-600 px-3 py-1.5 text-xs font-semibold text-white shadow-lg shadow-black/50 transition-colors hover:bg-primary-500"
+        @click="setAutoscroll(true)"
+      >
+        <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 4v15m-6-6 6 6 6-6" />
+        </svg>
+        {{ t("logs.returnLive") }}
+      </button>
     </div>
 
     <label class="mt-2 flex w-max items-center gap-2 text-sm text-gray-400">
@@ -593,3 +608,23 @@ onBeforeUnmount(() => {
     </label>
   </div>
 </template>
+
+<style scoped>
+.server-logs-panel {
+  container-type: inline-size;
+}
+.log-viewport {
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+}
+.log-line {
+  grid-template-columns: 8ch 23ch 12ch 9ch auto;
+  column-gap: 2ch;
+}
+@container (max-width: 960px) {
+  .log-line {
+    grid-template-columns: 7ch minmax(20ch, max-content) 9ch 8ch auto;
+    column-gap: 1ch;
+  }
+}
+</style>

@@ -110,9 +110,9 @@ def read_nfo(path: Path, kind: str, locale: str) -> MetadataProposal:  # ruff: i
             result.fields[target] = value
         elif node.tag in _NFO_LISTS:
             result.fields.setdefault(_NFO_LISTS[node.tag], []).append(text if node.tag == "country" else {"name": text})
-        elif node.tag == "uniqueid" and node.get("type") in {"tmdb", "imdb", "tvdb", "anidb"}:
+        elif node.tag == "uniqueid" and node.get("type") in {"tmdb", "imdb", "tvdb"}:
             ids[str(node.get("type"))] = text
-        elif node.tag in {"tmdbid", "imdbid", "tvdbid", "anidbid"}:
+        elif node.tag in {"tmdbid", "imdbid", "tvdbid"}:
             ids[node.tag[:-2]] = text
         elif node.tag == "lockdata":
             result.locked = text.lower() == "true"

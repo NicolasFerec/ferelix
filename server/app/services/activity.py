@@ -3,17 +3,48 @@
 from collections import Counter
 from collections.abc import Generator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from time import monotonic
 from typing import Literal
 
 from pydantic import BaseModel
 
 from app.services.jobs import running_jobs
+from app.services.server_build import SERVER_BUILD, ServerBuild
 
 Kind = Literal["metadata", "artwork", "thumbnail", "export", "probe", "discovery"]
 _work: Counter[tuple[Kind, int | None, int | None]] = Counter()
+
+
+@dataclass
+class QueueProgress:
+    """Process-local totals across worker batches. Remaining includes in-flight work."""
+
+    remaining: int = 0
+    done: int = 0
+    sampled: float = 0
+
+    def observe(self, remaining: int) -> None:
+        self.sampled = monotonic()
+        self.remaining = remaining
+        if not remaining:
+            self.done = 0
+
+    def finish(self) -> None:
+        self.done += 1
+        self.remaining = max(0, self.remaining - 1)
+        if not self.remaining:
+            self.done = 0
+
+    def needs_sample(self, minimum: int, seconds: float = 2) -> bool:
+        return self.remaining < minimum or monotonic() - self.sampled >= seconds
+
+
+queues = {key: QueueProgress() for key in ("metadata", "export", "artwork", "episode_export", "thumbnail", "discovery")}
+
 revision = 0
 manual_revision = 0
+stream_revision = 0
 # Manual jobs may start and finish between two WebSocket snapshots. Bound
 # pending markers independently of the size of automatic imports.
 _manual: dict[int, tuple[int, float]] = {}
@@ -43,6 +74,12 @@ def manual_cancelled(item_id: int, job_id: int | None = None) -> None:
         _manual.pop(item_id, None)
 
 
+def playback_changed() -> None:
+    """Wake admin dashboards after a committed playback transition."""
+    global stream_revision
+    stream_revision += 1
+
+
 def catalogue_changed(*, manual: bool = False) -> None:
     global revision, manual_revision
     revision += 1
@@ -52,7 +89,12 @@ def catalogue_changed(*, manual: bool = False) -> None:
 
 @contextmanager
 def track(
-    kind: Kind, *, item_id: int | None = None, file_id: int | None = None, manual_job: int | None = None
+    kind: Kind,
+    *,
+    item_id: int | None = None,
+    file_id: int | None = None,
+    manual_job: int | None = None,
+    queue: str | None = None,
 ) -> Generator[None]:
     if manual_job is not None and item_id is not None:
         _manual_started(item_id, manual_job)
@@ -61,6 +103,8 @@ def track(
     try:
         yield
     finally:
+        if queue is not None:
+            queues[queue].finish()
         _work[key] -= 1
         if not _work[key]:
             del _work[key]
@@ -78,11 +122,14 @@ class RunningTask(BaseModel):
 
 
 class ActivitySnapshot(BaseModel):
+    server_build: ServerBuild | None = None
     tasks: list[RunningTask]
     item_ids: list[int]
     file_ids: list[int]
     revision: int
     manual_revision: int = 0
+    stream_count: int = 0
+    stream_revision: int = 0
 
 
 def snapshot(admin: bool) -> ActivitySnapshot:
@@ -111,14 +158,34 @@ def snapshot(admin: bool) -> ActivitySnapshot:
                     total=state.files_total,
                 )
             )
-        for kind, count in sorted(counts.items()):
+        done: Counter[str] = Counter()
+        remaining: Counter[str] = Counter()
+        for source, progress in queues.items():
+            if progress.remaining:
+                group = "export" if source == "episode_export" else source
+                done[group] += progress.done
+                remaining[group] += progress.remaining
+        for kind in sorted(counts.keys() | remaining.keys()):
+            count = max(counts[kind], remaining[kind])
+            known = kind in remaining
             # Probes are already represented by the parent scan's progress.
             if kind != "probe":
                 tasks.append(
                     RunningTask(
-                        id=kind, label=kind, name_key=f"activity.{kind}", count=count, processed=None, total=None
+                        id=kind,
+                        label=kind,
+                        name_key=f"activity.{kind}",
+                        count=count,
+                        processed=done[kind] if known else None,
+                        total=done[kind] + count if known else None,
                     )
                 )
     return ActivitySnapshot(
-        tasks=tasks, item_ids=sorted(items), file_ids=sorted(files), revision=revision, manual_revision=manual_revision
+        server_build=SERVER_BUILD if admin else None,
+        stream_revision=stream_revision if admin else 0,
+        tasks=tasks,
+        item_ids=sorted(items),
+        file_ids=sorted(files),
+        revision=revision,
+        manual_revision=manual_revision,
     )

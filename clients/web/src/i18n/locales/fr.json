@@ -1,4 +1,38 @@
 {
+    "admin": {
+        "invalidLimit": "Saisissez un nombre entier entre 1 et 100.",
+        "orderFailed": "Impossible d’enregistrer l’ordre des bibliothèques.",
+        "server": "Serveur",
+        "activity": "Activité",
+        "settings": "Général",
+        "playback": "Lecture",
+        "transcoding": "Transcodage",
+        "sessions": "{count} session de lecture | {count} sessions de lecture",
+        "readings": "Sessions de lecture",
+        "hardware": "Transcodage matériel",
+        "allJobs": "Toutes les tâches",
+        "details": "Détails",
+        "movie": "Film",
+        "movies": "{count} film | {count} films",
+        "series": "{count} séries | {count} série | {count} séries",
+        "scanned": "Analyse {when}",
+        "never": "À analyser",
+        "scanning": "Analyse en cours",
+        "enable": "Activer",
+        "disable": "Désactiver",
+        "recommend": "Recommandé",
+        "recommendations": "Choisissez les lignes de {name} à afficher et leur ordre.",
+        "up": "Monter",
+        "down": "Descendre",
+        "duplicate": "Dupliquer",
+        "copy": "Copie de {name}",
+        "filters": "Filtres",
+        "visibility": "Visibilité",
+        "preview": "Aperçu",
+        "previewStale": "Actualisation impossible. Le dernier aperçu reste affiché.",
+        "previewFailed": "Aperçu indisponible",
+        "noTitles": "Aucun titre correspondant"
+    },
     "reader": {
         "age": "{count} an | {count} ans",
         "editProfile": "Éditer",
@@ -181,6 +215,7 @@
         "saveSuccess": "Paramètres enregistrés avec succès",
         "saving": "Enregistrement",
         "libraryScanner": {
+            "watchHint": "Vous pouvez désactiver la surveillance pour chaque bibliothèque. Le scan périodique reste actif dans tous les cas.",
             "workers": "Analyses simultanées",
             "autoWorkers": "Automatique ({count})",
             "storage": "Stockage des images",
@@ -191,11 +226,11 @@
             "storageError": "Impossible de mesurer le stockage.",
             "retry": "Réessayer",
             "workersHint": "Les analyses vidéo et les captures partagent cette limite entre toutes les bibliothèques. Réduisez-la si la lecture ralentit.",
-            "title": "Analyseur de bibliothèque",
-            "description": "Configurez la fréquence à laquelle le système analyse automatiquement les bibliothèques pour les nouveaux fichiers multimédias.",
-            "interval": "Intervalle d'analyse",
+            "title": "Scan des bibliothèques",
+            "description": "Le scan détecte les fichiers nouveaux, modifiés ou manquants dans les bibliothèques activées.",
+            "interval": "Intervalle entre les scans",
             "minutes": "minutes",
-            "intervalHint": "Fréquence d'analyse des bibliothèques pour les fichiers nouveaux ou modifiés"
+            "intervalHint": "Temps entre deux scans automatiques des bibliothèques."
         },
         "cleanupJob": {
             "title": "Nettoyage de la base de données",
@@ -250,11 +285,10 @@
         "users": "Utilisateurs",
         "settings": "Paramètres",
         "jobs": "Tâches",
-        "logs": "Logs",
+        "logs": "Journaux",
         "comingSoon": "Bientôt disponible..."
     },
     "logs": {
-        "lineRange": "Lignes {start} à {end} sur {total}",
         "title": "Logs serveur",
         "subtitle": "Consultez l'historique disponible et suivez les nouvelles lignes en direct.",
         "refresh": "Rafraîchir",
@@ -262,6 +296,7 @@
         "following": "Suivi actif",
         "paused": "Suivi en pause",
         "autoscroll": "Autoscroll",
+        "returnLive": "Revenir au direct",
         "copy": "Copier",
         "copySuccess": "Logs copiés",
         "copyFailed": "Impossible de copier les logs",
@@ -286,12 +321,6 @@
             "transcode": "Transcode",
             "database": "Base",
             "server": "Serveur"
-        },
-        "ranges": {
-            "last500": "500 dernières lignes",
-            "last2000": "2 000 dernières lignes",
-            "last10000": "10 000 dernières lignes",
-            "all": "Tout l'historique disponible"
         }
     },
     "users": {
@@ -359,6 +388,24 @@
         "updateFailed": "Échec de la mise à jour de la bibliothèque",
         "deleteFailed": "Échec de la suppression de la bibliothèque",
         "nameRequired": "Le nom est requis",
+        "folders": "Dossiers",
+        "newTitle": "Nouvelle bibliothèque",
+        "createButton": "Créer",
+        "libraryName": "Nom de la bibliothèque",
+        "contentType": "Type de contenu",
+        "chooseFolder": "Choisir un dossier sur le serveur",
+        "editFolder": "Modifier le dossier {number}",
+        "monitoring": "Surveillance en temps réel",
+        "monitoringHint": "Détecter les changements sans attendre le prochain scan.",
+        "metadataTitle": "Métadonnées",
+        "languageRegion": "Langue et région",
+        "otherLocale": "Autre…",
+        "automaticRefresh": "Actualisation automatique",
+        "folderNumber": "Dossier {number}",
+        "addFolder": "Ajouter un dossier",
+        "removeFolder": "Retirer le dossier {number}",
+        "pathOverlap": "Choisissez des dossiers distincts, sans inclure un dossier dans un autre.",
+        "pathTaken": "Un de ces dossiers est déjà utilisé par une autre bibliothèque.",
         "pathRequired": "Le chemin est requis",
         "pathExists": "Le chemin de bibliothèque existe déjà",
         "noLibraries": "Aucune bibliothèque configurée",
@@ -368,6 +415,7 @@
             "edit": "Modifier",
             "delete": "Supprimer"
         },
+        "watchEnabled": "Surveiller les modifications en temps réel",
         "scanStarted": "Analyse de la bibliothèque démarrée. Consultez le panneau Tâches pour suivre la progression.",
         "scanFailed": "Échec du démarrage de l'analyse de la bibliothèque",
         "manageRecommendations": "Gérer les recommandations",
@@ -389,7 +437,7 @@
         "noLibraries": "Aucune bibliothèque configurée pour le moment",
         "loadingMediaFiles": "Chargement des fichiers multimédias...",
         "loadFailed": "Échec du chargement de la bibliothèque. Veuillez réessayer.",
-        "noRows": "Aucune ligne disponible. Configurez les listes de lecture pour afficher le contenu.",
+        "noRows": "Aucun titre à afficher pour le moment.",
         "continueWatching": "Continuer de regarder"
     },
     "rules": {
@@ -466,7 +514,6 @@
         "genres": "Genres",
         "reset": "Réinitialiser",
         "empty": "Aucun titre ne correspond à ces filtres.",
-        "dynamic": "Cette ligne est partagée avec tous les utilisateurs. Les titres suivent le tri et les filtres choisis, selon l’historique de chacun.",
         "limit": "Nombre maximal de titres"
     },
     "recommendationRows": {
@@ -588,7 +635,7 @@
         "title": "Activité du serveur",
         "analysing": "Analyse en cours",
         "scan": "Analyse de {library}",
-        "files": "{done} sur {total} fichiers",
+        "empty": "Aucune activité",
         "metadata": "Actualisation des métadonnées",
         "artwork": "Illustrations des épisodes",
         "thumbnail": "Création des miniatures",
@@ -597,10 +644,18 @@
     },
     "jobs": {
         "scheduled": "Tâches planifiées",
-        "historyPage": "Page {page}",
-        "history": "Historique des tâches",
+        "history": "Historique d’exécution",
         "name": "Nom",
-        "typeLabel": "Type",
+        "triggerLabel": "Déclencheur",
+        "frequency": "Fréquence",
+        "dailyAt": "Tous les jours à {time}",
+        "everyMinute": "Toutes les minutes",
+        "everyHour": "Toutes les heures",
+        "everyDay": "Tous les jours",
+        "everyMinutes": "Toutes les {count} minutes",
+        "everyInterval": "Toutes les {time}",
+        "inTime": "dans {time}",
+        "now": "Maintenant",
         "lastRun": "Dernière exécution",
         "nextRun": "Prochaine exécution",
         "startedAt": "Démarré",
@@ -636,10 +691,10 @@
         "neverRun": "Jamais",
         "names": {
             "transcode_cleanup": "Nettoyage du transcodage",
-            "library_scanner": "Analyseur de bibliothèque",
+            "library_scanner": "Scan des bibliothèques",
             "database_maintenance": "Maintenance de la base de données",
-            "scan_library": "Analyseur de bibliothèque",
-            "metadataCatalogue": "Catalogue de métadonnées"
+            "scan_library": "Scan des bibliothèques",
+            "metadataCatalogue": "Actualisation des métadonnées"
         }
     },
     "streams": {
@@ -670,7 +725,7 @@
         "video": "Vidéo",
         "audio": "Audio",
         "subtitles": "Sous-titres",
-        "playing": "Lecture",
+        "playing": "En lecture",
         "paused": "Pause",
         "unknownClient": "Client inconnu",
         "lastSeen": "Vu",
@@ -914,6 +969,7 @@
             "unknown_order": "L’ordre des épisodes n’est pas encore confirmé.",
             "complete": "Vous êtes arrivé à la fin de l’histoire disponible."
         },
+        "directEpisodes": "Sans saison",
         "episodeLabel": "Épisode {episode}",
         "episodeNumber": "S{season} · E{episode}",
         "seasonNumber": "Saison {number}",
@@ -994,9 +1050,6 @@
         "saved": "Métadonnées enregistrées.",
         "locale": "Langue des métadonnées",
         "localeHelp": "La langue détermine les titres et descriptions. Précisez le pays pour la classification par âge des films et des séries, par exemple fr-FR ou fr-CA.",
-        "profile": "Profil de métadonnées",
-        "standard": "Standard",
-        "anime": "Anime",
         "refreshSchedule": "Actualisation des métadonnées",
         "adaptive": "Automatique (recommandé)",
         "intervalDays": "Chaque jour | Tous les {count} jours",

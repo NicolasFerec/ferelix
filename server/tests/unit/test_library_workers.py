@@ -5,16 +5,16 @@ import threading
 from datetime import timedelta
 from email.message import Message
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 from urllib.error import HTTPError
 
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.models import Artwork, Library, MediaFile, MediaItem, MediaItemFile, MetadataJob
+from app.models import Artwork, Library, MediaFile, MediaItem, MediaItemFile, MetadataJob, Settings
 from app.models.metadata import EpisodeArtworkJob
-from app.services import metadata_jobs, scan_workers, thumbnails
+from app.services import activity, metadata_jobs, scan_workers, settings, thumbnails
 from app.services.item_catalogue import item_cards
 from app.services.metadata import editor, engine, http, queue
 from app.services.metadata.http import utcnow
@@ -167,6 +167,48 @@ async def test_deferred_image_retries_and_respects_new_lock(db_session, tmp_path
     assert await engine.process_episode_images(factory) == 1
     assert await db_session.scalar(select(Artwork.id)) is None
     assert await db_session.scalar(select(EpisodeArtworkJob.item_id)) is None
+
+
+def test_metadata_and_transcode_cleanup_intervals(monkeypatch):
+    scheduler = Mock()
+    monkeypatch.setattr(settings.video_budget, "configure", Mock())
+    settings.initialize_scheduler_jobs(
+        scheduler,
+        Settings(
+            scan_workers=1,
+            library_scan_interval_minutes=30,
+            cleanup_schedule_hour=3,
+            cleanup_schedule_minute=0,
+            cleanup_grace_period_days=7,
+        ),
+    )
+    scheduler.add_job.assert_any_call(
+        settings.cleanup_transcode_files_job, "interval", minutes=30, id="transcode_cleanup", replace_existing=True
+    )
+    scheduler.add_job.assert_any_call(
+        metadata_jobs.metadata_tick,
+        "interval",
+        hours=2,
+        id="metadata_catalogue",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+
+
+async def test_scheduled_refresh_queues_all_due_batches_once(db_session, monkeypatch, test_library):
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    monkeypatch.setattr(metadata_jobs, "async_session_maker", factory)
+    db_session.add_all([
+        MediaItem(
+            kind="movie", title=str(i), metadata_library_id=test_library.id, updated_at=utcnow() - timedelta(days=100)
+        )
+        for i in range(45)
+    ])
+    await db_session.commit()
+    await metadata_jobs.metadata_tick()
+    assert len((await db_session.scalars(select(MetadataJob.item_id))).all()) == 45
+    assert await metadata_jobs.enqueue_due_metadata() == 0
 
 
 async def test_refresh_cutoffs(db_session, monkeypatch, test_library):
@@ -425,3 +467,37 @@ async def test_dashboard_warns_about_unmatched_episodes_in_movie_libraries(
     await db_session.commit()
     response = await client.get("/api/v1/dashboard/libraries", headers=admin_auth_headers)
     assert response.json()[0]["suspected_episodes"] == 2
+
+
+async def test_thumbnail_progress_includes_waiting_files(db_session, tmp_path, monkeypatch):
+    for i in range(4):
+        await linked(db_session, tmp_path / str(i), "movie")
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    monkeypatch.setattr(thumbnails, "async_session_maker", factory)
+    monkeypatch.setattr(thumbnails, "_cursor", 0)
+    monkeypatch.setattr(thumbnails, "video_budget", SimpleNamespace(limit=1))
+    seen = []
+
+    def capture(file, portrait):
+        task = next(t for t in activity.snapshot(True).tasks if t.id == "thumbnail")
+        seen.append((task.processed, task.total, task.count))
+        assert not activity.snapshot(False).tasks
+
+    monkeypatch.setattr(thumbnails, "_capture", AsyncMock(side_effect=capture))
+    assert await thumbnails.fill_thumbnails() == 4
+    assert seen == [(0, 4, 4), (1, 4, 3), (2, 4, 2), (3, 4, 1)]
+    assert not any(t.id == "thumbnail" for t in activity.snapshot(True).tasks)
+
+
+async def test_metadata_progress_counts_ready_work_by_mode(db_session, tmp_path, monkeypatch):
+    monkeypatch.setattr(activity, "queues", {key: activity.QueueProgress() for key in activity.queues})
+    for i, mode in enumerate(["export", "unlocked", "unlocked", "unlocked"]):
+        _, item = await linked(db_session, tmp_path / str(i), "movie")
+        job = MetadataJob(item_id=item.id, generation=item.generation, mode=mode)
+        if i == 3:
+            job.next_attempt_at = utcnow() + timedelta(days=1)
+        db_session.add(job)
+    await db_session.commit()
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    assert await engine._claim(factory)
+    assert {t.id: t.total for t in activity.snapshot(True).tasks} == {"metadata": 2, "export": 1}

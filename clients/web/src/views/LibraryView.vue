@@ -199,7 +199,7 @@ watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCl
     if (activeTab.value === "recommended") {
       const response = await libraries.getLibraryRows(libraryId.value, controller.signal, recommendationSeed);
       controller.signal.throwIfAborted();
-      rows.value = response;
+      rows.value = response.filter(row => row.items.length > 0);
     }
   } catch (cause) {
     if (!background && !controller.signal.aborted) error.value = cause instanceof Error ? cause.message : t("library.loadFailed");

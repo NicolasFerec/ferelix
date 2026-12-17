@@ -200,6 +200,7 @@ class TrailerSchema(BaseModel):
 
 
 class ItemDetailSchema(ItemCardSchema):
+    episode_layout: Literal["seasons", "direct", "mixed"] = "seasons"
     followed_tmdb_id: int | None = None
     my_rating: float | None = None
     association_detached: bool = False
@@ -230,7 +231,6 @@ class MetadataItemSchema(BaseModel):
 
     id: int
     metadata_library_id: int | None
-    anime_profile: bool = False
     search_title: str | None = None
     search_year: int | None = None
     kind: ItemKind

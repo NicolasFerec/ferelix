@@ -169,8 +169,6 @@ async def _save_children(
     proposal: MetadataProposal,
     series_id: int,
     mode: str = "unlocked",
-    placeholders: list[MediaItem] | None = None,
-    placements: dict[int, tuple[int, int]] | None = None,
     *,
     manual: bool = False,
 ) -> None:
@@ -199,11 +197,17 @@ async def _save_children(
                 and any(
                     identifier == (item.provider_ids or {}).get(provider)
                     for provider, identifier in identifiers.items()
-                    if provider != "anidb"
                 )
             ),
             None,
         )
+        if (
+            parent.kind == "series"
+            and child.kind == "episode"
+            and match
+            and match.episode_number != child.fields.get("episode_number")
+        ):
+            raise IdentificationRequired("Absolute episode identity conflicts with the file number")
         if match is None:
             number_field = "season_number" if child.kind == "season" else "episode_number"
             match = next(
@@ -219,8 +223,6 @@ async def _save_children(
                 for provider, identifier in identifiers.items()
             ):
                 raise IdentificationRequired("Episode numbering conflicts with existing identification")
-        if child.kind == "episode" and placeholders and placements:
-            match = await _adopt_absolute(session, match, parent, child, placeholders, placements)
         if match is None and child.kind == "episode":
             missing.append(reference(child))
             continue
@@ -250,47 +252,9 @@ async def _save_children(
         )
         await _save_artwork(session, match, child.prepared_artwork, mode)
         if child.children or (child.kind == "season" and child.hierarchy_complete):
-            await _save_children(session, match, child, series_id, mode, placeholders, placements, manual=manual)
+            await _save_children(session, match, child, series_id, mode, manual=manual)
     if parent.kind == "season":
         save_references(parent, missing)
-
-
-async def _adopt_absolute(
-    session: AsyncSession,
-    target: MediaItem | None,
-    parent: MediaItem,
-    child: MetadataProposal,
-    placeholders: list[MediaItem],
-    placements: dict[int, tuple[int, int]],
-) -> MediaItem | None:
-    coordinate = (child.fields.get("season_number"), child.fields.get("episode_number"))
-    candidates = [
-        item
-        for item in placeholders
-        if placements.get((item.provider_data or {}).get("absolute_number", -1)) == coordinate
-    ]
-    if len(candidates) != 1:
-        return target
-    source = candidates[0]
-    if source.locked or set(source.locked_fields or []) & {"season_number", "episode_number"}:
-        return target
-    if target is not None and target.id != source.id:
-        has_files = await session.scalar(
-            select(MediaItemFile.item_id).where(MediaItemFile.item_id == target.id).limit(1)
-        )
-        has_state = await session.scalar(
-            select(UserItemState.item_id).where(UserItemState.item_id == target.id).limit(1)
-        )
-        if target.locked or target.locked_fields or has_files or has_state:
-            source.metadata_status = "needs_identification"
-            return target
-        await transfer_memberships(session, target, source)
-        await session.delete(target)
-        await session.flush()
-    source.parent_id = parent.id
-    source.season_number, source.episode_number = coordinate
-    placeholders.remove(source)
-    return source
 
 
 async def _save_artwork(

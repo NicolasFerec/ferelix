@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.models import Library, MediaFile, MediaItem, MediaItemFile, MediaView, MetadataJob, UserItemState
 from app.models.media_file import MediaCardSchema
 from app.services.item_catalogue import enrich_file_cards, item_cards
-from app.services.item_discovery import attach_file, discover_items, parse_name
+from app.services.item_discovery import attach_file, discover_items, parse_name, recover_absolute_numbers
 
 
 @pytest.mark.parametrize(
@@ -200,9 +200,8 @@ async def test_web_tv_library_creates_episode_hierarchy(db_session, test_library
     assert (await db_session.get(MediaItem, episode.series_id)).kind == "series"
 
 
-async def test_unknown_anime_number_stays_unresolved(db_session, test_library):
+async def test_absolute_number_without_season(db_session, test_library):
     test_library.library_type = "show"
-    test_library.metadata_profile = "anime"
     file = MediaFile(
         file_path=test_library.path + "/Anime/Anime - 013.mkv",
         file_name="Anime - 013.mkv",
@@ -214,9 +213,8 @@ async def test_unknown_anime_number_stays_unresolved(db_session, test_library):
     item = (await attach_file(db_session, file, [test_library]))[0]
     assert item.kind == "episode"
     assert item.season_number is None
-    assert item.episode_number is None
-    assert item.provider_data["absolute_number"] == 13
-    assert not item.order_confirmed
+    assert item.episode_number == 13
+    assert item.order_confirmed
 
 
 async def test_nested_owner_remains_visible_through_enabled_parent(client, db_session, test_library, auth_headers):
@@ -342,11 +340,8 @@ async def test_explicit_provider_ids_override_title_similarity(db_session, test_
     assert linked[1].provider_ids == {"tmdb": "202"}
 
 
-async def test_anime_root_uses_release_name_and_preserves_unconfirmed_order(
-    client, db_session, test_library, admin_auth_headers
-):
+async def test_absolute_root_uses_release_name(client, db_session, test_library, admin_auth_headers):
     test_library.library_type = "show"
-    test_library.metadata_profile = "anime"
     name = "[Group] Hoshi (2020) - 013v2 [1080p] [1234ABCD].mkv"
     file = MediaFile(file_path=test_library.path + "/" + name, file_name=name, file_size=100, file_extension="mkv")
     db_session.add(file)
@@ -355,13 +350,13 @@ async def test_anime_root_uses_release_name_and_preserves_unconfirmed_order(
     series = await db_session.get(MediaItem, episode.series_id)
     assert series.title == "Hoshi"
     assert series.provider_data["year"] == 2020
-    assert episode.provider_data["absolute_number"] == 13
-    assert not episode.order_confirmed
+    assert episode.episode_number == 13
+    assert episode.order_confirmed
 
     await db_session.commit()
     response = await client.get(f"/api/v1/dashboard/metadata/items/{series.id}", headers=admin_auth_headers)
     assert response.status_code == 200
-    assert response.json()["anime_profile"] is True
+    assert "anime_profile" not in response.json()
 
 
 async def test_unmatched_status_on_file_cards(db_session, test_library, test_user):
@@ -409,3 +404,72 @@ async def test_library_alphabet_and_sort_before_pagination(client, db_session, t
     assert await titles("title", skip=1, limit=3) == ["avion", "Été", "Le Film"]
     assert await titles("title_desc") == ["Zoo", "Le Film", "Été", "avion", "300"]
     assert await titles("release") == ["Été", "Le Film", "avion", "Zoo", "300"]
+
+
+async def test_absolute_series_list_resume_and_gap(client, auth_headers, db_session, test_library, test_user):
+    from app.services.continuation import resolve_continuation
+
+    test_library.library_type = "tv_show"
+    episodes = {}
+    files = {}
+    for number in (4, 1, 2):
+        name = f"[Group] Echo - {number:03d} [1080p].mkv"
+        file = MediaFile(
+            file_path=f"{test_library.path}/Echo/{name}",
+            file_name=name,
+            file_extension="mkv",
+            file_size=10,
+            duration=100,
+        )
+        db_session.add(file)
+        await db_session.flush()
+        (episode,) = await attach_file(db_session, file, [test_library])
+        assert episode.episode_number == number
+        assert episode.parent_id == episode.series_id
+        episodes[number] = episode
+        files[number] = file
+    root = episodes[1].series_id
+    db_session.add(UserItemState(user_id=test_user.id, item_id=episodes[1].id, watched=True))
+    db_session.add(
+        MediaView(
+            user_id=test_user.id,
+            media_file_id=files[2].id,
+            resume_active=True,
+            position_seconds=35,
+            duration_seconds=100,
+        )
+    )
+    await db_session.commit()
+    detail = await client.get(f"/api/v1/items/{root}", headers=auth_headers)
+    assert detail.json()["episode_layout"] == "direct"
+    rows = await client.get("/api/v1/items", params={"parent_id": root, "kind": "episode"}, headers=auth_headers)
+    assert [row["episode_number"] for row in rows.json()] == [1, 2, 4]
+    resume = await resolve_continuation(db_session, test_user.id, root)
+    assert (resume.item_id, resume.position_seconds) == (episodes[2].id, 35)
+    assert (await resolve_continuation(db_session, test_user.id, episodes[1].id, "next")).item_id == episodes[2].id
+    assert (await resolve_continuation(db_session, test_user.id, episodes[2].id, "next")).status == "missing"
+    db_session.add(UserItemState(user_id=test_user.id, item_id=episodes[2].id, watched=True))
+    await db_session.commit()
+    assert (await resolve_continuation(db_session, test_user.id, root)).status == "missing"
+
+
+async def test_recover_unplaced_episode_once(db_session, test_library):
+    test_library.library_type = "tv_show"
+    name = "Echo - 013.mkv"
+    file = MediaFile(file_path=f"{test_library.path}/Echo/{name}", file_name=name, file_extension="mkv", file_size=10)
+    db_session.add(file)
+    await db_session.flush()
+    (episode,) = await attach_file(db_session, file, [test_library])
+    episode.episode_number = None
+    episode.order_confirmed = False
+    episode.metadata_status = "needs_identification"
+    episode.locked_fields = ["episode_number"]
+    await db_session.commit()
+    assert not await recover_absolute_numbers(db_session, test_library)
+    episode.locked_fields = []
+    await db_session.flush()
+    assert await recover_absolute_numbers(db_session, test_library)
+    await db_session.commit()
+    assert episode.episode_number == 13
+    assert await db_session.get(MediaItemFile, (episode.id, file.id))
+    assert not await recover_absolute_numbers(db_session, test_library)

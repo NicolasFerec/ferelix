@@ -4,6 +4,8 @@ from datetime import UTC, datetime
 from unittest.mock import Mock
 
 from apscheduler.events import EVENT_JOB_EXECUTED, EVENT_JOB_SUBMITTED, JobExecutionEvent, JobSubmissionEvent
+from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 
 from app.services import jobs
 from app.services.jobs import (
@@ -20,6 +22,23 @@ from app.services.jobs import (
     request_job_cancellation,
     update_job_progress,
 )
+
+
+def test_schedule_frequency_tracks_actual_trigger_not_manual_run_time(monkeypatch):
+    monkeypatch.setattr(jobs, "_JOB_STATES", {})
+    scheduler = Mock()
+    now = datetime.now(UTC)
+    scan = Mock(id="library_scanner", trigger=IntervalTrigger(minutes=90), next_run_time=now)
+    maintenance = Mock(
+        id="database_maintenance", trigger=CronTrigger(hour=3, minute=15, timezone=UTC), next_run_time=now
+    )
+    scheduler.get_jobs.return_value = [scan, maintenance]
+    interval, daily = jobs.get_job_states(scheduler)
+    assert interval.interval_seconds == 5400 and interval.daily_run_time is None
+    assert daily.daily_run_time and daily.daily_run_time.strftime("%H:%M") == "03:15"
+    assert daily.interval_seconds is None
+    scan.trigger = IntervalTrigger(minutes=5)
+    assert jobs.get_job_states(scheduler)[0].interval_seconds == 300
 
 
 class TestJobMeta:

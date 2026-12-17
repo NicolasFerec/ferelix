@@ -10,7 +10,7 @@
 
 ## Stockage
 
-Le panneau des paramètres mesure les WebP dans les répertoires gérés par Ferelix. Les vidéos, les fichiers NFO, les anciens JPEG et la base SQLite sont exclus du total. La maintenance quotidienne conserve la dernière tâche de chaque élément et élimine les anciennes tâches terminées. Les réponses expirées de TMDB, les entrées d’illustrations et les correspondances AniBridge sont nettoyées. Les données de repli AniDB sont conservées.
+Le panneau des paramètres mesure les WebP dans les répertoires gérés par Ferelix. Les vidéos, les fichiers NFO, les anciens JPEG et la base SQLite sont exclus du total. La maintenance quotidienne conserve la dernière tâche de chaque élément et élimine les anciennes tâches terminées. Les réponses expirées de TMDB et les entrées d’illustrations expirées sont nettoyées.
 
 L’inventaire enregistre les chemins référencés par le catalogue ou par le cache d’images. La première observation sans référence démarre un délai égal au délai de grâce configuré, avec un minimum de sept jours. Toute nouvelle référence annule la suppression. Le nettoyage ignore les liens symboliques, les bibliothèques de médias et les fichiers inconnus de l’inventaire. Les fichiers déjà orphelins avant le premier inventaire peuvent donc rester sur disque. Le retour arrière de la migration supprime les préférences et l’inventaire, sans supprimer les fichiers.
 

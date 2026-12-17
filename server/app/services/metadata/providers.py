@@ -1,10 +1,7 @@
-"""TMDB and AniDB adapters. Provider identity and episode mapping are never guessed."""
+"""TMDB adapter. Provider identity and episode mapping are never guessed."""
 
 import asyncio
-import gzip
-import io
 import json
-import os
 import re
 import unicodedata
 from datetime import UTC, datetime, timedelta
@@ -14,8 +11,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 from .credentials import tmdb_token
-from .files import parse_xml
-from .http import CachedHTTP, download
+from .http import CachedHTTP
 from .portraits import portrait_source
 from .trailers import select_trailers
 from .types import (
@@ -291,6 +287,42 @@ class TMDB:
             proposal.order_confirmed = True
         return proposal
 
+    async def absolute_episodes(
+        self, identifier: str, seasons: list[MetadataProposal], numbers: set[int]
+    ) -> list[MetadataProposal]:
+        """Keep local numbers. Never derive them by summing seasonal episode counts."""
+        regular = [s for s in seasons if s.fields.get("season_number", 0) > 0]
+        if len(regular) == 1 and regular[0].fields["season_number"] == 1:
+            indexed = {ep.fields["episode_number"]: ep for ep in regular[0].children}
+        else:
+            data = await self.get(f"tv/{identifier}/episode_groups")
+            groups = [g for g in data.get("results", []) if g.get("type") == 2]
+            if len(groups) != 1 or not re.fullmatch(r"[a-zA-Z0-9_-]+", str(groups[0].get("id") or "")):
+                return []
+            group = await self.get(f"tv/episode_group/{groups[0]['id']}")
+            parts = group.get("groups") or []
+            if len(parts) != 1:
+                return []
+            entries = parts[0].get("episodes") or []
+            by_id = {ep.fields["provider_ids"]["tmdb"]: ep for season in seasons for ep in season.children}
+            indexed = {}
+            seen = set()
+            for entry in entries:
+                order = entry.get("order")
+                key = str(entry.get("id"))
+                if type(order) is not int or order < 0 or order + 1 in indexed or key in seen or key not in by_id:
+                    return []
+                seen.add(key)
+                indexed[order + 1] = by_id[key]
+            if set(indexed) != set(range(1, len(entries) + 1)):
+                return []
+        result = []
+        for number in sorted(numbers & indexed.keys()):
+            episode = indexed[number]
+            episode.fields.update(season_number=None, episode_number=number)
+            result.append(episode)
+        return result
+
     async def collection(self, identifier: str, locale: str) -> MetadataProposal:
         data = await self.get(f"collection/{positive_id(identifier)}", language=locale)
         if str(data.get("id")) != identifier:
@@ -451,285 +483,3 @@ def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataPropo
     if kind == "episode" and (url := image_url(data.get("still_path"))):
         result.artwork["backdrop"] = url
     return result
-
-
-class AnimeTypeMismatch(IdentificationRequired):
-    """The AniDB record is for a different media type."""
-
-
-class AniDB:
-    def __init__(self, http: CachedHTTP):
-        self.http = http
-
-    async def search(self, query: str, kind: str, locale: str, *, automatic: bool = False) -> list[MatchCandidate]:
-        """Search the public title dump locally instead of spending one API call per candidate."""
-        payload = await self.http.cached("anidb:title_index:v1")
-        if payload is None:
-            raw = await asyncio.to_thread(download, "https://anidb.net/api/anime-titles.xml.gz", None, 20_000_000)
-            with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
-                content = stream.read(80_000_001)
-            root = parse_xml(content.decode("utf-8"), maximum=80_000_000)
-            if root.tag != "animetitles":
-                raise ProviderUnavailable("AniDB returned an invalid title index")
-            titles = [
-                {
-                    "id": anime.get("aid"),
-                    "titles": [
-                        {
-                            "title": node.text or "",
-                            "language": node.get("{http://www.w3.org/XML/1998/namespace}lang"),
-                            "type": node.get("type"),
-                        }
-                        for node in anime.findall("title")
-                    ],
-                }
-                for anime in root.findall("anime")
-                if (anime.get("aid") or "").isdecimal()
-            ]
-            payload = {"titles": titles}
-            await self.http.put("anidb:title_index:v1", "anidb", payload, 7 * 86400)
-        requested = normalized_title(query)
-        if not requested:
-            return []
-        results = []
-        for anime in payload["titles"]:
-            matches = [
-                row
-                for row in anime["titles"]
-                if (not automatic or row.get("type") != "short") and requested in normalized_title(row["title"])
-            ]
-            if not matches:
-                continue
-            exact = next((row for row in matches if normalized_title(row["title"]) == requested), None)
-            display = next(
-                (
-                    row["title"]
-                    for language in [locale, locale.split("-", maxsplit=1)[0], "en", "ja", "x-jat"]
-                    for row in anime["titles"]
-                    if row["language"] == language
-                ),
-                matches[0]["title"],
-            )
-            candidate = MatchCandidate("anidb", anime["id"], kind, display, query if exact else matches[0]["title"])
-            results.append((0 if exact else 1, display, candidate))
-        return [row[2] for row in sorted(results, key=lambda row: (row[0], row[1], row[2].provider_id))[:20]]
-
-    async def identify(self, title: str, kind: str, locale: str, year: int | None) -> str:
-        candidates = await self.search(title, kind, locale, automatic=True)
-        exact = [row.provider_id for row in candidates if row.original_title == title]
-        if len(exact) == 1:
-            return exact[0]
-        # The local title index lacks type and year. Only inspect a small tie
-        # through the globally paced, cached API, never guess from series length.
-        if year and 1 < len(exact) <= 3:
-            matches = []
-            for identifier in exact:
-                try:
-                    record = await self.fetch(identifier, kind, locale)
-                except AnimeTypeMismatch:
-                    continue
-                released = record.fields.get("release_date")
-                if not released:
-                    raise IdentificationRequired("An anime has an unknown release year")
-                if released.year == year:
-                    matches.append(identifier)
-            if len(matches) == 1:
-                return matches[0]
-        raise IdentificationRequired("Select the anime; its title does not identify one entry")
-
-    async def fetch(self, identifier: str, kind: str, locale: str) -> MetadataProposal:
-        identifier = positive_id(identifier)
-        client = os.environ.get("FERELIX_ANIDB_CLIENT", "")
-        version = os.environ.get("FERELIX_ANIDB_CLIENT_VERSION", "1")
-        if not re.fullmatch(r"[a-z][a-z0-9]{3,31}", client) or not version.isdecimal():
-            raise ProviderUnavailable("Configure a registered FERELIX_ANIDB_CLIENT and client version")
-        url = "http://api.anidb.net:9001/httpapi?" + urlencode({
-            "request": "anime",
-            "client": client,
-            "clientver": version,
-            "protover": 1,
-            "aid": identifier,
-        })
-        root = parse_xml(await self.http.anidb(url, identifier))
-        if root.get("id") != identifier or not root.findtext("type"):
-            raise ProviderUnavailable("AniDB returned incomplete or inconsistent identity information")
-        is_movie = root.findtext("type") == "Movie"
-        if (kind == "movie") != is_movie:
-            raise AnimeTypeMismatch("The AniDB entry has a different media type")
-        lang = "{http://www.w3.org/XML/1998/namespace}lang"
-        titles = [(node.text or "", node.get(lang), node.get("type")) for node in root.findall("titles/title")]
-        chosen = next(
-            (
-                row
-                for language in [locale, locale.split("-", maxsplit=1)[0], "en", "ja", "x-jat"]
-                for row in titles
-                if row[1] == language and row[2] in {"main", "official"}
-            ),
-            None,
-        )
-        if not chosen:
-            raise IdentificationRequired("AniDB did not provide a usable title")
-        main = next((row for row in titles if row[2] == "main"), chosen)
-        original_language = (
-            "ja" if main[1] == "x-jat" else main[1] if main[1] and not main[1].startswith("x-") else None
-        )
-        result = MetadataProposal(kind)
-        result.fields = {
-            "title": chosen[0],
-            "original_title": next((t[0] for t in titles if t[1] == "ja"), chosen[0]),
-            "original_language": original_language,
-            "aliases": sorted({row[0] for row in titles}),
-            "provider_ids": {"anidb": identifier},
-            "release_date": parse_date(root.findtext("startdate")),
-            "metadata_locale": locale,
-            "keywords": [
-                {"id": node.get("id"), "name": node.findtext("name"), "source": "anidb"}
-                for node in root.findall("tags/tag")
-                if node.findtext("name")
-            ],
-        }
-        description = root.findtext("description")
-        if description:
-            result.fields["overview"] = description
-        credits = [
-            {
-                "id": actor.get("id"),
-                "name": actor.text or "",
-                "role": character.findtext("name"),
-                "department": "Acting",
-                "group": "cast",
-                "portrait": portrait_source(f"https://cdn.anidb.net/images/main/{actor.get('picture')}"),
-                "source": "anidb",
-            }
-            for character in root.findall("characters/character")
-            for actor in character.findall("seiyuu")
-        ]
-        credits.extend(
-            {
-                "id": creator.get("id"),
-                "name": creator.text or "",
-                "role": "Director",
-                "group": "director",
-                "source": "anidb",
-            }
-            for creator in root.findall("creators/name")
-            if creator.get("type") in {"Direction", "Director"}
-        )
-        if credits:
-            result.fields["credits"] = credits
-        result.provenance = {
-            key: {"source": "anidb", "locale": chosen[1] if key == "title" else None} for key in result.fields
-        }
-        if (image := root.findtext("picture")) and re.fullmatch(r"[a-zA-Z0-9_.-]+", image):
-            result.artwork["poster"] = f"https://cdn.anidb.net/images/main/{image}"
-        if kind == "series":
-            regular = MetadataProposal(
-                "season", {"title": chosen[0], "season_number": 1, "provider_ids": {"anidb": identifier}}
-            )
-            specials = MetadataProposal("season", {"title": "Specials", "season_number": 0})
-            for episode in root.findall("episodes/episode"):
-                number = episode.find("epno")
-                if number is None or number.get("type") not in {"1", "2"}:
-                    continue
-                raw_number = number.text or ""
-                digits = raw_number if number.get("type") == "1" else raw_number.removeprefix("S")
-                if not digits.isdecimal():
-                    continue
-                season = regular if number.get("type") == "1" else specials
-                names = [(node.text or "", node.get(lang)) for node in episode.findall("title")]
-                name = next(
-                    (
-                        value
-                        for language in [locale.split("-", maxsplit=1)[0], "en", "ja", "x-jat"]
-                        for value, tag in names
-                        if tag == language
-                    ),
-                    raw_number,
-                )
-                season.children.append(
-                    MetadataProposal(
-                        "episode",
-                        {
-                            "title": name,
-                            "season_number": season.fields["season_number"],
-                            "episode_number": int(digits),
-                            "provider_ids": {"anidb": identifier, "anidb_episode": str(episode.get("id"))},
-                            "release_date": parse_date(episode.findtext("airdate")),
-                            "metadata_locale": locale,
-                        },
-                        {"title": {"source": "anidb", "locale": None}},
-                    )
-                )
-            result.children = [season for season in (specials, regular) if season.children]
-            for season in result.children:
-                season.hierarchy_complete = True
-            result.hierarchy_complete = True
-            # Local SxxEyy numbering must be explicitly confirmed or mapped; an AniDB entry is not a TMDB series.
-            result.order_confirmed = False
-        return result
-
-
-class AniBridge:
-    """Versioned mapping data. Unsupported and non-bijective ranges stay explicit."""
-
-    URL = "https://github.com/anibridge/anibridge-mappings/releases/download/v3/mappings.min.json"
-
-    def __init__(self, http: CachedHTTP):
-        self.http = http
-
-    async def targets(self, descriptor: str) -> dict[str, Any]:
-        data = await self.http.json(self.URL, "anibridge", maximum=80_000_000)
-        if not isinstance(data, dict):
-            raise ProviderUnavailable("Invalid AniBridge mapping dataset")
-        return data.get(descriptor, {})
-
-    async def anime_ids(self, tmdb_id: str, kind: str) -> list[str]:
-        descriptor = f"tmdb_movie:{positive_id(tmdb_id)}" if kind == "movie" else f"tmdb_show:{positive_id(tmdb_id)}:s1"
-        targets = await self.targets(descriptor)
-        return sorted({key.split(":")[1] for key in targets if re.fullmatch(r"anidb:\d+:R", key)})
-
-    async def map_absolute_episode(self, aid: str, number: int, tmdb_series_id: str) -> tuple[int, int] | None:
-        """Resolve only an explicit, unambiguous one-to-one anime episode placement."""
-        targets = await self.targets(f"anidb:{positive_id(aid)}:R")
-        series_id = positive_id(tmdb_series_id)
-        matches = []
-        for target, ranges in targets.items():
-            descriptor = re.fullmatch(rf"tmdb_show:{series_id}:s(\d+)", target)
-            if descriptor and isinstance(ranges, dict):
-                episode = self.map_episode(ranges, number)
-                if episode is not None:
-                    matches.append((int(descriptor[1]), episode))
-        if len(matches) > 1:
-            raise IdentificationRequired("Several placements match this absolute episode")
-        return matches[0] if matches else None
-
-    @staticmethod
-    def map_episode(ranges: dict[str, str | None], number: int) -> int | None:
-        matches = []
-        for source, target in ranges.items():
-            start, end = _mapping_range(source)
-            if number < start or (end is not None and number > end):
-                continue
-            if target is None:
-                matches.append(None)
-                continue
-            other, other_end = _mapping_range(target)
-            if end is not None and other_end is not None and end - start != other_end - other:
-                raise IdentificationRequired("Split or combined episodes need explicit file boundaries")
-            mapped = other + number - start
-            if other_end is None or mapped <= other_end:
-                matches.append(mapped)
-        if len(matches) > 1:
-            raise IdentificationRequired("Conflicting episode mappings")
-        return matches[0] if matches else None
-
-
-def _mapping_range(value: str) -> tuple[int, int | None]:
-    match = re.fullmatch(r"([1-9]\d*)(?:-([1-9]\d*)?)?", value)
-    if match is None:
-        raise IdentificationRequired("Ratios and non-contiguous ranges require explicit episode placement")
-    start = int(match[1])
-    end = None if value.endswith("-") else int(match[2] or match[1])
-    if end is not None and end < start:
-        raise IdentificationRequired("Invalid descending episode range")
-    return start, end

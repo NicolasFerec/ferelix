@@ -1038,3 +1038,31 @@ describe("local picture settings", () => {
         expect(controls.props()).toMatchObject({ showImageMenu: false, showResolutionMenu: true });
     });
 });
+
+it("reports stalls, recovery and pauses without dropping a transition during a heartbeat", async () => {
+    const player = await openPlayer();
+    const video = player.get("video");
+    await video.trigger("play");
+    await flushPromises();
+    const delayed = Promise.withResolvers<{ kicked: boolean }>();
+    vi.mocked(playbackSessions.heartbeat).mockReturnValueOnce(delayed.promise as never);
+    await video.trigger("waiting");
+    expect(playbackSessions.heartbeat).toHaveBeenLastCalledWith(
+        "session",
+        expect.objectContaining({ isPaused: false, isBuffering: true }),
+    );
+    await video.trigger("playing");
+    delayed.resolve({ kicked: false });
+    await flushPromises();
+    expect(playbackSessions.heartbeat).toHaveBeenLastCalledWith(
+        "session",
+        expect.objectContaining({ isPaused: false, isBuffering: false }),
+    );
+    await video.trigger("waiting");
+    await video.trigger("pause");
+    await flushPromises();
+    expect(playbackSessions.heartbeat).toHaveBeenLastCalledWith(
+        "session",
+        expect.objectContaining({ isPaused: true, isBuffering: false }),
+    );
+});

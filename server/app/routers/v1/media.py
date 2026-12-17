@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.database import get_session
 from app.dependencies import get_current_active_user
@@ -150,7 +150,9 @@ async def get_libraries(
     Returns:
         List of enabled library paths
     """
-    result = await session.execute(select(Library).where(Library.enabled))
+    result = await session.execute(
+        select(Library).where(Library.enabled).order_by(Library.position.asc().nulls_last(), Library.id)
+    )
     return list(result.scalars().all())
 
 
@@ -169,7 +171,7 @@ async def get_library_items(
         raise HTTPException(status_code=404, detail="Library not found")
     if not library.enabled:
         raise HTTPException(status_code=403, detail="Library is disabled")
-    query = media_card_query(user.id).where(library_file_filter(library.path), MediaFile.deleted_at.is_(None))
+    query = media_card_query(user.id).where(library_file_filter(library.paths), MediaFile.deleted_at.is_(None))
     if after_id is not None:
         if skip:
             raise HTTPException(status_code=422, detail="Use either skip or after_id")
@@ -434,12 +436,15 @@ async def get_homepage_rows(
     # Get all recommendation rows visible on homepage from enabled libraries
     result = await session.execute(
         select(RecommendationRow, Library)
+        .options(joinedload(Library.folders))
         .join(Library, RecommendationRow.library_id == Library.id)
         .where(RecommendationRow.visible_on_homepage == True, Library.enabled == True)
-        .order_by(Library.name, RecommendationRow.name)
+        .order_by(
+            Library.name, RecommendationRow.position.asc().nulls_last(), RecommendationRow.name, RecommendationRow.id
+        )
     )
 
-    row_libraries = [(row, library) for row, library in result.all()]
+    row_libraries = [(row, library) for row, library in result.unique().all()]
     seeds = row_seeds(row_libraries, user.id, seed)
     cards = await recommendation_cards(session, user.id, row_libraries, seeds)
     rows = []
@@ -539,7 +544,7 @@ async def get_library_rows(
             RecommendationRow.library_id == library_id,
             RecommendationRow.visible_on_recommend,
         )
-        .order_by(RecommendationRow.name)
+        .order_by(RecommendationRow.position.asc().nulls_last(), RecommendationRow.name, RecommendationRow.id)
     )
 
     row_libraries = [(row, library) for row in result.scalars().all()]

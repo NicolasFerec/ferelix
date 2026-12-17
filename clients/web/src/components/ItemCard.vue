@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PosterImage from "@/components/PosterImage.vue";
 import SeriesStatusBanner from "./SeriesStatusBanner.vue";
 import CardDetails from "./CardDetails.vue";
 import WatchedBadge from "@/components/WatchedBadge.vue";
@@ -18,9 +19,7 @@ const props=defineProps<{item:Card;returnTo?:string; hideWatchActions?: boolean;
 const inSeason = computed(() => props.seasonContext && props.item.kind === "episode");
 const needsAssociation = computed(() => props.item.metadata_status === 'needs_identification' && (['movie', 'series', 'collection'].includes(props.item.kind) || (props.item.kind === 'episode' && (props.item.season_number == null || props.item.episode_number == null))));
 const emit=defineEmits<{changed:[]; opened:[]}>();
-const failed=ref(false);
-watch(() => props.item.poster_url, () => { failed.value = false; });
-const poster=computed(()=>failed.value ? null : items.artworkUrl(props.item.poster_url));
+const poster = computed(() => items.artworkUrl(props.item.poster_url));
 const progress=computed(()=>Math.min(100,Math.max(0,props.item.progress_percent || 0)));
 const destination = computed(() => {
   const query = props.returnTo ? { returnTo: props.returnTo } : {};
@@ -77,7 +76,7 @@ async function continueContainer(router: Router) {
   <article class="item-card group/card relative min-w-0">
     <div class="group/poster relative rounded-sm">
       <RouterLink :to="destination" @click="emit('opened')" :aria-label="detailLabel" class="relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
-        <img v-if="poster" :src="poster" alt="" width="480" height="720" loading="lazy" decoding="async" class="size-full object-cover" @error="failed=true" />
+        <PosterImage :src="poster" />
         <span v-if="item.availability === 'missing'" class="poster-banner text-orange-300">{{ $t('reader.unavailable') }}</span>
         <span v-else-if="item.availability !== 'available'" class="absolute top-2 group-has-[.poster-banner]/poster:top-10 left-2 max-w-[calc(100%-3.5rem)] group-hover/select:left-8 group-focus-within/select:left-8 [@media(hover:none)]:left-8 rounded-sm bg-black/75 px-2 py-1 text-xs text-gray-200">{{ $t(`items.availability.${item.availability}`) }}</span>
         <WatchedBadge v-if="item.watched" :class="needsAssociation ? 'right-12' : 'right-2'" />
@@ -95,7 +94,7 @@ async function continueContainer(router: Router) {
       <h3 class="group-hover/title:underline group-focus-visible/title:underline underline-offset-4 truncate text-sm font-semibold" :title="item.title">{{ item.title }}</h3>
       <CardDetails :duration="item.duration_seconds" :score="inSeason ? null : item.tmdb_score">
         <span v-if="showKind">{{ $t('items.kind.'+item.kind) }}</span>
-        <span v-if="inSeason">{{ $t('items.episodeLabel', { episode: item.episode_number ?? '?' }) }}</span>
+        <span v-if="inSeason || (item.kind==='episode' && item.season_number == null)">{{ $t('items.episodeLabel', { episode: item.episode_number ?? '?' }) }}</span>
         <span v-else-if="item.kind==='episode'">{{ $t('items.episodeNumber',{season:item.season_number ?? '?',episode:item.episode_number ?? '?'}) }}</span>
         <span v-else-if="item.year">{{ item.year }}</span>
         <span v-else-if="!showKind">{{ $t('items.kind.'+item.kind) }}</span>

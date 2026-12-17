@@ -14,8 +14,8 @@ const isAdmin = ref(false);
 vi.mock("@/composables/useUser", () => ({ useUser: () => ({ user: account, loadUser, isAdmin }) }));
 vi.mock("@/api/client", () => ({
     activity: { connect: vi.fn() },
-    items: { list: vi.fn(), alphabet: vi.fn(), genres: vi.fn(), filterValues: vi.fn() },
-    recommendationRows: { addLibraryRow: vi.fn() },
+    items: { artworkUrl: vi.fn(), list: vi.fn(), alphabet: vi.fn(), genres: vi.fn(), filterValues: vi.fn() },
+    recommendationRows: { preview: vi.fn(), addLibraryRow: vi.fn() },
     libraries: { scanLibrary: vi.fn(), getAllLibraries: vi.fn(), getLibraries: vi.fn(), getLibraryRows: vi.fn(), getLibraryItems: vi.fn() },
 }));
 let wrapper: VueWrapper | undefined;
@@ -509,7 +509,12 @@ it("configures dynamic rows from the same advanced editor", async () => {
     expect(JSON.parse(wrapper.get("#row-filterCriteria").attributes("placeholder"))).toMatchObject({ limit: 20 });
     await flushPromises();
     const control = (key: string, index = 0) => wrapper!.findAll(`[aria-label="rules.${key}"]`)[index];
-    await control("add").trigger("click");
+    expect(wrapper.findAll('[aria-label="rules.field"]')).toHaveLength(1);
+    expect((control("value").element as HTMLInputElement).required).toBe(false);
+    const visibility = wrapper.findAll('input[type="checkbox"]');
+    expect(visibility.map(input => (input.element as HTMLInputElement).checked)).toEqual([false, true]);
+    await visibility[0].setValue(true);
+    await visibility[1].setValue(false);
     await control("field").setValue("score");
     await control("operator").setValue("gte");
     await control("value").setValue("80");
@@ -523,11 +528,11 @@ it("configures dynamic rows from the same advanced editor", async () => {
     expect(recommendationRows.addLibraryRow).toHaveBeenCalledWith(1, {
         name: "À voir",
         library_id: 1,
-        visible_on_homepage: false,
-        visible_on_recommend: true,
+        visible_on_homepage: true,
+        visible_on_recommend: false,
         filter_criteria: {
             sort: "release",
-            limit: 24,
+            limit: 20,
             catalogue: {
                 advanced: {
                     mode: "and",
@@ -643,7 +648,7 @@ it("opens a recommendation with its own order and full filters without changing 
             library_id: 1,
             name: "Test",
             display_name: "Test",
-            items: [],
+            items: [{ id: 5 }],
             browse: { catalogue, sort: "title_desc", limit: 1 },
         },
     ] as never);
@@ -816,5 +821,78 @@ it("retains posters for a quick tab switch and replaces them with a skeleton onl
         expect(wrapper!.findComponent({ name: "LoadingSkeleton" }).exists()).toBe(false);
     } finally {
         vi.useRealTimers();
+    }
+});
+
+it("retains the last preview across a transient sort failure and retries in the requested order", async () => {
+    vi.useFakeTimers();
+    vi.mocked(libraries.getAllLibraries).mockResolvedValue([{ id: 1, name: "Films", library_type: "movie" }] as never);
+    const cards = ["Revolutions", "Resurrections", "Matrix"].map((title, id) => ({ title, id }));
+    vi.mocked(recommendationRows.preview)
+        .mockResolvedValueOnce(cards as never)
+        .mockRejectedValueOnce(new TypeError("Network error"))
+        .mockResolvedValueOnce([...cards].reverse() as never)
+        .mockRejectedValueOnce({status:422})
+        .mockResolvedValueOnce([] as never);
+    wrapper = mount(RecommendationRowForm, {
+        props: { libraryId: 1 },
+        global: { stubs: { ModalDialog: { template: "<div><slot/><slot name='footer'/></div>" } } },
+    });
+    await vi.advanceTimersByTimeAsync(350);
+    const titles = () => wrapper!.findAll("p[title]").map(p => p.text());
+    expect(titles()).toEqual(["Revolutions", "Resurrections", "Matrix"]);
+    await chooseSort("library.sortTitle");
+    await vi.advanceTimersByTimeAsync(350);
+    expect(titles()).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(vi.mocked(recommendationRows.preview).mock.lastCall?.[1].sort).toBe("title");
+    expect(titles()).toEqual(["Matrix", "Resurrections", "Revolutions"]);
+    await chooseSort("library.sortTitle");
+    await vi.advanceTimersByTimeAsync(350);
+    expect(titles()).toHaveLength(3);
+    await wrapper.get('[role="alert"] button').trigger("click");
+    await vi.advanceTimersByTimeAsync(350);
+    expect(titles()).toHaveLength(0);
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+});
+
+it("skips empty recommendations while preserving populated rows", async () => {
+    vi.mocked(libraries.getLibraryRows).mockResolvedValue([
+        { playlist_id: 1, library_id: 1, name: "Empty", display_name: "Empty", items: [] },
+        { playlist_id: 2, library_id: 1, name: "Mix", display_name: "Mix", items: [{ id: 5 }] },
+    ] as never);
+    await openLibrary("/library/1?tab=recommended");
+    expect(wrapper!.findAllComponents(MediaRow).map(row => row.props("displayName"))).toEqual(["Mix"]);
+});
+
+it("clamps row limits immediately and allows clearing the input while editing", async () => {
+    vi.useFakeTimers();
+    vi.mocked(libraries.getAllLibraries).mockResolvedValue([{ id: 1, name: "Films", library_type: "movie" }] as never);
+    vi.mocked(recommendationRows.preview).mockResolvedValue([{ id: 1, title: "Matrix" }] as never);
+    wrapper = mount(RecommendationRowForm, {
+        props: { libraryId: 1 },
+        global: { stubs: { ModalDialog: { template: "<div><slot/><slot name='footer'/></div>" } } },
+    });
+    await vi.advanceTimersByTimeAsync(350);
+    await wrapper.get("#row-name").setValue("Mix");
+    const limit = wrapper.get('input[max="100"]');
+    expect((limit.element as HTMLInputElement).value).toBe("20");
+    const save = wrapper.get('button[type="submit"]');
+    await limit.setValue("");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(limit.attributes("aria-invalid")).toBe("true");
+    expect(wrapper.get('[role="alert"]').attributes("id")).toBe(limit.attributes("aria-describedby"));
+    expect(save.attributes("disabled")).toBeDefined();
+    expect(wrapper.text()).toContain("Matrix");
+    await wrapper.get("form").trigger("submit");
+    expect(recommendationRows.preview).toHaveBeenCalledOnce();
+    expect(recommendationRows.addLibraryRow).not.toHaveBeenCalled();
+    for (const [typed, value] of [[101, 100], [1000, 100], [0, 1], [-2, 1], [4.5, 4], [24, 24]]) {
+        await limit.setValue(String(typed));
+        expect((limit.element as HTMLInputElement).value).toBe(String(value));
+        await vi.advanceTimersByTimeAsync(350);
+        expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+        expect(save.attributes("disabled")).toBeUndefined();
+        expect(vi.mocked(recommendationRows.preview).mock.lastCall?.[1].limit).toBe(value);
     }
 });

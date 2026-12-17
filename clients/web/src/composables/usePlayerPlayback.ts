@@ -92,6 +92,8 @@ export function usePlayerPlayback(
 
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
+    let waitingForData = false;
+    let heartbeatQueued = false;
     let heartbeatInFlight: Promise<void> | null = null;
     let endedRevision: number | null = null;
 
@@ -110,6 +112,7 @@ export function usePlayerPlayback(
         errorKey = "player.start_failed",
     ) {
         if (playbackAbort.signal.aborted) return;
+        waitingForData = false;
         transitionPosition.value = position;
         isLoading.value = true;
         isInitializing.value = true;
@@ -405,7 +408,11 @@ export function usePlayerPlayback(
 
     async function sendHeartbeat() {
         const sessionId = playbackSessionId.value;
-        if (heartbeatInFlight) return heartbeatInFlight;
+        if (heartbeatInFlight) {
+            // Coalesce rapid wait/play/pause transitions without racing an older snapshot.
+            heartbeatQueued = true;
+            return heartbeatInFlight;
+        }
         if (!sessionId || isEndingPlaybackSession.value) return;
         const pending = (async () => {
             const response = await playbackSessions.heartbeat(sessionId, {
@@ -413,6 +420,7 @@ export function usePlayerPlayback(
                 playbackGeneration,
                 durationSeconds: duration.value || props.mediaFile?.duration || null,
                 isPaused: !isPlaying.value,
+                isBuffering: isPlaying.value && waitingForData,
                 playMethod: playMethod.value,
                 transcodingType: currentSource.value?.TranscodingType as string | undefined,
                 transcodingJobId: currentJobId.value,
@@ -428,7 +436,13 @@ export function usePlayerPlayback(
         try {
             await pending;
         } finally {
-            if (heartbeatInFlight === pending) heartbeatInFlight = null;
+            if (heartbeatInFlight === pending) {
+                heartbeatInFlight = null;
+                if (heartbeatQueued && !playbackAbort.signal.aborted && endedRevision === null) {
+                    heartbeatQueued = false;
+                    sendHeartbeat().catch((error) => console.warn("Playback heartbeat failed:", error));
+                }
+            }
         }
     }
 
@@ -1151,6 +1165,7 @@ export function usePlayerPlayback(
     }
 
     function onPause() {
+        waitingForData = false;
         isPlaying.value = false;
         if (!isInitializing.value && !isLoading.value) requestedPlaying.value = false;
         sendHeartbeat().catch((error) => console.warn("Playback heartbeat failed:", error));
@@ -1218,11 +1233,19 @@ export function usePlayerPlayback(
     }
 
     function onWaiting() {
+        if (isPlaying.value && !waitingForData) {
+            waitingForData = true;
+            sendHeartbeat().catch((error) => console.warn("Playback heartbeat failed:", error));
+        }
         isLoading.value = true;
         loadingMessage.value = t("player.buffering");
     }
 
     function onPlaying() {
+        if (waitingForData) {
+            waitingForData = false;
+            sendHeartbeat().catch((error) => console.warn("Playback heartbeat failed:", error));
+        }
         isLoading.value = false;
         onControls();
     }

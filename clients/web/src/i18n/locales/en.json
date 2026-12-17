@@ -1,4 +1,38 @@
 {
+    "admin": {
+        "invalidLimit": "Enter a whole number between 1 and 100.",
+        "orderFailed": "Could not save library order.",
+        "server": "Server",
+        "activity": "Activity",
+        "settings": "General",
+        "playback": "Playback",
+        "transcoding": "Transcoding",
+        "sessions": "{count} playback session | {count} playback sessions",
+        "readings": "Playback sessions",
+        "hardware": "Hardware transcode",
+        "allJobs": "All tasks",
+        "details": "Details",
+        "movie": "Movie",
+        "movies": "{count} movie | {count} movies",
+        "series": "{count} series",
+        "scanned": "Scanned {when}",
+        "never": "Not scanned yet",
+        "scanning": "Scanning",
+        "enable": "Enable",
+        "disable": "Disable",
+        "recommend": "Recommended",
+        "recommendations": "Choose which rows to show for {name} and in what order.",
+        "up": "Move up",
+        "down": "Move down",
+        "duplicate": "Duplicate",
+        "copy": "Copy of {name}",
+        "filters": "Filters",
+        "visibility": "Visibility",
+        "preview": "Preview",
+        "previewStale": "Could not refresh. Showing the previous preview.",
+        "previewFailed": "Preview unavailable",
+        "noTitles": "No matching titles"
+    },
     "reader": {
         "age": "{count} year old | {count} years old",
         "editProfile": "Edit",
@@ -160,6 +194,7 @@
         "saveSuccess": "Settings saved successfully",
         "saving": "Saving",
         "libraryScanner": {
+            "watchHint": "You can turn off monitoring for individual libraries. Scheduled scans continue either way.",
             "workers": "Concurrent scans",
             "autoWorkers": "Automatic ({count})",
             "storage": "Image storage",
@@ -233,7 +268,6 @@
         "comingSoon": "Coming soon..."
     },
     "logs": {
-        "lineRange": "Lines {start} to {end} of {total}",
         "title": "Server Logs",
         "subtitle": "Read the available history and follow new lines live.",
         "refresh": "Refresh",
@@ -241,6 +275,7 @@
         "following": "Following",
         "paused": "Paused",
         "autoscroll": "Autoscroll",
+        "returnLive": "Back to live",
         "copy": "Copy",
         "copySuccess": "Logs copied",
         "copyFailed": "Could not copy logs",
@@ -265,12 +300,6 @@
             "transcode": "Transcode",
             "database": "Database",
             "server": "Server"
-        },
-        "ranges": {
-            "last500": "Last 500 lines",
-            "last2000": "Last 2,000 lines",
-            "last10000": "Last 10,000 lines",
-            "all": "All available history"
         }
     },
     "users": {
@@ -338,6 +367,24 @@
         "updateFailed": "Failed to update library",
         "deleteFailed": "Failed to delete library",
         "nameRequired": "Name is required",
+        "folders": "Folders",
+        "newTitle": "New library",
+        "createButton": "Create",
+        "libraryName": "Library name",
+        "contentType": "Content type",
+        "chooseFolder": "Choose a folder on the server",
+        "editFolder": "Edit folder {number}",
+        "monitoring": "Real-time monitoring",
+        "monitoringHint": "Detect changes without waiting for the next scan.",
+        "metadataTitle": "Metadata",
+        "languageRegion": "Language and region",
+        "otherLocale": "Other…",
+        "automaticRefresh": "Automatic refresh",
+        "folderNumber": "Folder {number}",
+        "addFolder": "Add folder",
+        "removeFolder": "Remove folder {number}",
+        "pathOverlap": "Choose separate folders that do not contain each other.",
+        "pathTaken": "One of these folders is already used by another library.",
         "pathRequired": "Path is required",
         "pathExists": "Library path already exists",
         "noLibraries": "No libraries configured",
@@ -347,6 +394,7 @@
             "edit": "Edit",
             "delete": "Delete"
         },
+        "watchEnabled": "Monitor changes in real time",
         "scanStarted": "Library scan started. Check the Jobs panel to monitor progress.",
         "scanFailed": "Failed to start library scan",
         "manageRecommendations": "Manage Recommendations",
@@ -368,7 +416,7 @@
         "noLibraries": "No library configured yet",
         "loadingMediaFiles": "Loading media files...",
         "loadFailed": "Failed to load media files. Please try again.",
-        "noRows": "No rows available. Configure playlists to display content.",
+        "noRows": "No titles to show yet.",
         "continueWatching": "Continue watching"
     },
     "rules": {
@@ -445,7 +493,6 @@
         "genres": "Genres",
         "reset": "Reset",
         "empty": "No titles match these filters.",
-        "dynamic": "This row is shared with all users. Titles follow the selected order and filters, using each viewer’s own history.",
         "limit": "Maximum number of titles"
     },
     "recommendationRows": {
@@ -567,7 +614,7 @@
         "title": "Server activity",
         "analysing": "Analysis in progress",
         "scan": "Scanning {library}",
-        "files": "{done} of {total} files",
+        "empty": "No activity",
         "metadata": "Refreshing metadata",
         "artwork": "Episode artwork",
         "thumbnail": "Generating thumbnails",
@@ -576,10 +623,18 @@
     },
     "jobs": {
         "scheduled": "Scheduled Jobs",
-        "historyPage": "Page {page}",
-        "history": "Job History",
+        "history": "Run History",
         "name": "Name",
-        "typeLabel": "Type",
+        "triggerLabel": "Trigger",
+        "frequency": "Frequency",
+        "dailyAt": "Every day at {time}",
+        "everyMinute": "Every minute",
+        "everyHour": "Every hour",
+        "everyDay": "Every day",
+        "everyMinutes": "Every {count} minutes",
+        "everyInterval": "Every {time}",
+        "inTime": "in {time}",
+        "now": "Now",
         "lastRun": "Last Run",
         "nextRun": "Next Run",
         "startedAt": "Started",
@@ -618,7 +673,7 @@
             "library_scanner": "Library Scanner",
             "database_maintenance": "Database Maintenance",
             "scan_library": "Scan Library",
-            "metadataCatalogue": "Metadata catalogue"
+            "metadataCatalogue": "Metadata refresh"
         }
     },
     "streams": {
@@ -893,6 +948,7 @@
             "unknown_order": "The episode order is not confirmed yet.",
             "complete": "You have reached the end of the available story."
         },
+        "directEpisodes": "Without a season",
         "episodeLabel": "Episode {episode}",
         "episodeNumber": "S{season} · E{episode}",
         "seasonNumber": "Season {number}",
@@ -973,9 +1029,6 @@
         "saved": "Metadata saved.",
         "locale": "Metadata language",
         "localeHelp": "The language determines titles and descriptions. Include a country for local age ratings for movies and series, for example en-US or en-GB.",
-        "profile": "Metadata profile",
-        "standard": "Standard",
-        "anime": "Anime",
         "refreshSchedule": "Metadata refresh",
         "adaptive": "Automatic (recommended)",
         "intervalDays": "Every day | Every {count} days",

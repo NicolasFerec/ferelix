@@ -54,7 +54,6 @@ class MetadataProposal:
     order_confirmed: bool = False
     collection: MetadataProposal | None = None
     prepared_artwork: dict[str, tuple[str, str, str]] = field(default_factory=dict)
-    absolute_placements: dict[int, tuple[int, int]] = field(default_factory=dict)
     artwork_errors: list[str] = field(default_factory=list)
     artwork_retry_at: datetime | None = None
     series_status: str | None = None

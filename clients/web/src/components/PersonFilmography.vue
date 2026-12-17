@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PosterImage from "@/components/PosterImage.vue";
 import SeriesStatusBanner from "@/components/SeriesStatusBanner.vue";
 import { useSeriesStatuses } from "@/composables/useSeriesStatuses";
 import { computed } from "vue";
@@ -77,8 +78,7 @@ const sections = computed(() => {
         :to="to"
         class="group/work @container block min-w-0 rounded-sm">
         <div v-observe-series="work" class="relative aspect-2/3 overflow-hidden rounded-sm bg-surface">
-          <img v-if="poster" :src="poster" referrerpolicy="no-referrer" loading="lazy" alt="" class="size-full object-cover" />
-          <span v-else class="grid size-full place-items-center p-4 text-center text-sm text-muted">{{ work.title }}</span>
+          <PosterImage :src="poster" />
           <SeriesStatusBanner :status="statusFor(work)" />
           <span v-if="work.item_id" class="bottom-0 absolute inset-x-0 bg-black/75 py-1 text-center text-xs font-semibold">{{ $t('reader.onServer') }}</span>
         </div>

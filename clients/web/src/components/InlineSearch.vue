@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PosterImage from "@/components/PosterImage.vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { type ItemCard, items as itemApi } from "@/api/client";
@@ -80,12 +81,12 @@ onUnmounted(() => document.removeEventListener("pointerdown", outside));
 </script>
 
 <template>
-  <div role="search" ref="root" :aria-label="$t('discovery.title')" class="relative min-w-0 w-52 lg:w-64"
+  <div role="search" ref="root" :aria-label="$t('discovery.title')" class="@container relative min-w-0 w-52 lg:w-64"
     @focusout="focusOut" @keydown.esc.stop.prevent="close(true)" @keydown.down="moveResult($event, 1)" @keydown.up="moveResult($event, -1)">
     <form class="relative" @submit.prevent="showAll">
       <label for="inline-search-input" class="sr-only">{{ $t(fullSearch ? 'discovery.fullPlaceholder' : 'discovery.searchLabel') }}</label>
       <input id="inline-search-input" ref="input" v-model="query" type="search" maxlength="200" autocomplete="off"
-        class="h-10 w-full rounded-lg border border-outline bg-surface pl-3 pr-10 text-sm text-white placeholder:text-muted focus:border-primary-400 focus:outline-none"
+        class="h-10 w-full rounded-lg border border-outline bg-surface pl-3 pr-10 text-sm text-white placeholder:text-muted @max-[150px]:pl-2 @max-[150px]:pr-8 @max-[150px]:placeholder:text-xs @max-[120px]:placeholder:text-transparent focus:border-primary-400 focus:outline-none"
         :placeholder="$t('discovery.title')" :aria-expanded="fullSearch ? undefined : expanded && !!term" :aria-controls="fullSearch ? undefined : 'inline-search-panel'"
         @focus="focused=true" @click="focused=true" @input="focused=true" />
       <button type="submit" class="absolute inset-y-0 right-0 flex size-10 items-center justify-center rounded-lg text-muted hover:text-white"
@@ -106,8 +107,9 @@ onUnmounted(() => document.removeEventListener("pointerdown", outside));
         <ul>
           <li v-for="item in suggestions" :key="item.id">
             <RouterLink data-search-result @click="close()" :to="{name:'item-detail', params:{id:item.id}, query:{returnTo:router.resolve(resultsLocation).fullPath}}" class="flex items-center gap-3 rounded-sm p-2 hover:bg-white/5 focus-visible:bg-white/5">
-              <img v-if="item.poster" :src="item.poster" alt="" width="40" height="60" class="w-10 shrink-0 rounded-sm bg-black object-cover" :class="item.kind === 'episode' ? 'aspect-video' : 'h-15'" />
-              <span v-else aria-hidden="true" class="w-10 shrink-0 rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'h-15'"></span>
+              <span class="w-10 shrink-0 overflow-hidden rounded-sm" :class="item.kind === 'episode' ? 'aspect-video' : 'h-15'">
+                <PosterImage :src="item.poster" />
+              </span>
               <span class="min-w-0"><span class="block truncate text-sm font-medium text-white">{{ item.title }}</span><span class="text-xs text-muted">{{ item.year }}</span></span>
             </RouterLink>
           </li>

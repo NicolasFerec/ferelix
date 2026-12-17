@@ -151,7 +151,7 @@ def recommendation_ordering(filter_criteria: dict[str, Any]) -> list[ColumnEleme
 def apply_filter_criteria[*Ts](
     query: Select[*Ts],
     filter_criteria: dict[str, Any],
-    library_path: str,
+    library_path: str | list[str],
 ) -> Select[*Ts]:
     """Apply filter criteria to a MediaFile query.
 

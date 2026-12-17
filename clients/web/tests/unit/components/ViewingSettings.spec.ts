@@ -96,8 +96,10 @@ it("keeps automatic selection and shares the limits between QSV and VAAPI", asyn
         verified: {},
         quarantined: [],
     } as never);
-    const view = mount(SettingsPanel);
+    const view = mount(SettingsPanel, { props: { section: "transcoding" } });
     await flushPromises();
+    expect(view.find("#library_watch_enabled").exists()).toBe(false);
+    expect(view.get<HTMLInputElement>('article input[role="switch"]').element.checked).toBe(true);
     expect(view.get<HTMLInputElement>("#hardware-acceleration").element.checked).toBe(true);
     expect(view.findAll("article")).toHaveLength(1);
     expect(view.text()).toContain("Intel UHD Graphics 770");
@@ -159,7 +161,7 @@ it("orders physical GPUs, restores disabled devices and retains preferences when
         warnings: [],
     }));
     vi.mocked(settings.getHardwareTranscodingStatus).mockResolvedValue({ devices, warnings: [] } as never);
-    const view = mount(SettingsPanel);
+    const view = mount(SettingsPanel, { props: { section: "transcoding" } });
     await flushPromises();
     await view.get("#gpu-strategy").setValue("energy");
     expect(view.find("article header button").exists()).toBe(false);
@@ -200,5 +202,45 @@ it("orders physical GPUs, restores disabled devices and retains preferences when
         .find((b) => b.text() === "settings.gpu.reset")
         ?.trigger("click");
     expect(order()).toEqual(["integrated", "dedicated"]);
+    view.unmount();
+});
+
+it("focuses the requested schedule after loading the settings", async () => {
+    vi.mocked(settings.getSettings).mockResolvedValue({
+        library_scan_interval_minutes: 120,
+        cleanup_schedule_hour: 3,
+    } as never);
+    const scroll = vi.fn();
+    const previous = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scroll;
+    const view = mount(SettingsPanel, {
+        attachTo: document.body,
+        props: { section: "settings", target: "#cleanup_schedule_hour" },
+    });
+    try {
+        await flushPromises();
+        expect(document.activeElement?.id).toBe("cleanup_schedule_hour");
+        await view.setProps({ target: "#library_scan_interval_minutes" });
+        expect(document.activeElement?.id).toBe("library_scan_interval_minutes");
+        expect(scroll).toHaveBeenCalledWith({ block: "center" });
+    } finally {
+        view.unmount();
+        HTMLElement.prototype.scrollIntoView = previous;
+    }
+});
+
+it("changes monitoring without editing the periodic interval", async () => {
+    const original = { library_watch_enabled: true, library_scan_interval_minutes: 120 };
+    vi.mocked(settings.getSettings).mockResolvedValue(original as never);
+    vi.mocked(settings.updateSettings).mockResolvedValue({ ...original, library_watch_enabled: false } as never);
+    const view = mount(SettingsPanel, { props: { section: "settings" } });
+    await flushPromises();
+    expect(view.find("#hardware-acceleration").exists()).toBe(false);
+    const toggle = view.get<HTMLInputElement>("#library_watch_enabled");
+    expect(toggle.element.checked).toBe(true);
+    await toggle.setValue(false);
+    await view.findAll("button").find(button => button.text() === "Save")?.trigger("click");
+    await flushPromises();
+    expect(settings.updateSettings).toHaveBeenLastCalledWith({ library_watch_enabled: false });
     view.unmount();
 });

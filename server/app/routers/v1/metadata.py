@@ -1,6 +1,5 @@
 """Administrator-only metadata maintenance. Provider credentials never reach the browser."""
 
-import os
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
@@ -48,7 +47,7 @@ class RevisionRequest(BaseModel):
 
 
 class IdentifyRequest(RevisionRequest):
-    provider: Literal["tmdb", "anidb"]
+    provider: Literal["tmdb"]
     provider_id: str = Field(min_length=1, max_length=100)
 
 
@@ -62,7 +61,6 @@ class RestoreRequest(RevisionRequest):
 
 class ProviderStatus(BaseModel):
     tmdb_configured: bool
-    anidb_configured: bool
     metadata_dir: str
 
 
@@ -85,7 +83,6 @@ def metadata_error(error: Exception) -> HTTPException:
 async def providers() -> ProviderStatus:
     return ProviderStatus(
         tmdb_configured=bool(tmdb_token()),
-        anidb_configured=bool(os.getenv("FERELIX_ANIDB_CLIENT")),
         metadata_dir=str(metadata_directory()),
     )
 
@@ -96,7 +93,7 @@ async def search(
     year: Annotated[int | None, Query(ge=1800, le=2200)] = None,
     kind: Literal["movie", "series", "collection"] = "movie",
     locale: str = "fr-FR",
-    provider: Literal["tmdb", "anidb"] = "tmdb",
+    provider: Literal["tmdb"] = "tmdb",
 ) -> list[MatchCandidate]:
     try:
         return await search_metadata(q, kind, locale, provider, year)
@@ -107,7 +104,7 @@ async def search(
 @router.get("/preview")
 async def preview(
     kind: Literal["movie", "series", "collection"],
-    provider: Literal["tmdb", "anidb", "imdb"],
+    provider: Literal["tmdb", "imdb"],
     provider_id: Annotated[str, Query(min_length=1, max_length=100)],
     locale: Annotated[str, Query(max_length=32)] = "fr-FR",
 ) -> MatchCandidate:
@@ -141,10 +138,8 @@ async def get_metadata(item_id: int, session: Session) -> MetadataItemSchema:
     result.collections = await memberships(session, item)
     if item.metadata_library_id:
         library = await session.get(Library, item.metadata_library_id)
-        if library:
-            result.anime_profile = library.metadata_profile == "anime"
-            if item.kind in {"movie", "series"}:
-                result.search_title, result.search_year = await search_hint(session, item, library)
+        if library and item.kind in {"movie", "series"}:
+            result.search_title, result.search_year = await search_hint(session, item, library)
     return result
 
 
@@ -278,7 +273,9 @@ class SelectionRefreshResponse(BaseModel):
 def _can_refresh(item: MediaItem) -> bool:
     if (item.provider_data or {}).get("detached"):
         return False
-    if item.kind in {"season", "episode"} and (item.series_id is None or item.season_number is None):
+    if item.kind in {"season", "episode"} and item.series_id is None:
+        return False
+    if item.kind == "season" and item.season_number is None:
         return False
     if item.kind == "episode":
         return item.episode_number is not None

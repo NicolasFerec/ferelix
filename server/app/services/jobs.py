@@ -19,6 +19,8 @@ from apscheduler.events import (
     JobExecutionEvent,
 )
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +50,8 @@ class JobState:
     status: JobStatus = "pending"
     last_run_time: datetime | None = None
     next_run_time: datetime | None = None
+    interval_seconds: int | None = None
+    daily_run_time: datetime | None = None
     running_since: datetime | None = None
     error: str | None = None
     # Progress tracking fields
@@ -66,6 +70,8 @@ class JobState:
             "status": self.status,
             "last_run_time": self.last_run_time,
             "next_run_time": self.next_run_time,
+            "interval_seconds": self.interval_seconds,
+            "daily_run_time": self.daily_run_time,
             "running_since": self.running_since,
             "error": self.error,
             "files_total": self.files_total,
@@ -117,7 +123,7 @@ class JobExecutionRecord:
 # Registry of known jobs. Add more entries as new background jobs are introduced.
 JOB_REGISTRY: dict[str, JobMeta] = {
     "metadata_catalogue": JobMeta(
-        id="metadata_catalogue", name_key="jobs.names.metadataCatalogue", fallback_name="Metadata catalogue"
+        id="metadata_catalogue", name_key="jobs.names.metadataCatalogue", fallback_name="Metadata refresh"
     ),
     "library_scanner": JobMeta(
         id="library_scanner",
@@ -388,6 +394,14 @@ def get_job_states(scheduler: AsyncIOScheduler) -> list[JobState]:
 
         state = _ensure_state(job.id, scheduler)
         state.next_run_time = _as_aware(job.next_run_time)
+        trigger = getattr(job, "trigger", None)
+        state.interval_seconds = int(trigger.interval.total_seconds()) if isinstance(trigger, IntervalTrigger) else None
+        # A manual trigger overrides next_run_time but not the recurring schedule.
+        state.daily_run_time = (
+            trigger.get_next_fire_time(None, datetime.now(UTC))
+            if isinstance(trigger, CronTrigger) and job.id == "database_maintenance"
+            else None
+        )
         states.append(state)
     return states
 

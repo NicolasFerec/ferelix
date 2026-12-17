@@ -2,7 +2,7 @@
 
 import asyncio
 import shlex
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Annotated
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -10,11 +10,12 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import aliased, selectinload
 
 from app.database import get_session
 from app.dependencies import get_scheduler, require_admin
 from app.models import (
+    Artwork,
     Library,
     LibraryCreate,
     LibrarySchema,
@@ -38,8 +39,14 @@ from app.models import (
     UserSchema,
     UserUpdate,
 )
+from app.models.library import LibraryFolder
+from app.models.metadata import ItemCardSchema
 from app.services.accounts import change_password, commit_account_changes, ensure_identity_available
+from app.services.activity import playback_changed
+from app.services.catalogue import recommendation_cards
+from app.services.catalogue_filters import CatalogueRow
 from app.services.directory_browser import DirectoryItem, browse_directory_items
+from app.services.item_catalogue import artwork_url
 from app.services.jobs import (
     JobExecutionRecord,
     JobState,
@@ -47,7 +54,10 @@ from app.services.jobs import (
     get_job_state,
     get_job_states,
 )
+from app.services.library_paths import library_roots, normalized_paths, paths_conflict
 from app.services.library_storage import ImageUsage, image_usage
+from app.services.library_watch import libraries_changed
+from app.services.log_window import LogWindow, LogWindowQuery, read_window
 from app.services.logging_config import LogsConfigResponse, LogsResponse, logs_config, read_logs, tail_logs
 from app.services.metadata_jobs import misplaced_episode
 from app.services.profile_images import delete_profile_image, save_profile_image
@@ -72,6 +82,7 @@ router = APIRouter(
 
 class DashboardLibrary(LibrarySchema):
     suspected_episodes: int = 0
+    title_count: int = 0
 
 
 @router.get("/libraries", response_model=list[DashboardLibrary])
@@ -86,6 +97,37 @@ async def get_libraries(
     Returns:
         List of all libraries (including disabled)
     """
+    roots = library_roots()
+    prefix = func.rtrim(roots.c.path, "/").concat("/")
+    in_library = (
+        select(roots.c.id)
+        .where(
+            roots.c.id == MediaItem.metadata_library_id,
+            func.substr(MediaFile.file_path, 1, func.length(prefix)) == prefix,
+        )
+        .exists()
+    )
+    titles = dict(
+        (
+            await session.execute(
+                select(
+                    MediaItem.metadata_library_id,
+                    func.count(func.distinct(func.coalesce(MediaItem.series_id, MediaItem.id))),
+                )
+                .join(MediaItemFile, MediaItemFile.item_id == MediaItem.id)
+                .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
+                .where(
+                    in_library,
+                    MediaItem.kind.in_(("movie", "episode")),
+                    MediaFile.deleted_at.is_(None),
+                    MediaFile.trailer_for.is_(None),
+                )
+                .group_by(MediaItem.metadata_library_id)
+            )
+        )
+        .tuples()
+        .all()
+    )
     counts = dict(
         (
             await session.execute(
@@ -93,7 +135,7 @@ async def get_libraries(
                 .join(MediaItem, MediaItem.metadata_library_id == Library.id)
                 .join(MediaItemFile, MediaItemFile.item_id == MediaItem.id)
                 .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
-                .where(misplaced_episode(), MediaFile.deleted_at.is_(None), MediaFile.trailer_for.is_(None))
+                .where(in_library, misplaced_episode(), MediaFile.deleted_at.is_(None), MediaFile.trailer_for.is_(None))
                 .group_by(Library.id)
             )
         )
@@ -101,9 +143,30 @@ async def get_libraries(
         .all()
     )
     return [
-        DashboardLibrary.model_validate(row).model_copy(update={"suspected_episodes": counts.get(row.id, 0)})
-        for row in await session.scalars(select(Library))
+        DashboardLibrary.model_validate(row).model_copy(
+            update={"title_count": titles.get(row.id, 0), "suspected_episodes": counts.get(row.id, 0)}
+        )
+        for row in await session.scalars(select(Library).order_by(Library.position.asc().nulls_last(), Library.id))
     ]
+
+
+async def _library_paths(session: AsyncSession, values: list[str], library_id: int | None = None) -> list[str]:
+    try:
+        paths = await asyncio.to_thread(normalized_paths, values)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(422, "Invalid or overlapping library folders") from exc
+    roots = library_roots()
+    query = select(roots.c.path)
+    if library_id is not None:
+        query = query.where(roots.c.id != library_id)
+    existing = list(await session.scalars(query))
+    if await asyncio.to_thread(paths_conflict, paths, existing):
+        raise HTTPException(409, "Library path already exists")
+    return paths
+
+
+def _folders(paths: list[str]) -> list[LibraryFolder]:
+    return [LibraryFolder(path=path, position=index) for index, path in enumerate(paths[1:])]
 
 
 @router.post(
@@ -129,22 +192,15 @@ async def create_library(
     Raises:
         HTTPException: If path already exists
     """
-    # Check if path already exists
-    existing = await session.scalar(select(Library).where(Library.path == library_data.path))
-
-    if existing:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Library path already exists",
-        )
-
+    paths = await _library_paths(session, library_data.paths or [library_data.path or ""])
     library_path = Library(
         name=library_data.name,
-        path=library_data.path,
+        path=paths[0],
+        folders=_folders(paths),
         library_type=library_data.library_type,
         enabled=library_data.enabled,
+        watch_enabled=library_data.watch_enabled,
         metadata_locale=library_data.metadata_locale,
-        metadata_profile=library_data.metadata_profile,
         metadata_refresh_days=library_data.metadata_refresh_days,
         metadata_export_nfo=library_data.metadata_export_nfo,
     )
@@ -171,6 +227,7 @@ async def create_library(
     # Trigger scan for the newly created library
     schedule_library_scan(scheduler, library_path.id, library_path.name)
 
+    libraries_changed()
     return library_path
 
 
@@ -197,6 +254,7 @@ async def delete_library(
 
     await session.delete(library_path)
     await session.commit()
+    libraries_changed()
 
 
 @router.patch("/libraries/{library_id}", response_model=LibrarySchema)
@@ -230,29 +288,28 @@ async def update_library(
     if update_data.name is not None:
         library_path.name = update_data.name
 
-    # Check if path is being updated and if it conflicts with existing paths
     path_changed = False
-    if update_data.path is not None and update_data.path != library_path.path:
-        existing = await session.scalar(select(Library).where(Library.path == update_data.path))
-        if existing:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Library path already exists",
-            )
-        library_path.path = update_data.path
-        path_changed = True
+    if update_data.paths is not None or update_data.path is not None:
+        requested = update_data.paths or [update_data.path or "", *library_path.paths[1:]]
+        paths = await _library_paths(session, requested, library_id)
+        if paths != library_path.paths:
+            library_path.path = paths[0]
+            library_path.folders = _folders(paths)
+            path_changed = True
 
     if update_data.library_type is not None:
         library_path.library_type = update_data.library_type
 
     if update_data.enabled is not None:
         library_path.enabled = update_data.enabled
+    if update_data.watch_enabled is not None:
+        library_path.watch_enabled = update_data.watch_enabled
 
     if update_data.metadata_refresh_days is not None:
         library_path.metadata_refresh_days = update_data.metadata_refresh_days
 
     metadata_changed = False
-    for field in ("metadata_locale", "metadata_profile", "metadata_export_nfo"):
+    for field in ("metadata_locale", "metadata_export_nfo"):
         value = getattr(update_data, field)
         if value is not None and value != getattr(library_path, field):
             setattr(library_path, field, value)
@@ -272,6 +329,7 @@ async def update_library(
     if path_changed:
         schedule_library_scan(scheduler, library_path.id, library_path.name)
 
+    libraries_changed()
     return library_path
 
 
@@ -313,6 +371,8 @@ class JobSchema(BaseModel):
     name_key: str
     last_run_time: datetime | None
     next_run_time: datetime | None
+    interval_seconds: int | None = None
+    daily_run_time: datetime | None = None
     running_since: datetime | None
     status: str
     error: str | None = None
@@ -325,6 +385,8 @@ class JobSchema(BaseModel):
             name_key=state.name_key,
             last_run_time=state.last_run_time,
             next_run_time=state.next_run_time,
+            interval_seconds=state.interval_seconds,
+            daily_run_time=state.daily_run_time,
             running_since=state.running_since,
             status=state.status,
             error=state.error,
@@ -449,6 +511,13 @@ class ActiveStreamSchema(BaseModel):
     play_method: str
     transcoding_type: str | None = None
     status: str
+    is_buffering: bool = False
+    title: str | None = None
+    series_title: str | None = None
+    year: int | None = None
+    season_number: int | None = None
+    episode_number: int | None = None
+    poster_url: str | None = None
     is_paused: bool
     position_seconds: float
     progress_percent: float | None = None
@@ -581,9 +650,23 @@ async def list_active_streams(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> list[ActiveStreamSchema]:
     """List active playback sessions across all users, including direct play."""
-    active_cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=45)
+    series = aliased(MediaItem)
     result = await session.execute(
-        select(PlaybackSession, MediaFile, User, TranscodingJob)
+        select(
+            PlaybackSession,
+            MediaFile,
+            User,
+            TranscodingJob,
+            MediaItem.title,
+            MediaItem.release_date,
+            MediaItem.season_number,
+            MediaItem.episode_number,
+            series.title,
+            Artwork,
+        )
+        .outerjoin(MediaItem, MediaItem.id == PlaybackSession.item_id)
+        .outerjoin(series, series.id == MediaItem.series_id)
+        .outerjoin(Artwork, (Artwork.item_id == func.coalesce(series.id, MediaItem.id)) & (Artwork.role == "poster"))
         .join(MediaFile, MediaFile.id == PlaybackSession.media_file_id)
         .join(User, User.id == PlaybackSession.user_id)
         .join(TranscodingJob, TranscodingJob.id == PlaybackSession.transcoding_job_id, isouter=True)
@@ -593,14 +676,13 @@ async def list_active_streams(
             selectinload(MediaFile.subtitle_tracks),
         )
         .where(
-            PlaybackSession.status == PlaybackSessionStatus.ACTIVE,
-            PlaybackSession.last_heartbeat_at >= active_cutoff,
+            PlaybackSession.active_filter(),
         )
-        .order_by(PlaybackSession.last_heartbeat_at.desc(), PlaybackSession.started_at.desc())
+        .order_by(PlaybackSession.started_at.desc(), PlaybackSession.id)
     )
 
     streams = []
-    for playback_session, media_file, user, job in result.all():
+    for playback_session, media_file, user, job, title, released, season, episode, show, poster in result.all():
         duration = playback_session.duration_seconds or media_file.duration
         streams.append(
             ActiveStreamSchema(
@@ -616,6 +698,13 @@ async def list_active_streams(
                 transcoding_type=playback_session.transcoding_type,
                 status=playback_session.status,
                 is_paused=playback_session.is_paused,
+                is_buffering=playback_session.is_buffering,
+                title=title,
+                series_title=show,
+                year=released.year if released else None,
+                season_number=season,
+                episode_number=episode,
+                poster_url=artwork_url(poster) if poster else None,
                 position_seconds=playback_session.position_seconds,
                 progress_percent=_playback_progress(playback_session.position_seconds, duration),
                 transcoding_job_id=job.id if job else None,
@@ -662,6 +751,17 @@ async def stop_active_stream(
         await get_transcoder().stop_job(playback_session.transcoding_job_id)
 
     await session.commit()
+    playback_changed()
+
+
+@router.post("/logs/window")
+def get_log_window(query: LogWindowQuery) -> LogWindow:
+    """Search retained logs without exposing search terms in access log URLs."""
+    try:
+        return read_window(query)
+    except FileNotFoundError:
+        # A rotation can rename an archive between discovery and open.
+        return read_window(query)
 
 
 @router.get("/logs", response_model=LogsResponse)
@@ -1435,6 +1535,37 @@ async def delete_recommendation_row(
 # ============================================================================
 
 
+@router.put("/libraries/{library_id}/row-order", status_code=204)
+async def order_rows(
+    library_id: int, row_ids: list[int], session: Annotated[AsyncSession, Depends(get_session)]
+) -> None:
+    rows = {
+        r.id: r
+        for r in await session.scalars(select(RecommendationRow).where(RecommendationRow.library_id == library_id))
+    }
+    if len(rows) != len(row_ids) or set(row_ids) != rows.keys():
+        raise HTTPException(409, "Reload the library before reordering rows")
+    for position, row_id in enumerate(row_ids):
+        rows[row_id].position = position
+    await session.commit()
+
+
+@router.post("/libraries/{library_id}/row-preview")
+async def preview_row(
+    library_id: int,
+    criteria: CatalogueRow,
+    admin: Annotated[User, Depends(require_admin)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> list[ItemCardSchema]:
+    library = await session.get(Library, library_id)
+    if library is None:
+        raise HTTPException(404, "Library not found")
+    criteria.limit = min(criteria.limit, 5)
+    draft = RecommendationRow(id=0, library_id=library_id, filter_criteria=criteria.model_dump(mode="json"))
+    cards = await recommendation_cards(session, admin.id, [(draft, library)], {})
+    return [card for card in cards[0] if isinstance(card, ItemCardSchema)]
+
+
 @router.get(
     "/libraries/{library_id}/recommendation-rows",
     response_model=list[RecommendationRowSchema],
@@ -1464,7 +1595,9 @@ async def get_library_recommendation_rows(
         )
 
     result = await session.execute(
-        select(RecommendationRow).where(RecommendationRow.library_id == library_id).order_by(RecommendationRow.name)
+        select(RecommendationRow)
+        .where(RecommendationRow.library_id == library_id)
+        .order_by(RecommendationRow.position.asc().nulls_last(), RecommendationRow.name, RecommendationRow.id)
     )
     return list(result.scalars().all())
 
@@ -1740,17 +1873,11 @@ async def update_settings(
     Raises:
         HTTPException: If validation fails
     """
-    from app.services.settings import update_scheduler_jobs
+    from app.services.settings import get_or_create_settings, update_scheduler_jobs
 
-    settings = await session.get(Settings, 1)
-    if not settings:
-        # Create default settings if they don't exist
-        settings = Settings()
-        session.add(settings)
-        await session.commit()
-        await session.refresh(settings)
+    settings = await get_or_create_settings(session)
 
-    for field in ("scan_workers", "watched_threshold_percent", "next_up_retention_days"):
+    for field in ("library_watch_enabled", "scan_workers", "watched_threshold_percent", "next_up_retention_days"):
         if (value := getattr(update_data, field)) is not None:
             setattr(settings, field, value)
     if update_data.library_scan_interval_minutes is not None:
@@ -1790,10 +1917,24 @@ async def update_settings(
     await session.commit()
     await session.refresh(settings)
 
-    # Update scheduler jobs with new settings
-    update_scheduler_jobs(scheduler, settings)
+    if update_data.library_watch_enabled is not None:
+        libraries_changed()
+    # Toggling monitoring alone must not reset the next periodic scan.
+    if update_data.model_fields_set - {"library_watch_enabled"}:
+        update_scheduler_jobs(scheduler, settings)
     get_transcoder().set_hardware_device(settings.hardware_transcoding_device)
     if update_data.gpu_policy is not None:
         get_transcoder().set_policy(settings.gpu_policy)
 
     return settings
+
+
+@router.put("/library-order", status_code=204)
+async def order_libraries(library_ids: list[int], session: Annotated[AsyncSession, Depends(get_session)]) -> None:
+    """Save the complete navigation order, including disabled libraries."""
+    libraries = {library.id: library for library in await session.scalars(select(Library))}
+    if len(libraries) != len(library_ids) or set(library_ids) != libraries.keys():
+        raise HTTPException(409, "Reload the library list before reordering")
+    for position, library_id in enumerate(library_ids):
+        libraries[library_id].position = position
+    await session.commit()

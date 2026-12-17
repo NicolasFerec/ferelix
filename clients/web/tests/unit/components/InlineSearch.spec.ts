@@ -164,6 +164,7 @@ it("opens a series without a direct file or an image", async () => {
     const result = view.get("[data-search-result]");
     expect(result.text()).toContain("Série sans affiche");
     expect(result.find("img").exists()).toBe(false);
+    expect(result.find("svg[aria-hidden=true]").exists()).toBe(true);
     await result.trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.path).toBe("/items/91");

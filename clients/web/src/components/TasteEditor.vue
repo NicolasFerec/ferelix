@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PosterImage from "@/components/PosterImage.vue";
 import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { reader, type TasteKind, type TasteList, type TasteTitle } from "@/api/client";
@@ -122,8 +123,7 @@ async function save() {
         <button v-for="title in visible" :key="title.key" type="button" class="group min-w-0 self-start text-left disabled:opacity-50"
           :disabled="saving" :aria-pressed="draft.has(title.key)" @click="toggle(title)">
           <span class="relative grid aspect-2/3 w-full place-items-center overflow-hidden rounded-sm bg-black/40 text-muted">
-            <img v-if="title.poster" :src="reader.posterUrl(title.poster)" referrerpolicy="no-referrer" loading="lazy" alt="" class="size-full object-cover transition-transform group-hover:scale-105" />
-            <span v-else class="text-4xl">{{ title.title[0] }}</span>
+            <PosterImage :src="title.poster ? reader.posterUrl(title.poster) : null" class="transition-transform group-hover:scale-105" />
             <span class="absolute inset-0 rounded-sm" :class="draft.has(title.key)?'bg-primary-500/15 ring-3 ring-inset ring-primary-500':'group-hover:ring-2 group-hover:ring-inset group-hover:ring-white/70'" />
             <span class="absolute right-2 top-2 grid size-8 place-items-center rounded-full text-xl text-white" :class="draft.has(title.key)?'bg-primary-600':'bg-black/75 group-hover:bg-primary-600'" aria-hidden="true">{{ draft.has(title.key) ? '✓' : '+' }}</span>
           </span>

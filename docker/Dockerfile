@@ -104,6 +104,11 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
 # Set volumes
 VOLUME /config
 
+ARG FERELIX_REVISION
+ARG FERELIX_REF
+ARG FERELIX_REPOSITORY
+ENV FERELIX_REVISION=${FERELIX_REVISION} FERELIX_REF=${FERELIX_REF} FERELIX_REPOSITORY=${FERELIX_REPOSITORY}
+
 # Set default environment variables
 ENV DATABASE_URL=sqlite+aiosqlite:////config/ferelix.db \
     FERELIX_THUMBNAIL_DIR=/config/thumbnails \

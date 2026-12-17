@@ -210,7 +210,7 @@ async def test_retention_and_usage(catalogue_session, monkeypatch, tmp_path):
     await catalogue_session.commit()
     assert library_storage.image_usage().thumbnail_bytes == 8
     await library_storage.maintain_storage(7, factory)
-    assert await catalogue_session.get(MetadataCache, "anidb")
+    assert not await catalogue_session.get(MetadataCache, "anidb")
     assert not await catalogue_session.get(MetadataCache, "tmdb")
     file.thumbnail_path = None
     await catalogue_session.commit()
@@ -229,7 +229,7 @@ async def test_series_uses_full_quality_episode_stills(test_library, monkeypatch
     ep = tmdb_proposal({"id": 42, "still_path": "/x.jpg"}, "episode", "fr-FR")
     proposal = MetadataProposal("series", children=[MetadataProposal("season", children=[ep])])
     monkeypatch.setattr(TMDB, "fetch", AsyncMock(return_value=proposal))
-    result = await enrichment._fetch_remote(row, test_library, {"tmdb": "1"}, http.CachedHTTP(), [])
+    result = await enrichment._fetch_remote(row, {"tmdb": "1"}, http.CachedHTTP(), [])
     assert result.children[0].children[0].artwork["backdrop"] == "https://image.tmdb.org/t/p/w780/x.jpg"
 
 

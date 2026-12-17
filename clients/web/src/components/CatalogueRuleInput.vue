@@ -3,7 +3,7 @@ import { computed, ref, useId, watch } from "vue";
 import { type CatalogueRule, items } from "@/api/client";
 import { bounds, compatible, fields, fieldTypes, newRule, operators, type RuleField } from "@/services/catalogueRules";
 
-const props = defineProps<{ libraryId: number; kind: "movie" | "series" }>();
+const props = defineProps<{ libraryId: number; kind: "movie" | "series"; optional?: boolean }>();
 const rule = defineModel<CatalogueRule>({ required: true });
 const type = computed(() => fieldTypes[rule.value.field]);
 const alternatives = computed(() => compatible(rule.value.field));
@@ -52,7 +52,7 @@ watch([editing, () => rule.value.field, () => rule.value.value, () => props.libr
         <option :value="true">{{ $t('rules.yes') }}</option>
         <option :value="false">{{ $t('rules.no') }}</option>
       </select>
-      <input v-else-if="type === 'text'" v-model="rule.value" :list="list" maxlength="250" required pattern=".*\S.*"
+      <input v-else-if="type === 'text'" v-model="rule.value" :list="list" maxlength="250" :required="!optional" pattern=".*\S.*"
         :aria-label="$t('rules.value')" class="field-input min-w-0 text-sm" @focus="editing = true" @blur="editing = false" />
       <input v-else-if="type === 'date'" v-model="rule.value" type="date" min="0001-01-01" max="9999-12-31"
         :aria-label="$t('rules.value')" required class="field-input min-w-0 text-sm" />

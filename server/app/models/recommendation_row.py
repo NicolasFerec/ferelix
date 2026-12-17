@@ -20,6 +20,7 @@ class RecommendationRow(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     library_id: Mapped[int] = mapped_column(ForeignKey("library.id"), nullable=False)
+    position: Mapped[int | None] = mapped_column(nullable=True)
     name: Mapped[str] = mapped_column(String, nullable=False)
     filter_criteria: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     visible_on_homepage: Mapped[bool] = mapped_column(Boolean, default=False)

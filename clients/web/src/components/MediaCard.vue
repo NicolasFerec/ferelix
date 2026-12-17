@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import PosterImage from "@/components/PosterImage.vue";
 import CardDetails from "./CardDetails.vue";
 import WatchedBadge from "@/components/WatchedBadge.vue";
 import PosterOverlay from "./PosterOverlay.vue";
 import { posterPlayback } from "@/services/posterPlayback";
 import AssociationWarning from "./AssociationWarning.vue";
 import AnalysisBadge from "./AnalysisBadge.vue";
-import { computed, ref, watch } from "vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { items, type MediaCardInfo } from "@/api/client";
 import { getMediaTitleInfo } from "@/services/mediaDisplay";
@@ -15,9 +16,7 @@ const props = defineProps<{ mediaFile: MediaCardInfo; returnTo?: string; sourceL
 const needsAssociation = computed(() => props.mediaFile.item_id && props.mediaFile.metadata_status === 'needs_identification' && (props.mediaFile.item_kind === 'movie' || props.mediaFile.item_kind === 'episode'));
 const emit=defineEmits<{changed:[]}>();
 const { t } = useI18n();
-const thumbnailFailed = ref(false);
-const poster = computed(() => thumbnailFailed.value ? null : items.artworkUrl(props.mediaFile.poster_url));
-watch(() => props.mediaFile.poster_url, () => { thumbnailFailed.value = false; });
+const poster = computed(() => items.artworkUrl(props.mediaFile.poster_url));
 const displayInfo = computed(() => props.mediaFile.title ? {title:props.mediaFile.title,year:props.mediaFile.year} : getMediaTitleInfo(props.mediaFile.file_name));
 const destination = computed(() => ({ name: props.mediaFile.item_id ? "item-detail" : "media-detail", params: { id: String(props.mediaFile.item_id || props.mediaFile.id) }, query: {...(props.sourceLibraryId ? { libraryId: String(props.sourceLibraryId) } : {}), ...(props.returnTo ? {returnTo:props.returnTo} : {})} }));
 const progress = computed(() => {
@@ -34,7 +33,7 @@ const playback = computed(() => posterPlayback(props.mediaFile.id, props.mediaFi
   <div class="media-card group/poster relative min-w-0 rounded-sm">
     <RouterLink :to="destination" :aria-label="(mediaFile.watched ?? mediaFile.user_view?.watched) ? `${displayInfo.title} · ${$t('mediaDetail.watched')}` : displayInfo.title"
       class="relative block overflow-hidden rounded-sm bg-black" :class="mediaFile.item_kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
-      <img v-if="poster" :src="poster" alt="" width="480" height="720" class="size-full object-cover" loading="lazy" decoding="async" @error="thumbnailFailed = true" />
+      <PosterImage :src="poster" />
       <WatchedBadge v-if="mediaFile.watched ?? mediaFile.user_view?.watched" :class="needsAssociation ? 'right-12' : 'right-2'" />
       <AnalysisBadge :item-id="mediaFile.item_id" :file-id="mediaFile.id" />
       <div v-if="progress > 0" role="progressbar" :aria-label="$t('mediaDetail.progress')" :aria-valuenow="Math.round(progress)" :aria-valuemin="0" :aria-valuemax="100" class="absolute inset-x-0 bottom-0 h-1.5 bg-black/30">
