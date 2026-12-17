@@ -10,6 +10,7 @@ from sqlalchemy.orm import aliased
 
 from app.models import MediaItem
 from app.models.metadata import CollectionMember, ItemRating
+from app.services.titles import display_title_sql
 
 RuleField = Literal[
     "title",
@@ -119,7 +120,7 @@ def _scalar(field: RuleField, user_id: int, library_id: int | None):
             .scalar_subquery()
         )
     return {
-        "title": MediaItem.title,
+        "title": display_title_sql,
         "original_title": MediaItem.original_title,
         "sort_title": MediaItem.sort_title,
         "overview": MediaItem.overview,

@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
+from app.services.titles import clean_title, display_title
+
 from .credentials import tmdb_token
 from .http import CachedHTTP
 from .portraits import portrait_source
@@ -95,7 +97,9 @@ class TMDB:
                     "tmdb",
                     str(row["id"]),
                     kind,
-                    row.get("title") or row.get("name", ""),
+                    display_title(
+                        row.get("title") or row.get("name"), row.get("original_title") or row.get("original_name")
+                    ),
                     row.get("original_title") or row.get("original_name", ""),
                     released.year if released else None,
                     row.get("overview", ""),
@@ -412,7 +416,7 @@ def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataPropo
             if isinstance(episode, dict) and (air_date := parse_date(episode.get("air_date"))):
                 result.episode_air_dates.append(air_date)
     fields: dict[str, Any] = {
-        "title": data.get("title") or data.get("name", ""),
+        "title": clean_title(data.get("title") or data.get("name")),
         "original_title": data.get("original_title") or data.get("original_name"),
         "overview": data.get("overview"),
         "tagline": data.get("tagline"),
@@ -468,15 +472,17 @@ def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataPropo
         ]
         for name in ("title", "overview", "tagline"):
             source_name = "name" if name == "title" and kind != "movie" else name
-            match = next((row for row in candidates if row.get("data", {}).get(source_name)), None)
+            match = next((row for row in candidates if clean_title(row.get("data", {}).get(source_name))), None)
             if match:
-                result.fields[name] = match["data"][source_name]
+                result.fields[name] = (
+                    clean_title(match["data"][source_name]) if name == "title" else match["data"][source_name]
+                )
                 result.provenance.setdefault(name, {"source": "tmdb"})["locale"] = "-".join(
                     filter(None, [match.get("iso_639_1"), match.get("iso_3166_1")])
                 )
-            elif name == "title" and fields.get("original_title"):
-                result.fields[name] = fields["original_title"]
-                result.provenance[name]["locale"] = fields.get("original_language")
+    if not result.fields["title"] and (original := clean_title(fields.get("original_title"))):
+        result.fields["title"] = original
+        result.provenance["title"]["locale"] = fields.get("original_language")
     for role, field in (("poster", "poster_path"), ("backdrop", "backdrop_path")):
         if url := image_url(data.get(field)):
             result.artwork[role] = url

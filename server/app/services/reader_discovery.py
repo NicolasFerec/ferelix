@@ -21,6 +21,7 @@ from app.services.metadata.http import CachedHTTP
 from app.services.metadata.providers import TMDB, image_url, tmdb_proposal
 from app.services.metadata.trailers import resolve_trailers
 from app.services.metadata.types import ProviderUnavailable, parse_date
+from app.services.titles import clean_title, display_title, display_title_sql
 
 type TasteKind = Literal["all", "movie", "series"]
 
@@ -84,7 +85,7 @@ class PersonDetail(BaseModel):
 
 def _work(row: dict[str, Any]) -> Work | None:
     kind = {"movie": "movie", "tv": "series"}.get(str(row.get("media_type")))
-    title = row.get("title") or row.get("name")
+    title = display_title(row.get("title") or row.get("name"), row.get("original_title") or row.get("original_name"))
     identifier = row.get("id")
     if not kind or type(identifier) is not int or identifier <= 0 or not title or row.get("adult"):
         return None
@@ -200,7 +201,7 @@ async def find_titles(
         local = select(
             MediaItem.id,
             MediaItem.kind,
-            MediaItem.title,
+            display_title_sql.label("title"),
             MediaItem.release_date,
             MediaItem.provider_ids["tmdb"].as_string().label("tmdb"),
         ).where(
@@ -421,7 +422,7 @@ async def remote_detail(kind: RemoteKind, tmdb_id: int, language: str) -> Remote
         ),
         kind=kind,
         # TMDB leaves a regional translation blank when it uses the original title.
-        title=data.get("title" if kind == "movie" else "name")
+        title=clean_title(data.get("title" if kind == "movie" else "name"))
         or fields.get("title")
         or fields.get("original_title")
         or "",

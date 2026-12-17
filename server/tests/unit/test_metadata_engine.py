@@ -1084,3 +1084,15 @@ async def test_recursive_collection_refresh_keeps_external_movie_nfo(
     assert poster is not None
     assert engine.artwork_path(poster.path).is_file()
     assert fetch.await_count == 2
+
+
+@pytest.mark.parametrize("kind,key", [("movie", "title"), ("series", "name")])
+def test_tmdb_blank_title_uses_original(kind, key):
+    data = {"id": 1, key: " ", f"original_{key}": "Wicked", "original_language": "en"}
+    proposal = tmdb_proposal(data, kind, "fr-FR")
+    assert proposal.fields["title"] == "Wicked"
+    assert proposal.provenance["title"]["locale"] == "en"
+    data["translations"] = {"translations": [{"iso_639_1": "fr", "data": {key: "\u200b "}}]}
+    assert tmdb_proposal(data, kind, "fr-FR").fields["title"] == "Wicked"
+    data[key] = "Titre français"
+    assert tmdb_proposal(data, kind, "fr-FR").fields["title"] == "Titre français"

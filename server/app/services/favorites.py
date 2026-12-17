@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.metadata import Artwork, ItemRating, MediaItem, ReaderTastes
 from app.services.item_catalogue import artwork_url, visible_item_filter
 from app.services.reader_discovery import TasteTitle, title_key
+from app.services.titles import display_title_sql
 
 FAVORITE_THRESHOLD = 4.5
 
@@ -39,7 +40,7 @@ async def _rated_titles(session: AsyncSession, user_id: int) -> dict[int, TasteT
         select(
             MediaItem.id,
             MediaItem.kind,
-            MediaItem.title,
+            display_title_sql.label("title"),
             MediaItem.release_date,
             MediaItem.provider_ids["tmdb"].as_string().label("tmdb"),
             Artwork,

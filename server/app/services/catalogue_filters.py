@@ -10,6 +10,7 @@ from sqlalchemy.orm import aliased
 from app.models import MediaFile, MediaItem, MediaItemFile, MediaView, UserItemState
 from app.services.catalogue_rules import CatalogueGroup
 from app.services.remote_members import released_references
+from app.services.titles import sort_title_sql
 
 LibrarySort = Literal[
     "random",
@@ -29,9 +30,7 @@ LibrarySort = Literal[
     "score_asc",
 ]
 
-title = func.ferelix_search_key(
-    func.coalesce(func.nullif(func.trim(MediaItem.sort_title), ""), func.trim(MediaItem.title))
-)
+title = func.ferelix_search_key(sort_title_sql)
 _initial = func.substr(title, 1, 1)
 letter = case((_initial.between("a", "z"), func.upper(_initial)), else_="#")
 genre_rows = func.json_each(MediaItem.genres).table_valued("value", "type")
