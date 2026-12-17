@@ -219,14 +219,47 @@ it("uses the series portrait and title for a resumed episode", () => {
             item: {
                 ...cardState, id: 7, kind: "episode", title: "Pilot", poster_url: "/still.jpg",
                 series_preview: { title: "Happy!", poster_url: "/series.jpg" },
+                release_date: "2017-12-06", tmdb_score: 7.6, duration_seconds: 6000, position_seconds: 1200, remaining_seconds: 2690,
                 resume_active: true, progress_percent: 16, episode_number: 1, season_number: 1,
             } as never,
+            resumeRow: true,
         },
         global,
     });
     expect(view.get("h3").text()).toBe("Happy!");
+    expect(view.find("time").exists()).toBe(false);
+    expect(view.find('img[alt="TMDB"]').exists()).toBe(false);
+    expect(view.get("p").findAll("span").map(node => node.text())).toEqual(["items.episodeNumber", "45 min left"]);
     expect(view.get("a").classes()).toContain("aspect-2/3");
     expect(view.get("img").attributes("src")).toBe("/series.jpg");
     expect(view.get('[role="progressbar"]').attributes("aria-valuenow")).toBe("16");
+    view.unmount();
+});
+
+it("keeps the air date on the episode inside its season", () => {
+    const view = mount(ItemCard, {
+        props: {
+            item: { ...cardState, id: 7, kind: "episode", title: "Pilot", release_date: "2017-12-06" } as never,
+            seasonContext: true,
+        },
+        global,
+    });
+    expect(view.get("time").attributes("datetime")).toBe("2017-12-06");
+    view.unmount();
+});
+
+it("shows a resumed movie's remaining minute only in the resume row", async () => {
+    const view = mount(ItemCard, {
+        props: {
+            item: { ...cardState, id: 8, kind: "movie", title: "Test", year: 1999, duration_seconds: 7200,
+                position_seconds: 7141, resume_active: true, tmdb_score: 8.3 } as never,
+            resumeRow: true,
+        },
+        global,
+    });
+    const details = () => view.get("p").findAll("span").map(node => node.text());
+    expect(details()).toEqual(["1999", "1 min left"]);
+    await view.setProps({ resumeRow: false });
+    expect(details()).toEqual(["1999", "2h00", "83%"]);
     view.unmount();
 });

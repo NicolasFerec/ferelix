@@ -121,6 +121,7 @@ async def test_seen_movie_can_be_resumed_during_rewatch_without_losing_seen_hist
     assert [row["id"] for row in rows] == [item.id]
     assert rows[0]["watched"] is True
     assert rows[0]["position_seconds"] == 20
+    assert rows[0]["remaining_seconds"] == 80
     await client.post(
         f"/api/v1/playback-sessions/{playback['id']}/heartbeat",
         headers=auth_headers,
@@ -352,6 +353,8 @@ async def test_resume_episode_includes_series_preview(client, db_session, auth_h
     episode.series_id = series.id
     episode.parent_id = series.id
     episode.episode_number = 1
+    link = await db_session.get(MediaItemFile, (episode.id, file.id))
+    link.start_seconds, link.end_seconds = 0, 60
     db_session.add(Artwork(item_id=series.id, role="poster", path="test.jpg", sha256="abc", source="local"))
     await db_session.commit()
     playback = await start(client, auth_headers, episode, file)
@@ -362,5 +365,6 @@ async def test_resume_episode_includes_series_preview(client, db_session, auth_h
     )
     assert response.status_code == 200
     [card] = (await client.get("/api/v1/items/resume", headers=auth_headers)).json()
+    assert card["remaining_seconds"] == 40
     assert card["series_preview"] == {"title": "Happy!", "poster_url": f"/api/v1/items/{series.id}/images/poster?v=abc"}
     assert (card["title"], card["playable_file_id"], card["position_seconds"]) == ("Pilot", file.id, 20)

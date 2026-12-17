@@ -3478,6 +3478,8 @@ export interface components {
          */
         ItemCardSchema: {
             series_preview?: components["schemas"]["SeriesPreview"] | null;
+            /** Remaining Seconds */
+            remaining_seconds?: number | null;
             /**
              * Remote
              * @default false
@@ -3574,6 +3576,8 @@ export interface components {
         /** ItemDetailSchema */
         ItemDetailSchema: {
             series_preview?: components["schemas"]["SeriesPreview"] | null;
+            /** Remaining Seconds */
+            remaining_seconds?: number | null;
             /**
              * Remote
              * @default false

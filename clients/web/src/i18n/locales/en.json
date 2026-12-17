@@ -430,6 +430,7 @@
         "loadingMediaFiles": "Loading media files...",
         "loadFailed": "Failed to load media files. Please try again.",
         "noRows": "No titles to show yet.",
+        "remainingMinutes": "{count} min left",
         "continueWatching": "Continue watching"
     },
     "rules": {

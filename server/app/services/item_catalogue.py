@@ -388,12 +388,14 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
         duration = (file.duration_seconds or file.duration) if file else None
         active = bool(file and file.resume_active)
         progress = 0.0
+        playback_end = duration
         if file:
             if (
                 file.start_seconds is not None
                 and file.end_seconds is not None
                 and file.start_seconds < file.end_seconds
             ):
+                playback_end = file.end_seconds
                 active = active and file.start_seconds <= position < file.end_seconds
                 progress = 100 * max(0, position - file.start_seconds) / (file.end_seconds - file.start_seconds)
             elif file.link_count > 1:
@@ -439,6 +441,7 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
             state_revision=revision if item.id in aggregate else (state.state_revision if state else 0),
             position_seconds=position if active else ((file.start_seconds or 0) if file else 0),
             duration_seconds=duration,
+            remaining_seconds=max(0, playback_end - position) if active and playback_end else None,
             progress_percent=min(100, max(0, progress)) if active else 0,
             resume_active=active,
             hierarchy_complete=item.hierarchy_complete,

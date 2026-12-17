@@ -16,7 +16,13 @@ import WatchStateMenu from "@/components/WatchStateMenu.vue";
 import { formatReleaseDate } from "@/services/mediaDisplay";
 
 const {locale,t}=useI18n();
-const props=defineProps<{item:Card;returnTo?:string; hideWatchActions?: boolean;showKind?:boolean;seasonContext?:boolean}>();
+const props=defineProps<{item:Card;returnTo?:string; hideWatchActions?: boolean;showKind?:boolean;resumeRow?:boolean;seasonContext?:boolean}>();
+const remainingMinutes = computed(() => {
+  if (!props.resumeRow) return 0;
+  const item = props.item;
+  const seconds = item.remaining_seconds ?? ((item.duration_seconds ?? 0) - (item.position_seconds ?? 0));
+  return Math.max(0, Math.ceil(seconds / 60));
+});
 const inSeason = computed(() => props.seasonContext && props.item.kind === "episode");
 const needsAssociation = computed(() => props.item.metadata_status === 'needs_identification' && (['movie', 'series', 'collection'].includes(props.item.kind) || (props.item.kind === 'episode' && (props.item.season_number == null || props.item.episode_number == null))));
 const emit=defineEmits<{changed:[]; opened:[]}>();
@@ -93,14 +99,15 @@ async function continueContainer(router: Router) {
     </div>
     <RouterLink :to="destination" @click="emit('opened')" class="@container group/title mt-3 block min-w-0 rounded-sm" :aria-label="detailLabel">
       <h3 class="group-hover/title:underline group-focus-visible/title:underline underline-offset-4 truncate text-sm font-semibold" :title="title">{{ title }}</h3>
-      <CardDetails :duration="item.duration_seconds" :score="inSeason ? null : item.tmdb_score">
+      <CardDetails :duration="resumeRow ? null : item.duration_seconds" :score="resumeRow || inSeason ? null : item.tmdb_score">
         <span v-if="showKind">{{ $t('items.kind.'+item.kind) }}</span>
         <span v-if="inSeason || (item.kind==='episode' && item.season_number == null)">{{ $t('items.episodeLabel', { episode: item.episode_number ?? '?' }) }}</span>
         <span v-else-if="item.kind==='episode'">{{ $t('items.episodeNumber',{season:item.season_number ?? '?',episode:item.episode_number ?? '?'}) }}</span>
         <span v-else-if="item.year">{{ item.year }}</span>
         <span v-else-if="!showKind">{{ $t('items.kind.'+item.kind) }}</span>
+        <span v-if="remainingMinutes">{{ t("home.remainingMinutes", remainingMinutes) }}</span>
       </CardDetails>
-      <time v-if="item.kind==='episode' && item.release_date" :datetime="item.release_date" class="mt-1 block text-xs text-muted">{{ formatReleaseDate(item.release_date,locale) }}</time>
+      <time v-if="item.kind==='episode' && !resumeRow && item.release_date" :datetime="item.release_date" class="mt-1 block text-xs text-muted">{{ formatReleaseDate(item.release_date,locale) }}</time>
     </RouterLink>
     <AssociationWarning v-if="needsAssociation" :key="item.id" :item-id="item.id" :duration-seconds="item.duration_seconds" @changed="emit('changed')" />
   </article>

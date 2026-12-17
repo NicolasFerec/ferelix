@@ -161,6 +161,7 @@ class ItemCardSchema(BaseModel):
     """Bounded projection used by catalogue, search and viewing rows."""
 
     series_preview: SeriesPreview | None = None
+    remaining_seconds: float | None = None
     remote: bool = False
     remote_revision: int | None = None
     remote_movie_id: int | None = None

@@ -13,6 +13,7 @@ const props = defineProps<{
   horizontal?: boolean;
   showKind?: boolean;
   seasonContext?: boolean;
+  resumeRow?: boolean;
   sourceLibraryId?: number | string | null;
   hideWatchActions?: boolean;
 }>();
@@ -39,7 +40,7 @@ watch(() => route?.fullPath, clear);
     :class="{ 'poster-tile': horizontal, 'select-none': active }">
     <div :inert="active && !!id" :class="{ 'opacity-70': id && active && !displayed.has(id) }">
       <slot v-if="!('file_name' in item)" name="editorial" :item="item" :index="index">
-      <ItemCard @opened="emit('opened')" :item="item" :return-to="route?.fullPath" :show-kind="showKind" :season-context="seasonContext"
+      <ItemCard :resume-row="resumeRow" @opened="emit('opened')" :item="item" :return-to="route?.fullPath" :show-kind="showKind" :season-context="seasonContext"
         :hide-watch-actions="hideWatchActions" @changed="emit('changed')">
         <template #poster><slot name="poster" :item="item" /></template>
       </ItemCard>
