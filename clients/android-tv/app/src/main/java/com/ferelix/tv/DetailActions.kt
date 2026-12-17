@@ -40,6 +40,7 @@ fun Stars(rating: Int, choose: (Int) -> Unit) {
             ) {
                 Text(
                     if (filled) "★" else "☆",
+                    modifier = Modifier.offset(y = (-3).dp),
                     fontSize = 19.sp,
                     color = if (filled) Color(0xffffbf2f) else Muted,
                 )
