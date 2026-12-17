@@ -35,6 +35,9 @@ export type RecommendationRowCreate = components["schemas"]["RecommendationRowCr
 export type RecommendationRowUpdate = components["schemas"]["RecommendationRowUpdate"];
 export type Settings = components["schemas"]["SettingsSchema"];
 export type SettingsUpdate = components["schemas"]["SettingsUpdate"];
+export type GpuSnapshot = components["schemas"]["GpuSnapshot"];
+export type GpuPolicy = components["schemas"]["GpuPolicy"];
+export type GpuRule = components["schemas"]["GpuRule"];
 export type HardwareAccelerationStatus = components["schemas"]["HardwareAccelerationStatus"];
 export type DirectoryItem = components["schemas"]["DirectoryItem"];
 export type HomepageRow = components["schemas"]["HomepageRow"];
@@ -1463,6 +1466,11 @@ export const settings = {
     /**
      * Get detected hardware transcoding devices (admin only)
      */
+    async getGpuActivity(): Promise<GpuSnapshot> {
+        const { data, error } = await client.GET("/api/v1/dashboard/hardware-transcoding/live");
+        if (error || !data) throw new Error("Failed to load GPU activity");
+        return data;
+    },
     async getHardwareTranscodingStatus(refresh = false): Promise<HardwareAccelerationStatus> {
         const { data, error } = await client.GET("/api/v1/dashboard/hardware-transcoding", {
             params: { query: { refresh } },

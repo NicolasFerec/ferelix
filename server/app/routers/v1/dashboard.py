@@ -52,6 +52,7 @@ from app.services.recommendation_row import validate_filter_criteria
 from app.services.scanner import schedule_library_scan
 from app.services.transcoder import get_transcoder
 from app.services.transcoding.hardware import HardwareAccelerationStatus
+from app.services.transcoding.scheduling import GpuSnapshot
 
 # Router with admin-only security at the router level
 router = APIRouter(
@@ -1654,6 +1655,13 @@ async def get_hardware_transcoding_status(
     return await asyncio.to_thread(transcoder.refresh_hardware_status) if refresh else transcoder.hardware_status()
 
 
+@router.get("/hardware-transcoding/live")
+async def gpu_activity() -> GpuSnapshot:
+    scheduler = get_transcoder().scheduler
+    await scheduler.sample()
+    return scheduler.snapshot()
+
+
 @router.get("/image-storage")
 async def get_image_usage() -> ImageUsage:
     return await asyncio.to_thread(image_usage)
@@ -1676,6 +1684,18 @@ async def get_settings(
         await session.commit()
         await session.refresh(settings)
     return settings
+
+
+def _apply_gpu_settings(settings: Settings, update_data: SettingsUpdate) -> None:
+    if update_data.gpu_policy is not None:
+        settings.gpu_policy = update_data.gpu_policy.model_dump()
+    if update_data.hardware_transcoding_device is not None:
+        if not update_data.hardware_transcoding_device.strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Hardware transcoding device cannot be empty",
+            )
+        settings.hardware_transcoding_device = update_data.hardware_transcoding_device.strip()
 
 
 @router.patch("/settings", response_model=SettingsSchema)
@@ -1742,14 +1762,7 @@ async def update_settings(
             )
         settings.cleanup_grace_period_days = update_data.cleanup_grace_period_days
 
-    if update_data.hardware_transcoding_device is not None:
-        if not update_data.hardware_transcoding_device.strip():
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Hardware transcoding device cannot be empty",
-            )
-        settings.hardware_transcoding_device = update_data.hardware_transcoding_device.strip()
-
+    _apply_gpu_settings(settings, update_data)
     session.add(settings)
     await session.commit()
     await session.refresh(settings)
@@ -1757,5 +1770,7 @@ async def update_settings(
     # Update scheduler jobs with new settings
     update_scheduler_jobs(scheduler, settings)
     get_transcoder().set_hardware_device(settings.hardware_transcoding_device)
+    if update_data.gpu_policy is not None:
+        get_transcoder().set_policy(settings.gpu_policy)
 
     return settings

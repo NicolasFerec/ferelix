@@ -4,7 +4,15 @@ import { settings } from "@/api/client";
 import SettingsPanel from "@/components/SettingsPanel.vue";
 
 vi.mock("@/api/client", () => ({
-    settings: { getImageUsage: vi.fn().mockResolvedValue({ artwork_bytes: 2000000, thumbnail_bytes: 3000000 }), getSettings: vi.fn(), updateSettings: vi.fn(), getHardwareTranscodingStatus: vi.fn() },
+    settings: {
+        getGpuActivity: vi
+            .fn()
+            .mockResolvedValue({ readings: {}, jobs: [], history: [], verified: {}, quarantined: [] }),
+        getImageUsage: vi.fn().mockResolvedValue({ artwork_bytes: 2000000, thumbnail_bytes: 3000000 }),
+        getSettings: vi.fn(),
+        updateSettings: vi.fn(),
+        getHardwareTranscodingStatus: vi.fn(),
+    },
 }));
 vi.mock("@/composables/useToast", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 it("persists only changed watch threshold and next-up retention", async () => {
@@ -49,8 +57,148 @@ it("shows the detected budget and saves a shared scan limit", async () => {
     await flushPromises();
     expect(view.get("#scan-workers option").text()).toContain("3");
     await view.get("#scan-workers").setValue("2");
-    await view.findAll("button").find(button => button.text() === "Save")?.trigger("click");
+    await view
+        .findAll("button")
+        .find((button) => button.text() === "Save")
+        ?.trigger("click");
     await flushPromises();
     expect(settings.updateSettings).toHaveBeenLastCalledWith({ scan_workers: 2 });
+    view.unmount();
+});
+
+it("keeps automatic selection and shares the limits between QSV and VAAPI", async () => {
+    const original = {
+        hardware_transcoding_device: "auto",
+        scan_workers: 0,
+        gpu_policy: { strategy: "balanced", devices: {} },
+    };
+    vi.mocked(settings.getSettings).mockResolvedValue(original as never);
+    vi.mocked(settings.updateSettings).mockResolvedValue(original as never);
+    const devices = ["qsv", "vaapi"].map((id) => ({
+        id,
+        name: id === "qsv" ? "Intel Quick Sync /dev/dri/renderD128" : "VAAPI - UHD Graphics 770",
+        type: id,
+        available: true,
+        physical_id: "0000:00:02.0",
+        capabilities: [{ codec: "h264", can_decode: true, can_encode: id === "qsv" }],
+        hdr_paths: ["hevc 10-bit smpte2084 → qsv-vaapi", "av1 10-bit smpte2084 → vaapi-cpu"],
+        warnings: [],
+    }));
+    vi.mocked(settings.getHardwareTranscodingStatus).mockResolvedValue({
+        devices,
+        warnings: [],
+        active_device_id: "qsv",
+    } as never);
+    vi.mocked(settings.getGpuActivity).mockResolvedValue({
+        readings: { "0000:00:02.0": { watts: 18 } },
+        jobs: [{ job: "stream", device: "qsv" }],
+        history: [{ job: "stream", device: "qsv", reason: "balanced" }],
+        verified: {},
+        quarantined: [],
+    } as never);
+    const view = mount(SettingsPanel);
+    await flushPromises();
+    expect(view.get<HTMLInputElement>("#hardware-acceleration").element.checked).toBe(true);
+    expect(view.findAll("article")).toHaveLength(1);
+    expect(view.text()).toContain("Intel UHD Graphics 770");
+    expect(view.text()).not.toMatch(/qsv|vaapi|renderD|Quick Sync|0000:00:02/i);
+    expect(
+        view
+            .get("article")
+            .findAll("dd")
+            .map((el) => el.text()),
+    ).toEqual(["H.264", "H.264", "HEVC"]);
+    expect(view.findAll("article[data-gpu] ~ details")).toHaveLength(0);
+    expect(view.find("#gpu-strategy").exists()).toBe(false);
+    expect(view.text()).not.toContain("18 W");
+    expect(settings.getGpuActivity).not.toHaveBeenCalled();
+    expect(view.find("article dd button").exists()).toBe(false);
+    expect(view.find("article details").exists()).toBe(false);
+    const limit = view.get<HTMLInputElement>('article input[max="128"]');
+    expect(limit.element.value).toBe("");
+    expect(limit.attributes("placeholder")).toBe("settings.gpu.noLimit");
+    await limit.setValue("2");
+    await view.get("article button[title]").trigger("click");
+    expect(limit.element.value).toBe("");
+    await limit.setValue("3");
+    await view
+        .findAll("button")
+        .find((b) => b.text() === "Save")
+        ?.trigger("click");
+    await flushPromises();
+    expect(settings.updateSettings).toHaveBeenLastCalledWith({
+        gpu_policy: {
+            strategy: "balanced",
+            devices: {
+                "0000:00:02.0": {
+                    enabled: true,
+                    priority: 0,
+                    sessions: 3,
+                },
+            },
+        },
+    });
+    view.unmount();
+});
+
+it("orders physical GPUs, restores disabled devices and retains preferences when acceleration is off", async () => {
+    const original = {
+        hardware_transcoding_device: "auto",
+        scan_workers: 0,
+        gpu_policy: { strategy: "balanced", order: [], devices: {} },
+    };
+    vi.mocked(settings.getSettings).mockResolvedValue(original as never);
+    vi.mocked(settings.updateSettings).mockImplementation(async (patch) => ({ ...original, ...patch }) as never);
+    const devices = ["dedicated", "integrated"].map((id) => ({
+        id,
+        name: id,
+        physical_id: id,
+        integrated: id === "integrated",
+        available: true,
+        capabilities: [],
+        warnings: [],
+    }));
+    vi.mocked(settings.getHardwareTranscodingStatus).mockResolvedValue({ devices, warnings: [] } as never);
+    const view = mount(SettingsPanel);
+    await flushPromises();
+    await view.get("#gpu-strategy").setValue("energy");
+    expect(view.find("article header button").exists()).toBe(false);
+    const order = () => view.findAll("article").map((el) => el.attributes("data-gpu"));
+    expect(order()).toEqual(["integrated", "dedicated"]);
+    expect(view.findAll("[data-rank]").map((el) => el.text())).toEqual(["1", "2"]);
+    await view.get('[draggable="true"]').trigger("keydown", { key: "ArrowRight" });
+    expect(order()).toEqual(["dedicated", "integrated"]);
+    await view.get('[draggable="true"]').trigger("dragstart");
+    await view.get('[data-gpu="integrated"]').trigger("drop");
+    expect(order()).toEqual(["integrated", "dedicated"]);
+    await view.get('[draggable="true"]').trigger("keydown", { key: "ArrowDown" });
+    await view.get('article input[type="checkbox"]').setValue(false);
+    expect(order()).toEqual(["integrated"]);
+    expect(view.find("[data-rank]").exists()).toBe(false);
+    expect(view.find("#gpu-strategy").exists()).toBe(false);
+    expect(view.get("[data-disabled-gpus]").text()).toContain("dedicated");
+    await view.get("[data-disabled-gpus] input").setValue(true);
+    expect(view.get<HTMLSelectElement>("#gpu-strategy").element.value).toBe("energy");
+    expect(order()).toEqual(["dedicated", "integrated"]);
+    await view.get("#hardware-acceleration").setValue(false);
+    expect(order()).toEqual([]);
+    await view
+        .findAll("button")
+        .find((b) => b.text() === "Save")
+        ?.trigger("click");
+    await flushPromises();
+    expect(settings.updateSettings).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+            hardware_transcoding_device: "software",
+            gpu_policy: expect.objectContaining({ order: ["dedicated", "integrated"] }),
+        }),
+    );
+    await view.get("#hardware-acceleration").setValue(true);
+    expect(order()).toEqual(["dedicated", "integrated"]);
+    await view
+        .findAll("button")
+        .find((b) => b.text() === "settings.gpu.reset")
+        ?.trigger("click");
+    expect(order()).toEqual(["integrated", "dedicated"]);
     view.unmount();
 });

@@ -5,9 +5,11 @@ import math
 import os
 import re
 import shlex
+import signal
 from collections import deque
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 from fastapi import HTTPException
@@ -15,13 +17,17 @@ from sqlalchemy import delete, or_, select, update
 
 from app.database import async_session_maker
 from app.models import MediaFile, PlaybackSession, TranscodingJob
+from app.models.settings import GpuPolicy
 from app.models.transcoding import TranscodingJobStatus
 from app.services.stream_builder import select_video_track
 from app.services.streaming_io import is_playlist_ready
 from app.services.transcoding.codecs import IMAGE_SUBTITLE_CODECS, TEXT_SUBTITLE_CODECS
 from app.services.transcoding.commands import HlsCommandBuilder, HlsCommandOptions
 from app.services.transcoding.files import read_process_messages, remove_output_path, terminate_process
+from app.services.transcoding.handoff import Splice
 from app.services.transcoding.hardware import HardwareAcceleration, HardwareAccelerationStatus
+from app.services.transcoding.profiles import probe_profiles
+from app.services.transcoding.scheduling import Choice, Lease, Scheduler
 from app.services.transcoding.subtitles import extract_subtitle_to_webvtt
 from app.services.transcoding.throttling import PlaybackBuffer, resume_before_stop
 
@@ -53,6 +59,8 @@ class FFmpegTranscoder:
 
         self.hw_accel = HardwareAcceleration(self.ffmpeg_path)
         self.hw_accel.detect()
+        self.scheduler = Scheduler(self.hw_accel)
+        probe_profiles(self.scheduler)
         self.commands = HlsCommandBuilder(self.ffmpeg_path, self.hw_accel)
 
         self.progress_patterns = {
@@ -66,13 +74,18 @@ class FFmpegTranscoder:
         """Select the hardware device to use for future transcoding jobs."""
         self.hw_accel.set_selected_device(device_id)
 
+    def set_policy(self, data: dict[str, Any]) -> None:
+        self.scheduler.policy = GpuPolicy.model_validate(data)
+
     def hardware_status(self) -> HardwareAccelerationStatus:
         """Return cached hardware acceleration detection status."""
         return self.hw_accel.status()
 
     def refresh_hardware_status(self) -> HardwareAccelerationStatus:
         """Refresh hardware acceleration detection status."""
-        return self.hw_accel.refresh()
+        status = self.hw_accel.refresh()
+        probe_profiles(self.scheduler)
+        return status
 
     async def start_hls_transcode(
         self,
@@ -100,67 +113,81 @@ class FFmpegTranscoder:
         job_dir, playlist_path, segment_pattern = self._prepare_job_paths(job_id, hls_segment_type)
         burn_subtitle, is_image_subtitle = self._subtitle_burn_options(media_file, subtitle_stream_index)
         selected_video = select_video_track(media_file, video_stream_index)
-        cmd = self.commands.build_transcode(
-            HlsCommandOptions(
-                input_path=media_file.file_path,
-                playlist_path=str(playlist_path),
-                segment_pattern=segment_pattern,
-                source_video_codec=self._source_video_codec(media_file, video_stream_index),
-                source_pixel_format=selected_video.pixel_format if selected_video else None,
-                source_color_transfer=selected_video.color_transfer if selected_video else None,
-                video_codec=video_codec,
-                audio_codec=audio_codec,
-                video_bitrate=video_bitrate,
-                audio_bitrate=audio_bitrate,
-                max_width=max_width,
-                max_height=max_height,
-                max_frame_rate=max_frame_rate,
-                segment_duration=segment_duration,
-                video_stream_index=video_stream_index,
-                audio_stream_index=audio_stream_index,
-                subtitle_stream_index=subtitle_stream_index if burn_subtitle else None,
-                subtitle_filter_index=next(
-                    (
-                        index
-                        for index, track in enumerate(
-                            sorted(media_file.subtitle_tracks, key=lambda track: track.stream_index)
-                        )
-                        if track.stream_index == subtitle_stream_index
-                    ),
-                    0,
-                ),
-                is_image_subtitle=is_image_subtitle,
-                start_time=start_time,
-                hls_segment_type=hls_segment_type,
-                real_frame_rate=self._source_video_frame_rate(media_file, video_stream_index),
-            )
-        )
-
-        await self._mark_job_running(
-            job_id,
-            cmd,
-            job_dir,
-            playlist_path,
-            session_id,
-            client_ip,
-            user_agent,
-            start_time=start_time,
-            video_stream_index=video_stream_index,
+        options = HlsCommandOptions(
+            duration=media_file.duration,
+            width=selected_video.width if selected_video else media_file.width,
+            height=selected_video.height if selected_video else media_file.height,
+            profile=selected_video.profile if selected_video else None,
+            depth=selected_video.bit_depth if selected_video else None,
+            input_path=media_file.file_path,
+            playlist_path=str(playlist_path),
+            segment_pattern=segment_pattern,
+            source_video_codec=self._source_video_codec(media_file, video_stream_index),
+            source_pixel_format=selected_video.pixel_format if selected_video else None,
+            source_color_transfer=selected_video.color_transfer if selected_video else None,
             video_codec=video_codec,
             audio_codec=audio_codec,
             video_bitrate=video_bitrate,
             audio_bitrate=audio_bitrate,
             max_width=max_width,
             max_height=max_height,
+            max_frame_rate=max_frame_rate,
+            segment_duration=segment_duration,
+            video_stream_index=video_stream_index,
+            audio_stream_index=audio_stream_index,
+            subtitle_stream_index=subtitle_stream_index if burn_subtitle else None,
+            subtitle_filter_index=next(
+                (
+                    index
+                    for index, track in enumerate(
+                        sorted(media_file.subtitle_tracks, key=lambda track: track.stream_index)
+                    )
+                    if track.stream_index == subtitle_stream_index
+                ),
+                0,
+            ),
+            is_image_subtitle=is_image_subtitle,
+            start_time=start_time,
+            hls_segment_type=hls_segment_type,
+            real_frame_rate=self._source_video_frame_rate(media_file, video_stream_index),
         )
-        return await self._launch_ffmpeg(
-            job_id,
-            media_file.duration,
-            cmd,
-            playlist_path,
-            _float_from_env("FERELIX_HLS_PLAYLIST_STARTUP_TIMEOUT", HLS_PLAYLIST_STARTUP_TIMEOUT),
-            "transcoding",
-        )
+        lease = None
+        try:
+            if video_codec != "copy":
+                await self.scheduler.sample()
+                await self._make_room(options)
+                lease = self.scheduler.reserve(job_id, options)
+            cmd = self.scheduler.command(lease.choice, options) if lease else self.commands.build_transcode(options)
+            await self._mark_job_running(
+                job_id,
+                cmd,
+                job_dir,
+                playlist_path,
+                session_id,
+                client_ip,
+                user_agent,
+                start_time=start_time,
+                video_stream_index=video_stream_index,
+                video_codec=video_codec,
+                audio_codec=audio_codec,
+                video_bitrate=video_bitrate,
+                audio_bitrate=audio_bitrate,
+                max_width=max_width,
+                max_height=max_height,
+            )
+            return await self._launch_ffmpeg(
+                job_id,
+                media_file.duration,
+                cmd,
+                playlist_path,
+                _float_from_env("FERELIX_HLS_PLAYLIST_STARTUP_TIMEOUT", HLS_PLAYLIST_STARTUP_TIMEOUT),
+                "transcoding",
+            )
+
+        except BaseException:
+            if lease:
+                self._release(job_id)
+            raise
 
     async def start_remux_hls(
         self,
@@ -222,7 +249,7 @@ class FFmpegTranscoder:
 
         stopped = False
         try:
-            await self._stop_process(process)
+            await self._stop_owned(job_id, process)
             stopped = True
             # Only report cancellation once the process has actually exited.
             # Conditional monitor updates cannot overwrite this terminal state.
@@ -236,7 +263,267 @@ class FFmpegTranscoder:
         finally:
             if stopped or process.returncode is not None:
                 self._active_jobs.pop(job_id, None)
+                self._release(job_id)
                 getattr(self, "_playback_buffers", {}).pop(job_id, None)
+
+    def _release(self, job_id: str) -> None:
+        if hasattr(self, "scheduler") and (lease := self.scheduler.jobs.pop(job_id, None)):
+            self.scheduler.released(lease.choice)
+
+    def _track(self, task: asyncio.Task[None]) -> None:
+        self._background_tasks.add(task)
+        task.add_done_callback(self._background_tasks.discard)
+
+    async def _stop_owned(self, job: str, process: asyncio.subprocess.Process) -> None:
+        lease = self.scheduler.jobs.get(job) if hasattr(self, "scheduler") else None
+        if lease:
+            lease.stopping = True
+            async with lease.lock:
+                process = self._active_jobs.get(job, process)
+                await self._stop_process(process)
+        else:
+            await self._stop_process(process)
+
+    async def _make_room(self, options: HlsCommandOptions) -> None:
+        """Prefer a buffered handoff before a scarce stream occupies the last alternate slot."""
+        scheduler = self.scheduler
+        if os.name != "posix" or self.hw_accel.selected_device != "auto":
+            return
+        level = scheduler.pick(options).level
+        if level >= 4:
+            return
+        for job, lease in list(scheduler.jobs.items()):
+            old = self._active_jobs.get(job)
+            buffer = self._playback_buffers.get(job)
+            if not old or old.returncode is not None or not buffer or not buffer.ready or buffer.ahead_seconds < 30:
+                continue
+            if lease.lock.locked() or lease.stopping or monotonic() < lease.cooldown:
+                continue
+            if scheduler.pick(options, only=lease.choice.key, ignore=job).level <= level:
+                continue
+            dest = scheduler.pick(lease.options, exclude=lease.choice.key)
+            if not dest.device or dest.level < lease.choice.level or dest.load > 0.75:
+                continue
+            dest.reason = "scarcity"
+            async with lease.lock:
+                await self._replace(job, lease, dest, old, lease.options.duration)
+            return
+
+    async def _balance(self, job: str, duration: float | None) -> None:
+        scheduler = self.scheduler
+        while job in scheduler.jobs:
+            await asyncio.sleep(4)
+            try:
+                await scheduler.sample()
+                buffer = self._playback_buffers.get(job)
+                lease = scheduler.jobs.get(job)
+                process = self._active_jobs.get(job)
+                if (
+                    not buffer
+                    or not lease
+                    or not process
+                    or process.returncode is not None
+                    or lease.stopping
+                    or not buffer.ready
+                    or os.name != "posix"
+                ):
+                    continue
+                if buffer.ahead_seconds < max(20, 3 * lease.options.segment_duration):
+                    continue
+                choice = scheduler.plan(job)
+                if not choice:
+                    continue
+                if choice.reason == "consolidate" and (
+                    not duration or duration - buffer.position < 300 or buffer.ahead_seconds < 45
+                ):
+                    continue
+                async with lease.lock:
+                    if not lease.stopping and self._active_jobs.get(job) is process:
+                        await self._replace(job, lease, choice, process, duration)
+            except Exception:
+                logger.exception("Could not rebalance %s", job)
+
+    async def _claim_replacement(
+        self,
+        job: str,
+        lease: Lease,
+        buffer: PlaybackBuffer,
+        old: asyncio.subprocess.Process,
+        replacement: asyncio.subprocess.Process,
+        cmd: list[str],
+        splice: Splice | None,
+        retry: bool,
+    ) -> None:
+        async with async_session_maker() as session:
+            owned = (
+                select(PlaybackSession.id)
+                .where(
+                    PlaybackSession.id == buffer.session_id,
+                    PlaybackSession.status == "active",
+                    PlaybackSession.playback_generation == buffer.generation,
+                )
+                .exists()
+            )
+            claimed = await session.scalar(
+                update(TranscodingJob)
+                .where(
+                    TranscodingJob.id == job,
+                    TranscodingJob.process_id == old.pid,
+                    TranscodingJob.status == TranscodingJobStatus.RUNNING,
+                    TranscodingJob.playback_generation == buffer.generation,
+                    TranscodingJob.session_id == buffer.session_id,
+                    owned,
+                )
+                .values(process_id=replacement.pid, ffmpeg_command=shlex.join(cmd))
+                .returning(TranscodingJob.id)
+            )
+            if (
+                not claimed
+                or lease.stopping
+                or self._active_jobs.get(job) is not old
+                or (
+                    not retry
+                    and (
+                        old.returncode is not None
+                        or self.hw_accel.selected_device != "auto"
+                        or (splice.options.start_time if splice and splice.options.start_time else 0) - buffer.position
+                        < 4
+                    )
+                )
+            ):
+                raise ValueError("Obsolete replacement")
+            if splice:
+                splice.publish()
+            try:
+                await session.commit()
+            except BaseException:
+                if splice:
+                    public = splice.public
+                    tmp = public.with_suffix(".rollback")
+                    tmp.write_text(splice.prefix)
+                    tmp.replace(public)
+                raise
+
+    async def _validate_replacement(
+        self, lease: Lease, splice: Splice, replacement: asyncio.subprocess.Process
+    ) -> None:
+        async with asyncio.timeout(12):
+            while not await is_playlist_ready(splice.playlist):
+                if lease.stopping or replacement.returncode is not None:
+                    raise ValueError("Replacement ended early")
+                await asyncio.sleep(0.1)
+            await asyncio.to_thread(splice.verify)
+        if replacement.returncode not in (None, 0):
+            raise ValueError("Replacement failed")
+
+    async def _replace(
+        self,
+        job: str,
+        lease: Lease,
+        choice: Choice,
+        old: asyncio.subprocess.Process,
+        duration: float | None,
+        *,
+        retry: bool = False,
+    ) -> bool:
+        buffer = self._playback_buffers.get(job)
+        if not buffer or lease.stopping:
+            return False
+        lease.target = choice
+        buffer.moving = True
+        replacement = None
+        splice = None
+        committed = False
+        original = lease.choice
+        public = Path(lease.options.playlist_path)
+        try:
+            if not retry and not buffer.paused:
+                old.send_signal(signal.SIGSTOP)
+                buffer.paused = True
+                await asyncio.sleep(0.05)
+            options = lease.options
+            if await asyncio.to_thread(public.exists):
+                splice = await asyncio.to_thread(Splice.prepare, options, self.ffmpeg_path)
+                options = splice.options
+                if not retry and (options.start_time or 0) - buffer.position < 16:
+                    raise ValueError("Insufficient published buffer")
+            elif not retry:
+                raise ValueError("No public playlist")
+            cmd = self.scheduler.command(choice, options)
+            if splice:
+                cmd[cmd.index("-start_number") + 1] = str(splice.number)
+            replacement = await asyncio.create_subprocess_exec(
+                *cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE
+            )
+            if splice:
+                await self._validate_replacement(lease, splice, replacement)
+            await self._claim_replacement(job, lease, buffer, old, replacement, cmd, splice, retry)
+            self._active_jobs[job] = replacement
+            self.scheduler.released(original)
+            lease.choice = choice
+            lease.speed = lease.slow_since = None
+            lease.measured_at = 0
+            lease.since = monotonic()
+            lease.cooldown = lease.since + 90
+            buffer.paused = False
+            buffer.ready = bool(splice)
+            self.scheduler.record(job, choice, choice.reason, original.id)
+            committed = True
+            if not retry:
+                with contextlib.suppress(ProcessLookupError):
+                    old.kill()
+            self._track(asyncio.create_task(self._monitor_progress(job, replacement, duration, splice)))
+            if splice:
+                self.scheduler.confirm(job)
+            else:
+                self._track(
+                    asyncio.create_task(
+                        self._watch_playlist_startup(job, replacement, public, HLS_PLAYLIST_STARTUP_TIMEOUT)
+                    )
+                )
+            return True
+        except Exception:
+            logger.exception("Aborting FFmpeg replacement for %s", job)
+            self.scheduler.record(job, choice, "rollback", original.id)
+            lease.cooldown = monotonic() + 90
+            return False
+        finally:
+            lease.target = None
+            buffer.moving = False
+            if not committed:
+                if not retry and buffer.paused and old.returncode is None:
+                    resume_before_stop(old)
+                    buffer.paused = False
+                    buffer.reconcile(old)
+                if replacement:
+                    await self._discard_replacement(replacement)
+                if splice:
+                    await asyncio.to_thread(remove_output_path, str(splice.playlist.parent))
+
+    @staticmethod
+    async def _discard_replacement(process: asyncio.subprocess.Process) -> None:
+        if process.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                process.kill()
+        await process.communicate()
+
+    async def _recover(self, job: str, process: asyncio.subprocess.Process, duration: float | None, error: str) -> bool:
+        lease = self.scheduler.jobs.get(job) if hasattr(self, "scheduler") else None
+        if not lease or not lease.choice.device or lease.stopping:
+            return False
+        async with lease.lock:
+            if lease.stopping or self._active_jobs.get(job) is not process:
+                return False
+            self.scheduler.reject(job, lease.choice, error)
+            lease.failures += 1
+            candidate = (
+                self.scheduler.pick(lease.options, ignore=job) if lease.failures <= 4 else Choice(reason="failure")
+            )
+            if await self._replace(job, lease, candidate, process, duration, retry=True):
+                return True
+            if candidate.device and not lease.stopping:
+                return await self._replace(job, lease, Choice(reason="failure"), process, duration, retry=True)
+        return False
 
     async def _stop_process(self, process: asyncio.subprocess.Process) -> None:
         """Reap FFmpeg even when its control pipe closed or it ignores quit."""
@@ -300,7 +587,7 @@ class FFmpegTranscoder:
             try:
                 process = getattr(self, "_active_jobs", {}).get(job_id)
                 if process:
-                    await self._stop_process(process)
+                    await self._stop_owned(job_id, process)
                 elif job.process_id and not await asyncio.to_thread(terminate_process, job.process_id, job.output_path):
                     raise RuntimeError("Persisted FFmpeg process did not stop")
                 await asyncio.to_thread(remove_output_path, job.output_path)
@@ -325,7 +612,7 @@ class FFmpegTranscoder:
         for job in jobs:
             process = getattr(self, "_active_jobs", {}).get(job.id)
             if process is not None:
-                await self._stop_process(process)
+                await self._stop_owned(job.id, process)
             elif job.process_id and not await asyncio.to_thread(terminate_process, job.process_id, job.output_path):
                 logger.warning("Keeping job %s because its persisted encoder could not be stopped", job.id)
                 continue
@@ -454,18 +741,20 @@ class FFmpegTranscoder:
                 stderr=asyncio.subprocess.PIPE,
                 stdin=asyncio.subprocess.PIPE,
             )
-            await self._ensure_process_running(job_id, process)
+            video = hasattr(self, "scheduler") and job_id in self.scheduler.jobs
+            if not video:
+                await self._ensure_process_running(job_id, process)
             self._active_jobs[job_id] = process
             await self._set_process_id(job_id, process.pid)
             await self._register_playback_buffer(job_id)
 
-            task = asyncio.create_task(self._monitor_progress(job_id, process, total_duration))
-            self._background_tasks.add(task)
-            task.add_done_callback(self._background_tasks.discard)
+            self._track(asyncio.create_task(self._monitor_progress(job_id, process, total_duration)))
 
-            task = asyncio.create_task(self._watch_playlist_startup(job_id, process, playlist_path, playlist_timeout))
-            self._background_tasks.add(task)
-            task.add_done_callback(self._background_tasks.discard)
+            self._track(
+                asyncio.create_task(self._watch_playlist_startup(job_id, process, playlist_path, playlist_timeout))
+            )
+            if video:
+                self._track(asyncio.create_task(self._balance(job_id, total_duration)))
             return str(playlist_path)
         except BaseException as exc:
             # HTTP disconnect/task cancellation and a failed DB write after spawn
@@ -515,6 +804,10 @@ class FFmpegTranscoder:
         deadline = asyncio.get_running_loop().time() + timeout_seconds
         while asyncio.get_running_loop().time() < deadline:
             if await is_playlist_ready(playlist_path):
+                if getattr(self, "_active_jobs", {}).get(job_id) is not process:
+                    return
+                if hasattr(self, "scheduler") and job_id in self.scheduler.jobs:
+                    self.scheduler.confirm(job_id)
                 if buffer := getattr(self, "_playback_buffers", {}).get(job_id):
                     buffer.ready = True
                     buffer.reconcile(process)
@@ -526,6 +819,10 @@ class FFmpegTranscoder:
         if process.returncode is None:
             message = f"FFmpeg did not create an HLS playlist within {int(timeout_seconds)} seconds"
             logger.error("%s for job %s at %s", message, job_id, playlist_path)
+            if hasattr(self, "scheduler") and (lease := self.scheduler.jobs.get(job_id)) and lease.choice.device:
+                with contextlib.suppress(ProcessLookupError):
+                    process.kill()
+                return
             try:
                 await self._mark_job_failed(job_id, message)
             finally:
@@ -533,28 +830,49 @@ class FFmpegTranscoder:
                     process.kill()
                 await process.wait()
 
+    async def _consume_progress(
+        self,
+        job_id: str,
+        process: asyncio.subprocess.Process,
+        total_duration: float | None,
+        splice: Splice | None,
+        stderr_lines: deque[str],
+    ) -> dict[str, Any] | None:
+        last_persisted = 0.0
+        latest_progress: dict[str, Any] | None = None
+        job_start_time = await self._get_job_start_time(job_id)
+        if process.stderr:
+            async for line in read_process_messages(process.stderr):
+                if self._active_jobs.get(job_id) is not process:
+                    continue
+                stderr_lines.append(line)
+                if progress_data := self._parse_ffmpeg_progress(line, total_duration, job_start_time):
+                    if splice and not self._playback_buffers[job_id].moving:
+                        splice.publish()
+                    latest_progress = progress_data
+                    changed = self._regulate_playback_buffer(job_id, process, progress_data)
+                    now = asyncio.get_running_loop().time()
+                    if changed or now - last_persisted >= 1.0:
+                        await self._update_job_progress(job_id, progress_data)
+                        last_persisted = now
+
+        return latest_progress
+
     async def _monitor_progress(
         self,
         job_id: str,
         process: asyncio.subprocess.Process,
         total_duration: float | None,
+        splice: Splice | None = None,
     ) -> None:
         stderr_lines: deque[str] = deque(maxlen=100)
-        last_persisted = 0.0
-        latest_progress: dict[str, Any] | None = None
         try:
-            job_start_time = await self._get_job_start_time(job_id)
-            if process.stderr:
-                async for line in read_process_messages(process.stderr):
-                    stderr_lines.append(line)
-                    if progress_data := self._parse_ffmpeg_progress(line, total_duration, job_start_time):
-                        latest_progress = progress_data
-                        changed = self._regulate_playback_buffer(job_id, process, progress_data)
-                        now = asyncio.get_running_loop().time()
-                        if changed or now - last_persisted >= 1.0:
-                            await self._update_job_progress(job_id, progress_data)
-                            last_persisted = now
-
+            latest_progress = await self._consume_progress(job_id, process, total_duration, splice, stderr_lines)
+            if self._active_jobs.get(job_id) is not process:
+                await process.wait()
+                return
+            if splice:
+                splice.publish()
             if latest_progress:
                 await self._update_job_progress(job_id, latest_progress)
             await process.wait()
@@ -565,6 +883,8 @@ class FFmpegTranscoder:
             if process.returncode == 0:
                 await self._mark_job_completed(job_id)
             else:
+                if await self._recover(job_id, process, total_duration, "\n".join(stderr_lines)):
+                    return
                 summary = self._summarize_stderr(process.returncode, list(stderr_lines))
                 logger.error("FFmpeg job %s failed: %s", job_id, summary)
                 await self._mark_job_failed(job_id, summary)
@@ -584,8 +904,10 @@ class FFmpegTranscoder:
             await process.communicate()
             await self._mark_job_failed(job_id, f"Progress monitoring failed: {exc}")
         finally:
-            self._active_jobs.pop(job_id, None)
-            getattr(self, "_playback_buffers", {}).pop(job_id, None)
+            if self._active_jobs.get(job_id) is process:
+                self._active_jobs.pop(job_id, None)
+                getattr(self, "_playback_buffers", {}).pop(job_id, None)
+                self._release(job_id)
 
     async def _register_playback_buffer(self, job_id: str) -> None:
         async with async_session_maker() as session:
@@ -627,6 +949,8 @@ class FFmpegTranscoder:
         if buffer is None:
             return False
         buffer.encoded_duration = progress.get("transcoded_duration", buffer.encoded_duration)
+        if hasattr(self, "scheduler"):
+            self.scheduler.progress(job_id, buffer.encoded_duration, buffer.paused or buffer.moving)
         changed = buffer.reconcile(process)
         progress.update(self.throttle_status(job_id))
         return changed

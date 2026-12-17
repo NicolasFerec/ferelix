@@ -1,12 +1,28 @@
 """Settings model and schemas for application configuration."""
 
+from typing import Any, Literal
+
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import Integer, String
+from sqlalchemy import JSON, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.services.scan_workers import automatic_workers
 
 from .base import Base
+
+
+class GpuRule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = True
+    priority: int = Field(default=0, ge=-10, le=10)
+    sessions: int = Field(default=0, ge=0, le=128)
+
+
+class GpuPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    strategy: Literal["balanced", "performance", "energy"] = "balanced"
+    order: list[str] = Field(default_factory=list, max_length=128)
+    devices: dict[str, GpuRule] = Field(default_factory=dict, max_length=128)
 
 
 class Settings(Base):
@@ -23,6 +39,7 @@ class Settings(Base):
     cleanup_schedule_minute: Mapped[int] = mapped_column(Integer, default=0)
     cleanup_grace_period_days: Mapped[int] = mapped_column(Integer, default=30)
     # Hardware transcoding settings
+    gpu_policy: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, server_default="{}")
     hardware_transcoding_device: Mapped[str] = mapped_column(String, default="auto")
     watched_threshold_percent: Mapped[int] = mapped_column(Integer, default=90, server_default="90")
     next_up_retention_days: Mapped[int] = mapped_column(Integer, default=90, server_default="90")
@@ -40,6 +57,7 @@ class SettingsSchema(BaseModel):
     cleanup_schedule_hour: int
     cleanup_schedule_minute: int
     cleanup_grace_period_days: int
+    gpu_policy: GpuPolicy = Field(default_factory=GpuPolicy)
     hardware_transcoding_device: str
     watched_threshold_percent: int = 90
     next_up_retention_days: int = 90
@@ -53,6 +71,7 @@ class SettingsUpdate(BaseModel):
     cleanup_schedule_hour: int | None = None
     cleanup_schedule_minute: int | None = None
     cleanup_grace_period_days: int | None = None
+    gpu_policy: GpuPolicy | None = None
     hardware_transcoding_device: str | None = None
     watched_threshold_percent: int | None = Field(default=None, ge=1, le=100)
     next_up_retention_days: int | None = Field(default=None, ge=0, le=36500)

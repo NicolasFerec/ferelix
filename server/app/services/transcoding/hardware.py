@@ -13,6 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.services.transcoding.hdr import HDR_SAMPLES, HdrPipeline, probe_hdr
+from app.services.transcoding.telemetry import drm_power_limit, nvidia_boards
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +101,9 @@ class HardwareDeviceInfo(BaseModel):
     path: str | None = None
     index: int | None = None
     available: bool = True
+    physical_id: str = ""
+    integrated: bool = False
+    hdr_paths: list[str] = Field(default_factory=list)
     capabilities: list[HardwareCodecCapability] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
@@ -128,6 +132,19 @@ class HardwareDevice:
     warnings: list[str] = field(default_factory=list)
     hdr: dict[tuple[str, str], HdrPipeline] = field(default_factory=dict)
 
+    pci: str | None = None
+    power_limit: float | None = None
+    integrated: bool = False
+
+    @property
+    def energy_order(self) -> tuple[bool, float, str]:
+        # A stable proxy when there is no workload yet. Live power varies with load.
+        return (not self.integrated, self.power_limit or float("inf"), self.physical_id)
+
+    @property
+    def physical_id(self) -> str:
+        return self.pci or self.path or self.id
+
     @property
     def available(self) -> bool:
         return bool(self.encoders)
@@ -141,6 +158,9 @@ class HardwareDevice:
             path=self.path,
             index=self.index,
             available=self.available,
+            physical_id=self.physical_id,
+            integrated=self.integrated,
+            hdr_paths=[f"{codec} 10-bit {transfer} → {graph.name}" for (codec, transfer), graph in self.hdr.items()],
             capabilities=[
                 HardwareCodecCapability(
                     codec=codec,
@@ -207,7 +227,22 @@ class HardwareAcceleration:
         devices = self._detect_nvidia_devices(encoders_output, decoders_output)
         devices.extend(self._detect_qsv_devices(encoders_output, decoders_output, hwaccels_output))
         devices.extend(self._detect_vaapi_devices(encoders_output, hwaccels_output))
+        slots = nvidia_boards() if any(d.type == "nvidia" for d in devices) else {}
         for device in devices:
+            if device.path:
+                node = Path(device.path)
+                device.pci = self._vaapi_pci_slot(node)
+                device.power_limit = drm_power_limit(node)
+                device.integrated = bool(
+                    (device.pci or "").endswith("00:02.0")
+                    or re.search(
+                        r"phoenix|renoir|raven|rembrandt|raphael|cezanne|strix|lunar lake|meteor lake|integrated",
+                        device.name,
+                        re.IGNORECASE,
+                    )
+                )
+            else:
+                device.pci, device.power_limit = slots.get(device.id, (None, None))
             if "h264" in device.encoders:
                 self._probe_hdr_paths(device, encoders_output)
         self.devices = devices
@@ -255,8 +290,8 @@ class HardwareAcceleration:
         return HardwareAccelerationStatus(
             ffmpeg_path=self.ffmpeg_path,
             selected_device=self.selected_device,
-            active_device_id=active_device.id if active_device else None,
-            devices=[device.to_info() for device in self.devices],
+            active_device_id=active_device.id if active_device and self.selected_device == active_device.id else None,
+            devices=[device.to_info() for device in sorted(self.devices, key=lambda d: d.energy_order)],
             warnings=warnings,
         )
 
@@ -344,25 +379,28 @@ class HardwareAcceleration:
         if "qsv" not in hwaccels_output and not self._has_any_encoder("qsv", encoders_output):
             return []
 
-        device = HardwareDevice(
-            id="qsv:auto",
-            type="qsv",
-            name="Intel Quick Sync",
-        )
-        for codec, encoder in HARDWARE_ENCODERS["qsv"].items():
-            if self._has_ffmpeg_component(encoders_output, encoder) and self._test_encoder(encoder):
-                device.encoders[codec] = encoder
-
-        if not device.available:
-            return []
-
-        for codec, decoder in HARDWARE_DECODERS["qsv"].items():
-            if self._has_ffmpeg_component(decoders_output, decoder) and self._test_gpu_decoder(
-                codec, decoder, encoders_output, backend="qsv"
-            ):
-                device.decoders.add(codec)
-
-        return [device]
+        nodes: list[str | None] = [
+            str(p) for p in sorted(Path("/dev/dri").glob("renderD*")) if self._vaapi_vendor_id(p) == "0x8086"
+        ]
+        devices = []
+        for i, path in enumerate(nodes or [None]):
+            device = HardwareDevice(
+                id="qsv:auto" if not i else f"qsv:{path}",
+                type="qsv",
+                path=path,
+                name="Intel Quick Sync" + (" " + path if path else ""),
+            )
+            for codec, encoder in HARDWARE_ENCODERS["qsv"].items():
+                if self._has_ffmpeg_component(encoders_output, encoder) and self._test_encoder(encoder, None, path):
+                    device.encoders[codec] = encoder
+            if device.available:
+                for codec, decoder in HARDWARE_DECODERS["qsv"].items():
+                    if self._has_ffmpeg_component(decoders_output, decoder) and self._test_gpu_decoder(
+                        codec, decoder, encoders_output, None, path, backend="qsv"
+                    ):
+                        device.decoders.add(codec)
+                devices.append(device)
+        return devices
 
     def _populate_nvidia_device(
         self,
@@ -677,7 +715,7 @@ class HardwareAcceleration:
     def _has_ffmpeg_component(self, output: str, name: str) -> bool:
         return name in output
 
-    def _test_encoder(self, encoder: str, output_args: list[str] | None = None) -> bool:
+    def _test_encoder(self, encoder: str, output_args: list[str] | None = None, path: str | None = None) -> bool:
         try:
             cmd = [
                 self.ffmpeg_path,
@@ -689,6 +727,8 @@ class HardwareAcceleration:
                 "-c:v",
                 encoder,
             ]
+            if path:
+                cmd[1:1] = ["-qsv_device", path]
             if output_args:
                 cmd.extend(output_args)
             cmd.extend(["-f", "null", "-"])
@@ -709,6 +749,7 @@ class HardwareAcceleration:
         decoder: str,
         encoders_output: str,
         index: int | None = None,
+        path: str | None = None,
         *,
         backend: str = "cuda",
     ) -> bool:
@@ -765,6 +806,8 @@ class HardwareAcceleration:
                     "-hwaccel_output_format",
                     backend,
                 ]
+                if path:
+                    decode_cmd[1:1] = ["-qsv_device", path]
                 if index is not None:
                     decode_cmd.extend(["-hwaccel_device", str(index)])
                 decode_cmd.extend([

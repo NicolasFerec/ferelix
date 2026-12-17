@@ -2,13 +2,15 @@
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import {
+  type GpuPolicy,
   type HardwareAccelerationStatus,
   type Settings,
   type SettingsUpdate,
   settings as settingsApi,
 } from "@/api/client";
-import ImageStorage from "./ImageStorage.vue";
 import { useToast } from "@/composables/useToast";
+import GpuSettings from "./GpuSettings.vue";
+import ImageStorage from "./ImageStorage.vue";
 
 const { t } = useI18n();
 const toast = useToast();
@@ -22,6 +24,11 @@ const hardwareError = ref("");
 
 const originalSettings = ref<Settings | null>(null);
 const hardwareStatus = ref<HardwareAccelerationStatus | null>(null);
+const defaultPolicy: GpuPolicy = { strategy: "balanced", devices: {} };
+const policy = ref<GpuPolicy>(defaultPolicy);
+const policyChanged = computed(
+  () => JSON.stringify(policy.value) !== JSON.stringify(originalSettings.value?.gpu_policy ?? defaultPolicy),
+);
 const formData = ref({
   scan_workers: 0,
   library_scan_interval_minutes: 120,
@@ -37,6 +44,7 @@ const hasChanges = computed(() => {
   if (!originalSettings.value) return false;
 
   return (
+    policyChanged.value ||
     formData.value.scan_workers !== (originalSettings.value.scan_workers ?? 0) ||
     formData.value.library_scan_interval_minutes !==
       originalSettings.value.library_scan_interval_minutes ||
@@ -49,37 +57,38 @@ const hasChanges = computed(() => {
   );
 });
 
-const hardwareDeviceOptions = computed(() => [
-  {
-    id: "software",
-    label: t("settings.hardwareTranscoding.software"),
-  },
-  ...(hardwareStatus.value?.devices || [])
-    .filter((device) => device.available)
-    .map((device) => ({
-      id: device.id,
-      label: device.name,
-    })),
-]);
-
-const selectedHardwareDevice = computed({
-  get() {
-    if (formData.value.hardware_transcoding_device === "auto") {
-      return hardwareStatus.value?.active_device_id || "software";
-    }
-    return formData.value.hardware_transcoding_device;
-  },
-  set(deviceId: string) {
-    formData.value.hardware_transcoding_device = deviceId;
+const acceleration = computed({
+  get: () => formData.value.hardware_transcoding_device !== "software",
+  set(enabled: boolean) {
+    formData.value.hardware_transcoding_device = enabled
+      ? originalSettings.value?.hardware_transcoding_device === "software"
+        ? "auto"
+        : originalSettings.value?.hardware_transcoding_device ?? "auto"
+      : "software";
+    if (enabled && policyChanged.value) formData.value.hardware_transcoding_device = "auto";
   },
 });
 
-function capabilityLabel(capability) {
-  const modes = [];
-  if (capability.can_decode) modes.push(t("settings.hardwareTranscoding.decode"));
-  if (capability.can_encode) modes.push(t("settings.hardwareTranscoding.encode"));
-  return `${capability.codec.toUpperCase()} ${modes.join(" / ")}`;
-}
+// Preserve the old single-device selection until the hardware settings are edited.
+const displayedPolicy = computed<GpuPolicy>({
+  get() {
+    const selection = acceleration.value ? formData.value.hardware_transcoding_device : originalSettings.value?.hardware_transcoding_device ?? "auto";
+    if (selection === "auto" || selection === "software") return policy.value;
+    const paths = hardwareStatus.value?.devices ?? [];
+    const pinned = paths.find(d => d.id === selection);
+    const devices = { ...policy.value.devices };
+    for (const device of paths) {
+      const key = device.physical_id || device.id;
+      const rule = devices[key] ?? { enabled: true, priority: 0, sessions: 0 };
+      devices[key] = { ...rule, enabled: rule.enabled && key === (pinned?.physical_id || pinned?.id) };
+    }
+    return { ...policy.value, devices };
+  },
+  set(value) {
+    policy.value = value;
+    formData.value.hardware_transcoding_device = "auto";
+  },
+});
 
 async function loadSettings() {
   loading.value = true;
@@ -88,6 +97,7 @@ async function loadSettings() {
   try {
     const settings = await settingsApi.getSettings();
     originalSettings.value = { ...settings };
+    policy.value = settings.gpu_policy ?? defaultPolicy;
     formData.value = {
       scan_workers: settings.scan_workers ?? 0,
       library_scan_interval_minutes: settings.library_scan_interval_minutes,
@@ -156,8 +166,12 @@ async function saveSettings() {
 
     if(formData.value.watched_threshold_percent!==originalSettings.value.watched_threshold_percent) updateData.watched_threshold_percent=formData.value.watched_threshold_percent;
     if(formData.value.next_up_retention_days!==originalSettings.value.next_up_retention_days) updateData.next_up_retention_days=formData.value.next_up_retention_days;
+    if (policyChanged.value) updateData.gpu_policy = policy.value;
+    else if (!acceleration.value && updateData.hardware_transcoding_device && displayedPolicy.value !== policy.value)
+      updateData.gpu_policy = displayedPolicy.value;
     const updatedSettings = await settingsApi.updateSettings(updateData);
     originalSettings.value = { ...updatedSettings };
+    policy.value = updatedSettings.gpu_policy ?? defaultPolicy;
     formData.value.hardware_transcoding_device = updatedSettings.hardware_transcoding_device;
     await loadHardwareStatus();
 
@@ -319,12 +333,13 @@ onMounted(() => {
       <!-- Hardware Transcoding Settings -->
       <div class="surface-panel p-5 sm:p-6">
         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-4">
-          <div>
-            <h3 class="text-xl font-semibold text-white">
-              {{ $t('settings.hardwareTranscoding.title') }}
-            </h3>
-          </div>
-          <button type="button"
+          <label class="flex items-center gap-3 cursor-pointer">
+            <input id="hardware-acceleration" v-model="acceleration" role="switch" :aria-checked="acceleration" type="checkbox"
+              class="peer sr-only" :disabled="saving" />
+            <span aria-hidden="true" class="relative h-6 w-11 shrink-0 rounded-full bg-gray-600 transition-colors peer-checked:bg-primary-600 peer-focus-visible:ring-2 peer-focus-visible:ring-white after:absolute after:top-1 after:left-1 after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-5"></span>
+            <span class="text-xl font-semibold text-white">{{ $t('settings.hardwareTranscoding.title') }}</span>
+          </label>
+          <button v-if="acceleration" type="button"
             @click="loadHardwareStatus(true)"
             :disabled="hardwareLoading || saving"
             class="px-4 py-2 text-sm font-medium text-white bg-surface-raised hover:bg-gray-600 disabled:bg-surface disabled:cursor-not-allowed rounded-md transition-colors"
@@ -333,22 +348,8 @@ onMounted(() => {
           </button>
         </div>
 
-        <div class="space-y-4">
-          <div>
-            <label for="hardware-device" class="field-label mb-2">
-              {{ $t('settings.hardwareTranscoding.device') }}
-            </label>
-            <select
-              id="hardware-device" v-model="selectedHardwareDevice"
-              class="w-full px-4 py-2 bg-surface-raised text-white rounded-md border border-gray-600"
-              :disabled="saving"
-            >
-              <option v-for="option in hardwareDeviceOptions" :key="option.id" :value="option.id">
-                {{ option.label }}
-              </option>
-            </select>
-          </div>
-
+        <p v-if="!acceleration" class="text-sm text-muted">{{ $t('settings.gpu.softwareOnly') }}</p>
+        <div v-else class="space-y-4">
           <div v-if="hardwareError" class="text-sm text-red-400">
             {{ hardwareError }}
           </div>
@@ -358,35 +359,10 @@ onMounted(() => {
               {{ $t('settings.hardwareTranscoding.noDevices') }}
             </div>
 
-            <div v-for="device in hardwareStatus.devices" :key="device.id" class="border border-outline rounded-md p-4">
-              <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <div class="font-medium text-white">{{ device.name }}</div>
-                  <div class="text-xs text-gray-500">{{ device.path || device.id }}</div>
-                </div>
-                <span
-                  class="self-start rounded-full px-2 py-1 text-xs"
-                  :class="device.available ? 'bg-green-900/50 text-green-300' : 'bg-surface-raised text-gray-400'"
-                >
-                  {{ device.available ? $t('common.enabled') : $t('common.disabled') }}
-                </span>
-              </div>
-              <div v-if="device.capabilities.length" class="mt-3 flex flex-wrap gap-2">
-                <span
-                  v-for="capability in device.capabilities"
-                  :key="`${device.id}-${capability.codec}`"
-                  class="rounded-md bg-surface-raised px-2 py-1 text-xs text-gray-300"
-                >
-                  {{ capabilityLabel(capability) }}
-                </span>
-              </div>
-              <div v-if="device.warnings.length" class="mt-3 space-y-1 text-xs text-yellow-300">
-                <p v-for="warning in device.warnings" :key="warning">{{ warning }}</p>
-              </div>
-            </div>
+            <GpuSettings v-model="displayedPolicy" :devices="hardwareStatus.devices" :disabled="saving" />
 
             <div v-if="hardwareStatus.warnings.length" class="space-y-1 text-xs text-yellow-300">
-              <p v-for="warning in hardwareStatus.warnings" :key="warning">{{ warning }}</p>
+              <p>{{ $t('settings.gpu.detectionWarning') }}</p>
             </div>
           </div>
         </div>

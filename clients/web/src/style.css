@@ -189,6 +189,16 @@
     .field-input {
         @apply w-full rounded-xl border border-outline bg-background px-4 py-3 text-base text-white transition-colors placeholder:text-gray-500;
     }
+    @media (forced-colors: none) {
+        select.field-input:not([multiple], [size]) {
+            appearance: none;
+            padding-right: 2.75rem;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%239ca3af' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 0.75rem center;
+            background-size: 1.25rem;
+        }
+    }
     .dropdown-trigger {
         @apply inline-flex min-w-0 items-center gap-1 border border-transparent text-left disabled:cursor-default;
         border-radius: var(--ui-radius);
