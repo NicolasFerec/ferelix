@@ -3,7 +3,7 @@
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, func
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.services.languages import SubtitleInfo, audio_identity, subtitle_info
@@ -19,7 +19,8 @@ class MediaFile(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     file_path: Mapped[str] = mapped_column(String, index=True, unique=True)
-    trailer_for: Mapped[str | None] = mapped_column(String, index=True)
+    trailer_for: Mapped[str | None] = mapped_column(String)
+    __table_args__ = (Index("ix_mediafile_trailer_for", trailer_for, sqlite_where=trailer_for.is_not(None)),)
     file_name: Mapped[str] = mapped_column(String)
     file_size: Mapped[int] = mapped_column(Integer)
     file_extension: Mapped[str] = mapped_column(String)
@@ -126,7 +127,7 @@ class VideoTrack(Base):
     __tablename__ = "video_track"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    media_file_id: Mapped[int] = mapped_column(ForeignKey("mediafile.id", ondelete="CASCADE"))
+    media_file_id: Mapped[int] = mapped_column(ForeignKey("mediafile.id", ondelete="CASCADE"), index=True)
     stream_index: Mapped[int] = mapped_column(Integer)
     codec: Mapped[str] = mapped_column(String)
     width: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -164,7 +165,7 @@ class AudioTrack(Base):
     __tablename__ = "audio_track"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    media_file_id: Mapped[int] = mapped_column(ForeignKey("mediafile.id", ondelete="CASCADE"))
+    media_file_id: Mapped[int] = mapped_column(ForeignKey("mediafile.id", ondelete="CASCADE"), index=True)
     stream_index: Mapped[int] = mapped_column(Integer)
     codec: Mapped[str] = mapped_column(String)
     language: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -194,7 +195,7 @@ class SubtitleTrack(Base):
     __tablename__ = "subtitle_track"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    media_file_id: Mapped[int] = mapped_column(ForeignKey("mediafile.id", ondelete="CASCADE"))
+    media_file_id: Mapped[int] = mapped_column(ForeignKey("mediafile.id", ondelete="CASCADE"), index=True)
     stream_index: Mapped[int] = mapped_column(Integer)
     codec: Mapped[str] = mapped_column(String)
     language: Mapped[str | None] = mapped_column(String, nullable=True)

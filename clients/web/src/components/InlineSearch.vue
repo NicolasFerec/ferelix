@@ -94,7 +94,12 @@ onUnmounted(() => document.removeEventListener("pointerdown", outside));
       </button>
     </form>
     <section v-if="expanded && term" id="inline-search-panel" :aria-label="$t('discovery.title')" class="fixed inset-x-3 top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg border border-white/10 bg-surface p-3 shadow-2xl lg:absolute lg:inset-x-auto lg:right-0 lg:top-full lg:mt-3 lg:w-96">
-      <p v-if="loading" role="status" class="px-2 py-5 text-sm text-muted">{{ $t('common.loading') }}</p>
+      <div v-if="loading" role="status" :aria-label="$t('common.loading')" class="motion-safe:animate-pulse">
+        <div v-for="i in 3" :key="i" class="flex items-center gap-3 p-2" aria-hidden="true">
+          <div class="h-15 w-10 rounded-sm bg-white/10" />
+          <div class="h-4 w-1/2 rounded-sm bg-white/10" />
+        </div>
+      </div>
       <div v-else-if="failed" role="alert" class="px-2 py-5 text-sm"><p class="text-muted">{{ $t('discovery.searchFailed') }}</p><button class="mt-2 text-primary-300" type="button" @click="retry++">{{ $t('common.retry') }}</button></div>
       <template v-else-if="items.length">
         <h2 class="px-2 pb-2 pt-4 text-xs font-medium text-muted">{{ $t('discovery.bestMatches') }}</h2>

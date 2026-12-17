@@ -2744,6 +2744,8 @@ export interface components {
              * @default []
              */
             DirectPlayProfiles: components["schemas"]["DirectPlayProfile"][];
+            /** Hlsprofiles */
+            HlsProfiles?: components["schemas"]["DirectPlayProfile"][] | null;
             /**
              * Codecprofiles
              * @default []

@@ -743,3 +743,30 @@ it("keeps a recommendation shuffle across live updates and renews it on tab entr
         vi.useRealTimers();
     }
 });
+
+it("retains posters for a quick tab switch and replaces them with a skeleton only on slow requests", async () => {
+    vi.mocked(items.list).mockResolvedValueOnce([{ id: 1, title: "Movie" }] as never);
+    const router = await openLibrary("/library/1?tab=library");
+    vi.useFakeTimers();
+    try {
+        let finish!: (value: never) => void;
+        vi.mocked(items.list).mockReturnValueOnce(
+            new Promise((resolve) => {
+                finish = resolve;
+            }),
+        );
+        await router.push("/library/1?tab=collections");
+        await flushPromises();
+        expect(wrapper!.text()).toContain("Movie");
+        expect(wrapper!.find(".empty-state").exists()).toBe(false);
+        await vi.advanceTimersByTimeAsync(121);
+        expect(wrapper!.text()).not.toContain("Movie");
+        expect(wrapper!.findComponent({ name: "LoadingSkeleton" }).exists()).toBe(true);
+        finish([{ id: 2, title: "Saga" }] as never);
+        await flushPromises();
+        expect(wrapper!.text()).toContain("Saga");
+        expect(wrapper!.findComponent({ name: "LoadingSkeleton" }).exists()).toBe(false);
+    } finally {
+        vi.useRealTimers();
+    }
+});

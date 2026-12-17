@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useDelayedLoading } from "@/composables/useDelayedLoading";
+import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import { provideSeriesStatuses } from "@/composables/useSeriesStatuses";
 import { useCatalogueRefresh } from "@/composables/useActivity";
 import { computed, ref, watch } from "vue";
@@ -51,6 +53,7 @@ function caption(row: SavedCard) {
   return "";
 }
 const fetching = ref(false);
+const showSkeleton = useDelayedLoading(fetching, () => !!(available.value.length || unavailable.value.length));
 const requestBusy = ref(false);
 const error = ref("");
 const hasNext = ref(false);
@@ -104,11 +107,11 @@ watch(() => [route.name, query.value, page.value, revision.value, sort.value, li
         <CatalogueSort :options="options" :model-value="sort" @update:model-value="changeSort" />
       </div>
       <SearchResults v-if="isSearch && query" :key="JSON.stringify([query, locale, page])" :query="query" :language="locale" :page="page" />
-      <p v-if="fetching" role="status" class="empty-state">{{ $t('common.loading') }}</p>
+      <LoadingSkeleton v-if="showSkeleton" />
       <div v-else-if="error" role="alert" class="empty-state"><p class="mb-5 text-red-200">{{ error }}</p><button type="button" class="button-secondary" @click="revision++">{{ $t('common.retry') }}</button></div>
       <div v-else-if="isSearch && !query" class="empty-state"><p>{{ $t('discovery.fullPlaceholder') }}</p></div>
       <template v-else-if="!isSearch">
-        <section v-if="playable.length" aria-labelledby="watchlist-available" class="mb-9">
+        <section :inert="fetching" v-if="playable.length" aria-labelledby="watchlist-available" class="mb-9">
           <h2 id="watchlist-available" class="mb-4 text-xl font-semibold tracking-tight">{{ $t('watchlist.available') }}</h2>
           <div class="grid poster-grid">
             <MediaList :items="playable.map(entry => entry.item)" @changed="revision++">
@@ -121,7 +124,7 @@ watch(() => [route.name, query.value, page.value, revision.value, sort.value, li
             </MediaList>
           </div>
         </section>
-        <section v-if="unavailable.length" aria-labelledby="watchlist-unavailable">
+        <section :inert="fetching" v-if="unavailable.length" aria-labelledby="watchlist-unavailable">
           <h2 id="watchlist-unavailable" class="mb-4 text-xl font-semibold tracking-tight">{{ $t('watchlist.unavailable') }}</h2>
           <div class="grid poster-grid">
             <div v-for="{ row, title } in pendingTitles" :key="title.kind + title.tmdb_id" class="min-w-0">

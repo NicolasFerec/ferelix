@@ -97,7 +97,7 @@ def test_bitmap_subtitles_are_composited_before_resizing_and_vaapi_upload() -> N
         )
     )
     graph = command[command.index("-filter_complex") + 1]
-    assert graph.startswith("[0:v:0][0:2]overlay,scale=w='max(2,trunc(iw*sar*")
+    assert graph.startswith("[0:V:0][0:2]overlay,scale=w='max(2,trunc(iw*sar*")
     assert "640/(iw*sar)" in graph and "360/ih" in graph
     assert "setsar=1" in graph
     assert graph.endswith(",format=nv12,hwupload[vout]")
@@ -265,3 +265,39 @@ def test_remux_selects_requested_video_and_normalizes_hevc_codec_tag():
     maps = [command[index + 1] for index, option in enumerate(command) if option == "-map"]
     assert maps == ["0:2", "0:3"]
     assert command[command.index("-tag:v") + 1] == "hvc1"
+
+
+def test_fmp4_hevc_to_h264_does_not_inherit_source_tag() -> None:
+    hardware = HardwareAcceleration(selected_device="software")
+    hardware._detected = True
+    command = HlsCommandBuilder("ffmpeg", hardware).build_transcode(
+        HlsCommandOptions(
+            input_path="movie.mkv",
+            playlist_path="index.m3u8",
+            segment_pattern="%d.m4s",
+            source_video_codec="hevc",
+            video_codec="h264",
+            hls_segment_type="fmp4",
+        )
+    )
+    assert "hvc1" not in command
+    assert "0:V:0" in command
+
+
+def test_auto_skips_incompatible_first_gpu_and_never_initializes_it_for_software() -> None:
+    hardware = HardwareAcceleration(selected_device="auto")
+    hardware._detected = True
+    hardware.devices = [
+        HardwareDevice(id="first", type="vaapi", name="A", path="/dev/dri/renderD128", encoders={"av1": "av1_vaapi"}),
+        HardwareDevice(id="second", type="nvidia", name="B", index=1, encoders={"h264": "h264_nvenc"}),
+    ]
+    options = HlsCommandOptions(input_path="movie.mkv", playlist_path="index.m3u8", segment_pattern="%d.ts")
+    builder = HlsCommandBuilder("ffmpeg", hardware)
+    command = builder.build_transcode(options)
+    assert "h264_nvenc" in command
+    assert command[command.index("-gpu") + 1] == "1"
+    assert "-vaapi_device" not in command
+    hardware.set_selected_device("first")
+    command = builder.build_transcode(options)
+    assert "libx264" in command
+    assert "-vaapi_device" not in command

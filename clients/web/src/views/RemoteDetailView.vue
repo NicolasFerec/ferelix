@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import SeriesStatusBanner from "@/components/SeriesStatusBanner.vue";
 import BackLink from "@/components/BackLink.vue";
 import { ref, watch } from "vue";
@@ -41,7 +42,7 @@ watch([() => route.params.kind, () => route.params.id, locale, revision], async 
       <div class="page-shell relative">
         <BackLink class="mb-5" />
         <p v-if="failed" role="alert">{{ $t('reader.failed') }} <button class="button-secondary" @click="revision++">{{ $t('common.retry') }}</button></p>
-        <p v-else-if="!item" role="status">{{ $t('common.loading') }}</p>
+        <LoadingSkeleton v-else-if="!item" layout="detail" />
         <div v-else class="flex flex-col gap-8 md:flex-row">
           <div v-if="item.poster_url || item.series_status" class="relative aspect-2/3 w-40 shrink-0 self-start overflow-hidden rounded-sm bg-surface sm:w-48 md:w-56">
             <img v-if="item.poster_url" :src="item.poster_url" referrerpolicy="no-referrer" alt="" class="size-full object-cover" />

@@ -53,6 +53,9 @@ class StreamBuilder:
         """Initialize with device profile."""
         self.device_profile = device_profile
         self.direct_play_profiles = device_profile.DirectPlayProfiles
+        self.hls_profiles = (
+            device_profile.DirectPlayProfiles if device_profile.HlsProfiles is None else device_profile.HlsProfiles
+        )
         self.codec_profiles = device_profile.CodecProfiles
 
     def build_stream_info(
@@ -132,7 +135,9 @@ class StreamBuilder:
         return False
 
     def _supports_h264_aac_output(self) -> bool:
-        profiles = self.device_profile.TranscodingProfiles or self.direct_play_profiles
+        if self.device_profile.HlsProfiles is not None and not self._supports_pair("mp4", "h264", "aac", hls=True):
+            return False
+        profiles = self.device_profile.TranscodingProfiles or self.hls_profiles
         return any(
             profile.Type in {"Video", "VideoAudio"}
             and self._codec_name("h264") in self._codec_list(profile.VideoCodec)
@@ -164,7 +169,6 @@ class StreamBuilder:
             Bitrate=media_file.bitrate,
             MediaStreams=build_media_streams(media_file),
         )
-        stream_info.AvailableResolutions = calculate_available_resolutions(media_file)
         return stream_info
 
     def _apply_direct_play(
@@ -296,6 +300,9 @@ class StreamBuilder:
                 logger.debug(f"Audio codec check failed, reasons: {audio_codec_result.reasons}")
                 return PlaybackResult(False, reasons)
 
+        if not self._supports_pair(container, video_track, audio_track):
+            return PlaybackResult(False, [TranscodeReason.AUDIO_CODEC_NOT_SUPPORTED])
+
         logger.debug("Direct play check passed!")
         return PlaybackResult(True, reasons)
 
@@ -315,12 +322,15 @@ class StreamBuilder:
                 return PlaybackResult(False, [TranscodeReason.VIDEO_CODEC_NOT_SUPPORTED])
 
         if audio_track is not None:
-            audio_codec_result = self._check_audio_codec_support(audio_track, target_container="mp4")
+            audio_codec_result = self._check_audio_codec_support(audio_track, target_container="mp4", remux=True)
             if not audio_codec_result.can_play:
                 reasons.extend(audio_codec_result.reasons)
                 return PlaybackResult(False, reasons)
             if not self._can_copy_audio_to_hls(audio_track, video_track):
                 return PlaybackResult(False, [TranscodeReason.AUDIO_CODEC_NOT_SUPPORTED])
+
+        if not self._supports_pair("mp4", video_track, audio_track, hls=True):
+            return PlaybackResult(False, [TranscodeReason.AUDIO_CODEC_NOT_SUPPORTED])
 
         return PlaybackResult(True, reasons)
 
@@ -334,9 +344,29 @@ class StreamBuilder:
             video_res = self._check_video_codec_support(video_track, target_container="mp4", remux=True)
             video_ok = video_res.can_play and self._can_copy_video_to_hls(video_track)
         if audio_track is not None:
-            audio_res = self._check_audio_codec_support(audio_track, target_container="mp4")
+            audio_res = self._check_audio_codec_support(audio_track, target_container="mp4", remux=True)
             audio_ok = audio_res.can_play and self._can_copy_audio_to_hls(audio_track, video_track)
+        audio_ok = audio_ok and self._supports_pair("mp4", video_track, audio_track, hls=True)
+        # Replacing the audio only works if AAC can accompany the copied video.
+        if video_track is not None and not self._supports_pair("mp4", video_track, "aac", hls=True):
+            video_ok = False
         return video_ok, audio_ok
+
+    def _supports_pair(
+        self, container: str, video: VideoTrack | str | None, audio: AudioTrack | str | None, *, hls: bool = False
+    ) -> bool:
+        """Never combine codecs from two disjoint profiles for the same container."""
+        if video is None or audio is None:
+            return True
+        video_codec = video if isinstance(video, str) else video.codec
+        audio_codec = audio if isinstance(audio, str) else audio.codec
+        return any(
+            profile.Type in {"Video", "VideoAudio"}
+            and container.lower() in self._codec_list(profile.Container)
+            and self._codec_name(video_codec) in self._codec_list(profile.VideoCodec)
+            and self._codec_name(audio_codec) in self._codec_list(profile.AudioCodec)
+            for profile in (self.hls_profiles if hls else self.direct_play_profiles)
+        )
 
     def _check_video_codec_support(
         self, video_track: Any, target_container: str | None = None, remux: bool = False
@@ -354,7 +384,7 @@ class StreamBuilder:
         container = target_container or "mp4"  # Default to mp4 for compatibility check
         codec_supported = False
 
-        for profile in self.direct_play_profiles:
+        for profile in self.hls_profiles if remux else self.direct_play_profiles:
             if (
                 profile.Type in {"Video", "VideoAudio"}
                 and profile.VideoCodec
@@ -377,7 +407,9 @@ class StreamBuilder:
 
         return PlaybackResult(True, reasons)
 
-    def _check_audio_codec_support(self, audio_track: Any, target_container: str | None = None) -> PlaybackResult:
+    def _check_audio_codec_support(
+        self, audio_track: Any, target_container: str | None = None, remux: bool = False
+    ) -> PlaybackResult:
         """Check if an audio codec is supported by the client."""
 
         reasons = []
@@ -391,7 +423,7 @@ class StreamBuilder:
         container = target_container or "mp4"
         codec_supported = False
 
-        for profile in self.direct_play_profiles:
+        for profile in self.hls_profiles if remux else self.direct_play_profiles:
             if (
                 profile.AudioCodec
                 and codec in self._codec_list(profile.AudioCodec)

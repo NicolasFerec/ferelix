@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
@@ -89,7 +90,7 @@ onMounted(load);
     <MenuBar />
     <main id="main-content" class="page-shell max-w-5xl">
       <h1 class="page-heading mb-8">{{ $t('settings.title') }}</h1>
-      <p v-if="loading" role="status" class="empty-state">{{ $t('common.loading') }}</p>
+      <LoadingSkeleton v-if="loading" layout="lines" />
       <div v-else class="grid gap-8 lg:grid-cols-2 lg:items-start">
         <form class="surface-panel space-y-6 p-6 sm:p-8" :aria-busy="submitting" @submit.prevent="saveProfile">
           <h2 class="text-xl font-semibold">{{ $t('settings.profile') }}</h2>

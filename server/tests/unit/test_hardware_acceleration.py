@@ -103,6 +103,24 @@ def test_ffmpeg_vaapi_decoders_probe_h264_and_hevc(monkeypatch, tmp_path) -> Non
     assert decoders == {"h264", "hevc"}
 
 
+def test_vaapi_probe_rejects_successful_software_fallback(monkeypatch, tmp_path) -> None:
+    def fake_run(cmd, **kwargs):
+        # A software-only decoder succeeds with the null muxer but cannot
+        # supply a hardware frame to hwdownload.
+        class Result:
+            returncode = int("-hwaccel" in cmd and "hwdownload,format=nv12" in cmd)
+
+        return Result()
+
+    monkeypatch.setattr("app.services.transcoding.hardware.subprocess.run", fake_run)
+    assert (
+        HardwareAcceleration()._ffmpeg_vaapi_decoders(
+            tmp_path / "renderD128", encoders_output="libx264 libx265", hwaccels_output="vaapi"
+        )
+        == set()
+    )
+
+
 def test_vaapi_device_name_uses_lspci_chip_name(monkeypatch) -> None:
     class Result:
         returncode = 0

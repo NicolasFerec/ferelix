@@ -186,22 +186,23 @@ class HardwareAcceleration:
             return
 
         self._detected = True
-        self.devices = []
-        self.warnings = []
-
+        # A dashboard refresh runs on a worker thread. Keep the last complete
+        # snapshot available to playback until all probes have finished.
         try:
             encoders_output = self._run_ffmpeg("-encoders")
             decoders_output = self._run_ffmpeg("-decoders")
             hwaccels_output = self._run_ffmpeg("-hwaccels")
         except Exception as exc:
             message = f"Hardware acceleration detection failed: {exc}"
-            self.warnings.append(message)
+            self.warnings = [message]
             logger.warning(message, exc_info=True)
             return
 
-        self.devices.extend(self._detect_nvidia_devices(encoders_output, decoders_output))
-        self.devices.extend(self._detect_qsv_devices(encoders_output, decoders_output, hwaccels_output))
-        self.devices.extend(self._detect_vaapi_devices(encoders_output, hwaccels_output))
+        devices = self._detect_nvidia_devices(encoders_output, decoders_output)
+        devices.extend(self._detect_qsv_devices(encoders_output, decoders_output, hwaccels_output))
+        devices.extend(self._detect_vaapi_devices(encoders_output, hwaccels_output))
+        self.devices = devices
+        self.warnings = []
 
         if not any(device.available for device in self.devices):
             logger.info("No hardware acceleration available, using software encoding")
@@ -248,18 +249,21 @@ class HardwareAcceleration:
 
     def get_video_encoder(self, codec: str = "h264") -> tuple[str, list[str]]:
         """Return the best encoder and args for the requested video codec."""
+        _, encoder, args = self.select_encoder(codec)
+        return encoder, args
+
+    def select_encoder(self, codec: str) -> tuple[HardwareDevice | None, str, list[str]]:
+        """Choose the device and command together, including on mixed GPU hosts."""
         if codec == "copy":
-            return "copy", []
-
+            return None, "copy", []
         normalized_codec = normalize_video_codec(codec)
-        active_device = self.get_active_device()
-        if active_device and normalized_codec in active_device.encoders:
-            return active_device.encoders[normalized_codec], self._encoder_args(active_device)
-
-        if normalized_codec in SOFTWARE_ENCODERS:
-            return SOFTWARE_ENCODERS[normalized_codec]
-
-        return codec, []
+        device = self.get_active_device()
+        if self.selected_device == AUTO_DEVICE_ID:
+            device = next((candidate for candidate in self.devices if normalized_codec in candidate.encoders), None)
+        if device and normalized_codec in device.encoders:
+            return device, device.encoders[normalized_codec], self._encoder_args(device)
+        encoder, args = SOFTWARE_ENCODERS.get(normalized_codec, (codec, []))
+        return None, encoder, args
 
     def _detect_nvidia_devices(self, encoders_output: str, decoders_output: str) -> list[HardwareDevice]:
         if not self._has_any_encoder("nvidia", encoders_output):
@@ -600,6 +604,12 @@ class HardwareAcceleration:
                         bitstream_format,
                         "-i",
                         str(sample_path),
+                        # FFmpeg can silently fall back to software and exit 0.
+                        # Require a GPU frame from the 8-bit sample before discarding it.
+                        "-vf",
+                        "hwdownload,format=nv12",
+                        "-frames:v",
+                        "1",
                         "-f",
                         "null",
                         "-",

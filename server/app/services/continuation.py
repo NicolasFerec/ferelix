@@ -3,12 +3,13 @@
 import asyncio
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from itertools import batched
 from pathlib import Path
 from typing import Literal
 
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import load_only
+from sqlalchemy.orm import aliased, load_only
 
 from app.models import MediaFile, MediaView, Settings
 from app.models.metadata import MediaItem, MediaItemFile, UserItemState
@@ -193,6 +194,9 @@ async def _resolve_files(
             )
         ).all()
     )
+    by_item = {}
+    for row in rows:
+        by_item.setdefault(row[0].item_id, []).append(row)
     for choice in choices:
         item = items.get(choice.item_id) if choice.item_id is not None else None
         if item is None:
@@ -201,9 +205,7 @@ async def _resolve_files(
             choice.status = "upcoming"
             continue
         ambiguous = False
-        for link, file, view in rows:
-            if link.item_id != item.id:
-                continue
+        for link, file, view in by_item.get(item.id, []):
             bounded = (
                 link.start_seconds is not None
                 and link.end_seconds is not None
@@ -278,47 +280,44 @@ async def resolve_continuation(
 
 
 async def resume_choices(session: AsyncSession, user_id: int, limit: int | None = 24) -> list[ContinuationChoice]:
-    rows = list(
-        (
-            await session.execute(
-                select(MediaItemFile, MediaFile, MediaView)
-                .join(MediaItem, MediaItem.id == MediaItemFile.item_id)
-                .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
-                .join(MediaView, and_(MediaView.media_file_id == MediaFile.id, MediaView.user_id == user_id))
-                .where(MediaView.resume_active.is_(True), visible_media_filter(), visible_item_filter())
-                .order_by(MediaView.last_viewed_at.desc(), MediaItem.id)
-            )
-        ).all()
+    # Resolve ambiguous files in SQL, before pagination. A file may also
+    # link to hidden titles, so count siblings independently of visibility.
+    other = aliased(MediaItemFile)
+    sibling = (
+        select(other.item_id)
+        .where(
+            other.media_file_id == MediaItemFile.media_file_id,
+            other.item_id != MediaItemFile.item_id,
+        )
+        .exists()
     )
-    counts = dict(
-        (
-            await session.execute(
-                select(MediaItemFile.media_file_id, func.count())
-                .where(MediaItemFile.media_file_id.in_([row[1].id for row in rows]))
-                .group_by(MediaItemFile.media_file_id)
-            )
-        ).all()
+    start, end = MediaItemFile.start_seconds, MediaItemFile.end_seconds
+    bounded = and_(start.is_not(None), end.is_not(None), start >= 0, end > start)
+    position = MediaView.position_seconds
+    query = (
+        select(MediaItemFile.item_id, MediaFile.id, position)
+        .select_from(MediaView)
+        .join(MediaFile, MediaFile.id == MediaView.media_file_id)
+        .join(MediaItemFile, MediaItemFile.media_file_id == MediaFile.id)
+        .join(MediaItem, MediaItem.id == MediaItemFile.item_id)
+        .where(
+            MediaView.user_id == user_id,
+            MediaView.resume_active.is_(True),
+            visible_media_filter(),
+            visible_item_filter(),
+            or_(and_(bounded, position - start > 10, position < end), and_(~bounded, ~sibling, position > 10)),
+        )
+        .order_by(MediaView.last_viewed_at.desc(), MediaItem.id, MediaFile.id)
     )
     choices: dict[int, ContinuationChoice] = {}
-    for link, file, view in rows:
-        bounded = (
-            link.start_seconds is not None
-            and link.end_seconds is not None
-            and 0 <= link.start_seconds < link.end_seconds
-        )
-        position = view.position_seconds
-        if counts.get(file.id, 0) > 1 and not bounded:
-            continue
-        if bounded:
-            assert link.start_seconds is not None and link.end_seconds is not None
-            if not link.start_seconds <= position < link.end_seconds:
-                continue
-            position -= link.start_seconds
-        if position <= 10:
-            continue
-        choices.setdefault(link.item_id, ContinuationChoice("ready", link.item_id, file.id, view.position_seconds))
-        if limit is not None and len(choices) == limit:
-            break
+    result = await session.stream(query.execution_options(yield_per=128))
+    try:
+        async for item_id, file_id, seconds in result:
+            choices.setdefault(item_id, ContinuationChoice("ready", item_id, file_id, seconds))
+            if limit is not None and len(choices) >= limit:
+                break
+    finally:
+        await result.close()
     return list(choices.values())
 
 
@@ -344,38 +343,93 @@ async def next_up_choices(
     activity = {id_: timestamp for id_, timestamp in activity_rows if id_ is not None and timestamp is not None}
     if not activity:
         return []
+    settings = await session.get(Settings, 1)
+    days = settings.next_up_retention_days if settings else 90
+    cutoff = now - timedelta(days=days) if days else None
+    if cutoff:
+        # A newly available successor can revive an old series. Exclude only
+        # roots for which no possible successor could meet the cutoff.
+        recent = {key for key, stamp in activity.items() if stamp >= cutoff}
+        if len(recent) < len(activity):
+            for series, collection in await session.execute(
+                select(MediaItem.series_id, MediaItem.collection_id)
+                .where(MediaItem.id.in_(select(MediaItem.id).where(MediaItem.first_available_at >= cutoff)))
+                .distinct()
+            ):
+                recent.update(key for key in (series, collection) if key is not None)
+        activity = {key: stamp for key, stamp in activity.items() if key in recent}
+    if not activity:
+        return []
+    resume_ids = {choice.item_id for choice in await resume_choices(session, user_id, limit=None)}
+    # Resolve the recent prefix first. Every unseen root is bounded by
+    # its activity and the latest first availability anywhere in the catalogue.
+    # A strict inequality preserves the item-id tie break.
+    ordered = sorted(activity, key=activity.__getitem__, reverse=True)
+    prefix = max(96, limit * 2)
+    ready, candidates = [], []
+    if len(ordered) > prefix:
+        newest = await session.scalar(select(func.max(MediaItem.first_available_at)))
+        bound = max(activity[ordered[prefix]], newest or datetime.min)
+        if activity[ordered[limit - 1]] > bound:
+            first = await _next_batch(session, user_id, tuple(ordered[:prefix]), activity, resume_ids, cutoff)
+            certain = [row for row in first if row[0] > bound]
+            ready = await _ready_choices(session, user_id, certain, limit, now)
+            if len(ready) == limit:
+                return ready
+            candidates = [row for row in first if row[0] <= bound]
+            ordered = ordered[prefix:]
+    for batch in batched(ordered, 256):
+        candidates.extend(await _next_batch(session, user_id, batch, activity, resume_ids, cutoff))
+    return ready + await _ready_choices(session, user_id, candidates, limit - len(ready), now)
+
+
+async def _ready_choices(
+    session: AsyncSession,
+    user_id: int,
+    candidates: list[tuple[datetime, ContinuationChoice]],
+    limit: int,
+    now: datetime,
+) -> list[ContinuationChoice]:
+    candidates.sort(key=lambda row: (row[0], row[1].item_id), reverse=True)
+    ready = []
+    for group in batched(candidates, max(64, limit)):
+        choices = [choice for _, choice in group]
+        await _resolve_files(session, user_id, choices, resume=True, now=now)
+        ready.extend(choice for choice in choices if choice.status == "ready")
+        if len(ready) >= limit:
+            break
+    return ready[:limit]
+
+
+async def _next_batch(
+    session: AsyncSession,
+    user_id: int,
+    batch: tuple[int, ...],
+    activity: dict[int, datetime],
+    resume_ids: set[int | None],
+    cutoff: datetime | None,
+) -> list[tuple[datetime, ContinuationChoice]]:
     roots = list(
         await session.scalars(
             select(MediaItem)
             .options(load_only(*_ORDER_FIELDS))
-            .where(MediaItem.id.in_(activity), MediaItem.kind.in_(["series", "collection"]), visible_item_filter())
+            .where(MediaItem.id.in_(batch), MediaItem.kind.in_(["series", "collection"]), visible_item_filter())
         )
     )
-    items = list(
-        await session.scalars(
-            select(MediaItem)
-            .options(load_only(*_ORDER_FIELDS))
-            .where(
-                or_(
-                    MediaItem.series_id.in_(activity),
-                    MediaItem.collection_id.in_(activity),
-                    MediaItem.parent_id.in_(activity),
-                ),
-                visible_item_filter(),
-            )
+    items = []
+    watched = set()
+    for item, seen in await session.execute(
+        select(MediaItem, UserItemState.watched)
+        .options(load_only(*_ORDER_FIELDS))
+        .outerjoin(UserItemState, and_(UserItemState.item_id == MediaItem.id, UserItemState.user_id == user_id))
+        .where(
+            or_(MediaItem.series_id.in_(batch), MediaItem.collection_id.in_(batch), MediaItem.parent_id.in_(batch)),
+            visible_item_filter(),
         )
-    )
-    watched = set(
-        await session.scalars(
-            select(UserItemState.item_id).where(
-                UserItemState.user_id == user_id,
-                UserItemState.item_id.in_([item.id for item in items]),
-                UserItemState.watched.is_(True),
-            )
-        )
-    )
-    settings = await session.get(Settings, 1)
-    days = settings.next_up_retention_days if settings else 90
+    ):
+        items.append(item)
+        if seen:
+            watched.add(item.id)
     candidates = []
     by_id = {item.id: item for item in items}
     roots_by_id = {root.id: root for root in roots}
@@ -387,7 +441,6 @@ async def next_up_choices(
             root = roots_by_id.get(id_) if id_ is not None else None
             if root is not None and item.metadata_library_id == root.metadata_library_id:
                 children_by_root[root.id].append(item)
-    resume_ids = {choice.item_id for choice in await resume_choices(session, user_id, limit=None)}
     resuming_roots = {
         id_
         for item in items
@@ -403,12 +456,7 @@ async def next_up_choices(
         if selected is None:
             continue
         relevant = max(activity[root.id], selected.first_available_at or datetime.min)
-        if days and relevant < now - timedelta(days=days):
+        if cutoff and relevant < cutoff:
             continue
         candidates.append((relevant, choice))
-    candidates.sort(key=lambda row: (row[0], row[1].item_id), reverse=True)
-    choices = [choice for _activity, choice in candidates]
-    await _resolve_files(session, user_id, choices, resume=True, now=now)
-    # Missing/upcoming choices remain available on detail continuation, but are
-    # masked from the home row; never replace them with a later available item.
-    return [choice for choice in choices if choice.status == "ready"][:limit]
+    return candidates

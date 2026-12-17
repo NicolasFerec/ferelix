@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import BackLink from "@/components/BackLink.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -67,7 +68,7 @@ watch([() => route.params.id, locale, reload], async ([id, language], old, clean
   <main id="main-content" class="page-shell space-y-9">
     <BackLink />
     <p v-if="failed" role="alert">{{ $t('reader.failed') }} <button class="underline" @click="reload++">{{ $t('common.retry') }}</button></p>
-    <p v-else-if="!person">{{ $t('common.loading') }}</p>
+    <LoadingSkeleton v-else-if="!person" layout="detail" />
     <template v-if="person">
       <header class="flex flex-col items-start gap-6 sm:flex-row sm:gap-8">
         <img v-if="person.portrait" :src="person.portrait" referrerpolicy="no-referrer" alt="" class="w-32 rounded-sm sm:w-48" />

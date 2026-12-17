@@ -322,15 +322,15 @@ async def stream_video(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media file not found")
 
     file_path = Path(media_file.file_path)
-    if not (await asyncio.to_thread(file_path.exists)):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Media file not found on disk",
-        )
-
-    file_size = (await asyncio.to_thread(file_path.stat)).st_size
-    start, end, partial = parse_range_header(range_header, file_size)
     content_type = VIDEO_CONTENT_TYPES.get(media_file.file_extension.lower(), "application/octet-stream")
+    # StreamingResponse can outlive the handler by hours. Return the read
+    # connection to the pool before even waiting for network storage.
+    await session.commit()
+    try:
+        file_size = (await asyncio.to_thread(file_path.stat)).st_size
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media file not found on disk") from exc
+    start, end, partial = parse_range_header(range_header, file_size)
 
     headers = {
         "Accept-Ranges": "bytes",

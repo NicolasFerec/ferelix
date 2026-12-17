@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
@@ -148,7 +149,7 @@ watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCl
   const controller = new AbortController();
   onCleanup(() => controller.abort());
   requestBusy.value = true;
-  loading.value = !background;
+  loading.value = !background && (library.value?.id !== libraryId.value || (activeTab.value === "recommended" && (previous?.[1] !== "recommended" || !rows.value.length)));
   error.value = "";
   try {
     if (!Number.isSafeInteger(libraryId.value) || libraryId.value <= 0) throw new Error(t("library.invalidId"));
@@ -181,13 +182,13 @@ watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCl
         <nav class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-outline sm:gap-x-6" :aria-label="$t('library.title')">
           <RouterLink v-for="tab in tabs" :key="tab.id" :to="destination(tab.id)"
             :aria-current="activeTab === tab.id ? 'page' : 'false'"
-            class="inline-flex min-h-11 items-center border-b-2 text-xl font-semibold tracking-tight transition-colors focus-visible:outline-2 focus-visible:outline-white"
+            class="inline-flex min-h-11 items-center border-b-2 text-sm sm:text-xl font-semibold tracking-tight transition-[color] focus-visible:outline-2 focus-visible:outline-white"
             :class="activeTab === tab.id ? 'border-primary-400 text-white' : 'border-transparent text-muted hover:text-white'">
             {{ $t(tab.label) }}
           </RouterLink>
         </nav>
       </header>
-      <div v-if="activeTab !== 'recommended'" class="mb-5 flex flex-wrap items-center gap-3 text-sm text-muted">
+      <div v-if="activeTab !== 'recommended'" class="mb-5 flex min-h-10 flex-wrap items-center gap-3 text-sm text-muted">
         <LibraryFilters v-if="!collections && library" :key="library.id" v-model="filters" v-model:advanced="showFilters"
           :library-id="library.id" :kind="library.library_type === 'movie' ? 'movie' : 'series'" />
         <div class="inline-flex items-center gap-2">
@@ -199,13 +200,13 @@ watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCl
       <section v-if="activeTab === 'library' && showFilters && library" class="surface-panel mb-6 space-y-4 p-4">
         <CatalogueFilters :key="library.id" v-model="filters" live :library-id="libraryId" :kind="library.library_type === 'movie' ? 'movie' : 'series'" />
       </section>
-      <p v-if="loading" role="status" class="empty-state">{{ $t('common.loading') }}</p>
+      <LoadingSkeleton v-if="loading" :layout="activeTab === 'recommended' ? 'rows' : 'grid'" />
       <div v-else-if="error" role="alert" class="empty-state"><p class="mb-5 text-red-200">{{ error }}</p><button type="button" class="button-secondary" @click="revision++">{{ $t('common.retry') }}</button></div>
       <template v-else-if="activeTab === 'recommended'">
         <p v-if="!rows.length" class="empty-state">{{ $t('home.noRows') }}</p>
         <MediaRow v-for="row in rows" :key="`${row.playlist_id}-${row.library_id}`" :display-name="displayName(row)" :title-to="rowDestination(row)" :items="row.items" :source-library-id="libraryId" @changed="revision++" />
       </template>
-      <VirtualLibraryGrid v-else-if="library" :key="gridKey" :library-id="library.id"
+      <VirtualLibraryGrid v-else-if="library" :key="library.id" :query-key="gridKey" :library-id="library.id"
         :kind="collections ? 'collection' : library.library_type === 'movie' ? 'movie' : 'series'"
         :sort="sort" :seed="seed" :filters="gridFilters" :restore="restore" @remember="remember" @total="total = $event" />
     </main>

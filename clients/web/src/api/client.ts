@@ -786,6 +786,7 @@ export const media = {
         mediaId: number,
         deviceProfile: components["schemas"]["DeviceProfile"],
         options?: {
+            allowVideoStreamCopy?: boolean;
             enableDirectPlay?: boolean;
             enableDirectStream?: boolean;
             enableTranscoding?: boolean;
@@ -806,7 +807,7 @@ export const media = {
                 EnableDirectPlay: options?.enableDirectPlay ?? true,
                 EnableDirectStream: options?.enableDirectStream ?? true,
                 EnableTranscoding: options?.enableTranscoding ?? true,
-                AllowVideoStreamCopy: true,
+                AllowVideoStreamCopy: options?.allowVideoStreamCopy ?? true,
                 AllowAudioStreamCopy: true,
                 IsPlayback: true,
                 RequestedResolution: options?.requestedResolution,

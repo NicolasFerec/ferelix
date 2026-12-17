@@ -1,0 +1,99 @@
+{
+  "dataset": {
+    "series": 1000,
+    "episodes_per_series": 90,
+    "movies": 10000
+  },
+  "retention_days": 0,
+  "iterations": 3,
+  "warmups_per_operation": 1,
+  "p95_method": "nearest_rank",
+  "notes": [
+    "Current implementation only; not a historical before/after comparison.",
+    "http_* includes ASGI, authentication and response serialization; other samples are service calls.",
+    "Legacy with/without metadata isolates current enrichment overhead on identical fixtures.",
+    "Temporary SQLite database; synthetic paths; no FFmpeg, networking, scans or production database."
+  ],
+  "measurements": {
+    "http_resume_50": {
+      "p50_ms": 52.109,
+      "p95_ms": 56.845,
+      "sql_count_min": 6,
+      "sql_count_max": 6,
+      "returned_rows": 50,
+      "cpu_ms_total": 157.578
+    },
+    "http_next_up_50": {
+      "p50_ms": 275.986,
+      "p95_ms": 355.117,
+      "sql_count_min": 14,
+      "sql_count_max": 14,
+      "returned_rows": 50,
+      "cpu_ms_total": 888.76
+    },
+    "http_heartbeat": {
+      "p50_ms": 4.309,
+      "p95_ms": 4.818,
+      "sql_count_min": 6,
+      "sql_count_max": 6,
+      "returned_rows": 1,
+      "cpu_ms_total": 13.073
+    },
+    "http_alphabet": {
+      "p50_ms": 46.081,
+      "p95_ms": 48.68,
+      "sql_count_min": 2,
+      "sql_count_max": 2,
+      "returned_rows": 1,
+      "cpu_ms_total": 139.534
+    },
+    "http_movies": {
+      "p50_ms": 76.265,
+      "p95_ms": 77.862,
+      "sql_count_min": 6,
+      "sql_count_max": 6,
+      "returned_rows": 50,
+      "cpu_ms_total": 226.73
+    },
+    "item_cards_1": {
+      "p50_ms": 18.108,
+      "p95_ms": 18.392,
+      "sql_count_min": 4,
+      "sql_count_max": 4,
+      "returned_rows": 1,
+      "cpu_ms_total": 52.743
+    },
+    "item_cards_50": {
+      "p50_ms": 20.339,
+      "p95_ms": 26.815,
+      "sql_count_min": 4,
+      "sql_count_max": 4,
+      "returned_rows": 50,
+      "cpu_ms_total": 63.512
+    },
+    "http_list_items_50": {
+      "p50_ms": 42.936,
+      "p95_ms": 50.39,
+      "sql_count_min": 6,
+      "sql_count_max": 6,
+      "returned_rows": 50,
+      "cpu_ms_total": 134.702
+    },
+    "legacy_cards_50_without_metadata": {
+      "p50_ms": 1.382,
+      "p95_ms": 1.454,
+      "sql_count_min": 1,
+      "sql_count_max": 1,
+      "returned_rows": 50,
+      "cpu_ms_total": 4.22
+    },
+    "legacy_cards_50_with_metadata": {
+      "p50_ms": 4.811,
+      "p95_ms": 4.867,
+      "sql_count_min": 2,
+      "sql_count_max": 2,
+      "returned_rows": 50,
+      "cpu_ms_total": 13.406
+    }
+  }
+}

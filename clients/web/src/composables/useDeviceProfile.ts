@@ -51,6 +51,7 @@ interface DeviceProfileReturn {
 // Global device profile cache
 let cachedProfile: DeviceProfile | null = null;
 let isProfileBuilt = false;
+let pendingProfile: Promise<DeviceProfile> | undefined;
 
 export function useDeviceProfile(): DeviceProfileReturn {
     const isLoading: Ref<boolean> = ref(!isProfileBuilt);
@@ -70,7 +71,10 @@ export function useDeviceProfile(): DeviceProfileReturn {
             error.value = null;
 
             // Build profile (may take a few ms due to codec probing)
-            const deviceProfile = await buildDeviceProfile();
+            pendingProfile ??= buildDeviceProfile().finally(() => {
+                pendingProfile = undefined;
+            });
+            const deviceProfile = await pendingProfile;
 
             // Cache the profile
             cachedProfile = deviceProfile;

@@ -858,3 +858,45 @@ it("keeps restored quality and explicit subtitles off while creating a fresh pau
     expect(wrapper.get("video").element.muted).toBe(true);
     expect(wrapper.getComponent(PlayerControls).props("isPlaying")).toBe(false);
 });
+
+it("renegotiates a capped transcode after exhausted remux decoder recovery", async () => {
+    await openPlayer();
+    const hls = hlsPlayers[0];
+    vi.mocked(media.getPlaybackInfo).mockResolvedValueOnce({
+        MediaSources: [
+            {
+                PlayMethod: "Transcode",
+                TranscodingType: "full",
+                TranscodingUrl: "/start",
+                TranscodeSettings: { MaxWidth: 1280 },
+            },
+        ],
+    } as never);
+    for (let i = 0; i < 4; i++) hls.listeners.get("error")?.(null, { fatal: true, type: "media" });
+    await flushPromises();
+    expect(hls.recoverMediaError).toHaveBeenCalledTimes(3);
+    expect(media.getPlaybackInfo).toHaveBeenLastCalledWith(
+        1,
+        expect.anything(),
+        expect.objectContaining({ allowVideoStreamCopy: false, playbackGeneration: 2 }),
+    );
+    expect(media.startTranscode).toHaveBeenCalledWith(1, expect.objectContaining({ maxWidth: 1280 }));
+    expect(hls.destroyed).toBe(true);
+});
+
+it("falls back once after a native decode error and preserves the position", async () => {
+    vi.mocked(media.getPlaybackInfo)
+        .mockResolvedValueOnce({ MediaSources: [{ PlayMethod: "DirectPlay", DirectStreamUrl: "/direct" }] } as never)
+        .mockResolvedValueOnce({
+            MediaSources: [{ PlayMethod: "Transcode", TranscodingType: "full", TranscodingUrl: "/start" }],
+        } as never);
+    await openPlayer();
+    const video = wrapper!.get("video");
+    video.element.currentTime = 47;
+    await video.trigger("timeupdate");
+    Object.defineProperty(video.element, "error", { value: { code: 3, MEDIA_ERR_DECODE: 3 } });
+    await video.trigger("error");
+    await flushPromises();
+    expect(media.startTranscode).toHaveBeenCalledWith(1, expect.objectContaining({ startTime: 47 }));
+    expect(media.startTranscode).toHaveBeenCalledOnce();
+});

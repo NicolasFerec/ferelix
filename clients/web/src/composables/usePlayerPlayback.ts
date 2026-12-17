@@ -1,4 +1,4 @@
-import Hls from "hls.js";
+import type Hls from "hls.js";
 import { computed, nextTick, onMounted, onUnmounted, type Ref, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { type MediaAccess, type MediaFile, media, mediaSessionUrl, playbackSessions } from "@/api/client";
@@ -531,6 +531,7 @@ export function usePlayerPlayback(
         }
     }
 
+    let decoderFailed = false;
     async function requestPlaybackSource(signal: AbortSignal, resolution = requestedResolution(), forceHls = false) {
         await ensurePlaybackSession(signal);
         signal.throwIfAborted();
@@ -542,7 +543,9 @@ export function usePlayerPlayback(
             props.mediaFile.id,
             deviceProfile as unknown as Parameters<typeof media.getPlaybackInfo>[1],
             {
+                allowVideoStreamCopy: !decoderFailed,
                 enableDirectPlay:
+                    !decoderFailed &&
                     !resolution &&
                     !forceHls &&
                     selectedVideoTrack.value?.stream_index ===
@@ -551,7 +554,7 @@ export function usePlayerPlayback(
                             props.mediaFile.video_tracks?.[0]
                         )?.stream_index &&
                     (selectedAudioStreamIndex() === defaultAudioStreamIndex(audioTracks.value) || canSelectNativeAudio),
-                enableDirectStream: !resolution,
+                enableDirectStream: !resolution && !decoderFailed,
                 requestedResolution: resolution,
                 audioStreamIndex:
                     initialTracksResolved || audioSelectionExplicit ? selectedAudioStreamIndex() : undefined,
@@ -656,6 +659,8 @@ export function usePlayerPlayback(
         } else if (source.TranscodingUrl) {
             if (!playbackSessionId.value) throw new Error("No active playback session");
             isHlsPlayback.value = true;
+            // Fetch the HLS engine while FFmpeg starts. DirectPlay never downloads it.
+            const engine = import("hls.js").then((module) => module.default).catch(() => null);
             const job = await startPlaybackJobService({
                 mediaId: props.mediaFile.id,
                 source,
@@ -685,7 +690,12 @@ export function usePlayerPlayback(
                 jobStartOffset.value = status.start_time ?? position;
                 currentTime.value = Math.max(0, position - jobStartOffset.value);
                 pendingInitialSeek.value = null;
-                await setupHlsPlayer(media.getHlsPlaylistUrl(job.id, mediaAccess.value), currentTime.value, signal);
+                await setupHlsPlayer(
+                    media.getHlsPlaylistUrl(job.id, mediaAccess.value),
+                    currentTime.value,
+                    signal,
+                    await engine,
+                );
             } catch (error) {
                 if (currentJobId.value === job.id) currentJobId.value = null;
                 await media.stopHls(job.id).catch((error) => {
@@ -703,7 +713,13 @@ export function usePlayerPlayback(
         sendHeartbeat().catch((error) => console.warn("Playback heartbeat failed:", error));
     }
 
-    async function setupHlsPlayer(playlistUrl: string, startPosition: number, signal: AbortSignal) {
+    async function setupHlsPlayer(
+        playlistUrl: string,
+        startPosition: number,
+        signal: AbortSignal,
+        Hls: typeof import("hls.js").default | null,
+    ) {
+        signal.throwIfAborted();
         // Cleanup existing HLS instance
         if (hlsInstance.value) {
             hlsInstance.value.destroy();
@@ -722,7 +738,7 @@ export function usePlayerPlayback(
         signal.throwIfAborted();
         if (!videoElement.value) return;
 
-        if (Hls.isSupported()) {
+        if (Hls?.isSupported()) {
             const hlsConfig = {
                 debug: false,
                 autoStartLoad: false,
@@ -816,6 +832,7 @@ export function usePlayerPlayback(
                             break;
                         case Hls.ErrorTypes.MEDIA_ERROR:
                             if (++mediaRecoveries <= maxRetries) hls.recoverMediaError();
+                            else if (canRetryWithTranscoding()) void retryWithTranscoding();
                             else {
                                 errorMessage.value = t("player.retry_failed");
                                 cleanup();
@@ -1141,25 +1158,30 @@ export function usePlayerPlayback(
             return;
         }
 
-        if (!isHlsPlayback.value && videoElement.value?.error) {
-            const error = videoElement.value.error;
-            console.error("Video error code:", error.code, "message:", error.message);
-
-            // If direct play failed, try transcoding fallback
-            if (error.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
-                retryWithTranscoding();
-            }
+        const error = videoElement.value?.error;
+        if (!error || hlsInstance.value) return; // hls.js has its own recovery budget.
+        if (error.code === error.MEDIA_ERR_SRC_NOT_SUPPORTED || error.code === error.MEDIA_ERR_DECODE) {
+            if (canRetryWithTranscoding()) void retryWithTranscoding();
+            else errorMessage.value = t("player.retry_failed");
         }
     }
 
+    function canRetryWithTranscoding() {
+        return (
+            !decoderFailed &&
+            (playMethod.value !== "Transcode" || currentSource.value?.TranscodingType === "audio-only")
+        );
+    }
+
     async function retryWithTranscoding() {
+        decoderFailed = true;
         const position = absolutePosition();
         await transitionPlayback(
             position,
             t("player.transcodingFallback"),
             async (signal) => {
                 await replacePlayback(
-                    { PlayMethod: "Transcode", TranscodingType: "full", TranscodingUrl: "/start" },
+                    await requestPlaybackSource(signal, requestedResolution(), true),
                     position,
                     signal,
                 );
