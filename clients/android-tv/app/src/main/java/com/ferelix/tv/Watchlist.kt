@@ -119,34 +119,40 @@ fun Watchlist(api: Api, open: (Obj) -> Unit) {
     }
     remove?.let { card ->
         AlertDialog(
+            shape = Corners,
             onDismissRequest = { remove = null },
             title = { Text(card.str("title")) },
             text = { Text(tr(R.string.remove_title)) },
             dismissButton = {
-                TextButton({ remove = null }, Modifier.initialFocus()) { Text(tr(R.string.cancel)) }
+                TextButton({ remove = null }, Modifier.initialFocus(), shape = Corners) {
+                    Text(tr(R.string.cancel))
+                }
             },
             confirmButton = {
-                TextButton({
-                    if (!busy)
-                        scope.launch {
-                            busy = true
-                            try {
-                                api.updateWatchlist(
-                                    "users/me/followed/${card.str("kind")}/${card.int("tmdb_id")}",
-                                    false,
-                                    "",
-                                )
-                                retry++
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                error = true
-                            } finally {
-                                busy = false
-                                remove = null
+                TextButton(
+                    shape = Corners,
+                    onClick = {
+                        if (!busy)
+                            scope.launch {
+                                busy = true
+                                try {
+                                    api.updateWatchlist(
+                                        "users/me/followed/${card.str("kind")}/${card.int("tmdb_id")}",
+                                        false,
+                                        "",
+                                    )
+                                    retry++
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    error = true
+                                } finally {
+                                    busy = false
+                                    remove = null
+                                }
                             }
-                        }
-                }) {
+                    },
+                ) {
                     Text(tr(R.string.confirm))
                 }
             },

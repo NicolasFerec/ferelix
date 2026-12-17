@@ -99,8 +99,6 @@
     <string name="not_available">Non disponibles</string>
     <string name="collection_titles">Titres de la collection</string>
     <string name="series_link">Voir la série</string>
-    <string name="show_less">Afficher moins</string>
-    <string name="show_more">Afficher plus</string>
     <string name="empty_list">Votre Watchlist est vide</string>
     <string name="minutes">%1$d min</string>
     <string name="hours_minutes">%1$d h %2$02d min</string>
@@ -108,9 +106,13 @@
     <string name="next_page">Page suivante</string>
     <string name="previous_page">Page précédente</string>
     <string name="direct_episodes">Autres épisodes</string>
-    <string name="playback_options">Options de lecture</string>
     <string name="continue_next">Continuer</string>
     <string name="all_seen">Tous les titres ont été vus</string>
     <string name="unknown_order">Ordre de lecture non confirmé. Choisissez un titre ci-dessous.</string>
     <string name="upcoming">Pas encore disponible</string>
+    <string name="track_unknown">Inconnu</string>
+    <string name="track_audio_number">Piste audio %1$d</string>
+    <string name="track_full">Complets</string>
+    <string name="track_forced">Forcés</string>
+    <string name="track_commentary">Commentaires</string>
 </resources>

@@ -71,15 +71,6 @@ fun ContainerOptions(
 ) {
     val title = playback?.item ?: continuation?.obj("item")
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(
-            tr(R.string.playback_options) +
-                if (playback != null && playback.positionMs > 0)
-                    "   ·   " + tr(R.string.continue_play) + " " + clock(playback.positionMs)
-                else "",
-            color = Muted,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-        )
         if (title != null) {
             var focused by remember { mutableStateOf(false) }
             val link =
@@ -89,9 +80,9 @@ fun ContainerOptions(
             Text(
                 title.episodeTitle(),
                 link,
-                fontSize = 16.sp,
+                fontSize = 14.sp,
                 lineHeight = 19.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 color = if (focused) Highlight else androidx.compose.ui.graphics.Color.White,

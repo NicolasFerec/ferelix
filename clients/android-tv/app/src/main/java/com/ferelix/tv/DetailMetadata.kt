@@ -227,41 +227,6 @@ fun DetailHeading(d: Obj, file: Obj?, isFile: Boolean, rate: (Int) -> Unit) {
     }
 }
 
-@Composable
-fun Synopsis(text: String, compact: Boolean = false) {
-    var expanded by remember { mutableStateOf(false) }
-    var long by remember(text) { mutableStateOf(false) }
-    var focused by remember { mutableStateOf(false) }
-    val toggle =
-        if (compact && long)
-            Modifier.onFocusChanged { focused = it.isFocused }
-                .clickable(
-                    onClickLabel = tr(if (expanded) R.string.show_less else R.string.show_more)
-                ) {
-                    expanded = !expanded
-                }
-        else Modifier
-    Column {
-        Text(
-            text,
-            modifier = toggle,
-            color = if (focused) Highlight else Color(0xffd7dce5),
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            maxLines = if (expanded) Int.MAX_VALUE else if (compact) 2 else 3,
-            overflow = TextOverflow.Ellipsis,
-            onTextLayout = { if (!expanded) long = it.hasVisualOverflow },
-        )
-        if (long && !compact)
-            CatalogueButton(
-                tr(if (expanded) R.string.show_less else R.string.show_more),
-                tab = true,
-            ) {
-                expanded = !expanded
-            }
-    }
-}
-
 fun Obj.episodeTitle() =
     listOfNotNull(
             int("season_number")?.let { "S$it" },
@@ -270,64 +235,61 @@ fun Obj.episodeTitle() =
         )
         .joinToString(" · ")
 
-fun Obj.videoLabel() =
-    listOfNotNull(
-            if (int("width") != null && int("height") != null) "${int("width")} × ${int("height")}"
-            else null,
-            str("codec").uppercase(),
-            str("profile"),
-            when {
-                int("dv_profile") != null -> "Dolby Vision"
-                str("hdr10_plus") == "true" -> "HDR10+"
-                str("color_transfer") == "smpte2084" -> "HDR10"
-                str("color_transfer") == "arib-std-b67" -> "HLG"
-                else -> null
-            },
-            str("fps").toDoubleOrNull()?.let { "%.3f fps".format(it) },
-        )
-        .filter { it.isNotBlank() }
-        .joinToString(" · ")
-
 @Composable
 fun TrackLine(icon: Glyph, title: String, field: @Composable () -> Unit) {
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Symbol(icon, Muted, 16.dp)
-        Text(title, Modifier.width(82.dp), fontSize = 13.sp, color = Muted)
+        Row(
+            Modifier.width(96.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Symbol(icon, Color(0xff9ca3af), 16.dp)
+            Text(title, fontSize = 13.sp, color = Color(0xff9ca3af))
+        }
         Box(Modifier.weight(1f)) { field() }
     }
 }
 
 @Composable
-fun TrackField(label: String, modifier: Modifier = Modifier, open: (() -> Unit)? = null) {
+fun TrackField(
+    label: String,
+    modifier: Modifier = Modifier,
+    flag: String? = null,
+    expanded: Boolean = false,
+    open: (() -> Unit)? = null,
+) {
     var focused by remember { mutableStateOf(false) }
+    val hot = focused || expanded
     Row(
         modifier
-            .fillMaxWidth()
-            .heightIn(min = 32.dp)
             .clip(Corners)
-            .background(if (focused) Panel else Night.copy(.78f))
-            .border(
-                if (focused) 2.dp else 1.dp,
-                if (focused) Highlight else Color.White.copy(.14f),
-                Corners,
-            )
+            .border(1.dp, if (hot) Color(0xff3b82f6) else Color.Transparent, Corners)
             .onFocusChanged { focused = it.isFocused }
-            .then(if (open != null) Modifier.clickable(onClick = open) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .then(
+                if (open != null)
+                    Modifier.clickable(interactionSource = null, indication = null, onClick = open)
+                else Modifier
+            )
+            .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (flag != null) rememberFlagSheet().Flag(flag)
         Text(
             label,
-            Modifier.weight(1f),
+            Modifier.weight(1f, fill = false),
+            color = if (hot) Color.White else Color(0xffd1d5db),
             fontSize = 13.sp,
-            lineHeight = 16.sp,
-            maxLines = 2,
+            lineHeight = 20.sp,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (open != null) Symbol(Glyph.Down, Muted, 16.dp)
+        if (open != null) {
+            Spacer(Modifier.width(4.dp))
+            Symbol(if (expanded) Glyph.Up else Glyph.Down, Muted, 14.dp)
+        }
     }
 }

@@ -110,6 +110,7 @@ fun DetailActions(
     val watchLabel = tr(if (watched) R.string.mark_unseen else R.string.mark_seen)
     preview?.let { result ->
         AlertDialog(
+            shape = Corners,
             onDismissRequest = { preview = null },
             title = { Text(watchLabel) },
             text = {
@@ -117,15 +118,18 @@ fun DetailActions(
                 Text(pluralStringResource(R.plurals.confirm_change, count, count))
             },
             dismissButton = {
-                TextButton({ preview = null }, Modifier.initialFocus()) {
+                TextButton({ preview = null }, Modifier.initialFocus(), shape = Corners) {
                     Text(tr(R.string.cancel))
                 }
             },
             confirmButton = {
-                TextButton({
-                    preview = null
-                    mark(result.str("revision_token"))
-                }) {
+                TextButton(
+                    shape = Corners,
+                    onClick = {
+                        preview = null
+                        mark(result.str("revision_token"))
+                    },
+                ) {
                     Text(tr(R.string.confirm))
                 }
             },

@@ -3,7 +3,6 @@ package com.ferelix.tv
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -43,6 +42,17 @@ enum class Glyph(val path: String, val filled: Boolean = false) {
     Trailer("M3 5H21V19H3ZM3 10H21M6 5L9 10M12 5L15 10M18 5L21 10"),
     Arrow("M20 12H4M11 5L4 12L11 19"),
     Down("M6 9L12 15L18 9"),
+    Up("M6 15L12 9L18 15"),
+    AudioTrack(
+        "M11 4Q12 4 12 5V19Q12 21 10 20L5 15.6H2.4Q1.2 15.6 1.2 14.4V9.6Q1.2 8.4 2.4 8.4H5L10 4ZM17.6 3.5A1.2 1.2 0 0 1 19.3 3.5A12 12 0 0 1 19.3 20.5A1.2 1.2 0 0 1 17.6 18.8A9.6 9.6 0 0 0 17.6 5.2A1.2 1.2 0 0 1 17.6 3.5ZM14.2 6.9A1.2 1.2 0 0 1 15.9 6.9A7.2 7.2 0 0 1 15.9 17.1A1.2 1.2 0 0 1 14.2 15.4A4.8 4.8 0 0 0 14.2 8.6A1.2 1.2 0 0 1 14.2 6.9Z",
+        true,
+    ),
+    VideoTrack(
+        "M4 3.6H20Q22.2 3.6 22.2 6V15Q22.2 17.4 20 17.4H4Q1.8 17.4 1.8 15V6Q1.8 3.6 4 3.6M8.4 21H15.6"
+    ),
+    SubtitleTrack(
+        "M4 3.6H20Q22.2 3.6 22.2 6V18Q22.2 20.4 20 20.4H4Q1.8 20.4 1.8 18V6Q1.8 3.6 4 3.6M6 12H8.4M12 12H18M6 15.6H13.2M16.8 15.6H18"
+    ),
     Person("M17 8A5 5 0 1 1 7 8A5 5 0 1 1 17 8M2 22A10 8 0 0 1 22 22Z", true),
     Check("M4 12L10 18L21 6"),
     Restart("M4 5V11H10M4 11A8 8 0 1 1 6 18"),
@@ -165,7 +175,14 @@ fun ChoiceMenu(
         expanded = value
     }
     Box {
-        if (field) TrackField(label, modifier) { show(true) }
+        if (field)
+            TrackField(
+                label,
+                modifier,
+                flags[selected],
+                expanded,
+                if (values.size > 1) ({ show(true) }) else null,
+            )
         else Action(label, modifier, icon = icon) { show(true) }
         if (expanded)
             Popup(
@@ -188,7 +205,7 @@ fun ChoiceMenu(
                         .clip(Corners)
                         .background(Color(0xfa101827))
                         .border(1.dp, Color.White.copy(.14f), Corners)
-                        .padding(5.dp),
+                        .padding(if (field) 0.dp else 5.dp),
                     state = rememberLazyListState(current),
                 ) {
                     itemsIndexed(values) { index, (value, title) ->
@@ -199,13 +216,20 @@ fun ChoiceMenu(
                                 .onFocusChanged {
                                     focused = it.isFocused
                                 }
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(if (focused) Blue else Color.Transparent)
+                                .clip(if (field) RectangleShape else Corners)
+                                .background(
+                                    if (focused) Blue
+                                    else if (field && value == selected) Blue.copy(.55f)
+                                    else Color.Transparent
+                                )
                                 .clickable(interactionSource = null, indication = null) {
                                     show(false)
                                     if (value != selected) choose(value)
                                 }
-                                .padding(horizontal = 11.dp, vertical = 9.dp),
+                                .padding(
+                                    horizontal = if (field) 8.dp else 11.dp,
+                                    vertical = if (field) 6.dp else 9.dp,
+                                ),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             flags[value]?.let { sheet?.Flag(it) }

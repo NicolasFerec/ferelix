@@ -199,6 +199,7 @@ fun Connect(connected: (Api) -> Unit) {
                     { address = it },
                     label = { Text(tr(R.string.address)) },
                     placeholder = { Text("http://192.168.1.10:8659") },
+                    shape = Corners,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().initialFocus().remoteInput(),
                 )

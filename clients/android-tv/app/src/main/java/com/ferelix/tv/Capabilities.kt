@@ -61,25 +61,6 @@ fun Obj.track(kind: String, index: Int? = int("default_${kind}_stream_index")): 
     else tracks.firstOrNull { it.str("is_default") == "true" } ?: tracks.firstOrNull()
 }
 
-fun Obj.label() =
-    listOf(
-            str("effective_language")
-                .ifBlank { str("language") }
-                .let { code ->
-                    if (code.isBlank() || code == "und") ""
-                    else
-                        java.util.Locale.forLanguageTag(code)
-                            .displayLanguage
-                            .ifBlank { code }
-                            .replaceFirstChar { it.titlecase() }
-                },
-            str("title"),
-            str("codec").uppercase(),
-            int("channels")?.let { "$it ch" }.orEmpty(),
-        )
-        .filter { it.isNotBlank() }
-        .joinToString(" · ")
-
 class Options(context: Context) {
     val prefs = context.getSharedPreferences("playback", Context.MODE_PRIVATE)
 

@@ -4,7 +4,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -31,7 +30,6 @@ fun CatalogueButton(
     val focused by interaction.collectIsFocusedAsState()
     val hovered by interaction.collectIsHoveredAsState()
     val hot = focused || hovered
-    val shape = RoundedCornerShape(if (iconOnly) 5.dp else 9.dp)
     val color =
         when {
             primary -> if (hot) Color(0xff267bff) else Blue
@@ -55,9 +53,9 @@ fun CatalogueButton(
     Box(modifier) {
         Row(
             Modifier.height(if (tab) 35.dp else 39.dp)
-                .clip(shape)
+                .clip(Corners)
                 .background(color)
-                .border(if (focused) 2.dp else 1.dp, border, shape)
+                .border(if (focused) 2.dp else 1.dp, border, Corners)
                 .semantics {
                     if (iconOnly) contentDescription = label
                     if (tab) selected = active
