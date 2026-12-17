@@ -4,6 +4,7 @@ import DropdownChevron from "@/components/DropdownChevron.vue";
 import DropdownSelect from "@/components/DropdownSelect.vue";
 import PlaybackTrackOptions from "@/components/PlaybackTrackOptions.vue";
 import PlayerControls from "@/components/player/PlayerControls.vue";
+import TrackIcon from "@/components/player/TrackIcon.vue";
 import { getAudioTrackLabel } from "@/services/playerUi";
 
 const tracks = [
@@ -87,7 +88,9 @@ it("uses identical labels in file details and in the player while keeping the se
     const buttons = player.findAll("fieldset button");
     expect(buttons.map((b) => b.text())).toEqual(labels);
     expect(buttons[0].get("img").attributes("src")).toContain("/fr.svg");
-    expect(player.get("button[aria-expanded=true] img").attributes("src")).toContain("/gb.svg");
+    const trigger = player.get("button[aria-expanded=true]");
+    expect(trigger.find("img").exists()).toBe(false);
+    expect(trigger.getComponent(TrackIcon).props("kind")).toBe("audio");
     await buttons[0].trigger("click");
     expect(player.emitted("select-audio-track")).toEqual([[tracks[0]]]);
     player.unmount();

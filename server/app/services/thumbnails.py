@@ -24,7 +24,7 @@ from app.services.catalogue import visible_media_filter
 from app.services.image_cache import reuse_image
 from app.services.metadata.files import artwork_path
 from app.services.metadata.http import utcnow
-from app.services.scan_workers import BACKGROUND_PREFIX, video_budget
+from app.services.scan_workers import BACKGROUND_PREFIX, indexing, video_budget
 
 logger = logging.getLogger(__name__)
 
@@ -207,6 +207,7 @@ def _uncovered(media_id, *, ready=False):
 def _eligible():
     return and_(
         visible_media_filter(),
+        MediaFile.pending_probe.is_(None),
         MediaFile.scan_error.is_(None),
         _uncovered(MediaFile.id, ready=True),
         or_(MediaFile.thumbnail_retry_at.is_(None), MediaFile.thumbnail_retry_at <= utcnow()),
@@ -243,6 +244,8 @@ async def thumbnail_for_file(session: AsyncSession, media_id: int) -> Path | Non
         if not re.fullmatch(r"[a-f0-9]{64}\.webp", fallback.name):
             return fallback
     await session.commit()
+    if indexing or activity.queues["probe"].remaining:
+        return fallback
     task = _inflight.get(media_id)
     if task is None:
         if len(_inflight) >= 64:
@@ -296,6 +299,8 @@ _cursor = 0
 async def fill_thumbnails() -> int:
     # Keyset pagination prevents rescanning the entire covered prefix on each capture.
     global _cursor
+    if indexing or activity.queues["probe"].remaining:
+        return 0
     async with async_session_maker() as session:
         query = select(MediaFile.id).where(MediaFile.id > _cursor, MediaFile.thumbnail_path.is_(None), _eligible())
         ids = list(await session.scalars(query.order_by(MediaFile.id).limit(64)))
@@ -310,6 +315,8 @@ async def fill_thumbnails() -> int:
             await thumbnail_for_file(session, media_id)
 
     for batch in batched(ids, video_budget.limit):
+        if indexing or activity.queues["probe"].remaining:
+            return 0
         await asyncio.gather(*(fill(i) for i in batch))
     _cursor = ids[-1] if ids else 0
     return len(ids)

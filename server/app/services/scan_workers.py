@@ -78,3 +78,21 @@ class VideoBudget:
 
 
 video_budget = VideoBudget()
+
+
+# Each scan owns its marker, including overlapping scans of different roots.
+indexing: set[object] = set()
+# A short, bounded list of recently opened titles. Never enqueue new refreshes on GET.
+requested_items: dict[int, float] = {}
+
+
+def prioritize_item(item_id: int) -> None:
+    requested_items.pop(item_id, None)
+    if len(requested_items) >= 16:
+        requested_items.pop(next(iter(requested_items)))
+    requested_items[item_id] = asyncio.get_running_loop().time() + 60
+
+
+def recent_items() -> list[int]:
+    now = asyncio.get_running_loop().time()
+    return [key for key, until in reversed(requested_items.items()) if until > now]

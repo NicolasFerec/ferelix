@@ -27,6 +27,7 @@ test_engine = create_async_engine(
 
 
 from app.database import configure_sqlite
+from app.services import scan_workers
 
 event.listen(test_engine.sync_engine, "connect", configure_sqlite)
 
@@ -290,3 +291,9 @@ def sample_device_profile() -> dict[str, Any]:
             },
         ],
     }
+
+
+@pytest.fixture(autouse=True)
+def reset_catalogue_priorities(monkeypatch):
+    # Independent databases reuse item IDs, unlike a running single-server import.
+    monkeypatch.setattr(scan_workers, "requested_items", {})

@@ -41,6 +41,7 @@ class MediaFile(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
     scanned_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
     last_scan_attempt_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    pending_probe: Mapped[str | None] = mapped_column(String(32))
     scan_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
 
@@ -289,3 +290,6 @@ class SubtitleTrackSchema(BaseModel):
     presentation: SubtitleInfo | None = None
     is_forced: bool
     is_default: bool
+
+
+Index("ix_pending_probe", MediaFile.id, sqlite_where=MediaFile.pending_probe.is_not(None))

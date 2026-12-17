@@ -30,6 +30,8 @@ from app.services.local_trailers import local_trailer_ids
 from app.services.metadata.portraits import detail_credits
 from app.services.metadata.trailers import item_trailers
 from app.services.remote_members import released_references
+from app.services.scan_workers import prioritize_item
+from app.services.titles import display_title, display_title_sql
 
 
 def playable_title_filter(library_id: int | None = None) -> ColumnElement[bool]:
@@ -398,7 +400,7 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
             series_status=stored_series_status(row.status, row.tmdb) if item.kind == "series" else None,
             id=item.id,
             kind=cast("ItemKind", item.kind),
-            title=item.title,
+            title=display_title(item.title, item.original_title),
             original_title=item.original_title,
             year=item.release_date.year if item.release_date else row.discovered_year,
             release_date=item.release_date,
@@ -454,6 +456,7 @@ def stored_series_status(status: dict | None, tmdb: str | None) -> SeriesStatus 
 
 async def get_item_detail(session: AsyncSession, user_id: int, item_id: int) -> ItemDetailSchema:
     item = await require_item(session, item_id)
+    prioritize_item(item.series_id or item.id)
     cards = await item_cards(session, user_id, [item_id])
     file_ids = list(
         await session.scalars(
@@ -574,7 +577,7 @@ async def enrich_file_cards[Card: MediaCardSchema](
         select(
             MediaItemFile.media_file_id,
             MediaItem.id,
-            MediaItem.title,
+            display_title_sql,
             MediaItem.release_date,
             MediaItem.provider_data["discovery"]["year"].as_integer(),
             UserItemState.watched,

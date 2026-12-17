@@ -148,11 +148,13 @@ async def _save_proposal(
         if pending_still and pending_still.mode != "export":
             await session.delete(pending_still)
         return
-    if proposal.deferred_still and not item.locked and "backdrop" not in item.locked_fields:
+    if proposal.deferred_still and not item.locked and proposal.deferred_role not in item.locked_fields:
         await session.merge(
             EpisodeArtworkJob(
                 item_id=item.id,
                 source=proposal.deferred_still,
+                role=proposal.deferred_role,
+                episode=item.kind == "episode",
                 manual=manual,
                 generation=item.generation,
                 revision=item.revision,

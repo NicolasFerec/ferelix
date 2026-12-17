@@ -53,3 +53,10 @@ def test_encoder_does_not_pause_before_the_first_playlist_is_ready():
     buffer.ready = True
     assert buffer.reconcile(process) is True
     process.send_signal.assert_called_once_with(signal.SIGSTOP)
+
+
+def test_handoff_margin_accounts_for_elapsed_playback(monkeypatch):
+    buffer = PlaybackBuffer("viewer", position=100, position_at=10)
+    monkeypatch.setattr("app.services.transcoding.throttling.monotonic", lambda: 13)
+    assert buffer.can_switch(107)
+    assert not buffer.can_switch(106)

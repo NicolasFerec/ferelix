@@ -626,10 +626,11 @@
     "activity": {
         "title": "Server activity",
         "analysing": "Analysis in progress",
-        "scan": "Scanning {library}",
+        "scan": "Indexing {library}",
+        "probe": "Technical analysis",
         "empty": "No activity",
         "metadata": "Refreshing metadata",
-        "artwork": "Episode artwork",
+        "artwork": "Additional artwork",
         "thumbnail": "Generating thumbnails",
         "export": "Exporting NFO files",
         "discovery": "Identifying media"

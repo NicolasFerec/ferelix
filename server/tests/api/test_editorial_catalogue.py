@@ -473,3 +473,17 @@ async def test_recover_unplaced_episode_once(db_session, test_library):
     assert episode.episode_number == 13
     assert await db_session.get(MediaItemFile, (episode.id, file.id))
     assert not await recover_absolute_numbers(db_session, test_library)
+
+
+async def test_original_title_for_existing_blank_cards(client, db_session, test_library, auth_headers):
+    movie = MediaItem(kind="movie", metadata_library_id=test_library.id, title=" \u200b\t", original_title="Wicked")
+    other = MediaItem(kind="movie", metadata_library_id=test_library.id, title="Matrix", original_title="The Matrix")
+    db_session.add_all([movie, other])
+    await db_session.commit()
+    params = {"library_id": test_library.id, "kind": "movie"}
+    index = await client.get("/api/v1/items/alphabet", headers=auth_headers, params=params)
+    assert index.json() == {"M": 1, "W": 1}
+    cards = await client.get("/api/v1/items", headers=auth_headers, params={**params, "sort": "title"})
+    assert [card["title"] for card in cards.json()] == ["Matrix", "Wicked"]
+    detail = await client.get(f"/api/v1/items/{movie.id}", headers=auth_headers)
+    assert detail.json()["title"] == "Wicked"

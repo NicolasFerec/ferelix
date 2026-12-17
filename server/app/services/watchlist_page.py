@@ -12,6 +12,7 @@ from app.models.watchlist import FollowedTitle
 from app.services.catalogue import media_card, media_card_query, visible_media_filter
 from app.services.followed_titles import FollowedCard, followed_matches
 from app.services.item_catalogue import enrich_file_cards, item_cards
+from app.services.titles import display_title_sql
 
 type WatchlistSort = Literal["added", "added_asc", "release", "release_asc", "title", "title_desc"]
 
@@ -36,7 +37,7 @@ def _entries(user_id: int):
             matches.c.item_id.is_not(None).label("available"),
             saved.created_at.label("added"),
             func.coalesce(MediaItem.release_date, saved.release_date).label("released"),
-            func.coalesce(MediaItem.title, saved.title).label("title"),
+            func.coalesce(display_title_sql, saved.title).label("title"),
             saved.kind,
             saved.tmdb_id.label("key"),
             matches.c.item_id,
@@ -62,7 +63,7 @@ def _entries(user_id: int):
             literal(True),
             WatchlistEntry.created_at,
             MediaItem.release_date,
-            func.coalesce(MediaItem.title, MediaFile.file_name),
+            func.coalesce(display_title_sql, MediaFile.file_name),
             literal("file"),
             MediaFile.id,
             literal(None),

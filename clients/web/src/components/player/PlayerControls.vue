@@ -64,8 +64,6 @@ const audioOptions = computed(() => props.audioTracks.map(track => ({
   label: getAudioTrackLabel(track, locale.value, t("mediaDetail.track.audioNumber", { index: track.stream_index })),
 })));
 
-const selectedAudioFlag = computed(() => props.selectedAudioTrack && audioFlag(props.selectedAudioTrack));
-const selectedSubtitleFlag = computed(() => props.selectedSubtitleTrack && subtitleFlag(props.selectedSubtitleTrack));
 
 const emit = defineEmits<{
   "toggle-play": [];
@@ -223,10 +221,10 @@ function onProgressHover(event: MouseEvent) {
       <template v-if="!external">
       <div class="relative z-50">
         <button type="button"
-          class="text-white hover:text-primary-400 transition-colors px-3 py-1 text-sm"
+          class="inline-flex items-center text-white hover:text-primary-400 transition-colors px-3 py-1 text-sm"
           :aria-expanded="showAudioMenu" @click.stop="$emit('toggle-audio-menu')"
         >
-          <TrackFlag v-if="selectedAudioFlag" :region="selectedAudioFlag" class="mr-1" />
+          <TrackIcon kind="audio" class="mr-1.5 size-4 shrink-0" />
           {{ $t('player.audio_tracks') }}
           <span v-if="audioTracks.length > 0" class="ml-1 text-xs">({{ audioTracks.length }})</span>
         </button>
@@ -251,10 +249,10 @@ function onProgressHover(event: MouseEvent) {
 
       <div class="relative z-50">
         <button type="button"
-          class="text-white hover:text-primary-400 transition-colors px-3 py-1 text-sm"
+          class="inline-flex items-center text-white hover:text-primary-400 transition-colors px-3 py-1 text-sm"
           :aria-expanded="showSubtitleMenu" @click.stop="$emit('toggle-subtitle-menu')"
         >
-          <TrackFlag v-if="selectedSubtitleFlag" :region="selectedSubtitleFlag" class="mr-1" />
+          <TrackIcon kind="subtitle" class="mr-1.5 size-4 shrink-0" />
           {{ $t('player.subtitles') }}
           <span v-if="subtitleTracks.length > 0" class="ml-1 text-xs">({{ subtitleTracks.length }})</span>
         </button>
@@ -283,11 +281,12 @@ function onProgressHover(event: MouseEvent) {
 
       <div class="relative z-50">
         <button type="button"
-          class="text-white hover:text-primary-400 transition-colors px-3 py-1 text-sm"
+          class="inline-flex items-center text-white hover:text-primary-400 transition-colors px-3 py-1 text-sm"
           :disabled="availableResolutions.length <= 1"
           :class="{ 'opacity-50 cursor-not-allowed': availableResolutions.length <= 1 }"
           :aria-expanded="showResolutionMenu" @click.stop="$emit('toggle-resolution-menu')"
         >
+          <TrackIcon kind="video" class="mr-1.5 size-4 shrink-0" />
           {{ $t('player.quality') }}
           <span class="ml-1 text-xs">
             ({{ selectedResolutionLabel }})

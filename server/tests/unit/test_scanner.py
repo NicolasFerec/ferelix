@@ -427,7 +427,7 @@ async def test_scan_respects_a_detach_during_discovery_and_incomplete_walk(db_se
         assert (await scan_library_path(db_session, library))["cancelled"]
     assert await db_session.scalar(select(MetadataJob.id)) is None
 
-    async def detach(*args):
+    async def detach(*args, **kwargs):
         item.provider_data = {"detached": True}
         await db_session.commit()
 

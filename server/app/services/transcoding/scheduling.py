@@ -93,6 +93,23 @@ class Lease:
     failures: int = 0
     measured_at: float = 0
     duration: float = 0
+    # Compare heartbeat samples, not progress ticks: the playhead moves in steps.
+    samples: deque[tuple[float, float, float, float]] = field(default_factory=lambda: deque(maxlen=8))
+
+    def at_risk(self, now: float) -> bool:
+        if len(self.samples) < 3 or now - self.samples[-1][0] > 6:
+            return False
+        end, position, ahead, speed = self.samples[-1]
+        earlier = [sample for sample in self.samples if 5 <= end - sample[0] <= 12]
+        if not earlier:
+            return False
+        start, previous, reserve, initial_speed = earlier[0]
+        if position <= previous or ahead >= reserve or speed >= 1:
+            return False
+        drain = (reserve - ahead) / (end - start)
+        # A declining rate with less than a minute of runway, or an already
+        # short buffer that is still draining at a sustained sub-real-time rate.
+        return (initial_speed - speed >= 0.1 and ahead <= 60 * drain) or (ahead < 20 and drain >= 0.1)
 
 
 class Scheduler:
@@ -200,12 +217,30 @@ class Scheduler:
         elapsed = now - lease.measured_at
         if paused or elapsed > 5:
             lease.measured_at, lease.duration = now, duration
-            lease.slow_since = None
+            lease.slow_since = lease.speed = None
+            lease.samples.clear()
         elif elapsed >= 1:
             rate = max(0, (duration - lease.duration) / elapsed)
             lease.speed = round(rate if lease.speed is None else 0.7 * lease.speed + 0.3 * rate, 2)
             lease.slow_since = (lease.slow_since or now) if lease.speed < 1.05 else None
             lease.measured_at, lease.duration = now, duration
+
+    def observe_buffer(self, job: str, position: float, ahead: float, paused: bool) -> None:
+        lease = self.jobs.get(job)
+        if not lease:
+            return
+        now = monotonic()
+        if paused or lease.speed is None or now - lease.measured_at > 5:
+            lease.samples.clear()
+            return
+        if lease.samples:
+            last, previous, _, _ = lease.samples[-1]
+            elapsed = now - last
+            if elapsed > 6 or position < previous or position - previous > 2 * elapsed + 1:
+                lease.samples.clear()
+            elif elapsed < 1:
+                return
+        lease.samples.append((now, position, ahead, lease.speed))
 
     def _path(self, d: HardwareDevice, o: HlsCommandOptions) -> tuple[int, str]:
         src = normalize_video_codec(o.source_video_codec)
@@ -363,7 +398,7 @@ class Scheduler:
         elif peers and best.device and any(c.device and c.device.decoders > best.device.decoders for c in peers):
             best.reason = "preserve"
 
-    def plan(self, job: str) -> Choice | None:
+    def plan(self, job: str, *, rescue_only: bool = False) -> Choice | None:
         lease = self.jobs[job]
         now = monotonic()
         if lease.target or now < lease.cooldown or self.hardware.selected_device != "auto":
@@ -371,6 +406,10 @@ class Scheduler:
         current = lease.choice
         dest = self.pick(lease.options, exclude=current.key)
         if not dest.device or dest.level < current.level or dest.load >= 0.9:
+            return None
+        if dest.load < 0.65 and (lease.at_risk(now) or (lease.slow_since and now - lease.slow_since > 10)):
+            return replace(dest, reason="overload")
+        if rescue_only:
             return None
         if dest.level > current.level:
             return replace(dest, reason="upgrade")
@@ -386,8 +425,6 @@ class Scheduler:
                 other.choice.level, self.pick(other.options).level
             ):
                 return replace(dest, reason="scarcity")
-        if lease.slow_since and now - lease.slow_since > 10 and dest.load < 0.65:
-            return replace(dest, reason="overload")
         if (
             self.policy.strategy == "performance"
             or now - lease.since < 120

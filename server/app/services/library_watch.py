@@ -140,8 +140,7 @@ async def _reconcile(
     entries = [(p, p.name, p.suffix.lower()) for p in present]
     trailers = await asyncio.to_thread(_trailers, root, set(present), library.library_type in {"show", "tv_show"})
     stats: dict[str, int | bool] = dict.fromkeys(("new", "updated", "failed", "restored"), 0)
-    for batch in batched(entries, 500):
-        await scanner._scan_batch(session, list(batch), stats, None, trailers)
+    await scanner.index_entries(session, entries, stats, None, trailers)
 
 
 def _trailers(root: Path, paths: set[Path], series: bool) -> dict[Path, str]:
