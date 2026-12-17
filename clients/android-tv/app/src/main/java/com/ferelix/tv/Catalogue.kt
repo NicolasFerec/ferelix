@@ -27,10 +27,45 @@ private val Obj.identity
 private val Obj.poster
     get() = str("poster_url").ifBlank { str("thumbnail_url") }
 
+data class PosterInfo(val title: String, val url: String, val landscape: Boolean)
+
+internal fun Obj.posterInfo(): PosterInfo {
+    val episode = str("kind") == "episode"
+    val series = if (episode) obj("series_preview") else null
+    if (series != null && series.title.isNotBlank())
+        return PosterInfo(series.title, series.poster, false)
+    val prefix = int("episode_number")?.let { "E$it · " }.orEmpty()
+    return PosterInfo(prefix + title, poster, episode)
+}
+
 @Composable
-fun Poster(api: Api, item: Obj, modifier: Modifier = Modifier, open: (Obj) -> Unit) {
+private fun BoxScope.PosterProgress(item: Obj) {
+    val fraction = (item.num("progress_percent") / 100).toFloat().coerceIn(0f, 1f)
+    if (fraction <= 0f) return
+    Box(
+        Modifier.align(Alignment.BottomStart)
+            .fillMaxWidth()
+            .height(6.dp)
+            .background(Color.Black.copy(alpha = .6f))
+    ) {
+        Box(
+            Modifier.widthIn(min = 2.dp)
+                .fillMaxWidth(fraction)
+                .fillMaxHeight()
+                .background(Color(0xff0055d6))
+        )
+    }
+}
+
+@Composable
+fun Poster(
+    api: Api,
+    item: Obj,
+    modifier: Modifier = Modifier,
+    info: PosterInfo = item.posterInfo(),
+    open: (Obj) -> Unit,
+) {
     var focus by remember { mutableStateOf(false) }
-    val episode = item.str("kind") == "episode"
     Column(
         modifier
             .onFocusChanged { focus = it.isFocused }
@@ -42,13 +77,13 @@ fun Poster(api: Api, item: Obj, modifier: Modifier = Modifier, open: (Obj) -> Un
     ) {
         Box(
             Modifier.fillMaxWidth()
-                .aspectRatio(if (episode) 16f / 9 else .68f)
+                .aspectRatio(if (info.landscape) 16f / 9 else 2f / 3)
                 .clip(Corners)
                 .background(Panel)
         ) {
-            Text(item.title, Modifier.padding(10.dp), fontSize = 14.sp, maxLines = 4, color = Muted)
+            Text(info.title, Modifier.padding(10.dp), fontSize = 14.sp, maxLines = 4, color = Muted)
             AsyncImage(
-                api.image(item.poster)
+                api.image(info.url)
                     ?: item.str("poster").takeIf { it.startsWith("https://image.tmdb.org/t/p/") },
                 null,
                 Modifier.fillMaxSize(),
@@ -61,19 +96,10 @@ fun Poster(api: Api, item: Obj, modifier: Modifier = Modifier, open: (Obj) -> Un
                 )
             if (item.str("availability") == "missing")
                 Text(tr(R.string.unavailable), Modifier.align(Alignment.Center).background(Night))
-            if (item.num("progress_percent") > 0)
-                Box(
-                    Modifier.align(Alignment.BottomStart)
-                        .fillMaxWidth(
-                            (item.num("progress_percent") / 100).toFloat().coerceIn(0f, 1f)
-                        )
-                        .height(4.dp)
-                        .background(Blue)
-                )
+            PosterProgress(item)
         }
-        val prefix = item.int("episode_number")?.let { "E$it · " }.orEmpty()
         Text(
-            prefix + item.title,
+            info.title,
             Modifier.padding(4.dp),
             fontSize = 13.sp,
             lineHeight = 16.sp,
@@ -102,7 +128,8 @@ fun Shelf(
         contentPadding = PaddingValues(horizontal = 32.dp, vertical = 10.dp),
     ) {
         items(items, key = { it.identity }) { card ->
-            var mod = Modifier.width(if (card.str("kind") == "episode") 207.dp else 125.dp)
+            val info = card.posterInfo()
+            var mod = Modifier.width(if (info.landscape) 207.dp else 125.dp)
             if (
                 restore &&
                     (selected == card.identity ||
@@ -111,7 +138,7 @@ fun Shelf(
                             items.none { it.identity == selected }))
             )
                 mod = mod.initialFocus()
-            Poster(api, card, mod) {
+            Poster(api, card, mod, info) {
                 selected = it.identity
                 open(it)
             }
@@ -451,15 +478,7 @@ fun Detail(
                             ) {
                                 Symbol(Glyph.Check, Color.White)
                             }
-                        if (d.num("progress_percent") > 0)
-                            Box(
-                                Modifier.align(Alignment.BottomStart)
-                                    .fillMaxWidth(
-                                        (d.num("progress_percent") / 100).toFloat().coerceIn(0f, 1f)
-                                    )
-                                    .height(4.dp)
-                                    .background(Blue)
-                            )
+                        PosterProgress(d)
                     }
                     Column(
                         Modifier.weight(1f),

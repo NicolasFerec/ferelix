@@ -6,6 +6,35 @@ import org.junit.Test
 
 class CatalogueTest {
     @Test
+    fun resumeShowsSeriesArtworkAndNameWhileKeepingEpisodeIdentity() {
+        val episode =
+            json(
+                "kind" to "episode",
+                "id" to 7,
+                "title" to "Pilot",
+                "episode_number" to 1,
+                "poster_url" to "/still",
+                "series_preview" to json("title" to "Happy!", "poster_url" to "/poster"),
+            )
+        assertEquals(PosterInfo("Happy!", "/poster", false), episode.posterInfo())
+        assertEquals(7, episode.int("id"))
+    }
+
+    @Test
+    fun regularEpisodesKeepTheirStillAndMoviesStayPortrait() {
+        val episode =
+            json(
+                "kind" to "episode",
+                "title" to "Pilot",
+                "episode_number" to 1,
+                "poster_url" to "/still",
+            )
+        assertEquals(PosterInfo("E1 · Pilot", "/still", true), episode.posterInfo())
+        val movie = json("kind" to "movie", "title" to "Matrix", "poster_url" to "/film")
+        assertEquals(PosterInfo("Matrix", "/film", false), movie.posterInfo())
+    }
+
+    @Test
     fun castGroupsRolesAndSeparatesDirectors() {
         val item =
             json(
