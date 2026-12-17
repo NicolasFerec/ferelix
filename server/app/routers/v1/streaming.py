@@ -33,6 +33,7 @@ from app.services.catalogue import available_file_filter
 from app.services.continuation import resolve_continuation
 from app.services.media_access import get_playback_media_session, issue_media_token, require_owned_playback_session
 from app.services.playback_session import ClientContext, HlsStartOptions, PlaybackSessionService
+from app.services.probe_queue import ensure_probed
 from app.services.streaming_io import (
     HLS_HEADERS,
     SEGMENT_HEADERS,
@@ -126,6 +127,7 @@ async def create_playback_session(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> PlaybackSessionSchema:
     """Create a playback session tracked independently from transcoding jobs."""
+    await ensure_probed(session, payload.media_file_id)
     media_file = await session.get(MediaFile, payload.media_file_id)
     if not media_file:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media file not found")

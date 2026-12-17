@@ -19,12 +19,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import async_session_maker
 from app.models import AudioTrack, Library, MediaFile, SubtitleTrack, VideoTrack
 from app.services import activity
-from app.services.item_discovery import recover_absolute_numbers, recover_orphan_movies
+from app.services.item_discovery import index_new_files, recover_absolute_numbers, recover_orphan_movies
 from app.services.jobs import is_cancellation_requested, mark_job_cancelled, update_job_progress
 from app.services.library_paths import library_file_filter
 from app.services.local_trailers import trailer_targets
 from app.services.metadata.queue import enqueue_scan_retries, unmatched_before_scan
-from app.services.scan_workers import BACKGROUND_PREFIX, video_budget
+from app.services.scan_workers import BACKGROUND_PREFIX, indexing, video_budget
 
 logger = logging.getLogger(__name__)
 
@@ -475,6 +475,28 @@ def _collect_roots(library: Library, job_id: str | None):
     return roots, entries, trailers
 
 
+async def index_entries(
+    session: AsyncSession,
+    entries: list[tuple[Path, str, str]],
+    stats: dict[str, int | bool],
+    job_id: str | None,
+    trailers: dict[Path, str],
+) -> None:
+    # Keep small incremental scans synchronous. A large import publishes local
+    # identities first, without waiting for any external process or provider.
+    bulk = len(entries) >= 100
+    marker = object()
+    if bulk:
+        indexing.add(marker)
+    try:
+        for batch in batched(entries, 100 if bulk else 500):
+            if job_id and is_cancellation_requested(job_id):
+                break
+            await _scan_batch(session, list(batch), stats, job_id, trailers, bulk=bulk)
+    finally:
+        indexing.discard(marker)
+
+
 async def scan_library_path(
     session: AsyncSession, library_path: Library, job_id: str | None = None
 ) -> dict[str, int | bool]:
@@ -500,10 +522,7 @@ async def scan_library_path(
     if job_id:
         update_job_progress(job_id, files_total=len(entries), files_processed=0)
     seen = {str(p) for p, _, _ in entries}
-    for batch in batched(entries, 500):
-        if job_id and is_cancellation_requested(job_id):
-            break
-        await _scan_batch(session, list(batch), stats, job_id, trailers)
+    await index_entries(session, entries, stats, job_id, trailers)
     stats.pop("processed", None)
     if job_id and is_cancellation_requested(job_id):
         stats.pop("io_error", None)
@@ -555,6 +574,7 @@ def _apply_probe(
     row.deleted_at = None
     attempted_at = datetime.now(UTC).replace(tzinfo=None)
     row.last_scan_attempt_at = attempted_at
+    row.pending_probe = None
     if isinstance(result, MetadataExtractionError):
         stats["failed"] += 1
         row.scan_error = str(result)[:500]
@@ -579,12 +599,43 @@ async def _persist_file_changes(session: AsyncSession, rows: list[tuple[MediaFil
         activity.catalogue_changed()
 
 
+def _index_probe(
+    row: MediaFile | None,
+    path: Path,
+    info: os.stat_result,
+    modified: datetime,
+    new_files: list[MediaFile],
+    stats: dict[str, int | bool],
+    trailers: dict[Path, str],
+) -> None:
+    if row is None:
+        row = MediaFile(
+            file_path=str(path),
+            file_name=path.name,
+            file_extension=path.suffix.lower(),
+            file_identity=file_identity(info),
+            file_size=info.st_size,
+            file_modified_at=modified,
+        )
+        new_files.append(row)
+        stats["new"] += 1
+    elif row.deleted_at is not None:
+        row.deleted_at = None
+        stats["restored"] += 1
+    else:
+        stats["updated"] += 1
+    row.trailer_for = trailers.get(path)
+    row.pending_probe = uuid.uuid4().hex
+
+
 async def _scan_batch(
     session: AsyncSession,
     entries: list[tuple[Path, str, str]],
     stats: dict[str, int | bool],
     job_id: str | None,
     trailers: dict[Path, str],
+    *,
+    bulk: bool = False,
 ) -> None:
     files = await asyncio.to_thread(_stat_batch, entries)
     if len(files) != len(entries):
@@ -596,12 +647,17 @@ async def _scan_batch(
     }
     await session.commit()
     rows: list[tuple[MediaFile, dict | None, bool]] = []
+    new_files: list[MediaFile] = []
     probes = []
     for path, info in files.items():
         row = existing.get(str(path))
         modified = _file_modified_at(info)
         if row is None or row.scan_error or _has_file_changed(row, info, modified) or not _has_scanned_metadata(row):
-            probes.append(path)
+            if not bulk:
+                probes.append(path)
+                continue
+            _index_probe(row, path, info, modified, new_files, stats, trailers)
+            stats["processed"] = stats.get("processed", 0) + 1
             continue
         if (
             row.deleted_at is not None
@@ -619,7 +675,26 @@ async def _scan_batch(
         stats["processed"] = stats.get("processed", 0) + 1
     if job_id:
         update_job_progress(job_id, files_processed=int(stats.get("processed", 0)))
-    await _persist_file_changes(session, rows)
+    if bulk and new_files:
+        await index_new_files(session, new_files)
+    elif bulk and session.dirty:
+        await session.commit()
+        activity.catalogue_changed()
+    else:
+        await _persist_file_changes(session, rows)
+    if probes:
+        await _probe_batch(session, probes, existing, files, stats, job_id, trailers)
+
+
+async def _probe_batch(
+    session: AsyncSession,
+    probes: list[Path],
+    existing: dict[str, MediaFile],
+    files: dict[Path, os.stat_result],
+    stats: dict[str, int | bool],
+    job_id: str | None,
+    trailers: dict[Path, str],
+) -> None:
     batch: list[ProbeInput] = []
     remaining = iter(probes)
     pending = set()

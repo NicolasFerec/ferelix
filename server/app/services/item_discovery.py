@@ -512,3 +512,16 @@ async def recover_absolute_numbers(session: AsyncSession, library: Library) -> b
             if series.metadata_status != "pending" and not series.locked and not series.provider_data.get("detached"):
                 await enqueue_metadata(session, series, force=True)
     return bool(roots)
+
+
+async def index_new_files(session: AsyncSession, files: list[MediaFile]) -> None:
+    """Commit a bounded set of new files and their local hierarchy together."""
+    async with _discovery_lock:
+        libraries = list(await session.scalars(select(Library)))
+        session.add_all(files)
+        await session.flush()
+        batch = _DiscoveryBatch(files)
+        for file in files:
+            await attach_file(session, file, libraries, batch=batch)
+        await session.commit()
+    activity.catalogue_changed()

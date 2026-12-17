@@ -62,6 +62,7 @@ class MetadataProposal:
     tmdb_vote_count: int | None = None
     trailers: list[dict[str, str]] | None = None
     certifications: dict[str, str] | None = None
+    deferred_role: str = "backdrop"
     deferred_still: str | None = None
     internal_export: bool = False
     release_year: int | None = None
