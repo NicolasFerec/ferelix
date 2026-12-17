@@ -492,7 +492,7 @@ fun TrackButtons(
     pickAudio: (Int) -> Unit,
     pickSub: (Int) -> Unit,
     compact: Boolean = false,
-    opened: (Boolean) -> Unit = {},
+    onMenuHeight: (Int) -> Unit = {},
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (kind in listOf("audio", "subtitle")) {
@@ -516,7 +516,7 @@ fun TrackButtons(
                 choices,
                 selected,
                 Modifier.widthIn(max = if (compact) 150.dp else 235.dp),
-                opened,
+                onMenuHeight,
                 if (isAudio) pickAudio else pickSub,
             )
         }

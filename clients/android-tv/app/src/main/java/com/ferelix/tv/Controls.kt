@@ -12,6 +12,7 @@ import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -147,13 +148,12 @@ fun ChoiceMenu(
     values: List<Pair<Int, String>>,
     selected: Int,
     modifier: Modifier = Modifier,
-    opened: (Boolean) -> Unit = {},
+    onMenuHeight: (Int) -> Unit = {},
     choose: (Int) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     fun show(value: Boolean) {
         expanded = value
-        opened(value)
     }
     Box {
         Action(label, modifier, icon = icon) { show(true) }
@@ -163,6 +163,7 @@ fun ChoiceMenu(
                 onDismissRequest = { show(false) },
                 properties = PopupProperties(focusable = true),
             ) {
+                DisposableEffect(Unit) { onDispose { onMenuHeight(0) } }
                 val active = remember { FocusRequester() }
                 LaunchedEffect(Unit) {
                     withFrameNanos {}
@@ -172,6 +173,7 @@ fun ChoiceMenu(
                 LazyColumn(
                     Modifier.width(262.dp)
                         .heightIn(max = 228.dp)
+                        .onSizeChanged { onMenuHeight(it.height) }
                         .clip(Corners)
                         .background(Color(0xfa101827))
                         .border(1.dp, Color.White.copy(.14f), Corners)

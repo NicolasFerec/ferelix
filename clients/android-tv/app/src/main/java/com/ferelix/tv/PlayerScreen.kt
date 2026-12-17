@@ -75,7 +75,7 @@ fun PlayerScreen(
             .also { ass.init(it) }
     }
     val session = remember { Playback(api, player, ass, prefs, item, file, at, audio, sub, from) }
-    var menu by remember { mutableStateOf(false) }
+    var menuHeight by remember { mutableIntStateOf(0) }
     var timeline by remember { mutableStateOf(false) }
     var controls by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
@@ -106,9 +106,9 @@ fun PlayerScreen(
             else -> exit()
         }
     }
-    LaunchedEffect(controls, timer, session.paused, info, menu) {
+    LaunchedEffect(controls, timer, session.paused, info, menuHeight) {
         if (!controls) focus.requestFocus()
-        else if (!session.paused && !info && !menu) {
+        else if (!session.paused && !info && menuHeight == 0) {
             delay(5000)
             timeline = false
             controls = false
@@ -202,7 +202,8 @@ fun PlayerScreen(
             modifier = Modifier.fillMaxSize(),
             update = { view ->
                 val bottom =
-                    if (controls) (54 * view.resources.displayMetrics.density).toInt() else 0
+                    if (controls) (54 * view.resources.displayMetrics.density).toInt() + menuHeight
+                    else 0
                 view.subtitleView?.setPadding(0, 0, 0, bottom)
             },
         )
@@ -303,7 +304,7 @@ fun PlayerScreen(
                                 session.restart(session.position)
                             },
                             compact = true,
-                            opened = { menu = it },
+                            onMenuHeight = { menuHeight = it },
                         )
                     }
                     val values =
@@ -322,7 +323,7 @@ fun PlayerScreen(
                             Glyph.Quality,
                             values,
                             session.height,
-                            opened = { menu = it },
+                            onMenuHeight = { menuHeight = it },
                         ) {
                             session.height = it
                             session.restart(session.position)
