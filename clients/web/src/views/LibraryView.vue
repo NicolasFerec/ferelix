@@ -7,6 +7,9 @@ import type { LibrarySort } from "@/api/client";
 import { type HomepageRow, type Library, libraries } from "@/api/client";
 import CatalogueFilters from "@/components/CatalogueFilters.vue";
 import CatalogueSort from "@/components/CatalogueSort.vue";
+import LibraryForm from "@/components/LibraryForm.vue";
+import PosterMenu from "@/components/PosterMenu.vue";
+import { useToast } from "@/composables/useToast";
 import LibraryFilters from "@/components/LibraryFilters.vue";
 import MediaRow from "@/components/MediaRow.vue";
 import MenuBar from "@/components/MenuBar.vue";
@@ -18,7 +21,8 @@ import { useUser } from "@/composables/useUser";
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
-const { user, loadUser } = useUser();
+const { user, loadUser, isAdmin } = useUser();
+const toast = useToast();
 const filters = useCatalogueFilters();
 const hasFilters = computed(() => Object.keys(filters.value).some(key => key !== "available_titles"));
 const showFilters = ref(!!filters.value.advanced);
@@ -30,6 +34,37 @@ const error = ref("");
 const revision = ref(0);
 const libraryId = computed(() => Number(route.params.id));
 watch([libraryId, () => route.query.tab], () => { showFilters.value = !!filters.value.advanced; });
+const editing = ref(false);
+const scanning = ref(false);
+const menuRevision = ref(0);
+watch(libraryId, () => { editing.value = false; library.value = null; });
+
+function savedLibrary(saved: Library) {
+  editing.value = false;
+  menuRevision.value++;
+  toast.success(t("libraries.updateSuccess"));
+  if (saved.id !== libraryId.value) return;
+  if (!saved.enabled) {
+    void router.replace("/");
+    return;
+  }
+  library.value = saved;
+  revision.value++;
+}
+
+async function scanLibrary() {
+  if (scanning.value || !isAdmin.value || !library.value) return;
+  scanning.value = true;
+  try {
+    await libraries.scanLibrary(library.value.id);
+    toast.primary(t("libraries.scanStarted"));
+  } catch {
+    toast.error(t("libraries.scanFailed"));
+  } finally {
+    scanning.value = false;
+  }
+}
+
 const tabs = [
   { id: "recommended", label: "library.recommended" },
   { id: "library", label: "library.title" },
@@ -112,13 +147,14 @@ function changeSort(value: LibrarySort) {
     // Retain the current choice for this view.
   }
 }
-const gridKey = computed(() => JSON.stringify([libraryId.value, collections.value, sortKey.value, sort.value, seed.value, gridFilters.value]));
+const gridKind = computed(() => collections.value ? "collection" : library.value?.library_type === "movie" ? "movie" : "series");
+const gridKey = computed(() => !library.value ? "" : JSON.stringify([libraryId.value, gridKind.value, sortKey.value, sort.value, seed.value, gridFilters.value]));
 const total = ref<number>();
 const restore = ref<{ index: number; delta: number }>();
 watch([gridKey, activeTab, ready], ([key, tab, loaded]) => {
   total.value = undefined;
   restore.value = undefined;
-  if (!loaded || tab === "recommended") return;
+  if (!loaded || !key || tab === "recommended") return;
   const saved = window.history.state?.libraryGrid;
   if (saved?.key === key) {
     restore.value = saved;
@@ -175,11 +211,19 @@ watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCl
 
 <template>
   <div class="min-h-screen bg-background">
-    <MenuBar />
+    <MenuBar :key="menuRevision" />
     <main id="main-content" class="page-shell">
-      <header class="mb-8">
-        <h1 class="mb-3 truncate text-sm text-muted md:sr-only">{{ library?.name || $t('library.title') }}</h1>
-        <nav class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-outline sm:gap-x-6" :aria-label="$t('library.title')">
+      <header class="mb-8 grid grid-cols-1 items-baseline gap-y-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-x-5">
+        <div class="flex min-w-0 items-center gap-2">
+          <h1 class="truncate text-3xl font-semibold tracking-tight text-white" :title="library?.name">{{ library?.name || $t('library.title') }}</h1>
+          <PosterMenu v-if="library && isAdmin" :key="library.id" inline :label="$t('libraries.actionsLabel')" v-slot="{ dismiss }">
+            <button type="button" class="block w-full rounded-sm px-3 py-2.5 text-left text-sm hover:bg-white/5 focus-visible:bg-white/5"
+              @click="dismiss(); editing = true">{{ $t('libraries.edit') }}</button>
+            <button type="button" class="block w-full rounded-sm px-3 py-2.5 text-left text-sm hover:bg-white/5 focus-visible:bg-white/5 disabled:opacity-50"
+              :disabled="scanning" @click="dismiss(); scanLibrary()">{{ $t('libraries.actions.scan') }}</button>
+          </PosterMenu>
+        </div>
+        <nav class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 sm:gap-x-6" :aria-label="$t('library.title')">
           <RouterLink v-for="tab in tabs" :key="tab.id" :to="destination(tab.id)"
             :aria-current="activeTab === tab.id ? 'page' : 'false'"
             class="inline-flex min-h-11 items-center border-b-2 text-sm sm:text-xl font-semibold tracking-tight transition-[color] focus-visible:outline-2 focus-visible:outline-white"
@@ -188,6 +232,7 @@ watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCl
           </RouterLink>
         </nav>
       </header>
+      <LibraryForm v-if="editing && library && isAdmin" :library="library" @close="editing = false" @saved="savedLibrary" />
       <div v-if="activeTab !== 'recommended'" class="mb-5 flex min-h-10 flex-wrap items-center gap-3 text-sm text-muted">
         <LibraryFilters v-if="!collections && library" :key="library.id" v-model="filters" v-model:advanced="showFilters"
           :library-id="library.id" :kind="library.library_type === 'movie' ? 'movie' : 'series'" />
@@ -207,7 +252,7 @@ watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCl
         <MediaRow v-for="row in rows" :key="`${row.playlist_id}-${row.library_id}`" :display-name="displayName(row)" :title-to="rowDestination(row)" :items="row.items" :source-library-id="libraryId" @changed="revision++" />
       </template>
       <VirtualLibraryGrid v-else-if="library" :key="library.id" :query-key="gridKey" :library-id="library.id"
-        :kind="collections ? 'collection' : library.library_type === 'movie' ? 'movie' : 'series'"
+        :kind="gridKind"
         :sort="sort" :seed="seed" :filters="gridFilters" :restore="restore" @remember="remember" @total="total = $event" />
     </main>
   </div>

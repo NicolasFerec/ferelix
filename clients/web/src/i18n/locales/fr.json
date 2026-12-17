@@ -309,6 +309,7 @@
         }
     },
     "libraries": {
+        "actionsLabel": "Actions de la bibliothèque",
         "title": "Bibliothèques",
         "add": "Ajouter une bibliothèque",
         "edit": "Modifier la bibliothèque",
@@ -953,8 +954,6 @@
         "profile": "Profil de métadonnées",
         "standard": "Standard",
         "anime": "Anime",
-        "compactStills": "Économiser la bande passante",
-        "compactHelp": "Télécharger les images des épisodes en 300 px. Elles seront moins nettes sur grand écran.",
         "refreshSchedule": "Actualisation des métadonnées",
         "adaptive": "Automatique (recommandé)",
         "intervalDays": "Chaque jour | Tous les {count} jours",

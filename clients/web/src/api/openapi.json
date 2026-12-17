@@ -11539,6 +11539,16 @@
       },
       "ItemCardSchema": {
         "properties": {
+          "series_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sort_value": {
             "anyOf": [
               {
@@ -11778,6 +11788,16 @@
       },
       "ItemDetailSchema": {
         "properties": {
+          "series_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sort_value": {
             "anyOf": [
               {
@@ -12014,16 +12034,6 @@
               }
             ],
             "title": "Followed Tmdb Id"
-          },
-          "series_status": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SeriesStatus"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "my_rating": {
             "anyOf": [
@@ -12444,11 +12454,6 @@
             "title": "Metadata Profile",
             "default": "standard"
           },
-          "compact_stills": {
-            "type": "boolean",
-            "title": "Compact Stills",
-            "default": false
-          },
           "metadata_refresh_days": {
             "type": "integer",
             "enum": [
@@ -12516,11 +12521,6 @@
             "type": "string",
             "title": "Metadata Profile",
             "default": "standard"
-          },
-          "compact_stills": {
-            "type": "boolean",
-            "title": "Compact Stills",
-            "default": false
           },
           "metadata_refresh_days": {
             "type": "integer",
@@ -12636,17 +12636,6 @@
               }
             ],
             "title": "Metadata Profile"
-          },
-          "compact_stills": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Compact Stills"
           },
           "metadata_refresh_days": {
             "anyOf": [

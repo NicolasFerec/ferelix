@@ -17,7 +17,7 @@ it("saves per-library metadata settings with the library configuration", async (
     await view.get("#metadata-profile").setValue("anime");
     expect(view.get("#metadata-refresh").element).toHaveProperty("value", "0");
     await view.get("#metadata-refresh").setValue("30");
-    await view.get("#compact-stills").setValue(true);
+    expect(view.find("#compact-stills").exists()).toBe(false);
     await view.findAll('input[type="checkbox"]')[0].setValue(true);
     await view.get("form").trigger("submit");
     await flushPromises();
@@ -29,7 +29,6 @@ it("saves per-library metadata settings with the library configuration", async (
         metadata_locale: "ja-JP",
         metadata_profile: "anime",
         metadata_export_nfo: true,
-        compact_stills: true,
         metadata_refresh_days: 30,
     });
     expect(view.emitted("saved")).toHaveLength(1);

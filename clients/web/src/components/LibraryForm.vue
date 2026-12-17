@@ -8,15 +8,15 @@ import ModalDialog from "./ModalDialog.vue";
 const modalFormId = useId();
 
 const props=defineProps<{library?:Library|null}>();
-const emit=defineEmits<{close:[];saved:[]}>();
+const emit=defineEmits<{close:[];saved:[library: Library]}>();
 const {t}=useI18n();
-const defaults=():LibraryCreate=>({name:"",path:"",library_type:"movie",enabled:true,metadata_locale:"fr-FR",metadata_profile:"standard",compact_stills:false,metadata_refresh_days:0,metadata_export_nfo:false});
+const defaults=():LibraryCreate=>({name:"",path:"",library_type:"movie",enabled:true,metadata_locale:"fr-FR",metadata_profile:"standard",metadata_refresh_days:0,metadata_export_nfo:false});
 const form=ref<LibraryCreate>(defaults());
 const loading=ref(false);
 const error=ref("");
 const showBrowser=ref(false);
 watch(()=>props.library,library=>{
-  form.value=library ? {name:library.name,path:library.path,library_type:library.library_type,enabled:library.enabled,metadata_locale:library.metadata_locale,metadata_profile:library.metadata_profile,compact_stills:library.compact_stills ?? false,metadata_refresh_days:library.metadata_refresh_days ?? 0,metadata_export_nfo:library.metadata_export_nfo} : defaults();
+  form.value=library ? {name:library.name,path:library.path,library_type:library.library_type,enabled:library.enabled,metadata_locale:library.metadata_locale,metadata_profile:library.metadata_profile,metadata_refresh_days:library.metadata_refresh_days ?? 0,metadata_export_nfo:library.metadata_export_nfo} : defaults();
   error.value="";
 },{immediate:true});
 async function handleSubmit(){
@@ -26,9 +26,10 @@ async function handleSubmit(){
   loading.value=true;error.value="";
   try{
     const payload={...form.value,name:form.value.name.trim(),path:form.value.path.trim()};
-    if(props.library?.id) await libraryApi.updateLibrary(props.library.id,payload);
-    else await libraryApi.createLibrary(payload);
-    emit("saved");
+    const saved = props.library?.id
+      ? await libraryApi.updateLibrary(props.library.id,payload)
+      : await libraryApi.createLibrary(payload);
+    emit("saved", saved);
   }catch{error.value=t(props.library ? "libraries.updateFailed" : "libraries.createFailed");}
   finally{loading.value=false;}
 }
@@ -103,11 +104,6 @@ function handlePathSelect(path:string){form.value.path=path;showBrowser.value=fa
           <p id="refresh-hint" class="text-xs text-muted">{{ t(form.metadata_refresh_days === 0 ? "metadata.adaptiveHelp" : "metadata.refreshHelp") }}</p>
         </div>
         <label class="flex items-start gap-3 text-sm leading-5"><input v-model="form.metadata_export_nfo" type="checkbox" class="mt-1 size-4 accent-primary-500" /><span>{{ $t('metadata.exportNfo') }}</span></label>
-
-        <label v-if="form.library_type === 'tv_show' || form.library_type === 'show'" class="flex items-start gap-3 text-sm leading-5">
-          <input id="compact-stills" v-model="form.compact_stills" type="checkbox" class="mt-1 size-4 accent-primary-500" />
-          <span>{{ t("metadata.compactStills") }}<span class="block text-xs text-muted">{{ t("metadata.compactHelp") }}</span></span>
-        </label>
 
         <!-- Enabled -->
         <div class="flex items-center">

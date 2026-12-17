@@ -32,6 +32,7 @@ from app.services.item_catalogue import (
     collection_metric,
     get_item_detail,
     item_cards,
+    playable_title_filter,
     require_item,
     visible_item_filter,
 )
@@ -79,7 +80,12 @@ async def library_genres(
         select(genre_name)
         .select_from(MediaItem)
         .join(genre_rows, true())
-        .where(visible_item_filter(library_id), MediaItem.kind == kind, genre_name.is_not(None))
+        .where(
+            visible_item_filter(library_id),
+            playable_title_filter(library_id),
+            MediaItem.kind == kind,
+            genre_name.is_not(None),
+        )
         .distinct()
         .order_by(genre_name)
     )
@@ -98,7 +104,7 @@ async def library_filter_values(
     limit: Annotated[int, Query(ge=1, le=100)] = 51,
 ) -> list[str]:
     """Search the current local catalogue only, independent of external providers."""
-    scope = (visible_item_filter(library_id), MediaItem.kind == kind)
+    scope = (visible_item_filter(library_id), playable_title_filter(library_id), MediaItem.kind == kind)
     if field in ("year", "decade"):
         value = release_year if field == "year" else release_year - release_year % 10
         query = select(cast(value, String).label("name")).where(*scope, release_year.between(10, 9999))

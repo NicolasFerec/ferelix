@@ -17,7 +17,7 @@ from app.services import item_discovery, library_storage, metadata_jobs
 from app.services.metadata import engine, enrichment, http, queue
 from app.services.metadata.http import utcnow
 from app.services.metadata.merge import _save_children
-from app.services.metadata.providers import TMDB
+from app.services.metadata.providers import TMDB, tmdb_proposal
 from app.services.metadata.types import MetadataProposal
 
 
@@ -217,15 +217,13 @@ async def test_retention_and_usage(catalogue_session, monkeypatch, tmp_path):
     assert not thumb.exists() and unrelated.exists()
 
 
-async def test_compact_stills_are_opt_in(test_library, monkeypatch):
+async def test_series_uses_full_quality_episode_stills(test_library, monkeypatch):
     row = MediaItem(title="Show", kind="series", provider_data={}, metadata_locale="fr-FR")
-    ep = MetadataProposal("episode", artwork={"backdrop": "https://image.tmdb.org/t/p/w780/x.jpg"})
+    ep = tmdb_proposal({"id": 42, "still_path": "/x.jpg"}, "episode", "fr-FR")
     proposal = MetadataProposal("series", children=[MetadataProposal("season", children=[ep])])
     monkeypatch.setattr(TMDB, "fetch", AsyncMock(return_value=proposal))
-    for enabled in (False, True):
-        test_library.compact_stills = enabled
-        await enrichment._fetch_remote(row, test_library, {"tmdb": "1"}, http.CachedHTTP(), [])
-        assert ep.artwork["backdrop"].endswith("/w300/x.jpg" if enabled else "/w780/x.jpg")
+    result = await enrichment._fetch_remote(row, test_library, {"tmdb": "1"}, http.CachedHTTP(), [])
+    assert result.children[0].children[0].artwork["backdrop"] == "https://image.tmdb.org/t/p/w780/x.jpg"
 
 
 def test_sweep_rejects_symlinks_library_files_and_reused_images(tmp_path, monkeypatch):
@@ -256,11 +254,10 @@ async def test_storage_and_refresh_settings_are_admin_scoped(
     assert (
         await client.patch(endpoint, headers=admin_auth_headers, json={"metadata_refresh_days": -2})
     ).status_code == 422
-    response = await client.patch(
-        endpoint, headers=admin_auth_headers, json={"metadata_refresh_days": -1, "compact_stills": True}
-    )
+    response = await client.patch(endpoint, headers=admin_auth_headers, json={"metadata_refresh_days": -1})
     assert response.status_code == 200
-    assert response.json()["metadata_refresh_days"] == -1 and response.json()["compact_stills"]
+    assert response.json()["metadata_refresh_days"] == -1
+    assert "compact_stills" not in response.json()
 
 
 @pytest.mark.parametrize("first_kind", ["movie", "collection"])
