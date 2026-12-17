@@ -5,10 +5,10 @@ import logging
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, case, func, select
 
 from app.database import async_session_maker
-from app.models import Library, MediaFile, MediaItem, MediaItemFile, MetadataJob, PlaybackSession, PlaybackSessionStatus
+from app.models import Library, MediaItem, MetadataJob, PlaybackSession, PlaybackSessionStatus
 from app.services.item_discovery import discover_items
 from app.services.media_names import EPISODES
 from app.services.metadata import enqueue_metadata, process_metadata_jobs
@@ -32,37 +32,6 @@ def misplaced_episode():
     )
 
 
-def _legacy_movie_retry():
-    # Earlier releases only checked localized/original titles. Retry that specific
-    # rejection once, with a known year and runtime, under the normal queue limit.
-    return and_(
-        Library.metadata_profile == "standard",
-        Library.metadata_refresh_days == 0,
-        MediaItem.kind == "movie",
-        MediaItem.metadata_status == "needs_identification",
-        MediaItem.provider_data["year"].as_integer().is_not(None),
-        MediaItem.provider_data["legacy_retry"].as_boolean().is_not(True),
-        MediaItem.provider_ids["tmdb"].as_string().is_(None),
-        select(MetadataJob.id)
-        .where(
-            MetadataJob.item_id == MediaItem.id,
-            MetadataJob.generation == MediaItem.generation,
-            MetadataJob.status == "needs_identification",
-            MetadataJob.manual.is_(False),
-            MetadataJob.error == "Choose the matching work; automatic identification is ambiguous",
-        )
-        .exists(),
-        select(MediaItemFile.item_id)
-        .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
-        .where(
-            MediaItemFile.item_id == MediaItem.id,
-            MediaFile.deleted_at.is_(None),
-            MediaFile.duration > 0,
-        )
-        .exists(),
-    )
-
-
 async def enqueue_due_metadata(limit: int = 20) -> int:
     now = datetime.now(UTC).replace(tzinfo=None)
     async with async_session_maker() as session:
@@ -74,18 +43,8 @@ async def enqueue_due_metadata(limit: int = 20) -> int:
             .exists()
         )
         # Ordered SQL cutoffs avoid repeatedly loading the first page of non-due items.
-        count = MediaItem.provider_data["unmatched_count"].as_integer()
         cutoff = case(
             *((Library.metadata_refresh_days == days, now - timedelta(days=days)) for days in (1, 7, 30, 90)),
-            (
-                MediaItem.metadata_status == "needs_identification",
-                case(
-                    (count >= 4, now - timedelta(days=30)),
-                    (count == 3, now - timedelta(days=14)),
-                    (count == 2, now - timedelta(days=7)),
-                    else_=now - timedelta(days=1),
-                ),
-            ),
             (MediaItem.metadata_status.in_(("error", "partial")), now - timedelta(days=1)),
             (
                 MediaItem.kind == "series",
@@ -112,20 +71,14 @@ async def enqueue_due_metadata(limit: int = 20) -> int:
                     MediaItem.locked.is_(False),
                     MediaItem.provider_data["detached"].as_boolean().is_not(True),
                     ~active,
-                    or_(
-                        Library.metadata_refresh_days != 0,
-                        ~misplaced_episode(),
-                        MediaItem.provider_data["year"].as_integer().is_not(None),
-                    ),
-                    or_(func.coalesce(latest.c.last_attempt, MediaItem.updated_at) < cutoff, _legacy_movie_retry()),
+                    MediaItem.metadata_status != "needs_identification",
+                    func.coalesce(latest.c.last_attempt, MediaItem.updated_at) < cutoff,
                 )
                 .order_by(latest.c.last_attempt.asc().nullsfirst(), MediaItem.id)
                 .limit(limit)
             )
         )
         for item in items:
-            if item.kind == "movie" and item.metadata_status == "needs_identification":
-                item.provider_data = {**item.provider_data, "legacy_retry": True}
             await enqueue_metadata(session, item, force=True)
         await session.commit()
         return len(items)

@@ -334,7 +334,7 @@
     },
     "libraries": {
         "suspectedEpisodes": "{count} titre sans correspondance ressemble à un épisode. | {count} titres sans correspondance ressemblent à des épisodes.",
-        "episodeRecovery": "Configurez le dossier des séries en bibliothèque Séries, puis lancez son analyse pour reclasser les épisodes identifiables.",
+        "episodeFolders": "Vérifiez que les dossiers des films et des séries sont séparés et que chaque bibliothèque a le bon type.",
         "nested": "Ce dossier inclut aussi les médias de « {names} ».",
         "actionsLabel": "Actions de la bibliothèque",
         "title": "Bibliothèques",
@@ -1001,8 +1001,8 @@
         "adaptive": "Automatique (recommandé)",
         "intervalDays": "Chaque jour | Tous les {count} jours",
         "manualOnly": "Sur demande uniquement",
-        "adaptiveHelp": "Les séries en cours sont vérifiées chaque jour. Les œuvres plus anciennes sont vérifiées moins souvent.",
-        "refreshHelp": "Les nouveaux médias restent identifiés dès leur ajout.",
+        "adaptiveHelp": "Les séries en cours sont vérifiées chaque jour. Les œuvres plus anciennes sont vérifiées moins souvent. Chaque analyse retente l’association des films et séries sans correspondance.",
+        "refreshHelp": "Les nouveaux médias restent identifiés dès leur ajout. Chaque analyse retente l’association des films et séries sans correspondance.",
         "exportNfo": "Exporter les métadonnées NFO à côté des fichiers médias",
         "fields": {
             "title": "Titre",

@@ -12,11 +12,10 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.models import Artwork, Library, MediaFile, MediaItem, MediaItemFile, MediaView, MetadataJob, UserItemState
+from app.models import Artwork, Library, MediaFile, MediaItem, MediaItemFile, MetadataJob
 from app.models.metadata import EpisodeArtworkJob
 from app.services import metadata_jobs, scan_workers, thumbnails
 from app.services.item_catalogue import item_cards
-from app.services.item_discovery import recover_misclassified_episodes
 from app.services.metadata import editor, engine, http, queue
 from app.services.metadata.http import utcnow
 from app.services.metadata.types import ProviderUnavailable
@@ -189,7 +188,7 @@ async def test_refresh_cutoffs(db_session, monkeypatch, test_library):
         entry("active", 2, "series"),
         entry("ended", 20, "series", provider_data={"series_ended": True}),
         entry("overdue", 31, "series", provider_data={"series_ended": True}),
-        entry("unmatched", 10, metadata_status="needs_identification", provider_data={"unmatched_count": 3}),
+        entry("unmatched", 100, metadata_status="needs_identification"),
     ])
     await db_session.commit()
     assert await metadata_jobs.enqueue_due_metadata() == 4
@@ -402,106 +401,27 @@ async def test_upgrade_movie_preview_on_access(db_session, tmp_path, monkeypatch
     assert file.thumbnail_path == str(new)
 
 
-async def test_retry_legacy_ambiguities_once_and_report_misplaced_episodes(
-    db_session, monkeypatch, test_library, client, admin_auth_headers
+async def test_dashboard_warns_about_unmatched_episodes_in_movie_libraries(
+    db_session, test_library, client, admin_auth_headers
 ):
-    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
-    monkeypatch.setattr(metadata_jobs, "async_session_maker", factory)
-    now = utcnow()
-    legacy = "Choose the matching work; automatic identification is ambiguous"
-    for title in ("Movie", "Detached", "Locked", "Modern", "Manual", "Deleted", "Show - S01E01", "Show.s02e02"):
-        episode = title.startswith("Show")
+    for title in ("Movie", "Show - S01E01", "Show.s02e02", "Deleted S01E03", "Detached S01E04"):
         item = MediaItem(
             kind="movie",
             metadata_library_id=test_library.id,
             title=title,
             metadata_status="needs_identification",
-            locked=title == "Locked",
-            provider_data={"year": None if episode else 2015, "unmatched_count": 4, "detached": title == "Detached"},
+            provider_data={"detached": title.startswith("Detached")},
         )
         file = MediaFile(
             file_name=title,
             file_path=f"{test_library.path}/{title}.mkv",
-            duration=6000,
             file_size=10,
             file_extension=".mkv",
-            deleted_at=now if title == "Deleted" else None,
+            deleted_at=utcnow() if title.startswith("Deleted") else None,
         )
         db_session.add_all([file, item])
         await db_session.flush()
         db_session.add(MediaItemFile(item_id=item.id, media_file_id=file.id))
-        db_session.add(
-            MetadataJob(
-                item_id=item.id,
-                generation=0,
-                status="needs_identification",
-                manual=title == "Manual",
-                error="No unique title, release year and runtime" if title == "Modern" else legacy,
-                updated_at=now - timedelta(days=40 if episode else 0),
-            )
-        )
     await db_session.commit()
     response = await client.get("/api/v1/dashboard/libraries", headers=admin_auth_headers)
     assert response.json()[0]["suspected_episodes"] == 2
-    assert await metadata_jobs.enqueue_due_metadata() == 1
-    claim = await engine._claim(factory)
-    assert claim and claim.item.title == "Movie" and claim.duration == 6000
-    await engine._record_failure(
-        factory, claim.id, claim.item, engine.IdentificationRequired("No unique title, release year and runtime")
-    )
-    assert await metadata_jobs.enqueue_due_metadata() == 0
-
-
-async def test_nested_tv_rescan_recovers_single_episodes_without_resetting_progress(db_session, tmp_path, test_user):
-    parent = Library(name="Mixed", path=str(tmp_path))
-    db_session.add(parent)
-    await db_session.flush()
-    tv_root = tmp_path / "TV"
-    items = []
-    for name in (
-        "Show.S01E01",
-        "Show.S02E02",
-        "Show.S01E03-E04",
-        "Show.S01E05",
-        "Show.S01E06",
-        "Show.S01E07",
-        "Show.S01E08",
-    ):
-        path = tv_root / "Show (2020)" / (name + ".mkv")
-        file = MediaFile(file_name=path.name, file_path=str(path), file_size=10, file_extension=".mkv")
-        item = MediaItem(
-            kind="movie", title=name, metadata_library_id=parent.id, metadata_status="needs_identification"
-        )
-        db_session.add_all([file, item])
-        await db_session.flush()
-        db_session.add(MediaItemFile(media_file_id=file.id, item_id=item.id))
-        items.append(item)
-    items[3].provider_ids = {"tmdb": "30"}
-    items[4].provider_data = {"detached": True}
-    items[5].locked_fields = ["overview"]
-    items[6].locked = True
-    tv = Library(name="TV", path=str(tv_root), library_type="tv_show")
-    db_session.add(tv)
-    link = await db_session.scalar(select(MediaItemFile).where(MediaItemFile.item_id == items[0].id))
-    db_session.add(
-        MediaView(user_id=test_user.id, media_file_id=link.media_file_id, position_seconds=120, resume_active=True)
-    )
-    db_session.add(UserItemState(user_id=test_user.id, item_id=items[0].id, state_revision=4))
-    await db_session.commit()
-    assert await recover_misclassified_episodes(db_session, parent) == 0
-    assert await recover_misclassified_episodes(db_session, tv) == 2
-    assert await recover_misclassified_episodes(db_session, tv) == 0
-    assert [(i.kind, i.season_number, i.episode_number) for i in items[:2]] == [("episode", 1, 1), ("episode", 2, 2)]
-    assert items[0].series_id == items[1].series_id and items[0].parent_id != items[1].parent_id
-    assert all(i.metadata_library_id == tv.id for i in items[:2])
-    assert all(i.kind == "movie" for i in items[2:])
-    await db_session.refresh(link)
-    assert link.item_id == items[0].id
-    assert (
-        await db_session.scalar(select(MediaView.position_seconds).where(MediaView.media_file_id == link.media_file_id))
-        == 120
-    )
-    assert (
-        await db_session.scalar(select(UserItemState.state_revision).where(UserItemState.item_id == items[0].id)) == 4
-    )
-    assert list(await db_session.scalars(select(MetadataJob.item_id))) == [items[0].series_id]

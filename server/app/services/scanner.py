@@ -17,10 +17,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import async_session_maker
 from app.models import AudioTrack, Library, MediaFile, SubtitleTrack, VideoTrack
 from app.services import activity
-from app.services.item_discovery import recover_misclassified_episodes
 from app.services.jobs import is_cancellation_requested, mark_job_cancelled, update_job_progress
 from app.services.library_paths import library_file_filter
 from app.services.local_trailers import trailer_targets
+from app.services.metadata.queue import enqueue_scan_retries, unmatched_before_scan
 from app.services.scan_workers import BACKGROUND_PREFIX, video_budget
 
 logger = logging.getLogger(__name__)
@@ -414,6 +414,7 @@ async def scan_library_path(
     if not await asyncio.to_thread(path.is_dir):
         logger.warning("Unavailable library: %s", path)
         return stats
+    unmatched = await unmatched_before_scan(session, library_path)
     entries = await asyncio.to_thread(_collect_video_files, path, job_id)
     if entries is None:
         if job_id:
@@ -449,13 +450,9 @@ async def scan_library_path(
         stats["deleted"] = len(missing)
         library_path.last_scan_at = datetime.now(UTC).replace(tzinfo=None)
         session.add(library_path)
+        queued = await enqueue_scan_retries(session, library_path, unmatched)
         await session.commit()
-        recovered = await recover_misclassified_episodes(session, library_path)
-        if recovered:
-            logger.info(
-                "Reclassified %s previously unmatched movies as episodes in library %s", recovered, library_path.id
-            )
-        if missing or recovered:
+        if missing or queued:
             activity.catalogue_changed()
     if job_id:
         update_job_progress(job_id, files_processed=len(entries), current_file=None)

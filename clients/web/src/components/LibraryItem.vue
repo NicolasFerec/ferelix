@@ -211,7 +211,7 @@ onBeforeUnmount(() => {
       {{ library.path }}
       <p v-if="library.suspected_episodes" class="mt-1 max-w-sm whitespace-normal text-xs text-amber-300">
         {{ t("libraries.suspectedEpisodes", library.suspected_episodes) }}
-        {{ t("libraries.episodeRecovery") }}
+        {{ t("libraries.episodeFolders") }}
       </p>
       <p v-if="library.enabled && nested?.length" class="mt-1 max-w-sm whitespace-normal text-xs text-muted">
         {{ t("libraries.nested", { names: nested.join(", ") }) }}

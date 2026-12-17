@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AudioTrack, Library, MediaFile, VideoTrack
+from app.models import AudioTrack, Library, MediaFile, MediaItem, MediaItemFile, MetadataJob, VideoTrack
 from app.services.scanner import MetadataExtractionError, extract_video_metadata, scan_library_path
 
 
@@ -323,3 +323,99 @@ def test_ffprobe_ignores_cover_art_and_keeps_absolute_track_indices(tmp_path: Pa
         metadata = extract_video_metadata(tmp_path / "movie.mp4")
         assert metadata["codec"] == "hevc"
         assert [track["stream_index"] for track in metadata["video_tracks"]] == [2, 3]
+
+
+@pytest.mark.parametrize("days", [0, -1, 7])
+async def test_scan_retries_only_still_unmatched_movies_once(db_session, tmp_path, days):
+    library = await _create_library(db_session, tmp_path)
+    library.metadata_refresh_days = days
+    nested = await _create_library(db_session, tmp_path / "nested")
+    items = {}
+    for name in ("Show.S01E01", "ready", "locked", "detached", "pending", "running", "missing", "nested", "identified"):
+        path = (tmp_path / "nested" if name == "nested" else tmp_path) / f"{name}.mkv"
+        path.parent.mkdir(exist_ok=True)
+        _write_media_file(path)
+        file = await _create_media_file(db_session, path)
+        if name == "missing":
+            path.unlink()
+        item = MediaItem(
+            kind="movie",
+            title=name,
+            metadata_library_id=nested.id if name == "nested" else library.id,
+            locked=name == "locked",
+            provider_data={"detached": name == "detached"},
+            provider_ids={"tmdb": "1"} if name == "identified" else {},
+            metadata_status="ready" if name == "ready" else "needs_identification",
+        )
+        items[name] = item
+        db_session.add(item)
+        await db_session.flush()
+        db_session.add(MediaItemFile(item_id=item.id, media_file_id=file.id))
+        if name in {"pending", "running", "Show.S01E01"}:
+            db_session.add(
+                MetadataJob(
+                    item_id=item.id, generation=0, status="needs_identification" if name == "Show.S01E01" else name
+                )
+            )
+    await db_session.commit()
+    target = items["Show.S01E01"]
+    for generation in (1, 2):
+        await scan_library_path(db_session, library)
+        await scan_library_path(db_session, library)
+        jobs = list(
+            await db_session.scalars(
+                select(MetadataJob).where(MetadataJob.generation > 0, MetadataJob.status == "pending")
+            )
+        )
+        assert [(job.item_id, job.generation, job.manual) for job in jobs] == [(target.id, generation, False)]
+        await db_session.refresh(target)
+        assert target.kind == "movie" and target.metadata_status == "pending"
+        jobs[0].status = target.metadata_status = "needs_identification"
+        await db_session.commit()
+
+
+async def test_scan_retries_unmatched_series_once_for_multiple_episode_files(db_session, tmp_path):
+    library = await _create_library(db_session, tmp_path)
+    library.library_type = "tv_show"
+    series = MediaItem(
+        kind="series", metadata_library_id=library.id, title="Show", metadata_status="needs_identification"
+    )
+    db_session.add(series)
+    for n in (1, 2):
+        path = tmp_path / f"Show.S01E0{n}.mkv"
+        _write_media_file(path)
+        file = await _create_media_file(db_session, path)
+        episode = MediaItem(
+            kind="episode", series_id=series.id, metadata_library_id=library.id, metadata_status="needs_identification"
+        )
+        db_session.add(episode)
+        await db_session.flush()
+        db_session.add(MediaItemFile(item_id=episode.id, media_file_id=file.id))
+    await db_session.commit()
+    await scan_library_path(db_session, library)
+    assert list(await db_session.scalars(select(MetadataJob.item_id))) == [series.id]
+
+
+async def test_scan_respects_a_detach_during_discovery_and_incomplete_walk(db_session, tmp_path):
+    library = await _create_library(db_session, tmp_path)
+    path = tmp_path / "Unmatched.mkv"
+    _write_media_file(path)
+    file = await _create_media_file(db_session, path)
+    item = MediaItem(
+        kind="movie", metadata_library_id=library.id, title="Unmatched", metadata_status="needs_identification"
+    )
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add(MediaItemFile(item_id=item.id, media_file_id=file.id))
+    await db_session.commit()
+    with patch("app.services.scanner._collect_video_files", return_value=None):
+        assert (await scan_library_path(db_session, library))["cancelled"]
+    assert await db_session.scalar(select(MetadataJob.id)) is None
+
+    async def detach(*args):
+        item.provider_data = {"detached": True}
+        await db_session.commit()
+
+    with patch("app.services.scanner._scan_batch", side_effect=detach):
+        await scan_library_path(db_session, library)
+    assert await db_session.scalar(select(MetadataJob.id)) is None

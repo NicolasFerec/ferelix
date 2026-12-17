@@ -1,11 +1,16 @@
 """Transactional metadata queue creation and generation deduplication."""
 
-from sqlalchemy import select, update
+from itertools import batched
+
+from sqlalchemy import and_, insert, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models.library import Library
-from app.models.metadata import MediaItem, MetadataJob
+from app.models.media_file import MediaFile
+from app.models.metadata import MediaItem, MediaItemFile, MetadataJob
+from app.services.library_paths import library_file_filter
 
 from .http import utcnow
 
@@ -68,3 +73,64 @@ async def queue_nfo_export(session: AsyncSession, item: MediaItem) -> MetadataJo
     if library and library.metadata_export_nfo:
         return await enqueue_metadata(session, item, mode="export")
     return None
+
+
+def _unmatched(library_id: int):
+    return and_(
+        MediaItem.metadata_library_id == library_id,
+        MediaItem.kind.in_(("movie", "series")),
+        MediaItem.metadata_status == "needs_identification",
+        MediaItem.locked.is_(False),
+        MediaItem.provider_data["detached"].as_boolean().is_not(True),
+        MediaItem.provider_ids == {},
+        ~select(MetadataJob.id)
+        .where(MetadataJob.item_id == MediaItem.id, MetadataJob.status.in_(("pending", "running")))
+        .exists(),
+    )
+
+
+async def unmatched_before_scan(session: AsyncSession, library: Library) -> list[tuple[int, int]]:
+    """Exclude first attempts and jobs still active when this scan began."""
+    if not library.enabled:
+        return []
+    rows = await session.execute(select(MediaItem.id, MediaItem.generation).where(_unmatched(library.id)))
+    return list(rows.tuples())
+
+
+async def enqueue_scan_retries(session: AsyncSession, library: Library, unmatched: list[tuple[int, int]]) -> int:
+    """Claim each still-unmatched root once, in the transaction marking missing files."""
+    if not unmatched:
+        return 0
+    linked = aliased(MediaItem)
+    available = (
+        select(MediaItemFile.item_id)
+        .join(linked, linked.id == MediaItemFile.item_id)
+        .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
+        .where(
+            or_(linked.id == MediaItem.id, linked.series_id == MediaItem.id),
+            MediaFile.deleted_at.is_(None),
+            MediaFile.trailer_for.is_(None),
+            library_file_filter(library.path),
+        )
+        .exists()
+    )
+    queued = 0
+    for batch in batched(unmatched, 400):
+        claimed = await session.execute(
+            update(MediaItem)
+            .where(
+                tuple_(MediaItem.id, MediaItem.generation).in_(batch),
+                _unmatched(library.id),
+                available,
+                select(Library.id)
+                .where(Library.id == library.id, Library.enabled.is_(True), Library.path == library.path)
+                .exists(),
+            )
+            .values(generation=MediaItem.generation + 1, revision=MediaItem.revision + 1, metadata_status="pending")
+            .returning(MediaItem.id, MediaItem.generation)
+        )
+        jobs = [{"item_id": item_id, "generation": generation} for item_id, generation in claimed]
+        if jobs:
+            await session.execute(insert(MetadataJob), jobs)
+            queued += len(jobs)
+    return queued

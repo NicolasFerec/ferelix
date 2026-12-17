@@ -57,7 +57,6 @@ def merge_proposal(item: MediaItem, proposal: MetadataProposal, mode: str = "unl
     values["metadata_status"] = "ready"
     values["provider_data"] = {
         **(item.provider_data or {}),
-        "unmatched_count": 0,
         "last_proposal": {
             "fields": json.loads(json.dumps(proposal.fields, default=str)),
             "provenance": proposal.provenance,
