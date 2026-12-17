@@ -48,7 +48,7 @@
     <string name="delay_label">Décalage des sous-titres</string>
     <string name="back">Retour</string>
     <string name="reason">Motif</string>
-    <string name="unavailable">Indisponible</string>
+    <string name="unavailable">Non disponible</string>
     <string name="info_close">Fermer les informations</string>
     <string name="info_playback_method">Mode de lecture</string>
     <string name="info_remux_only">Conversion du conteneur uniquement, sans réencodage</string>

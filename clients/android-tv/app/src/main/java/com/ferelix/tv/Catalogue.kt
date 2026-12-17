@@ -13,6 +13,7 @@ import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -89,13 +90,29 @@ fun Poster(
                 Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
             )
+            val missing = item.str("availability") == "missing"
+            if (missing)
+                Text(
+                    tr(R.string.unavailable).uppercase(),
+                    Modifier.align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = .75f))
+                        .padding(8.dp),
+                    color = Color(0xffffb86a),
+                    textAlign = TextAlign.Center,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    letterSpacing = .05.em,
+                )
             if (item.str("watched") == "true")
                 Text(
                     "✓",
-                    Modifier.align(Alignment.TopEnd).background(Blue).padding(horizontal = 6.dp),
+                    Modifier.align(Alignment.TopEnd)
+                        .padding(top = if (missing) 36.dp else 0.dp)
+                        .background(Blue)
+                        .padding(horizontal = 6.dp),
                 )
-            if (item.str("availability") == "missing")
-                Text(tr(R.string.unavailable), Modifier.align(Alignment.Center).background(Night))
             PosterProgress(item)
         }
         Text(
@@ -295,8 +312,10 @@ fun Grid(api: Api, library: String?, kind: String?, open: (Obj) -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 private object DetailScroll : androidx.compose.foundation.gestures.BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        if (offset >= 0 && offset + size <= containerSize) return 0f
-        return offset - minOf(containerSize * .32f, (containerSize - size).coerceAtLeast(0f))
+        // Leave space for the focused poster's scale and its last metadata line.
+        val bottom = containerSize * .94f
+        if (offset >= 0 && offset + size <= bottom) return 0f
+        return offset - minOf(containerSize * .32f, (bottom - size).coerceAtLeast(0f))
     }
 }
 
@@ -393,10 +412,7 @@ fun Detail(
     LaunchedEffect(collection) {
         if (collection != null && d.str("kind") == "movie") {
             try {
-                related =
-                    api.rows("items?collection_id=${collection.int("id")}&limit=48").filter {
-                        it.int("id") != id
-                    }
+                related = api.rows("items?collection_id=${collection.int("id")}&limit=24")
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -598,16 +614,35 @@ fun Detail(
             if (cast.isNotEmpty()) CastRow(api, cast)
             if (related.isNotEmpty() && collection != null)
                 Column {
-                    CatalogueButton(
-                        collection.title,
-                        Modifier.padding(start = 22.dp),
-                        tab = true,
+                    var titleFocused by remember { mutableStateOf(false) }
+                    val tint = if (titleFocused) Highlight else Color.White
+                    Row(
+                        Modifier.padding(start = 26.dp)
+                            .onFocusChanged { titleFocused = it.isFocused }
+                            .border(
+                                2.dp,
+                                if (titleFocused) Highlight else Color.Transparent,
+                                Corners,
+                            )
+                            .clip(Corners)
+                            .clickable { open(json("item_id" to collection.int("id"))) }
+                            .padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        open(json("item_id" to collection.int("id")))
+                        Text(
+                            collection.title,
+                            color = tint,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Symbol(Glyph.Right, tint, 16.dp)
                     }
                     Shelf(api, "", related, restore = childSelected) {
-                        childSelected = true
-                        open(it)
+                        if (it.int("id") != d.int("id")) {
+                            childSelected = true
+                            open(it)
+                        }
                     }
                 }
         }

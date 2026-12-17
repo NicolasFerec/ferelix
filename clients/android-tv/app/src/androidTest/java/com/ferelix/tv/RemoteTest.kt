@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.serialization.json.JsonArray
 import org.junit.Rule
@@ -19,6 +20,33 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class RemoteTest {
     @get:Rule val rule = createComposeRule()
+
+    @Test
+    fun unavailableBannerIsAtTopOfPoster() {
+        val context =
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val api = Api(context, "http://127.0.0.1")
+        val item =
+            json(
+                "id" to 2,
+                "title" to "Matrix Reloaded",
+                "kind" to "movie",
+                "availability" to "missing",
+            )
+        rule.setContent { Shelf(api, "", listOf(item)) {} }
+        val tile = rule.onNode(hasClickAction() and hasText("Matrix Reloaded"))
+        val banner =
+            rule.onNodeWithText(
+                context.getString(R.string.unavailable).uppercase(),
+                useUnmergedTree = true,
+            )
+        val bounds = tile.fetchSemanticsNode().boundsInRoot
+        val ribbon = banner.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(ribbon.top < bounds.top + bounds.height * .05f)
+        // Text semantics exclude the 8 dp inset on each side and the 3 dp focus gutter.
+        val insets = with(rule.density) { 22.dp.toPx() }
+        org.junit.Assert.assertEquals(bounds.width - insets, ribbon.width, 2f)
+    }
 
     @Test
     fun posterMetadataMatchesWebForResumeSeasonAndMovie() {

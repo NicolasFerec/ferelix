@@ -41,6 +41,7 @@ enum class Glyph(val path: String, val filled: Boolean = false) {
     Seen("M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M8 12L10.5 14.5L16 9"),
     Trailer("M3 5H21V19H3ZM3 10H21M6 5L9 10M12 5L15 10M18 5L21 10"),
     Arrow("M20 12H4M11 5L4 12L11 19"),
+    Right("M9 4.5L16.5 12L9 19.5"),
     Down("M6 9L12 15L18 9"),
     Up("M6 15L12 9L18 15"),
     AudioTrack(
