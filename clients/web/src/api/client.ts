@@ -689,11 +689,11 @@ export const metadata = {
             });
         return data;
     },
-    async refresh(itemId: number, expectedRevision: number, mode: "missing" | "unlocked", recursive?: boolean) {
+    async refresh(itemId: number, expectedRevision: number, mode: "missing" | "unlocked") {
         const { data, error, response } = await client.POST("/api/v1/dashboard/metadata/items/{item_id}/refresh", {
             signal: AbortSignal.timeout(30000),
             params: { path: { item_id: itemId } },
-            body: { expected_revision: expectedRevision, mode, recursive },
+            body: { expected_revision: expectedRevision, mode },
         });
         if (error || !data)
             throw Object.assign(new Error(apiErrorMessage(error, "Failed to refresh metadata")), {

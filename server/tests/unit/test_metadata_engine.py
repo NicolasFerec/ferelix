@@ -962,14 +962,12 @@ async def test_locked_series_nfo_preserves_fields_and_can_import_seasons(db_sess
 @pytest.mark.parametrize(
     ("target", "recursive", "changed"),
     [
-        ("series", False, {"series"}),
         ("series", True, {"series", "season", "episode", "sibling"}),
-        ("season", False, {"season"}),
         ("season", True, {"season", "episode"}),
         ("episode", False, {"episode"}),
     ],
 )
-async def test_manual_refresh_respects_the_requested_hierarchy(
+async def test_manual_refresh_includes_all_descendants(
     db_session, test_library, monkeypatch, target, recursive, changed
 ):
     from app.services.metadata import refresh_metadata
@@ -1029,7 +1027,7 @@ async def test_manual_refresh_respects_the_requested_hierarchy(
     )
     nodes = {"series": root, "season": season, "episode": episode, "sibling": sibling}
     chosen = nodes[target]
-    job = await refresh_metadata(db_session, chosen.id, chosen.revision, recursive=recursive)
+    job = await refresh_metadata(db_session, chosen.id, chosen.revision)
     await db_session.commit()
     assert job.item_id == chosen.id and job.recursive is recursive
     fetch = AsyncMock(return_value=catalogue)
@@ -1041,14 +1039,9 @@ async def test_manual_refresh_respects_the_requested_hierarchy(
         await db_session.refresh(node)
         assert node.title == (f"New {name}" if name in changed else "Original")
     assert episode.overview == "Manual overview"
-    if target == "series" and not recursive:
-        assert not root.hierarchy_complete
 
 
-@pytest.mark.parametrize("recursive", [False, True])
-async def test_manual_collection_refresh_respects_scope_and_member_locks(
-    db_session, test_library, monkeypatch, recursive
-):
+async def test_manual_collection_refresh_updates_members_and_respects_locks(db_session, test_library, monkeypatch):
     from app.services.metadata import refresh_metadata
 
     collection = await make_item(
@@ -1085,7 +1078,7 @@ async def test_manual_collection_refresh_respects_scope_and_member_locks(
     monkeypatch.setattr(engine.TMDB, "fetch", fetch_movie)
     download = AsyncMock()
     monkeypatch.setattr(engine, "_one_artwork", download)
-    await refresh_metadata(db_session, collection.id, collection.revision, recursive=recursive)
+    await refresh_metadata(db_session, collection.id, collection.revision)
     await db_session.commit()
     factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
 
@@ -1095,15 +1088,11 @@ async def test_manual_collection_refresh_respects_scope_and_member_locks(
     assert collection.title == "New collection"
     assert movie.collection_id == collection.id
     assert movie.overview == "Manual overview"
-    if recursive:
-        assert fetch_movie.await_count == 2
-        fetch_movie.assert_awaited_with("10", "movie", collection.metadata_locale, include_collection=False)
-        download.assert_not_awaited()
-        assert collection.provider_data["remote_members"][0]["title"] == "Missing"
-        assert movie.title == "New movie"
-    else:
-        assert fetch_movie.await_count == 1
-        assert movie.title == "Original"
+    assert fetch_movie.await_count == 2
+    fetch_movie.assert_awaited_with("10", "movie", collection.metadata_locale, include_collection=False)
+    download.assert_not_awaited()
+    assert collection.provider_data["remote_members"][0]["title"] == "Missing"
+    assert movie.title == "New movie"
 
 
 @pytest.mark.parametrize("sidecar_name", ["film.nfo", "movie.nfo"])
@@ -1146,7 +1135,7 @@ async def test_recursive_collection_refresh_keeps_external_movie_nfo(
     factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
 
     for _ in range(2):
-        await refresh_metadata(db_session, collection.id, collection.revision, recursive=True)
+        await refresh_metadata(db_session, collection.id, collection.revision)
         await db_session.commit()
         assert await process_metadata_jobs(session_factory=factory) == 1
         await db_session.refresh(collection)

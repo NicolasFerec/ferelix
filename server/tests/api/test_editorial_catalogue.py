@@ -157,7 +157,9 @@ async def test_metadata_mutations_admin_only_and_conflicts(
     assert (await client.patch(path, json=payload, headers=admin_auth_headers)).status_code == 409
 
 
-async def test_metadata_refresh_queues_the_selected_season_scope(client, db_session, test_library, admin_auth_headers):
+async def test_metadata_refresh_includes_episodes_even_for_legacy_nonrecursive_request(
+    client, db_session, test_library, admin_auth_headers
+):
     series = MediaItem(kind="series", title="Series", metadata_library_id=test_library.id)
     db_session.add(series)
     await db_session.flush()
@@ -179,7 +181,7 @@ async def test_metadata_refresh_queues_the_selected_season_scope(client, db_sess
     assert response.status_code == 200
     job = await db_session.get(MetadataJob, response.json()["id"])
     assert job is not None
-    assert job.item_id == season.id and job.recursive is False
+    assert job.item_id == season.id and job.recursive is True
     assert (await client.post(path, json=payload, headers=admin_auth_headers)).status_code == 409
 
 

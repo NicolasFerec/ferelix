@@ -2333,7 +2333,7 @@ export interface paths {
         put?: never;
         /**
          * Refresh Selection
-         * @description Queue manual refreshes in one transaction. A series already covers its seasons and episodes.
+         * @description Queue manual refreshes in one transaction. Skip descendants covered by a selected series or season.
          */
         post: operations["refresh_selection_api_v1_dashboard_metadata_selection_refresh_post"];
         delete?: never;
@@ -5105,8 +5105,6 @@ export interface components {
              * @enum {string}
              */
             mode: "missing" | "unlocked";
-            /** Recursive */
-            recursive?: boolean | null;
         };
     };
     responses: never;

@@ -210,7 +210,7 @@ it("refreshes the entire series from the poster", async () => {
     const view = await openActions("series");
     await view.findAll("button").find(b => b.text() === "metadata.refresh")!.trigger("click");
     await flushPromises();
-    expect(metadata.refresh).toHaveBeenCalledExactlyOnceWith(7, 42, "unlocked", true);
+    expect(metadata.refresh).toHaveBeenCalledExactlyOnceWith(7, 42, "unlocked");
 });
 
 it("offers readers watchlist actions without metadata controls and uses the file ID", async () => {

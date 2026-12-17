@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_session
 from app.dependencies import require_admin
 from app.models import Library, MediaItem, MetadataJob
-from app.models.metadata import CollectionRef, MetadataItemSchema, MetadataJobSchema, MetadataPatch
+from app.models.metadata import CollectionMember, CollectionRef, MetadataItemSchema, MetadataJobSchema, MetadataPatch
 from app.services import activity
 from app.services.collections import memberships, set_memberships
 from app.services.metadata import (
@@ -54,7 +54,6 @@ class IdentifyRequest(RevisionRequest):
 
 class RefreshRequest(RevisionRequest):
     mode: Literal["missing", "unlocked"] = "unlocked"
-    recursive: bool | None = None
 
 
 class RestoreRequest(RevisionRequest):
@@ -276,29 +275,58 @@ class SelectionRefreshResponse(BaseModel):
     skipped: list[int]
 
 
+def _can_refresh(item: MediaItem) -> bool:
+    if (item.provider_data or {}).get("detached"):
+        return False
+    if item.kind in {"season", "episode"} and (item.series_id is None or item.season_number is None):
+        return False
+    if item.kind == "episode":
+        return item.episode_number is not None
+    return item.kind != "collection" or bool(item.provider_ids.get("tmdb"))
+
+
+async def _queue_selection(
+    session: AsyncSession, roots: list[MediaItem], *, collection_id: int | None = None, mode: str = "unlocked"
+) -> tuple[list[tuple[int, int]], list[int]]:
+    targets = {item.id: item for item in roots if _can_refresh(item)}
+    skipped = [item.id for item in roots if item.id not in targets]
+    collections = {item.id for item in targets.values() if item.kind == "collection"}
+    if collection_id is not None:
+        collections.add(collection_id)
+    if collections:
+        # The provider job already processes the saga's own films. Manual links can span libraries.
+        members = await session.scalars(
+            select(MediaItem).where(
+                MediaItem.id.in_(
+                    select(CollectionMember.item_id).where(CollectionMember.collection_id.in_(collections))
+                )
+            )
+        )
+        for member in members:
+            if member.kind != "collection" and _can_refresh(member):
+                targets[member.id] = member
+    series = {item.id for item in targets.values() if item.kind == "series"}
+    seasons = {item.id for item in targets.values() if item.kind == "season"}
+    jobs = []
+    for item in targets.values():
+        if item.kind in {"season", "episode"} and item.series_id in series:
+            continue
+        if item.kind == "episode" and item.parent_id in seasons:
+            continue
+        job = await refresh_metadata(session, item.id, item.revision, mode)
+        jobs.append((job.item_id, job.id))
+    return jobs, skipped
+
+
 @router.post("/selection/refresh")
 async def refresh_selection(payload: SelectionRefreshRequest, session: Session) -> SelectionRefreshResponse:
-    """Queue manual refreshes in one transaction. A series already covers its seasons and episodes."""
+    """Queue manual refreshes in one transaction. Skip descendants covered by a selected series or season."""
     ids = set(payload.item_ids)
     roots = list(await session.scalars(select(MediaItem).where(MediaItem.id.in_(ids)).order_by(MediaItem.id)))
     if len(roots) != len(ids):
         raise HTTPException(404, "Metadata item not found")
-    skipped = [
-        item.id
-        for item in roots
-        if (item.provider_data or {}).get("detached")
-        or (item.kind in {"season", "episode"} and (item.series_id is None or item.season_number is None))
-        or (item.kind == "episode" and item.episode_number is None)
-        or (item.kind == "collection" and not item.provider_ids.get("tmdb"))
-    ]
-    series = {item.id for item in roots if item.kind == "series" and item.id not in skipped}
-    jobs = []
     try:
-        for item in roots:
-            if item.id in skipped or (item.kind in {"season", "episode"} and item.series_id in series):
-                continue
-            job = await refresh_metadata(session, item.id, item.revision, recursive=item.kind == "series")
-            jobs.append((job.item_id, job.id))
+        jobs, skipped = await _queue_selection(session, roots)
         await session.commit()
     except (ValueError, ProviderUnavailable) as error:
         await session.rollback()
@@ -310,13 +338,16 @@ async def refresh_selection(payload: SelectionRefreshRequest, session: Session) 
 
 @router.post("/items/{item_id}/refresh", response_model=MetadataJobSchema)
 async def refresh(item_id: int, payload: RefreshRequest, session: Session) -> MetadataJob:
-    await admin_item(session, item_id)
+    item = await admin_item(session, item_id)
     try:
-        job = await refresh_metadata(
-            session, item_id, payload.expected_revision, payload.mode, recursive=payload.recursive
-        )
+        job = await refresh_metadata(session, item_id, payload.expected_revision, payload.mode)
+        jobs = [(job.item_id, job.id)]
+        if item.kind == "collection":
+            extra, _ = await _queue_selection(session, [], collection_id=item_id, mode=payload.mode)
+            jobs.extend(extra)
         await session.commit()
-        activity.manual_queued(job.item_id, job.id)
+        for target_id, job_id in jobs:
+            activity.manual_queued(target_id, job_id)
         await session.refresh(job)
         return job
     except (ValueError, ProviderUnavailable) as error:
