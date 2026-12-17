@@ -679,3 +679,28 @@ async def test_rejected_track_isolated_and_retried(db_session, tmp_path, existin
     assert await db_session.scalar(select(func.count()).select_from(SubtitleTrack)) == 33
     response = await client.get("/api/v1/dashboard/libraries", headers=admin_auth_headers)
     assert response.json()[0]["scan_error_count"] == 0
+
+
+def test_television_hdr_side_data(tmp_path: Path) -> None:
+    with patch("app.services.scanner.subprocess.run") as probe:
+        probe.return_value.returncode = 0
+        probe.return_value.stdout = json.dumps({
+            "streams": [
+                {
+                    "index": 0,
+                    "codec_type": "video",
+                    "codec_name": "hevc",
+                    "pix_fmt": "yuv420p10le",
+                    "side_data_list": [
+                        {
+                            "side_data_type": "DOVI configuration record",
+                            "dv_profile": 8,
+                            "dv_bl_signal_compatibility_id": 1,
+                        },
+                        {"side_data_type": "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)"},
+                    ],
+                }
+            ]
+        })
+        track = extract_video_metadata(tmp_path / "movie.mkv")["video_tracks"][0]
+    assert (track["dv_profile"], track["dv_compatibility"], track["hdr10_plus"]) == (8, 1, True)

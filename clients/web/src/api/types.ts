@@ -172,6 +172,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/tv/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start */
+        post: operations["start_api_v1_auth_tv_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/tv/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview */
+        post: operations["preview_api_v1_auth_tv_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/tv/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve */
+        post: operations["approve_api_v1_auth_tv_approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/tv/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Poll */
+        post: operations["poll_api_v1_auth_tv_poll_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/tv/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Devices */
+        get: operations["devices_api_v1_auth_tv_devices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/tv/devices/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke */
+        delete: operations["revoke_api_v1_auth_tv_devices__device_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/activity": {
         parameters: {
             query?: never;
@@ -181,6 +283,26 @@ export interface paths {
         };
         /** Get Activity */
         get: operations["get_activity_api_v1_activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Viewer Identity
+         * @description Return only the name and avatar displayed in the viewer menu.
+         */
+        get: operations["get_viewer_identity_api_v1_users_me_identity_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -938,7 +1060,7 @@ export interface paths {
         };
         /**
          * Get Subtitle
-         * @description Extract and serve a subtitle track as WebVTT.
+         * @description Serve WebVTT or the original ASS styling on a session-relative timeline.
          *
          *     Only works with text-based subtitle codecs (SRT, ASS, WebVTT, etc.).
          *     Image-based subtitles (PGS, VOBSUB) must be burned into the video.
@@ -948,9 +1070,26 @@ export interface paths {
          *         stream_index: Subtitle stream index within the media file
          *
          *     Returns:
-         *         WebVTT formatted subtitle content
+         *         WebVTT or ASS subtitle content
          */
         get: operations["get_subtitle_api_v1_subtitle__media_id___stream_index__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subtitle-fonts/{media_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Subtitle Fonts */
+        get: operations["get_subtitle_fonts_api_v1_subtitle_fonts__media_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3006,6 +3145,11 @@ export interface components {
             /** Estimated Watts */
             estimated_watts: number;
         };
+        /** Device */
+        Device: {
+            /** Name */
+            name: string;
+        };
         /**
          * DeviceProfile
          * @description Complete device profile describing client capabilities.
@@ -3015,6 +3159,11 @@ export interface components {
             Name: string;
             /** Id */
             Id: string;
+            /**
+             * Selectembeddedaudio
+             * @default false
+             */
+            SelectEmbeddedAudio: boolean;
             /** Identification */
             Identification?: {
                 [key: string]: unknown;
@@ -4259,6 +4408,18 @@ export interface components {
             /** Locked */
             locked?: boolean | null;
         };
+        /** PairCode */
+        PairCode: {
+            /** Code */
+            code: string;
+        };
+        /** PairedDevice */
+        PairedDevice: {
+            /** Name */
+            name: string;
+            /** Id */
+            id: string;
+        };
         /** PersonDetail */
         PersonDetail: {
             /** Name */
@@ -4334,6 +4495,8 @@ export interface components {
              * @default 1
              */
             PlaybackGeneration: number;
+            /** Starttimeseconds */
+            StartTimeSeconds?: number | null;
             /** Requestedresolution */
             RequestedResolution?: {
                 [key: string]: unknown;
@@ -4508,6 +4671,13 @@ export interface components {
          * @enum {string}
          */
         PlaybackSessionStatus: "active" | "ended" | "stopped_by_admin";
+        /** Poll */
+        Poll: {
+            /** Code */
+            code: string;
+            /** Secret */
+            secret: string;
+        };
         /** ProviderStatus */
         ProviderStatus: {
             /** Tmdb Configured */
@@ -4950,7 +5120,7 @@ export interface components {
             /** Subtitlestreamindex */
             SubtitleStreamIndex?: number | null;
             /** Subtitledeliverymethod */
-            SubtitleDeliveryMethod?: ("External" | "Encode") | null;
+            SubtitleDeliveryMethod?: ("External" | "Encode" | "Embed") | null;
             /** Subtitleurl */
             SubtitleUrl?: string | null;
             /** Transcodingcontainer */
@@ -5451,10 +5621,23 @@ export interface components {
             max_luminance?: number | null;
             /** Min Luminance */
             min_luminance?: number | null;
+            /** Dv Profile */
+            dv_profile?: number | null;
+            /** Dv Compatibility */
+            dv_compatibility?: number | null;
+            /** Hdr10 Plus */
+            hdr10_plus?: boolean | null;
             /** Max Cll */
             max_cll?: number | null;
             /** Max Fall */
             max_fall?: number | null;
+        };
+        /** ViewerIdentity */
+        ViewerIdentity: {
+            /** Username */
+            username: string;
+            /** Profile Image Url */
+            profile_image_url: string | null;
         };
         /** WatchStateSchema */
         WatchStateSchema: {
@@ -5755,6 +5938,204 @@ export interface operations {
             };
         };
     };
+    start_api_v1_auth_tv_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Device"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_v1_auth_tv_preview_post: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairCode"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Device"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_api_v1_auth_tv_approve_post: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairCode"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    poll_api_v1_auth_tv_poll_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Poll"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponse"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    devices_api_v1_auth_tv_devices_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairedDevice"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_api_v1_auth_tv_devices__device_id__delete: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_activity_api_v1_activity_get: {
         parameters: {
             query?: {
@@ -5773,6 +6154,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivitySnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_viewer_identity_api_v1_users_me_identity_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewerIdentity"];
                 };
             };
             /** @description Validation Error */
@@ -7023,6 +7435,8 @@ export interface operations {
     get_subtitle_api_v1_subtitle__media_id___stream_index__get: {
         parameters: {
             query: {
+                original?: boolean;
+                offset_ms?: number;
                 session_id: string;
                 media_token?: string | null;
             };
@@ -7042,6 +7456,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_subtitle_fonts_api_v1_subtitle_fonts__media_id__get: {
+        parameters: {
+            query: {
+                session_id: string;
+                media_token?: string | null;
+            };
+            header?: never;
+            path: {
+                media_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
             /** @description Validation Error */

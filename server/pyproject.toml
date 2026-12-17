@@ -20,6 +20,8 @@ dependencies = [
     "sqlalchemy-utils",
     "passlib",
     "pillow>=12.2.0",
+    "zeroconf>=0.154.1",
+    "ifaddr>=0.2.0",
 ]
 
 [dependency-groups]

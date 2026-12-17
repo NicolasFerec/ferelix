@@ -1,0 +1,9 @@
+<!-- clients/web/public/assets/brand/ferelix-icon.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp" android:height="64dp"
+    android:viewportWidth="128" android:viewportHeight="128">
+    <path android:fillColor="#101827"
+        android:pathData="M27,0H101A27,27 0,0 1,128 27V101A27,27 0,0 1,101 128H27A27,27 0,0 1,0 101V27A27,27 0,0 1,27 0Z"/>
+    <path android:fillColor="#1a74ff"
+        android:pathData="M37 33h57L83 48H54v12h29L72 75H54v20H37Z"/>
+</vector>

@@ -252,6 +252,7 @@ class PlaybackSessionService:
         playback_session_id: str,
         playback_generation: int,
         client: ClientContext | None = None,
+        start_time: float | None = None,
     ) -> dict[str, str]:
         """Start the server-side work implied by a playback decision."""
         if stream_info.PlayMethod == PlayMethod.NONE:
@@ -275,6 +276,7 @@ class PlaybackSessionService:
             job = await self.start_hls_job(
                 media_id,
                 HlsStartOptions(
+                    start_time=start_time,
                     playback_session_id=playback_session_id,
                     playback_generation=playback_generation,
                     video_stream_index=stream_info.VideoStreamIndex,
@@ -293,6 +295,7 @@ class PlaybackSessionService:
         job = await self.start_hls_job(
             media_id,
             HlsStartOptions(
+                start_time=start_time,
                 playback_session_id=playback_session_id,
                 playback_generation=playback_generation,
                 video_stream_index=stream_info.VideoStreamIndex,

@@ -78,7 +78,28 @@ class StreamBuilder:
         stream_info.AudioStreamIndex = audio_track.stream_index if audio_track is not None else None
         stream_info.VideoStreamIndex = video_track.stream_index if video_track is not None else None
         stream_info.AvailableResolutions = calculate_available_resolutions(media_file, video_track)
-        if not self._apply_subtitle_selection(stream_info, media_file, subtitle_stream_index):
+        native_tracks = video_track is select_video_track(media_file) and (
+            self.device_profile.SelectEmbeddedAudio or audio_track is select_audio_track(media_file)
+        )
+        if (
+            not requested_resolution
+            and enable_direct_play
+            and allow_video_stream_copy
+            and allow_audio_stream_copy
+            and native_tracks
+        ):
+            result = self._check_direct_play(media_file, audio_track, video_track)
+            if result.can_play:
+                if not self._apply_subtitle_selection(stream_info, media_file, subtitle_stream_index, direct=True):
+                    return self._unavailable(stream_info)
+                if stream_info.SubtitleDeliveryMethod != "Encode":
+                    self._apply_direct_play(stream_info, media_file, result.reasons)
+                    return stream_info
+            else:
+                stream_info.TranscodeReasons.extend(result.reasons)
+        if stream_info.SubtitleDeliveryMethod != "Encode" and not self._apply_subtitle_selection(
+            stream_info, media_file, subtitle_stream_index
+        ):
             return self._unavailable(stream_info)
         if requested_resolution:
             if enable_transcoding and self._supports_h264_aac_output():
@@ -90,14 +111,6 @@ class StreamBuilder:
                 self._apply_full_transcode(stream_info, media_file)
                 return stream_info
             return self._unavailable(stream_info)
-
-        native_tracks = video_track is select_video_track(media_file) and audio_track is select_audio_track(media_file)
-        if enable_direct_play and allow_video_stream_copy and allow_audio_stream_copy and native_tracks:
-            result = self._check_direct_play(media_file, audio_track, video_track)
-            if result.can_play:
-                self._apply_direct_play(stream_info, media_file, result.reasons)
-                return stream_info
-            stream_info.TranscodeReasons.extend(result.reasons)
 
         if enable_direct_stream and allow_video_stream_copy and allow_audio_stream_copy:
             result = self._check_direct_stream(media_file, audio_track, video_track)
@@ -116,7 +129,9 @@ class StreamBuilder:
             return stream_info
         return self._unavailable(stream_info)
 
-    def _apply_subtitle_selection(self, info: StreamInfo, media: MediaFile, index: int | None) -> bool:
+    def _apply_subtitle_selection(
+        self, info: StreamInfo, media: MediaFile, index: int | None, *, direct: bool = False
+    ) -> bool:
         if index is None or index == -1:
             return True
         track = next((track for track in media.subtitle_tracks if track.stream_index == index), None)
@@ -124,9 +139,19 @@ class StreamBuilder:
             raise ValueError(f"Subtitle stream index {index} does not exist")
         info.SubtitleStreamIndex = index
         codec = track.codec.lower()
+        methods = {p.Method for p in self.device_profile.SubtitleProfiles if p.Format.lower() == codec}
+        if direct and "Embed" in methods:
+            info.SubtitleDeliveryMethod = "Embed"
+            return True
+        if codec in TEXT_SUBTITLE_CODECS and "Encode" in methods and not methods & {"External", "Embed", "Original"}:
+            info.SubtitleDeliveryMethod = "Encode"
+            info.TranscodeReasons.append(TranscodeReason.SUBTITLE_CODEC_NOT_SUPPORTED)
+            return True
         if codec in TEXT_SUBTITLE_CODECS:
             info.SubtitleDeliveryMethod = "External"
             info.SubtitleUrl = f"/api/v1/subtitle/{media.id}/{index}"
+            if codec in {"ass", "ssa"} and "Original" in methods:
+                info.SubtitleUrl += "?original=true"
             return True
         info.TranscodeReasons.append(TranscodeReason.SUBTITLE_CODEC_NOT_SUPPORTED)
         if codec in IMAGE_SUBTITLE_CODECS:

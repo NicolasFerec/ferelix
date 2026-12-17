@@ -29,7 +29,7 @@ from app.services.scan_workers import BACKGROUND_PREFIX, indexing, video_budget
 logger = logging.getLogger(__name__)
 
 # Supported video file extensions
-VIDEO_EXTENSIONS = {".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v", ".flv", ".wmv"}
+VIDEO_EXTENSIONS = {".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v", ".flv", ".wmv", ".ts", ".m2ts"}
 
 # The scheduler runs in one server process. Coalesce requests for the same library
 # while allowing independent libraries to scan concurrently.
@@ -212,7 +212,9 @@ def extract_video_metadata(file_path: Path) -> dict:  # ruff: ignore[complex-str
         for stream in streams:
             if stream.get("codec_type") == "video":
                 # Parse HDR metadata from side data
-                hdr_info = _parse_hdr_metadata(stream.get("side_data_list", []))
+                side_data = stream.get("side_data_list", [])
+                hdr_info = _parse_hdr_metadata(side_data)
+                dv = next((x for x in side_data if "dv_profile" in x), {})
 
                 track = {
                     "stream_index": stream.get("index"),
@@ -237,6 +239,12 @@ def extract_video_metadata(file_path: Path) -> dict:  # ruff: ignore[complex-str
                     # HDR metadata
                     "max_luminance": hdr_info.get("max_luminance"),
                     "min_luminance": hdr_info.get("min_luminance"),
+                    "dv_profile": dv.get("dv_profile"),
+                    "dv_compatibility": dv.get("dv_bl_signal_compatibility_id"),
+                    "hdr10_plus": any(
+                        "2094-40" in x.get("side_data_type", "") or "HDR10+" in x.get("side_data_type", "")
+                        for x in side_data
+                    ),
                     "max_cll": hdr_info.get("max_cll"),
                     "max_fall": hdr_info.get("max_fall"),
                 }
@@ -334,6 +342,9 @@ def _add_tracks(session: AsyncSession, media_file: MediaFile, metadata: dict) ->
             color_transfer=track_data.get("color_transfer"),
             max_luminance=track_data.get("max_luminance"),
             min_luminance=track_data.get("min_luminance"),
+            dv_profile=track_data.get("dv_profile"),
+            dv_compatibility=track_data.get("dv_compatibility"),
+            hdr10_plus=track_data.get("hdr10_plus", False),
             max_cll=track_data.get("max_cll"),
             max_fall=track_data.get("max_fall"),
         )
@@ -645,6 +656,20 @@ async def _scan_batch(
         row.file_path: row
         for row in await session.scalars(select(MediaFile).where(MediaFile.file_path.in_([str(p) for p in files])))
     }
+    # Only re-probe legacy streams that can contain Dolby Vision or HDR10+.
+    legacy_hdr = (
+        set(
+            await session.scalars(
+                select(VideoTrack.media_file_id).where(
+                    VideoTrack.media_file_id.in_([file.id for file in existing.values()]),
+                    VideoTrack.codec.in_(["hevc", "h265", "av1"]),
+                    VideoTrack.hdr10_plus.is_(None),
+                )
+            )
+        )
+        if any(f.codec in {"hevc", "h265", "av1"} for f in existing.values())
+        else set()
+    )
     await session.commit()
     rows: list[tuple[MediaFile, dict | None, bool]] = []
     new_files: list[MediaFile] = []
@@ -652,7 +677,13 @@ async def _scan_batch(
     for path, info in files.items():
         row = existing.get(str(path))
         modified = _file_modified_at(info)
-        if row is None or row.scan_error or _has_file_changed(row, info, modified) or not _has_scanned_metadata(row):
+        if (
+            row is None
+            or row.id in legacy_hdr
+            or row.scan_error
+            or _has_file_changed(row, info, modified)
+            or not _has_scanned_metadata(row)
+        ):
             if not bulk:
                 probes.append(path)
                 continue

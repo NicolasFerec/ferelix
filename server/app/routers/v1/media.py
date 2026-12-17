@@ -670,7 +670,12 @@ async def start_media_stream(
     )
     try:
         response = await service.start_from_stream_info(
-            media_id, stream_info, playback_request.PlaybackSessionId, playback_request.PlaybackGeneration, client
+            media_id,
+            stream_info,
+            playback_request.PlaybackSessionId,
+            playback_request.PlaybackGeneration,
+            client,
+            start_time=playback_request.StartTimeSeconds,
         )
         if stream_info.SubtitleStreamIndex is not None:
             response["subtitle_stream_index"] = str(stream_info.SubtitleStreamIndex)

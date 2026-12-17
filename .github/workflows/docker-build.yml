@@ -6,6 +6,19 @@ on:
       - main
     tags:
       - 'v*'
+    # GitHub applies paths to branch pushes, leaving release tags unchanged.
+    paths:
+      - 'server/**'
+      - '!server/tests/**'
+      - 'clients/web/**'
+      - '!clients/web/tests/**'
+      - '!clients/web/README.md'
+      - '!clients/web/biome.json'
+      - '!clients/web/vitest.config.ts'
+      - 'docker/Dockerfile'
+      - 'docker/docker-entrypoint.sh'
+      - '.dockerignore'
+      - '.github/workflows/docker-build.yml'
   workflow_dispatch:
     inputs:
       platforms:

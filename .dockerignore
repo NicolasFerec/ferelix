@@ -106,6 +106,8 @@ AGENTS.md
 
 # Testing
 tests/
+server/tests/
+clients/web/tests/
 test_*.py
 *_test.py
 pytest.ini

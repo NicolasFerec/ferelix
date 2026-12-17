@@ -1,0 +1,16 @@
+# Optional companion for a bridge-mode Ferelix deployment on Linux.
+# Use the same image as the API and advertise its published HTTP port.
+services:
+  discovery:
+    image: ${FERELIX_IMAGE:-ghcr.io/nicolasferec/ferelix-server:rolling}
+    network_mode: host
+    user: ferelix
+    entrypoint: ["python", "-m", "app.services.discovery"]
+    command: []
+    environment:
+      FERELIX_MDNS_PORT: ${FERELIX_MDNS_PORT:-8659}
+      FERELIX_MDNS_ADDRESS: ${FERELIX_MDNS_ADDRESS:?Set the LAN IPv4 address of the Docker host}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
