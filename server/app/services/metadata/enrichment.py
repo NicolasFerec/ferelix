@@ -4,10 +4,12 @@ from pathlib import Path
 
 from app.models.library import Library
 from app.models.metadata import MediaItem
+from app.services.media_names import movie_name, tag_year
+from app.services.scan_workers import video_budget
 
 from .files import find_nfo, metadata_directory, read_nfo
 from .http import CachedHTTP
-from .providers import TMDB, AniBridge, AniDB, select_match
+from .providers import TMDB, AniBridge, AniDB
 from .types import IdentificationRequired, MetadataProposal, ProviderPaused, ProviderUnavailable
 
 
@@ -18,6 +20,7 @@ async def _fetch(
     http: CachedHTTP,
     child_files: dict[tuple[int, int], Path] | None = None,
     absolute_numbers: list[int] | None = None,
+    duration: float | None = None,
     *,
     include_collection: bool = True,
 ) -> MetadataProposal:
@@ -34,18 +37,32 @@ async def _fetch(
         )
     ):
         local = None
-    if (
-        local
-        and local.locked
-        and (item.kind != "series" or "order" in (set(local.locked_fields) | set(item.locked_fields or [])))
-    ):
+    if local and local.locked and item.kind != "series":
         return local
     ids = {**(item.provider_ids or {}), **(local.fields.get("provider_ids", {}) if local else {})}
     if pinned_identity:
         ids = {**ids, **(item.provider_ids or {})}
+    data = item.provider_data or {}
+    year = (data.get("discovery") or {}).get("year") or data.get("year")
+    if not ids and not year and path and library and item.kind == "movie":
+        _, year, _ = movie_name(path, Path(library.path), anime=library.metadata_profile == "anime")
+    if not year and local:
+        year = local.release_year
+    if not year and item.release_date:
+        year = item.release_date.year
+    if not ids and not year and path and item.kind == "movie":
+        year = await video_budget.run(tag_year, path)
     try:
         remote = await _fetch_remote(
-            item, library, ids, http, absolute_numbers or [], include_collection=include_collection
+            item,
+            library,
+            ids,
+            http,
+            absolute_numbers or [],
+            duration,
+            year,
+            child_files=child_files,
+            include_collection=include_collection,
         )
     except ProviderPaused:
         raise
@@ -78,18 +95,17 @@ async def _fetch_remote(
     ids: dict[str, str],
     http: CachedHTTP,
     absolute_numbers: list[int],
+    duration: float | None = None,
+    year: int | None = None,
     *,
+    child_files: dict[tuple[int, int], Path] | None = None,
     include_collection: bool = True,
 ) -> MetadataProposal:
     anime_profile = library is not None and library.metadata_profile == "anime" and item.kind != "collection"
     preferred = (item.provider_data or {}).get("identification_source")
-    year = item.release_date.year if item.release_date else (item.provider_data or {}).get("year")
+    year = year or (item.release_date.year if item.release_date else (item.provider_data or {}).get("year"))
     if not ids and anime_profile:
-        candidates = await AniDB(http).search(item.title, item.kind, item.metadata_locale)
-        exact = [candidate for candidate in candidates if candidate.original_title == item.title]
-        if len(exact) != 1:
-            raise IdentificationRequired("Select the anime; its title does not identify one entry")
-        ids["anidb"] = exact[0].provider_id
+        ids["anidb"] = await AniDB(http).identify(item.title, item.kind, item.metadata_locale, year)
     if "anidb" in ids and (preferred == "anidb" or "tmdb" not in ids):
         remote = await AniDB(http).fetch(ids["anidb"], item.kind, item.metadata_locale)
         released = remote.fields.get("release_date")
@@ -103,9 +119,10 @@ async def _fetch_remote(
     if "tmdb" not in ids:
         if imdb_lookup is not None:
             ids["tmdb"] = await tmdb.find_imdb(imdb_lookup, item.kind, item.metadata_locale)
+        elif item.kind == "series" and not year and child_files:
+            ids["tmdb"] = await tmdb.identify_by_episodes(item.title, item.metadata_locale, child_files)
         else:
-            match = select_match(await tmdb.search(item.title, item.kind, item.metadata_locale), item.title, year)
-            ids["tmdb"] = match.provider_id
+            ids["tmdb"] = await tmdb.identify(item.title, item.kind, item.metadata_locale, year, duration)
     remote = await tmdb.fetch(ids["tmdb"], item.kind, item.metadata_locale, include_collection=include_collection)
     if library and library.compact_stills and item.kind == "series":
         for season in remote.children:

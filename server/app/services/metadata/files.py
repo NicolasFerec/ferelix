@@ -13,6 +13,7 @@ from PIL import Image, ImageOps
 
 from app.services.image_cache import reuse_image
 
+from .portraits import credit_group, portrait_source
 from .types import LOCKABLE_FIELDS, MetadataProposal, parse_date
 
 _NFO_FIELDS = {
@@ -48,16 +49,20 @@ _LOCK_EXPORT = {
 }
 
 
-def _read_credits(root: ET.Element) -> list[dict[str, str]]:
+def _read_credits(root: ET.Element) -> list[dict[str, Any]]:
     credits = [
-        {"name": node.findtext("name") or "", "role": node.findtext("role") or "", "department": "Acting"}
+        {
+            "name": node.findtext("name") or "",
+            "role": node.findtext("role") or "",
+            "department": "Acting",
+            "portrait": portrait_source(node.findtext("thumb")),
+        }
         for node in root.findall("actor")
         if node.findtext("name")
     ]
-    for tag, role in (("director", "Director"), ("writer", "Writer")):
-        credits.extend(
-            {"name": node.text or "", "role": role, "department": role} for node in root.findall(tag) if node.text
-        )
+    credits.extend(
+        {"name": node.text, "role": "Director", "group": "director"} for node in root.findall("director") if node.text
+    )
     return credits
 
 
@@ -85,6 +90,9 @@ def read_nfo(path: Path, kind: str, locale: str) -> MetadataProposal:  # ruff: i
         raise ValueError("NFO is too large")
     root = parse_xml(path.read_text(encoding="utf-8-sig"))
     result = MetadataProposal(kind)
+    premiered = parse_date(root.findtext("premiered"))
+    year = (root.findtext("year") or "").strip()
+    result.release_year = premiered.year if premiered else int(year) if len(year) == 4 and year.isdecimal() else None
     marker = root.find("ferelix")
     result.internal_export = marker is not None and marker.get("content_hash") == _nfo_signature(root)
     ids: dict[str, str] = {}
@@ -167,12 +175,15 @@ def export_nfo(item: Any, path: Path, artwork: dict[str, str] | None = None) -> 
         ET.SubElement(root, "uniqueid", type=provider).text = str(identifier)
     for credit in getattr(item, "credits", []) or []:
         role = credit.get("role")
-        if role in {"Director", "Writer"}:
-            ET.SubElement(root, role.lower()).text = credit.get("name", "")
-        else:
+        group = credit_group(credit)
+        if group == "director":
+            ET.SubElement(root, "director").text = credit.get("name", "")
+        elif group == "cast":
             actor = ET.SubElement(root, "actor")
             ET.SubElement(actor, "name").text = credit.get("name", "")
             ET.SubElement(actor, "role").text = role or ""
+            if portrait := portrait_source(credit.get("portrait")):
+                ET.SubElement(actor, "thumb").text = portrait
     ET.SubElement(root, "lockdata").text = str(bool(item.locked)).lower()
     ET.SubElement(root, "lockedfields").text = "|".join(
         str(_LOCK_EXPORT.get(name, name)) for name in sorted(item.locked_fields or [])

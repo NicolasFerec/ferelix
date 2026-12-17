@@ -1,14 +1,22 @@
 <script setup lang="ts">
+import { provideSeriesStatuses } from "@/composables/useSeriesStatuses";
+import { newSeed, rowDestination } from "@/composables/useCatalogueFilters";
 import { useCatalogueRefresh } from "@/composables/useActivity";
 import { onMounted, onUnmounted, type Ref, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { type HomepageRow, type ItemCard, items, libraries as libraryApi, type MediaCardInfo, watchlist } from "@/api/client";
+import { type FollowedCard, type HomepageRow, type ItemCard, items, libraries as libraryApi, type MediaCardInfo, watchlist } from "@/api/client";
+import FollowedTitleCard from "@/components/FollowedTitleCard.vue";
+import HorizontalRow from "@/components/HorizontalRow.vue";
+import MediaList from "@/components/MediaList.vue";
 import MediaRow from "../components/MediaRow.vue";
 import MenuBar from "../components/MenuBar.vue";
 
+provideSeriesStatuses();
 const { t } = useI18n();
 
+const recommendationSeed = newSeed();
 const rows: Ref<HomepageRow[]> = ref([]);
+const followed = ref<FollowedCard[]>([]);
 const watchlistItems = ref<MediaCardInfo[]>([]);
 const continueWatchingItems=ref<ItemCard[]>([]);
 const nextUpItems=ref<ItemCard[]>([]);
@@ -42,17 +50,19 @@ async function loadRows(background=false): Promise<void> {
   error.value = "";
 
   try {
-    const [homepageRows, continueItems, savedItems,nextItems] = await Promise.all([
-      libraryApi.getHomepageRows(controller.signal),
+    const [homepageRows, continueItems, savedItems,nextItems,tracked] = await Promise.all([
+      libraryApi.getHomepageRows(controller.signal, recommendationSeed),
       items.resume(24,controller.signal),
       watchlist.list(0, 12,controller.signal).catch(() => []),
       items.nextUp(24,controller.signal),
+      watchlist.followed(0, 12, controller.signal, { availableOnly: true }).catch(() => null),
     ]);
     controller.signal.throwIfAborted();
     loaded=true;
     rows.value = homepageRows;
     continueWatchingItems.value = continueItems;
     watchlistItems.value = savedItems;
+    followed.value = tracked?.titles.filter(title => title.item?.availability === "available") ?? [];
     nextUpItems.value=nextItems;
   } catch (err) {
     if(controller.signal.aborted || background)return;
@@ -91,7 +101,7 @@ onMounted(async () => {
       </div>
 
       <div v-else>
-        <div v-if="rows.length === 0 && continueWatchingItems.length === 0 && watchlistItems.length === 0 && nextUpItems.length===0" class="text-center text-gray-400 py-12">
+        <div v-if="rows.length === 0 && continueWatchingItems.length === 0 && watchlistItems.length === 0 && !followed.length && nextUpItems.length===0" class="text-center text-gray-400 py-12">
           <p>{{ $t('home.noRows') }}</p>
         </div>
         <div v-else>
@@ -101,14 +111,16 @@ onMounted(async () => {
             :items="continueWatchingItems" @changed="loadRows"
           />
           <MediaRow hide-watch-actions v-if="nextUpItems.length" :display-name="$t('items.nextUp')" :items="nextUpItems" @changed="loadRows" />
-          <section v-if="watchlistItems.length" class="relative">
-            <RouterLink to="/watchlist" class="mb-3 inline-block text-sm font-medium text-primary-300 hover:text-primary-200">{{ $t('watchlist.viewAll') }} →</RouterLink>
-            <MediaRow hide-watch-actions :display-name="$t('watchlist.title')" :items="watchlistItems" @changed="loadRows" />
-          </section>
+          <HorizontalRow v-if="watchlistItems.length || followed.length" title-to="/watchlist"
+            :display-name="$t('watchlist.title')" :count="watchlistItems.length + followed.length">
+            <FollowedTitleCard v-for="title in followed" :key="title.kind + title.tmdb_id" :title="title"
+              class="poster-tile" @changed="loadRows()" />
+            <MediaList v-if="watchlistItems.length" horizontal hide-watch-actions :items="watchlistItems" @changed="loadRows()" />
+          </HorizontalRow>
           <MediaRow hide-watch-actions
             v-for="row in rows"
             :key="`${row.playlist_id}-${row.library_id}`"
-            :display-name="getDisplayName(row)"
+            :display-name="getDisplayName(row)" :title-to="rowDestination(row)"
             :items="row.items"
             :source-library-id="row.library_id" @changed="loadRows"
           />

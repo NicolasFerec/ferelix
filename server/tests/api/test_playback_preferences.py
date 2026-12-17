@@ -56,6 +56,7 @@ async def test_preferences_persist_without_changing_active_playback(
         json={
             "preferred_audio_language": " EN ",
             "preferred_subtitle_language": "FR_ca",
+            "prefer_sdh": True,
             "subtitle_mode": "forced",
         },
     )
@@ -64,6 +65,7 @@ async def test_preferences_persist_without_changing_active_playback(
     assert response.json()["preferred_subtitle_language"] == "fr-ca"
     current = (await client.get("/api/v1/users/me", headers=auth_headers)).json()
     assert current["subtitle_mode"] == "forced"
+    assert current["prefer_sdh"] is True
     await db_session.refresh(playback)
     await db_session.refresh(job)
     assert playback.playback_generation == 3
@@ -171,3 +173,50 @@ async def test_file_details_expose_resolved_track_preferences(
     test_user.subtitle_mode = "off"
     await db_session.commit()
     assert (await client.get(endpoint, headers=auth_headers)).json()["default_subtitle_stream_index"] is None
+
+
+async def test_mistagged_english_track_matches_detail_and_playback_without_rescan(
+    client, db_session, test_user, auth_headers, preference_media
+):
+    french, english = preference_media.audio_tracks
+    french.language = english.language = "fre"
+    french.title = "Français VFF AC3 5.1"
+    english.title = "English DTS 5.1"
+    test_user.preferred_audio_language = "en"
+    await db_session.commit()
+    detail = (await client.get(f"/api/v1/media/{preference_media.id}", headers=auth_headers)).json()
+    assert detail["default_audio_stream_index"] == 2
+    tracks = {track["stream_index"]: track for track in detail["audio_tracks"]}
+    assert tracks[1]["effective_language"] == "fr"
+    assert tracks[1]["display_title"] == "VFF AC3 5.1"
+    assert tracks[2]["effective_language"] == "en"
+    assert tracks[2]["language"] == "fre"
+    assert tracks[2]["display_title"] == "DTS 5.1"
+    path = f"/api/v1/playback-info/{preference_media.id}"
+    response = await client.post(path, headers=auth_headers, json=profile_request())
+    source = response.json()["MediaSources"][0]
+    assert source["AudioStreamIndex"] == 2
+    assert next(stream["Language"] for stream in source["MediaStreams"] if stream["Index"] == 2) == "en"
+    explicit = await client.post(path, headers=auth_headers, json=profile_request(AudioStreamIndex=1))
+    assert explicit.json()["MediaSources"][0]["AudioStreamIndex"] == 1
+
+
+async def test_title_forced_and_language_exposed_in_detail_and_playback(
+    client, db_session, test_user, auth_headers, preference_media
+):
+    test_user.preferred_subtitle_language = "fr-ca"
+    test_user.subtitle_mode = "forced"
+    preference_media.subtitle_tracks[1].title = "Français VFQ forced"
+    await db_session.commit()
+    data = (await client.get(f"/api/v1/media/{preference_media.id}", headers=auth_headers)).json()
+    assert data["default_subtitle_stream_index"] == 4
+    track = next(t for t in data["subtitle_tracks"] if t["stream_index"] == 4)
+    assert track["presentation"]["forced"] and track["presentation"]["language"] == "fr-CA"
+    response = await client.post(
+        f"/api/v1/playback-info/{preference_media.id}", headers=auth_headers, json=profile_request()
+    )
+    source = response.json()["MediaSources"][0]
+    assert source["SubtitleStreamIndex"] == 4
+    assert source["SubtitleDeliveryMethod"] == "External"
+    stream = next(s for s in source["MediaStreams"] if s["Index"] == 4)
+    assert stream["Language"] == "fr-CA" and stream["IsForced"]

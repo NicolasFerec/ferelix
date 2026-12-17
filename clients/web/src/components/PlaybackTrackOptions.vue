@@ -12,11 +12,14 @@ import {
   getSubtitleTrackLabel,
   type SubtitleTrackOption,
 } from "@/services/playerUi";
+import { audioFlag, subtitleFlag } from "@/services/trackFlags";
+import { requiresSubtitleTranscode } from "@/services/subtitles";
+import TrackIcon from "./player/TrackIcon.vue";
 import DropdownSelect, { type DropdownOption } from "./DropdownSelect.vue";
 
 const props = defineProps<{ file: MediaFile }>();
 const selection = defineModel<TrackSelection>({ required: true });
-const { t } = useI18n();
+const { t, locale } = useI18n();
 type VideoTrackOption = MediaFile["video_tracks"][number];
 const videoTracks = computed(() => props.file.video_tracks ?? []);
 const audioTracks = computed(() => (props.file.audio_tracks ?? []) as AudioTrackOption[]);
@@ -46,48 +49,24 @@ const audioTrackOptions = computed<DropdownOption[]>(() => [
   ...(!audioTracks.value.length ? [{ value: null, label: t("mediaDetail.track.unknown") }] : []),
   ...audioTracks.value.map((track) => ({
     value: track.stream_index,
-    label: formatAudioTrackLabel(track),
+    flag: audioFlag(track),
+    label: getAudioTrackLabel(track, locale.value, t("mediaDetail.track.audioNumber", { index: track.stream_index })),
   })),
 ]);
 const subtitleTrackOptions = computed<DropdownOption[]>(() => [
   { value: -1, label: t("mediaDetail.track.subtitlesOff") },
   ...subtitleTracks.value.map((track) => ({
     value: track.stream_index,
-    label: getSubtitleTrackLabel(track),
+    flag: subtitleFlag(track),
+    label: getSubtitleTrackLabel(track, locale.value, t),
+    requiresTranscode: requiresSubtitleTranscode(track.codec),
   })),
 ]);
-function formatBitrate(bitrate: number): string {
-  if (bitrate >= 1000000) {
-    return `${(bitrate / 1000000).toFixed(2)} Mbps`;
-  }
-  return `${(bitrate / 1000).toFixed(0)} Kbps`;
-}
-
-function formatTrackBitrate(bitrate?: number | null): string {
-  return bitrate ? formatBitrate(bitrate) : t("mediaDetail.track.unknown");
-}
-
-function formatSampleRate(sampleRate?: number | null): string {
-  if (!sampleRate) return t("mediaDetail.track.unknown");
-  return `${(sampleRate / 1000).toFixed(sampleRate % 1000 === 0 ? 0 : 1)} kHz`;
-}
-
 function formatVideoTrackLabel(track: VideoTrackOption): string {
   return [
     track.width && track.height ? `${track.width}x${track.height}` : null,
     track.codec?.toUpperCase(),
     getVideoRangeLabel(track),
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-function formatAudioTrackLabel(track: AudioTrackOption): string {
-  return [
-    getAudioTrackLabel(track),
-    track.codec?.toUpperCase(),
-    track.bitrate ? formatTrackBitrate(track.bitrate) : null,
-    track.sample_rate ? formatSampleRate(track.sample_rate) : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -126,9 +105,12 @@ function getVideoRangeLabel(track: VideoTrackOption): string | null {
 </script>
 
 <template>
-  <div class="max-w-2xl space-y-2 text-sm">
+  <div class="max-w-2xl space-y-2 text-[0.8125rem] leading-5">
     <label for="video-stream" class="flex items-center gap-3">
-      <span class="w-24 shrink-0 text-gray-400">{{ t("mediaDetail.tracks.video") }}</span>
+      <span class="flex w-24 shrink-0 items-center gap-2 text-gray-400">
+        <TrackIcon kind="video" class="size-4 shrink-0" />
+        {{ t("mediaDetail.tracks.video") }}
+      </span>
       <DropdownSelect
         id="video-stream"
         :model-value="selection.video ?? defaults.video"
@@ -138,7 +120,10 @@ function getVideoRangeLabel(track: VideoTrackOption): string | null {
       />
     </label>
     <label for="audio-stream" class="flex items-center gap-3">
-      <span class="w-24 shrink-0 text-gray-400">{{ t("mediaDetail.tracks.audio") }}</span>
+      <span class="flex w-24 shrink-0 items-center gap-2 text-gray-400">
+        <TrackIcon kind="audio" class="size-4 shrink-0" />
+        {{ t("mediaDetail.tracks.audio") }}
+      </span>
       <DropdownSelect
         id="audio-stream"
         :model-value="selection.audio ?? defaults.audio"
@@ -148,9 +133,10 @@ function getVideoRangeLabel(track: VideoTrackOption): string | null {
       />
     </label>
     <label for="subtitle-stream" class="flex items-center gap-3">
-      <span class="w-24 shrink-0 text-gray-400">{{
-        t("mediaDetail.tracks.subtitles")
-      }}</span>
+      <span class="flex w-24 shrink-0 items-center gap-2 text-gray-400">
+        <TrackIcon kind="subtitle" class="size-4 shrink-0" />
+        {{ t("mediaDetail.tracks.subtitles") }}
+      </span>
       <DropdownSelect
         id="subtitle-stream"
         :model-value="selection.subtitle ?? defaults.subtitle"

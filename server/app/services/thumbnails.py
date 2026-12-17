@@ -2,14 +2,17 @@
 
 import asyncio
 import hashlib
+import io
 import logging
 import os
+import re
 import subprocess
 import tempfile
 from datetime import timedelta
 from itertools import batched
 from pathlib import Path
 
+from PIL import Image, ImageOps
 from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -35,7 +38,7 @@ def thumbnail_cache_dir() -> Path:
     return path
 
 
-def thumbnail_path_for_media(file_path: str | Path) -> Path:
+def thumbnail_path_for_media(file_path: str | Path, portrait: bool = False) -> Path:
     """Return the deterministic thumbnail path for a media file path."""
     path = Path(file_path)
     try:
@@ -43,8 +46,8 @@ def thumbnail_path_for_media(file_path: str | Path) -> Path:
         key = f"{path}:{info.st_size}:{info.st_mtime_ns}"
     except OSError:
         key = str(path)
-    digest = hashlib.sha256(key.encode()).hexdigest()
-    return thumbnail_cache_dir() / f"{digest}.webp"
+    digest = hashlib.sha256(f"{portrait}:{key}".encode()).hexdigest()
+    return thumbnail_cache_dir() / f"v2-{digest}.webp"
 
 
 def screenshot_timestamp(duration: float | None) -> float:
@@ -58,9 +61,40 @@ def screenshot_timestamp(duration: float | None) -> float:
     return min(max(duration * 0.2, 30.0), duration * 0.8)
 
 
+def crop_bars(frame: Image.Image) -> Image.Image:
+    """Only trim balanced dark margins. Leave dark or asymmetric scenes alone."""
+    mask = frame.convert("L").point([0] * 23 + [255] * 233)
+    bounds = mask.getbbox()
+    if not bounds:
+        return frame
+
+    def margin(first: int, last: int, size: int) -> int:
+        if abs(first - last) <= max(2, size // 50) and max(first, last) <= size // 4:
+            return min(first, last) + 1 if min(first, last) else 0
+        return 0
+
+    left, top, right, bottom = bounds
+    x = margin(left, frame.width - right, frame.width)
+    y = margin(top, frame.height - bottom, frame.height)
+    return frame.crop((x, y, frame.width - x, frame.height - y)) if x or y else frame
+
+
+def encode_preview(thumbnail: Image.Image) -> bytes:
+    # Preserve crisp line art and gradients. Film grain can make lossless WebP
+    # disproportionately large, especially for series with no episode stills.
+    lossless = io.BytesIO()
+    thumbnail.save(lossless, format="WEBP", lossless=True, method=4)
+    if lossless.tell() <= 96 * 1024:
+        return lossless.getvalue()
+    compressed = io.BytesIO()
+    thumbnail.save(compressed, format="WEBP", quality=95, method=4)
+    return min(lossless.getvalue(), compressed.getvalue(), key=len)
+
+
 def generate_video_thumbnail(
     file_path: str | Path,
     duration: float | None = None,
+    portrait: bool = False,
     *,
     force: bool = False,
 ) -> str | None:
@@ -73,7 +107,7 @@ def generate_video_thumbnail(
     if not source_path.exists():
         return None
 
-    output_path = thumbnail_path_for_media(source_path)
+    output_path = thumbnail_path_for_media(source_path, portrait)
     if not force and reuse_image(output_path):
         return str(output_path)
 
@@ -104,23 +138,25 @@ def generate_video_thumbnail(
         "-frames:v",
         "1",
         "-vf",
-        "scale=480:270:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=480:270:(ow-iw)/2:(oh-ih)/2,setsar=1",
-        "-pix_fmt",
-        "yuv420p",
+        "scale=w='min(min(1152,648*dar),ih*dar)':h='min(min(648,1152/dar),ih)':flags=lanczos,setsar=1",
         "-c:v",
-        "libwebp",
-        "-quality",
-        "75",
-        "-compression_level",
-        "3",
-        str(temporary_path),
+        "png",
+        "-threads:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "pipe:1",
     ]
 
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=45, check=False)
-        if result.returncode != 0 or temporary_path.stat().st_size == 0:
+        result = subprocess.run(command, capture_output=True, timeout=45, check=False)
+        if result.returncode != 0 or not result.stdout:
             logger.warning("ffmpeg thumbnail extraction failed for %s: %s", source_path, result.stderr)
             return None
+        with Image.open(io.BytesIO(result.stdout)) as frame:
+            size = (288, 432) if portrait else (480, 270)
+            thumbnail = ImageOps.fit(crop_bars(frame.convert("RGB")), size, method=Image.Resampling.LANCZOS)
+            temporary_path.write_bytes(encode_preview(thumbnail))
         temporary_path.chmod(0o644)
         temporary_path.replace(output_path)
         return str(output_path)
@@ -177,9 +213,9 @@ def _eligible():
     )
 
 
-async def _capture(file: MediaFile) -> str | None:
+async def _capture(file: MediaFile, portrait: bool) -> str | None:
     try:
-        return await video_budget.run(generate_video_thumbnail, file.file_path, file.duration)
+        return await video_budget.run(generate_video_thumbnail, file.file_path, file.duration, portrait)
     except OSError:
         logger.exception("Thumbnail cache unavailable")
         return None
@@ -201,28 +237,38 @@ async def thumbnail_for_file(session: AsyncSession, media_id: int) -> Path | Non
         image = artwork_path(art.path)
         if await asyncio.to_thread(image.is_file):
             return image
+    fallback = None
     if file.thumbnail_path and await asyncio.to_thread(Path(file.thumbnail_path).is_file):
-        return Path(file.thumbnail_path)
+        fallback = Path(file.thumbnail_path)
+        if not re.fullmatch(r"[a-f0-9]{64}\.webp", fallback.name):
+            return fallback
     await session.commit()
     task = _inflight.get(media_id)
     if task is None:
         if len(_inflight) >= 64:
-            return None
+            return fallback
         factory = async_sessionmaker(session.bind, expire_on_commit=False)
         task = asyncio.create_task(_capture_and_save(factory, media_id))
         _inflight[media_id] = task
         task.add_done_callback(lambda _: _inflight.pop(media_id, None))
-    return await asyncio.shield(task)
+    return await asyncio.shield(task) or fallback
 
 
 async def _capture_and_save(factory: async_sessionmaker[AsyncSession], media_id: int) -> Path | None:
     async with factory() as session:
-        file = await session.scalar(select(MediaFile).where(MediaFile.id == media_id, _eligible()))
-        if file is None:
+        movie = (
+            select(MediaItemFile.item_id)
+            .join(MediaItem, MediaItem.id == MediaItemFile.item_id)
+            .where(MediaItemFile.media_file_id == MediaFile.id, MediaItem.kind == "movie")
+            .exists()
+        )
+        row = (await session.execute(select(MediaFile, movie).where(MediaFile.id == media_id, _eligible()))).first()
+        if row is None:
             return None
         await session.commit()
+        file, portrait = row
         with activity.track("thumbnail", file_id=media_id):
-            generated = await _capture(file)
+            generated = await _capture(file, portrait)
             # A rescan may have replaced the file during extraction.
             saved = await session.scalar(
                 update(MediaFile)
@@ -234,7 +280,8 @@ async def _capture_and_save(factory: async_sessionmaker[AsyncSession], media_id:
                     _eligible(),
                 )
                 .values(
-                    thumbnail_path=generated, thumbnail_retry_at=None if generated else utcnow() + timedelta(hours=6)
+                    thumbnail_path=generated or file.thumbnail_path,
+                    thumbnail_retry_at=None if generated else utcnow() + timedelta(hours=6),
                 )
                 .returning(MediaFile.id)
                 .execution_options(synchronize_session=False)

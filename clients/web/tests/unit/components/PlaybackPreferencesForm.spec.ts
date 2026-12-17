@@ -19,6 +19,7 @@ it.each(["fr-ca", "zzz", "en-12"])("preserves an existing regional or unfamiliar
     await flushPromises();
     expect(auth.updateCurrentUser).toHaveBeenCalledWith({
         autoplay_next_episode: true,
+        prefer_sdh: false,
         preferred_audio_language: language,
         preferred_subtitle_language: "ja",
         subtitle_mode: "always",
@@ -45,6 +46,7 @@ it("keeps the subtitle language while turning automatic subtitles off", async ()
     await flushPromises();
     expect(auth.updateCurrentUser).toHaveBeenCalledWith({
         autoplay_next_episode: true,
+        prefer_sdh: false,
         preferred_audio_language: null,
         preferred_subtitle_language: "fr",
         subtitle_mode: "off",
@@ -64,5 +66,19 @@ it("persists disabled next-episode autoplay only on submit", async () => {
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(auth.updateCurrentUser).toHaveBeenCalledWith(expect.objectContaining({ autoplay_next_episode: false }));
+    wrapper.unmount();
+});
+
+it("saves a regional subtitle language and accessibility preference together", async () => {
+    const user = { id: 1, subtitle_mode: "always", prefer_sdh: false } as never;
+    vi.mocked(auth.updateCurrentUser).mockResolvedValue(user);
+    const wrapper = mount(PlaybackPreferencesForm, { props: { user } });
+    await wrapper.get("#preferred-subtitle").setValue("fr-ca");
+    await wrapper.get("#prefer-sdh").setValue(true);
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(auth.updateCurrentUser).toHaveBeenCalledWith(
+        expect.objectContaining({ preferred_subtitle_language: "fr-ca", prefer_sdh: true }),
+    );
     wrapper.unmount();
 });

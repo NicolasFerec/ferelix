@@ -10,10 +10,13 @@ from fastapi import HTTPException
 from sqlalchemy import and_, case, func, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from app.models import MediaFile, MediaView, PlaybackSession, PlaybackSessionStatus, Settings
 from app.models.metadata import MediaItem, MediaItemFile, UserItemState
+from app.services.collections import manual_leaves
 from app.services.item_catalogue import require_item as visible_item_or_404
+from app.services.item_catalogue import visible_item_filter
 
 
 def utcnow() -> datetime:
@@ -135,6 +138,14 @@ async def _logical_progress(
 
 async def record_playback_progress(session: AsyncSession, playback: PlaybackSession) -> bool:
     """Persist progress only while the session's manual-state revision is current."""
+    if playback.file_state_revision is None and await session.scalar(
+        select(MediaFile.trailer_for.is_not(None)).where(MediaFile.id == playback.media_file_id)
+    ):
+        return False
+    return await _record_tracked_progress(session, playback)
+
+
+async def _record_tracked_progress(session: AsyncSession, playback: PlaybackSession) -> bool:
     view = await get_or_create_media_view(session, playback.user_id, playback.media_file_id)
     file_revision = playback.file_state_revision
     if file_revision is None:
@@ -244,13 +255,28 @@ async def _clear_item_resumes(
         )
         .exists()
     )
+    # A single physical file can have one resume point for several episodes.
+    # Preserve it if it belongs to a segment outside this edit.
+    other_resume = and_(
+        MediaView.resume_active.is_(True),
+        select(MediaItemFile.item_id)
+        .where(
+            MediaItemFile.media_file_id == MediaView.media_file_id,
+            MediaItemFile.item_id.not_in(item_ids),
+            MediaItemFile.start_seconds <= MediaView.position_seconds,
+            MediaItemFile.end_seconds > MediaView.position_seconds,
+        )
+        .exists(),
+    )
     await session.execute(
         update(MediaView)
         .where(MediaView.user_id == user_id, MediaView.media_file_id.in_(file_ids))
         .values(
             watched=~unseen,
-            position_seconds=0 if reset_position else MediaView.position_seconds,
-            resume_active=False,
+            position_seconds=case((other_resume, MediaView.position_seconds), else_=0)
+            if reset_position
+            else MediaView.position_seconds,
+            resume_active=other_resume,
             completed_at=case((~unseen, now), else_=None),
             state_revision=MediaView.state_revision + 1,
         )
@@ -402,27 +428,41 @@ async def set_file_watch_state(session: AsyncSession, user_id: int, media_file_i
     return view
 
 
-async def bulk_targets(session: AsyncSession, item: MediaItem) -> list[int]:
-    conditions = {
-        "series": MediaItem.series_id == item.id,
-        "season": MediaItem.parent_id == item.id,
-        "collection": MediaItem.collection_id == item.id,
-    }
-    if item.kind not in conditions:
-        return [item.id]
-    today = utcnow().date()
-    return list(
-        await session.scalars(
-            select(MediaItem.id)
-            .where(
-                conditions[item.kind],
-                MediaItem.kind.in_(["movie", "episode"]),
-                MediaItem.metadata_library_id == item.metadata_library_id,
-                or_(MediaItem.release_date.is_(None), MediaItem.release_date <= today),
-            )
-            .order_by(MediaItem.id)
+async def bulk_targets(session: AsyncSession, item: MediaItem | list[MediaItem]) -> list[int]:
+    """Resolve the union in one query, even when selecting a page of series."""
+    roots = item if isinstance(item, list) else [item]
+    targets: set[int] = set()
+    collections = []
+    conditions = []
+    for root in roots:
+        if root.kind == "collection":
+            collections.append(root)
+        elif root.kind in {"series", "season"}:
+            parent = MediaItem.series_id if root.kind == "series" else MediaItem.parent_id
+            conditions.append(and_(parent == root.id, MediaItem.metadata_library_id == root.metadata_library_id))
+        else:
+            targets.add(root.id)
+    if collections:
+        manual = manual_leaves([root.id for root in collections])
+        membership = or_(
+            MediaItem.id.in_(select(manual.c.child_id)),
+            *[
+                and_(MediaItem.collection_id == root.id, MediaItem.metadata_library_id == root.metadata_library_id)
+                for root in collections
+            ],
         )
-    )
+        conditions.append(and_(visible_item_filter(), membership))
+    if conditions:
+        targets.update(
+            await session.scalars(
+                select(MediaItem.id).where(
+                    or_(*conditions),
+                    MediaItem.kind.in_(["movie", "episode"]),
+                    or_(MediaItem.release_date.is_(None), MediaItem.release_date <= utcnow().date()),
+                )
+            )
+        )
+    return sorted(targets)
 
 
 async def apply_file_progress_patch(
@@ -497,26 +537,32 @@ async def apply_file_progress_patch(
 async def bulk_watch_state(
     session: AsyncSession,
     user_id: int,
-    item_id: int,
+    item_id: int | list[int],
     watched: bool,
     *,
     preview: bool = True,
     revision_token: str | None = None,
 ) -> dict:
-    item = await visible_item_or_404(session, item_id)
+    ids = sorted(set(item_id)) if isinstance(item_id, list) else [item_id]
     if not preview:
-        # Lock before taking the snapshot (also obtains SQLite's write lock).
-        # Keep metadata timestamps unchanged: this is a coordination write only.
+        # Acquire the SQLite write lock before reading the snapshot.
         await session.execute(
             update(MediaItem)
-            .where(MediaItem.id == item.id)
-            .values(
-                revision=MediaItem.revision,
-                updated_at=MediaItem.updated_at,
-            )
+            .where(MediaItem.id.in_(ids))
+            .values(revision=MediaItem.revision, updated_at=MediaItem.updated_at)
         )
-        await session.refresh(item)
-    targets = await bulk_targets(session, item)
+    roots = list(
+        await session.scalars(
+            select(MediaItem)
+            .where(MediaItem.id.in_(ids), visible_item_filter())
+            .options(load_only(MediaItem.id, MediaItem.kind, MediaItem.metadata_library_id, MediaItem.revision))
+            .order_by(MediaItem.id)
+            .execution_options(populate_existing=True)
+        )
+    )
+    if not roots or len(roots) != len(ids):
+        raise HTTPException(404, "Media item not found")
+    targets = await bulk_targets(session, roots)
     states = list(
         await session.scalars(
             select(UserItemState).where(UserItemState.user_id == user_id, UserItemState.item_id.in_(targets))
@@ -555,8 +601,7 @@ async def bulk_watch_state(
     )
     snapshot = [
         user_id,
-        item_id,
-        item.revision,
+        [(root.id, root.revision) for root in roots],
         watched,
         [
             (target, states_by_id[target].state_revision, states_by_id[target].watched)

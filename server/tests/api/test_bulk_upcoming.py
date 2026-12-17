@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
-from app.models import Library, MediaFile, MediaItem, MediaItemFile, UserItemState
+from app.models import Library, MediaFile, MediaItem, MediaItemFile, MetadataJob, UserItemState
 from app.services.continuation import next_up_choices
 
 
@@ -149,3 +149,32 @@ async def test_bulk_seen_preserves_announced_episode_for_next_up_when_it_becomes
     choices = await next_up_choices(db_session, test_user.id, now=arrived)
     assert [(choice.item_id, choice.media_file_id) for choice in choices] == [(future.id, file.id)]
     assert await db_session.get(UserItemState, (test_user.id, future.id)) is None
+
+
+@pytest.mark.parametrize("container_kind", ["series", "collection"])
+async def test_selection_deduplicates_and_checks_preview(client, auth_headers, upcoming_catalogue):
+    _, root, _, children = upcoming_catalogue
+    url = "/api/v1/items/selection/watch-state"
+    payload = {"item_ids": [root.id, children[0].id, root.id], "watched": True}
+    preview = (await client.post(url, headers=auth_headers, json=payload)).json()
+    assert preview["count"] == 3
+    payload.update(preview=False, revision_token=preview["revision_token"])
+    other = {**payload, "item_ids": [children[1].id]}
+    assert (await client.post(url, headers=auth_headers, json=other)).status_code == 409
+    assert (await client.post(url, headers=auth_headers, json=payload)).json()["applied"]
+    assert (await client.post(url, headers=auth_headers, json=payload)).status_code == 409
+    assert (await client.post(url, headers=auth_headers, json={"item_ids": [], "watched": True})).status_code == 422
+
+
+@pytest.mark.parametrize("container_kind", ["series"])
+async def test_selection_metadata_is_admin_only_and_covers_descendants(
+    client, db_session, auth_headers, admin_auth_headers, upcoming_catalogue
+):
+    _, root, _, children = upcoming_catalogue
+    url = "/api/v1/dashboard/metadata/selection/refresh"
+    payload = {"item_ids": [root.id, children[0].id, root.id]}
+    assert (await client.post(url, headers=auth_headers, json=payload)).status_code == 403
+    result = await client.post(url, headers=admin_auth_headers, json=payload)
+    assert result.json() == {"skipped": []}
+    jobs = (await db_session.scalars(select(MetadataJob))).all()
+    assert [(job.item_id, job.manual, job.recursive) for job in jobs] == [(root.id, True, True)]

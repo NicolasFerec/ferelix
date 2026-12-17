@@ -87,3 +87,28 @@ Le résultat de continuation expose `ready`, `missing`, `upcoming`, `unknown_ord
 La migration `metadata_catalogue` conserve les anciennes positions et initialise les reprises actives. Les associations certaines récupèrent les statuts vus ; aucun lien n'est inventé pour les fichiers historiques disparus. Le downgrade supprime les nouvelles tables/colonnes : sauvegarder avant de revenir en arrière.
 
 Voir [les mesures et scénarios de validation](reviews/2026-11-07/metadata-viewing.md).
+
+## Bandes-annonces
+
+La fiche propose un seul bouton. Ferelix lit en priorité le premier fichier local dans l’ordre des chemins. Le lecteur habituel gère les pistes et le transcodage. Une bande-annonce ne modifie ni la progression ni le statut de visionnage du film ou de la série.
+
+Voici deux exemples d’organisation des fichiers.
+
+```text
+Films/
+  Matrix (1999)/
+    Matrix (1999).mkv
+    Matrix (1999)-trailer.mp4
+    Trailers/
+      Bande-annonce 2.mp4
+Séries/
+  Exemple/
+    Trailers/
+      Présentation.mp4
+    Saison 01/
+      Exemple S01E01.mkv
+```
+
+Dans un dossier dédié à un seul film, `trailer.mp4` convient aussi. Si plusieurs films partagent le même dossier, utilisez le nom exact du fichier principal sans extension suivi de `-trailer`. Les variantes `.trailer`, `_trailer` et ` trailer` sont reconnues. Relancez le scan après ajout ou suppression de fichiers.
+
+En l’absence de fichier local, le serveur privilégie les bandes-annonces TMDB dans la langue et le pays de la bibliothèque, puis dans la même langue et enfin en anglais. Les teasers viennent après les bandes-annonces. Une actualisation des métadonnées récupère les vidéos disponibles. La fiche de détail expose la liste ordonnée dans `trailers` et le premier choix dans `trailer`. Le client Web contacte l’hébergeur externe uniquement à l’ouverture de la vidéo.

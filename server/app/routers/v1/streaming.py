@@ -28,6 +28,7 @@ from app.models import (
     User,
 )
 from app.models.transcoding import TranscodingJobStatus, TranscodingJobType
+from app.services.catalogue import available_file_filter
 from app.services.continuation import resolve_continuation
 from app.services.media_access import get_playback_media_session, issue_media_token, require_owned_playback_session
 from app.services.playback_session import ClientContext, HlsStartOptions, PlaybackSessionService
@@ -128,6 +129,14 @@ async def create_playback_session(
     if not media_file:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media file not found")
 
+    if media_file.trailer_for is not None:
+        if not media_file.trailer_for or not await session.scalar(
+            select(MediaFile.id).where(MediaFile.id == media_file.id, available_file_filter())
+        ):
+            raise HTTPException(404, "Trailer unavailable")
+        if payload.item_id is not None or payload.continuation_from_item_id is not None:
+            raise HTTPException(422, "Trailers cannot resume a catalogue item")
+
     if payload.continuation_from_item_id is not None:
         following = await resolve_continuation(
             session, user.id, payload.continuation_from_item_id, "next", check_files=True
@@ -153,7 +162,8 @@ async def create_playback_session(
         user_agent=request.headers.get("user-agent"),
     )
     session.add(playback_session)
-    await record_playback_started(session, playback_session, payload.item_id)
+    if media_file.trailer_for is None:
+        await record_playback_started(session, playback_session, payload.item_id)
     await session.commit()
     await session.refresh(playback_session)
     return PlaybackSessionSchema.model_validate(playback_session).model_copy(update={"media_access_token": token})

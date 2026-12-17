@@ -1,20 +1,76 @@
 """Bounded editorial projections; physical playback continues to use file IDs."""
 
 from collections.abc import Sequence
-from datetime import UTC, datetime
-from typing import cast
+from datetime import UTC, datetime, timedelta
+from typing import Literal, cast
 
 from fastapi import HTTPException
-from sqlalchemy import ColumnElement, and_, case, func, or_, select, union_all
+from sqlalchemy import ColumnElement, and_, case, func, or_, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, load_only
 
 from app.models import Artwork, Library, MediaCardSchema, MediaFile, MediaItem, MediaItemFile, MediaView, UserItemState
-from app.models.metadata import Availability, ItemCardSchema, ItemDetailSchema, ItemKind
+from app.models.metadata import (
+    Availability,
+    CollectionMember,
+    ItemCardSchema,
+    ItemDetailSchema,
+    ItemKind,
+    ItemRating,
+    LocalTrailerSchema,
+    SeriesStatus,
+    TrailerSchema,
+)
+from app.models.watchlist import FollowedTitle
 from app.services.catalogue import visible_media_filter, watchlist_membership
+from app.services.catalogue_filters import edition_order, tmdb_score
+from app.services.collections import manual_leaves, memberships
+from app.services.local_trailers import local_trailer_ids
+from app.services.metadata.portraits import detail_credits
+from app.services.metadata.trailers import item_trailers
+
+
+def playable_title_filter(library_id: int | None = None) -> ColumnElement[bool]:
+    """A visible file for the movie itself or at least one episode of a series."""
+    leaf = aliased(MediaItem)
+    playable = (
+        select(func.coalesce(leaf.series_id, leaf.id))
+        .select_from(MediaItemFile)
+        .join(leaf, leaf.id == MediaItemFile.item_id)
+        .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
+        .where(visible_media_filter(library_id))
+    )
+    return MediaItem.id.in_(playable)
 
 
 def visible_item_filter(library_id: int | None = None) -> ColumnElement[bool]:
+    # Collections shared between libraries are discoverable from either library.
+    shared = (
+        select(CollectionMember.collection_id)
+        .join(MediaItem, MediaItem.id == CollectionMember.item_id)
+        .where(_base_visible(library_id))
+        .correlate(None)
+    )
+    return or_(_base_visible(library_id), and_(MediaItem.kind == "collection", MediaItem.id.in_(shared)))
+
+
+def collection_sizes():
+    """Count visible direct members once across provider and manual memberships."""
+    members = union(
+        select(MediaItem.collection_id, MediaItem.id.label("item_id")).where(MediaItem.collection_id.is_not(None)),
+        select(CollectionMember.collection_id, CollectionMember.item_id),
+    ).subquery()
+    return (
+        select(members.c.collection_id, func.count().label("metric"))
+        .select_from(members)
+        .join(MediaItem, MediaItem.id == members.c.item_id)
+        .where(visible_item_filter())
+        .group_by(members.c.collection_id)
+        .subquery()
+    )
+
+
+def _base_visible(library_id: int | None = None) -> ColumnElement[bool]:
     """Metadata ownership never changes the existing nested-directory visibility rules."""
     owner, visible = aliased(Library), aliased(Library)
     prefix = func.rtrim(visible.path, "/").concat("/")
@@ -45,7 +101,15 @@ def visible_item_filter(library_id: int | None = None) -> ColumnElement[bool]:
         )
         .exists()
     )
-    return or_(libraries.exists(), physical)
+    # Older scans may have created standalone catalogue entries for extras.
+    # Preserve their metadata and any other versions while excluding trailer-only entries.
+    legacy_extras = (
+        select(MediaItemFile.item_id)
+        .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
+        .where(MediaFile.trailer_for.is_not(None))
+        .correlate(None)
+    )
+    return or_(and_(libraries.exists(), MediaItem.id.not_in(legacy_extras)), physical)
 
 
 async def require_item(session: AsyncSession, item_id: int) -> MediaItem:
@@ -59,17 +123,67 @@ def artwork_url(artwork: Artwork) -> str:
     return f"/api/v1/items/{artwork.item_id}/images/{artwork.role}?v={artwork.sha256}"
 
 
+CollectionSort = Literal[
+    "count",
+    "count_asc",
+    "latest_added",
+    "latest_added_asc",
+    "latest_release",
+    "latest_release_asc",
+    "progress",
+    "progress_asc",
+]
+
+
+def _container_children(ids: Sequence[int] | None, *, include_upcoming: bool = False):
+    """With no page of container IDs, expand collections only for catalogue ordering."""
+    manual = manual_leaves(ids)
+    columns = (
+        (MediaItem.parent_id, MediaItem.series_id, MediaItem.collection_id)
+        if ids is not None
+        else (MediaItem.collection_id,)
+    )
+    children = union(
+        *[
+            select(column.label("container_id"), MediaItem.id.label("child_id")).where(
+                column.in_(ids) if ids is not None else column.is_not(None),
+                MediaItem.kind.in_(("movie", "episode")),
+            )
+            for column in columns
+        ],
+        select(manual.c.container_id, manual.c.child_id),
+    ).subquery()
+    query = (
+        select(children.c.container_id, children.c.child_id, MediaItem.release_date, MediaItem.first_available_at)
+        .join(MediaItem, MediaItem.id == children.c.child_id)
+        .where(_base_visible())
+    )
+    if not include_upcoming:
+        query = query.where(or_(MediaItem.release_date.is_(None), MediaItem.release_date <= datetime.now(UTC).date()))
+    return query.subquery()
+
+
+def collection_metric(sort: CollectionSort, user_id: int):
+    if sort in ("count", "count_asc"):
+        return collection_sizes()
+    added = sort in ("latest_added", "latest_added_asc")
+    children = _container_children(None, include_upcoming=added)
+    if sort in ("progress", "progress_asc"):
+        query = select(
+            children.c.container_id.label("collection_id"),
+            func.avg(case((UserItemState.watched.is_(True), 1), else_=0)).label("metric"),
+        ).outerjoin(UserItemState, and_(UserItemState.item_id == children.c.child_id, UserItemState.user_id == user_id))
+    else:
+        query = select(
+            children.c.container_id.label("collection_id"),
+            func.max(children.c.first_available_at if added else children.c.release_date).label("metric"),
+        )
+    return query.group_by(children.c.container_id).subquery()
+
+
 async def _container_states(session: AsyncSession, user_id: int, ids: Sequence[int]) -> dict[int, tuple[int, int, int]]:
     """Aggregate seen state in SQL without loading every episode's metadata."""
-    today = datetime.now(UTC).date()
-    children = union_all(*[
-        select(column.label("container_id"), MediaItem.id.label("child_id")).where(
-            column.in_(ids),
-            MediaItem.kind.in_(("movie", "episode")),
-            or_(MediaItem.release_date.is_(None), MediaItem.release_date <= today),
-        )
-        for column in (MediaItem.parent_id, MediaItem.series_id, MediaItem.collection_id)
-    ]).subquery()
+    children = _container_children(ids)
     rows = await session.execute(
         select(
             children.c.container_id,
@@ -88,7 +202,7 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
         return []
     rows = list(
         await session.execute(
-            select(MediaItem, MediaItem.provider_data["year"].as_integer())
+            select(MediaItem, MediaItem.provider_data["year"].as_integer(), tmdb_score())
             .where(MediaItem.id.in_(item_ids), visible_item_filter())
             .options(
                 load_only(
@@ -109,6 +223,7 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
         )
     )
     items = [row[0] for row in rows]
+    scores = {row[0].id: row.tmdb_score for row in rows}
     discovered_years = {row[0].id: row[1] for row in rows}
     if not items:
         return []
@@ -140,11 +255,7 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
             .row_number()
             .over(
                 partition_by=MediaItemFile.item_id,
-                order_by=(
-                    MediaView.resume_active.desc().nullslast(),
-                    MediaView.last_viewed_at.desc().nullslast(),
-                    MediaFile.id,
-                ),
+                order_by=edition_order(),
             )
             .label("rank"),
         )
@@ -181,6 +292,18 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
             .distinct()
         )
         available_containers = {id_ for row in available_rows for id_ in row if id_ is not None}
+        collection_ids = [item.id for item in items if item.kind == "collection"]
+        if collection_ids:
+            manual = manual_leaves(collection_ids)
+            available_containers.update(
+                await session.scalars(
+                    select(manual.c.container_id)
+                    .join(MediaItemFile, MediaItemFile.item_id == manual.c.child_id)
+                    .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
+                    .where(visible_media_filter())
+                    .distinct()
+                )
+            )
     cards: dict[int, ItemCardSchema] = {}
     today = datetime.now(UTC).date()
     for item in items:
@@ -225,6 +348,7 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
             elif duration and duration > 0:
                 progress = 100 * position / duration
         cards[item.id] = ItemCardSchema(
+            tmdb_score=scores[item.id],
             id=item.id,
             kind=cast("ItemKind", item.kind),
             title=item.title,
@@ -242,6 +366,7 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
             availability=availability,
             playable_file_id=file.file_id if file else None,
             watched=(total > 0 and total == seen) if item.id in aggregate else bool(state and state.watched),
+            watched_episode_count=seen if item.kind in ("series", "season") else 0,
             state_revision=revision if item.id in aggregate else (state.state_revision if state else 0),
             position_seconds=position if active else ((file.start_seconds or 0) if file else 0),
             duration_seconds=duration,
@@ -251,6 +376,32 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
             metadata_status=item.metadata_status,
         )
     return [cards[id_] for id_ in item_ids if id_ in cards]
+
+
+def item_age_rating(item: MediaItem) -> str | None:
+    """Never infer a jurisdiction from a language or show another title's rating."""
+    ratings = (item.provider_data or {}).get(f"{item.kind}_ratings") or {}
+    tmdb_id = (item.provider_ids or {}).get("tmdb")
+    if item.kind not in ("movie", "series") or not tmdb_id or ratings.get("tmdb") != tmdb_id:
+        return None
+    region = item.metadata_locale.partition("-")[2]
+    return ratings.get("countries", {}).get(region)
+
+
+def current_series_status(status: str | None, air_dates: Sequence[str]) -> SeriesStatus | None:
+    # Re-evaluate the seven-day window on read, even between metadata refreshes.
+    if status == "returning":
+        today = datetime.now(UTC).date()
+        start, end = today.isoformat(), (today + timedelta(days=7)).isoformat()
+        if any(start <= day < end for day in air_dates):
+            return "airing"
+    return cast("SeriesStatus | None", status)
+
+
+def stored_series_status(status: dict | None, tmdb: str | None) -> SeriesStatus | None:
+    if not status or not tmdb or status.get("tmdb") != tmdb:
+        return None
+    return current_series_status(status.get("value"), status.get("air_dates", []))
 
 
 async def get_item_detail(session: AsyncSession, user_id: int, item_id: int) -> ItemDetailSchema:
@@ -278,26 +429,68 @@ async def get_item_detail(session: AsyncSession, user_id: int, item_id: int) -> 
         .order_by((Artwork.item_id == item_id).desc())
         .limit(1)
     )
+    credits = detail_credits(item.id, item.credits)
+    if (
+        item.kind in ("episode", "season")
+        and item.series_id
+        and not item.locked
+        and "credits" not in item.locked_fields
+    ):
+        # Keep the regular cast on the series, not duplicated on every episode.
+        regular = await session.scalar(
+            select(MediaItem.credits).where(MediaItem.id == item.series_id, visible_item_filter())
+        )
+        if regular:
+            credits = detail_credits(item.series_id, regular) + credits
+    score = (item.provider_data or {}).get("tmdb_score", {})
+    if not score.get("tmdb") or score["tmdb"] != item.provider_ids.get("tmdb"):
+        score = {}
+    trailers: list[LocalTrailerSchema | TrailerSchema] = [
+        LocalTrailerSchema(media_file_id=file_id) for file_id in await local_trailer_ids(session, item, file_ids)
+    ]
+    trailers.extend(item_trailers(item))
+    rating = await session.get(ItemRating, (user_id, item.id))
+    series_status = (
+        stored_series_status((item.provider_data or {}).get("series_status"), item.provider_ids.get("tmdb"))
+        if item.kind == "series"
+        else None
+    )
+    tmdb = str(item.provider_ids.get("tmdb") or "")
+    followed = None
+    if item.kind in ("movie", "series") and tmdb.isdecimal() and len(tmdb) <= 18:
+        followed = await session.get(FollowedTitle, (user_id, item.kind, int(tmdb)))
     return ItemDetailSchema(
+        followed_tmdb_id=followed.tmdb_id if followed else None,
+        series_status=series_status,
+        my_rating=rating.stars if rating else None,
+        association_detached=bool((item.provider_data or {}).get("detached")),
+        collections=await memberships(session, item, visible=visible_item_filter()),
+        trailer=trailers[0] if trailers else None,
+        trailers=trailers,
+        tmdb_vote_count=score.get("vote_count"),
         **cards[0].model_dump(),
+        age_rating=item_age_rating(item),
         overview=item.overview,
         tagline=item.tagline,
         metadata_locale=item.metadata_locale,
         aliases=item.aliases,
         genres=item.genres,
         keywords=item.keywords,
-        credits=item.credits,
+        credits=credits,
         provider_ids=item.provider_ids,
         backdrop_url=artwork_url(backdrop) if backdrop else None,
         file_ids=file_ids,
         multi_episode_file=multi,
         order_confirmed=item.order_confirmed,
         in_watchlist=bool(
-            cards[0].playable_file_id
-            and await session.scalar(
-                select(watchlist_membership(user_id))
-                .select_from(MediaFile)
-                .where(MediaFile.id == cards[0].playable_file_id)
+            followed
+            or (
+                cards[0].playable_file_id
+                and await session.scalar(
+                    select(watchlist_membership(user_id))
+                    .select_from(MediaFile)
+                    .where(MediaFile.id == cards[0].playable_file_id)
+                )
             )
         ),
     )
@@ -335,7 +528,10 @@ async def enrich_file_cards[Card: MediaCardSchema](
             func.coalesce(still.role, fallback.role, own_art.role),
             func.coalesce(still.sha256, fallback.sha256, own_art.sha256),
             MediaFile.thumbnail_path,
+            MediaItem.metadata_status,
+            tmdb_score(),
         )
+        .select_from(MediaItemFile)
         .join(MediaItem, MediaItem.id == MediaItemFile.item_id)
         .outerjoin(UserItemState, and_(UserItemState.item_id == MediaItem.id, UserItemState.user_id == user_id))
         .outerjoin(own_art, and_(own_art.item_id == MediaItem.id, own_art.role == "poster"))
@@ -353,7 +549,9 @@ async def enrich_file_cards[Card: MediaCardSchema](
     for card in cards:
         row = linked.get(card.id)
         if row:
-            _, item_id, title, released, year, watched, revision, kind, role, digest, thumbnail = row
+            _, item_id, title, released, year, watched, revision, kind, role, digest, thumbnail, status, score = row
+            card.tmdb_score = score
+            card.metadata_status = status
             card.item_kind = kind
             card.item_id, card.title, card.year = item_id, title, released.year if released else year
             card.watched = bool(watched)

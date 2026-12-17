@@ -1,6 +1,6 @@
 """A user's explicitly saved media, independent from watch progress."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel
 from sqlalchemy import DateTime, ForeignKey, UniqueConstraint, func
@@ -22,3 +22,16 @@ class WatchlistEntry(Base):
 class WatchlistState(BaseModel):
     media_file_id: int
     in_watchlist: bool
+
+
+class FollowedTitle(Base):
+    __tablename__ = "followed_title"
+    user_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), primary_key=True)
+    kind: Mapped[str] = mapped_column(primary_key=True)
+    tmdb_id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str]
+    year: Mapped[int | None]
+    release_date: Mapped[date | None]
+    poster: Mapped[str | None]
+    seen: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

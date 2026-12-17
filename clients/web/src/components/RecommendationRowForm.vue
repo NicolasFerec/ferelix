@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch, useId } from "vue";
+import { computed, onMounted, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import type { CatalogueFilters as Filters, LibrarySort, RecommendationRowCreate } from "@/api/client";
 import { libraries as libraryApi, recommendationRows as rowApi } from "@/api/client";
+import CatalogueSort from "@/components/CatalogueSort.vue";
+import CatalogueFilters from "./CatalogueFilters.vue";
 import ModalDialog from "./ModalDialog.vue";
 
 const modalFormId = useId();
@@ -26,7 +29,10 @@ const loading = ref(false);
 const error = ref("");
 const filterCriteriaError = ref("");
 
-const form = ref({
+type RowForm = RecommendationRowCreate & {
+  filter_criteria: { catalogue?: Filters; sort?: LibrarySort; limit?: number };
+};
+const form = ref<RowForm>({
   library_id: null,
   name: "",
   filter_criteria: {
@@ -49,6 +55,7 @@ const filterCriteriaJson = computed({
   set(value) {
     try {
       const parsed = JSON.parse(value);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
       form.value.filter_criteria = parsed;
       filterCriteriaError.value = "";
     } catch (e) {
@@ -57,11 +64,11 @@ const filterCriteriaJson = computed({
   },
 });
 
+const selectedLibrary = computed(() => libraries.value.find((lib) => lib.id === form.value.library_id));
 const previewDisplayName = computed(() => {
   if (!form.value.name) return "";
 
-  const selectedLibrary = libraries.value.find((lib) => lib.id === form.value.library_id);
-  const libraryName = selectedLibrary?.name || "Library Name";
+  const libraryName = selectedLibrary.value?.name || "Library Name";
 
   // If name contains %LIBRARY_NAME%, replace it; otherwise use name as-is
   // Also support backward compatibility with {library_name}
@@ -98,7 +105,7 @@ function initializeForm() {
     form.value = {
       library_id: props.row.library_id,
       name: props.row.name,
-      filter_criteria: props.row.filter_criteria,
+      filter_criteria: JSON.parse(JSON.stringify(props.row.filter_criteria)),
       visible_on_homepage: props.row.visible_on_homepage,
       visible_on_recommend: props.row.visible_on_recommend,
     };
@@ -106,13 +113,9 @@ function initializeForm() {
     form.value = {
       library_id: props.libraryId || null,
       name: "",
-      filter_criteria: {
-        order_by: "scanned_at",
-        order: "DESC",
-        limit: 20,
-      },
+      filter_criteria: { catalogue: {}, sort: "added", limit: 24 },
       visible_on_homepage: false,
-      visible_on_recommend: false,
+      visible_on_recommend: true,
     };
   }
 }
@@ -162,8 +165,8 @@ async function handleSubmit() {
 }
 
 onMounted(async () => {
-  await loadLibraries();
   initializeForm();
+  await loadLibraries();
 });
 </script>
 
@@ -211,8 +214,16 @@ onMounted(async () => {
           </p>
         </div>
 
-        <!-- Filter Criteria -->
-        <div>
+        <div v-if="form.filter_criteria.catalogue" class="space-y-4">
+          <p class="text-sm text-muted">{{ $t('filters.dynamic') }}</p>
+          <CatalogueFilters v-if="selectedLibrary" v-model="form.filter_criteria.catalogue"
+            :library-id="form.library_id" :kind="selectedLibrary.library_type === 'movie' ? 'movie' : 'series'" />
+          <CatalogueSort v-model="form.filter_criteria.sort" />
+          <label class="block text-sm">{{ $t('filters.limit') }}
+            <input v-model.number="form.filter_criteria.limit" class="field-input mt-1" type="number" min="1" max="100" required />
+          </label>
+        </div>
+        <div v-else>
           <label for="row-filterCriteria" class="field-label mb-2">
             {{ $t('recommendationRows.filterCriteria') }} <span class="text-red-400">*</span>
           </label>
@@ -288,7 +299,7 @@ onMounted(async () => {
       <button
         type="submit"
         :form="modalFormId"
-        :disabled="loading || !!filterCriteriaError"
+        :disabled="loading || !!filterCriteriaError || (form.filter_criteria.catalogue && (!form.name.trim() || (!form.visible_on_homepage && !form.visible_on_recommend)))"
         class="button-primary"
       >
         {{ loading ? $t('common.loading') : $t('common.save') }}

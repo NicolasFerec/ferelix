@@ -541,13 +541,14 @@ it.each(["hls", "direct"])("offers Play after %s autoplay is denied and retries 
         vi.mocked(media.getPlaybackInfo).mockResolvedValue({
             MediaSources: [{ PlayMethod: "DirectPlay", DirectStreamUrl: "/direct" }],
         } as never);
-    vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(
-        new DOMException("User gesture required", "NotAllowedError"),
-    );
+    const denied = new DOMException("User gesture required", "NotAllowedError");
+    const warning = vi.spyOn(console, "warn").mockImplementationOnce(() => {});
+    vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(denied);
     const player = await openPlayer();
     if (method === "hls") hlsPlayers.at(-1)?.listeners.get("buffer")?.();
     else await player.find("video").trigger("canplay");
     await flushPromises();
+    expect(warning).toHaveBeenCalledWith("Autoplay blocked:", denied);
     const controls = player.findComponent(PlayerControls);
     expect(controls.props("isPlaying")).toBe(false);
     controls.vm.$emit("toggle-play");

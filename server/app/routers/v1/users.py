@@ -126,6 +126,8 @@ async def update_current_user(
     for field in ("preferred_audio_language", "preferred_subtitle_language"):
         if field in user_update.model_fields_set:
             setattr(current_user, field, getattr(user_update, field))
+    if user_update.prefer_sdh is not None:
+        current_user.prefer_sdh = user_update.prefer_sdh
     if user_update.subtitle_mode is not None:
         current_user.subtitle_mode = user_update.subtitle_mode
     if user_update.autoplay_next_episode is not None:

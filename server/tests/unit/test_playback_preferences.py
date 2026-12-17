@@ -47,7 +47,7 @@ def test_language_aliases_choose_compatible_nondefault_audio_without_wrong_nativ
         ("forced", "fr", 4),
         ("forced", "de", 4),
         ("forced", "en", 6),
-        ("always", "fr", 4),
+        ("always", "fr", 5),
         ("always", "en", 3),
         ("always", "de", 3),
     ],
@@ -107,3 +107,91 @@ def test_text_subtitles_keep_direct_play_and_have_a_scoped_media_endpoint(tracks
     assert plan.PlayMethod == PlayMethod.DIRECT_PLAY
     assert plan.SubtitleDeliveryMethod == "External"
     assert plan.SubtitleUrl == f"/api/v1/subtitle/{tracks.id}/3"
+
+
+@pytest.mark.parametrize(
+    ("title", "tag", "expected"),
+    [
+        ("English / Français", "fra", "fr"),
+        ("English Patient", "deu", "de"),
+        ("Commentary in English", "fra", "fr"),
+        ("English DTS 5.1", "fre", "en"),
+        ("[Japanese] AAC 2.0", "und", "ja"),
+        ("Français VFF AC3 5.1", "eng", "fr"),
+        ("Deutsch Dolby Digital", None, "de"),
+        ("Español 5.1", "fra", "es"),
+        ("VO", "fr-CA", "fr"),
+        ("DTS 5.1", "und", None),
+    ],
+)
+def test_audio_language_prefers_only_clear_title_hints(title, tag, expected):
+    assert AudioTrack(language=tag, title=title).effective_language == expected
+
+
+def test_wrong_default_language_tag_does_not_win_over_true_match(tracks):
+    tracks.audio_tracks[0].title = "Français VFF"
+    tracks.audio_tracks[1].title = "English DTS 5.1"
+    assert resolve_playback_tracks(tracks, User(preferred_audio_language="eng"))[0] == 2
+    assert resolve_playback_tracks(tracks, User(preferred_audio_language="fr"))[0] == 1
+    assert resolve_playback_tracks(tracks, User())[0] == 1
+
+
+@pytest.mark.parametrize(
+    ("title", "tag", "language", "forced", "full", "sdh", "commentary"),
+    [
+        ("forced ca", "fre", "fr-CA", True, False, False, False),
+        ("full vff", "fre", "fr-FR", False, True, False, False),
+        ("ENG Full PGS", "fre", "en", False, True, False, False),
+        ("FR Forcés", "und", "fr", True, False, False, False),
+        ("FR-CA SDH", "eng", "fr-CA", False, False, True, False),
+        ("English HI", "eng", "en", False, False, True, False),
+        ("English CC", "eng", "en", False, False, True, False),
+        ("English Commentary", "eng", "en", False, False, False, True),
+        ("Non-forced", "eng", "en", False, False, False, False),
+        ("English / Français", "deu", "de", False, False, False, False),
+        ("Full + forced", "eng", "en", False, True, False, False),
+    ],
+)
+def test_subtitle_detection(title, tag, language, forced, full, sdh, commentary):
+    info = SubtitleTrack(title=title, language=tag).presentation
+    assert (info.language, info.forced, info.full, info.sdh, info.commentary) == (
+        language,
+        forced,
+        full,
+        sdh,
+        commentary,
+    )
+
+
+@pytest.mark.parametrize(
+    ("mode", "language", "expected"),
+    [
+        ("forced", "fr-ca", 4),
+        ("always", "fr-ca", 5),
+        ("forced", "fr-fr", 6),
+        ("always", "fr-fr", 7),
+    ],
+)
+def test_region_and_forced_without_container_flag(tracks, mode, language, expected):
+    tracks.subtitle_tracks = [
+        SubtitleTrack(stream_index=i, title=name, language="fre", codec="subrip", is_default=i == 6)
+        for i, name in enumerate(["forced ca", "full ca", "forced vff", "full vff"], 4)
+    ]
+    user = User(preferred_subtitle_language=language, subtitle_mode=mode)
+    assert resolve_playback_tracks(tracks, user)[1] == expected
+    assert resolve_playback_tracks(tracks, user, subtitle_stream_index=4)[1] == 4
+
+
+def test_accessibility_and_text_delivery_order(tracks):
+    tracks.subtitle_tracks = [
+        SubtitleTrack(stream_index=3, codec="subrip", language="fre", commentary=True, is_default=True),
+        SubtitleTrack(stream_index=4, codec="subrip", language="fre", hearing_impaired=True),
+        SubtitleTrack(stream_index=5, codec="hdmv_pgs_subtitle", language="fre", is_default=True),
+        SubtitleTrack(stream_index=6, codec="subrip", language="fre"),
+    ]
+    user = User(preferred_subtitle_language="fr", subtitle_mode="always")
+    assert resolve_playback_tracks(tracks, user)[1] == 6
+    tracks.subtitle_tracks.pop()
+    assert resolve_playback_tracks(tracks, user)[1] == 5
+    user.prefer_sdh = True
+    assert resolve_playback_tracks(tracks, user)[1] == 4

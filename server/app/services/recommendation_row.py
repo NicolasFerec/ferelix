@@ -6,6 +6,7 @@ from sqlalchemy import Select
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.models import MediaFile
+from app.services.catalogue_filters import CatalogueRow
 from app.services.library_paths import library_file_filter
 
 # Whitelist of allowed fields for ordering and filtering
@@ -174,6 +175,7 @@ def apply_filter_criteria[*Ts](
     query = query.where(
         library_file_filter(library_path),
         MediaFile.deleted_at.is_(None),
+        MediaFile.trailer_for.is_(None),
     )
 
     # Apply where clauses if present
@@ -210,6 +212,10 @@ def validate_filter_criteria(filter_criteria: dict[str, Any]) -> None:
     Raises:
         ValueError: If filter criteria is invalid
     """
+    if "catalogue" in filter_criteria:
+        CatalogueRow.model_validate(filter_criteria)
+        return
+
     # Validate order_by if present
     if "order_by" in filter_criteria:
         validate_order_by(filter_criteria["order_by"])

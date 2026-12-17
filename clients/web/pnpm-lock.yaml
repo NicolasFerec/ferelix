@@ -192,6 +192,9 @@ importers:
 
   .:
     dependencies:
+      flag-icons:
+        specifier: 7.8.0
+        version: 7.8.0
       hls.js:
         specifier: ^1.7.5
         version: 1.7.5
@@ -1206,6 +1209,9 @@ packages:
     peerDependenciesMeta:
       picomatch:
         optional: true
+
+  flag-icons@7.8.0:
+    resolution: {integrity: sha512-L0rpufvED300v7VkecumqIHAy9/tSKOzOIkg1QLkuhx+lZ2hCvmZwxAzdPO6pug4bXpYp0Eo0sWU/ztEk/CYhw==}
 
   for-each@0.3.5:
     resolution: {integrity: sha512-dKx12eRCVIzqCxFGplyFKJMPvLEWgmNtUrpTiJIR5u97zEhRG8ySrtboPHZXx7daLxQVrl643cTzbab2tkQjxg==}
@@ -3098,6 +3104,8 @@ snapshots:
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
       picomatch: 4.0.7
+
+  flag-icons@7.8.0: {}
 
   for-each@0.3.5:
     dependencies:

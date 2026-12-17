@@ -177,7 +177,7 @@ it("recreates the player on bfcache restore and cancels a prior next-episode cou
     oldPlayer.vm.$emit("restore", state);
     await flushPromises();
     const restored = view.getComponent(CustomVideoPlayer);
-    expect(restored.vm).not.toBe(oldPlayer.vm);
+    expect(restored.vm === oldPlayer.vm).toBe(false);
     expect(restored.props("restoreState")).toEqual(state);
     await vi.advanceTimersByTimeAsync(15000);
     expect(router.currentRoute.value.params.id).toBe("1");

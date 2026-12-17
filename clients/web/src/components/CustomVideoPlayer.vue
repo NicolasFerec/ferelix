@@ -58,6 +58,7 @@ onMounted(async () => {
   // Add click outside handler to close menus
   document.addEventListener('click', closeAllMenus);
 
+  handleFullscreenChange();
   setupFullscreenListeners();
   setupKeyboardShortcuts();
 

@@ -1670,6 +1670,212 @@ export interface paths {
         patch: operations["update_settings_api_v1_dashboard_settings_patch"];
         trace?: never;
     };
+    "/api/v1/profile/ratings/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rate Item */
+        put: operations["rate_item_api_v1_profile_ratings__item_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profile/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Activity */
+        get: operations["activity_api_v1_profile_activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profile/tastes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tastes */
+        get: operations["get_tastes_api_v1_profile_tastes_get"];
+        /** Save Tastes */
+        put: operations["save_tastes_api_v1_profile_tastes_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profile/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Tastes */
+        get: operations["search_tastes_api_v1_profile_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discovery Search */
+        get: operations["discovery_search_api_v1_discovery_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Person */
+        get: operations["person_api_v1_people__person_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/series-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discovery Series Status */
+        get: operations["discovery_series_status_api_v1_discovery_series_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/{kind}/{tmdb_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discovery Detail */
+        get: operations["discovery_detail_api_v1_discovery__kind___tmdb_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/followed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Followed */
+        get: operations["list_followed_api_v1_users_me_followed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/followed/{kind}/{tmdb_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Followed */
+        put: operations["save_followed_api_v1_users_me_followed__kind___tmdb_id__put"];
+        post?: never;
+        /** Remove Followed */
+        delete: operations["remove_followed_api_v1_users_me_followed__kind___tmdb_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/followed/{kind}/{tmdb_id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Seen Followed */
+        put: operations["seen_followed_api_v1_users_me_followed__kind___tmdb_id__seen_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/watchlist-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Watchlist Page */
+        get: operations["get_watchlist_page_api_v1_users_me_watchlist_page_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/resume": {
         parameters: {
             query?: never;
@@ -1738,6 +1944,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/selection/watch-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Selection Watch State */
+        post: operations["post_selection_watch_state_api_v1_items_selection_watch_state_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{item_id}/continuation": {
         parameters: {
             query?: never;
@@ -1747,6 +1970,60 @@ export interface paths {
         };
         /** Get Continuation */
         get: operations["get_continuation_api_v1_items__item_id__continuation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/genres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Library Genres */
+        get: operations["library_genres_api_v1_items_genres_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/filter-values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Library Filter Values
+         * @description Search the current local catalogue only, independent of external providers.
+         */
+        get: operations["library_filter_values_api_v1_items_filter_values_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/alphabet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Library Alphabet */
+        get: operations["library_alphabet_api_v1_items_alphabet_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1823,6 +2100,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{item_id}/portraits/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Item Portrait */
+        get: operations["item_portrait_api_v1_items__item_id__portraits__key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/metadata/providers": {
         parameters: {
             query?: never;
@@ -1849,6 +2143,23 @@ export interface paths {
         };
         /** Search */
         get: operations["search_api_v1_dashboard_metadata_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/metadata/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview */
+        get: operations["preview_api_v1_dashboard_metadata_preview_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1892,6 +2203,91 @@ export interface paths {
         patch: operations["edit_metadata_api_v1_dashboard_metadata_items__item_id__patch"];
         trace?: never;
     };
+    "/api/v1/dashboard/metadata/collection-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Suggest Collections */
+        get: operations["suggest_collections_api_v1_dashboard_metadata_collection_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/metadata/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Suggest Metadata */
+        get: operations["suggest_metadata_api_v1_dashboard_metadata_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/metadata/items/{item_id}/artwork-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Artwork Options */
+        get: operations["get_artwork_options_api_v1_dashboard_metadata_items__item_id__artwork_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/metadata/items/{item_id}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Edit With Files */
+        post: operations["edit_with_files_api_v1_dashboard_metadata_items__item_id__edit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/metadata/items/{item_id}/detach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Detach */
+        post: operations["detach_api_v1_dashboard_metadata_items__item_id__detach_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/metadata/items/{item_id}/identify": {
         parameters: {
             query?: never;
@@ -1903,6 +2299,26 @@ export interface paths {
         put?: never;
         /** Identify */
         post: operations["identify_api_v1_dashboard_metadata_items__item_id__identify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/metadata/selection/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Selection
+         * @description Queue manual refreshes in one transaction. A series already covers its seasons and episodes.
+         */
+        post: operations["refresh_selection_api_v1_dashboard_metadata_selection_refresh_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2081,6 +2497,11 @@ export interface components {
             file_ids: number[];
             /** Revision */
             revision: number;
+            /**
+             * Manual Revision
+             * @default 0
+             */
+            manual_revision: number;
         };
         /**
          * AdminSetupRequest
@@ -2097,11 +2518,29 @@ export interface components {
              */
             language: string;
         };
+        /** ArtworkOption */
+        ArtworkOption: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "poster" | "backdrop";
+            /** Path */
+            path: string;
+            /** Preview Url */
+            preview_url: string;
+            /** Language */
+            language: string | null;
+        };
         /**
          * AudioTrackSchema
-         * @description Schema for AudioTrack API responses.
+         * @description Raw container tags plus resolved audio metadata for playback clients.
          */
         AudioTrackSchema: {
+            /** Effective Language */
+            effective_language?: string | null;
+            /** Display Title */
+            display_title?: string | null;
             /** Id */
             id: number;
             /** Media File Id */
@@ -2122,6 +2561,15 @@ export interface components {
             is_default: boolean;
             /** Sample Rate */
             sample_rate?: number | null;
+        };
+        /** Body_edit_with_files_api_v1_dashboard_metadata_items__item_id__edit_post */
+        Body_edit_with_files_api_v1_dashboard_metadata_items__item_id__edit_post: {
+            /** Payload */
+            payload: string;
+            /** Poster */
+            poster?: string | null;
+            /** Backdrop */
+            backdrop?: string | null;
         };
         /** Body_upload_current_user_profile_image_api_v1_users_me_profile_image_put */
         Body_upload_current_user_profile_image_api_v1_users_me_profile_image_put: {
@@ -2170,6 +2618,74 @@ export interface components {
             /** Applied */
             applied: boolean;
         };
+        /** CatalogueFilters */
+        CatalogueFilters: {
+            /**
+             * Available Titles
+             * @default false
+             */
+            available_titles: boolean;
+            /** Advanced */
+            advanced?: components["schemas"]["CatalogueGroup"] | null;
+            /** Genres */
+            genres?: string[];
+            /** Year From */
+            year_from?: number | null;
+            /** Year To */
+            year_to?: number | null;
+            /** Watched */
+            watched?: boolean | null;
+            /** Preset */
+            preset?: ("duplicates" | "unmatched") | null;
+            /** Director */
+            director?: string | null;
+            /** Actor */
+            actor?: string | null;
+            /** Min Score */
+            min_score?: number | null;
+        };
+        /** CatalogueGroup */
+        CatalogueGroup: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "and" | "or";
+            /** Rules */
+            rules: components["schemas"]["CatalogueRule"][];
+        };
+        /** CatalogueRow */
+        CatalogueRow: {
+            catalogue: components["schemas"]["CatalogueFilters"];
+            /**
+             * Sort
+             * @default title
+             * @enum {string}
+             */
+            sort: "random" | "title" | "title_desc" | "added" | "added_asc" | "release" | "release_asc" | "bitrate" | "bitrate_asc" | "resolution" | "resolution_asc" | "duration" | "duration_asc" | "score" | "score_asc";
+            /**
+             * Limit
+             * @default 24
+             */
+            limit: number;
+        };
+        /** CatalogueRule */
+        CatalogueRule: {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "title" | "original_title" | "sort_title" | "overview" | "genre" | "director" | "actor" | "studio" | "country" | "collection" | "year" | "decade" | "added_year" | "release_date" | "added_date" | "score" | "rating" | "watched" | "unmatched" | "duplicates";
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "contains" | "excludes" | "eq" | "ne" | "starts" | "ends" | "lt" | "lte" | "gt" | "gte";
+            /** Value */
+            value?: string | number | boolean | null;
+            /** Other */
+            other?: ("title" | "original_title" | "sort_title" | "overview" | "genre" | "director" | "actor" | "studio" | "country" | "collection" | "year" | "decade" | "added_year" | "release_date" | "added_date" | "score" | "rating" | "watched" | "unmatched" | "duplicates") | null;
+        };
         /**
          * CodecProfile
          * @description Profile defining codec constraints and limitations.
@@ -2184,6 +2700,13 @@ export interface components {
              * @default []
              */
             Conditions: components["schemas"]["DeviceProfileCondition"][];
+        };
+        /** CollectionRef */
+        CollectionRef: {
+            /** Id */
+            id?: number | null;
+            /** Title */
+            title: string;
         };
         /** ContinuationResponse */
         ContinuationResponse: {
@@ -2201,6 +2724,8 @@ export interface components {
              */
             position_seconds: number;
         };
+        /** @enum {string} */
+        CreditGroup: "cast" | "crew";
         /**
          * DeviceProfile
          * @description Complete device profile describing client capabilities.
@@ -2285,6 +2810,21 @@ export interface components {
             /** Symlink Target */
             symlink_target?: string | null;
         };
+        /** DiscoveryResults */
+        DiscoveryResults: {
+            /** Results */
+            results?: (components["schemas"]["SearchTitle"] | components["schemas"]["SearchPerson"])[];
+            /**
+             * Has More
+             * @default false
+             */
+            has_more: boolean;
+            /**
+             * Offline
+             * @default false
+             */
+            offline: boolean;
+        };
         /** EpisodeAssociationRequest */
         EpisodeAssociationRequest: {
             /** Expected Revision */
@@ -2298,6 +2838,32 @@ export interface components {
         EpisodeAssociationResponse: {
             /** Item Id */
             item_id: number;
+        };
+        /** FollowedCard */
+        FollowedCard: {
+            kind: components["schemas"]["RemoteKind"];
+            /** Tmdb Id */
+            tmdb_id: number;
+            /** Title */
+            title: string;
+            /** Year */
+            year: number | null;
+            /** Poster */
+            poster: string | null;
+            /** Item Id */
+            item_id: number | null;
+            item?: components["schemas"]["ItemCardSchema"] | null;
+            /** New Arrival */
+            new_arrival: boolean;
+        };
+        /** FollowedPage */
+        FollowedPage: {
+            /** Titles */
+            titles: components["schemas"]["FollowedCard"][];
+            /** Arrivals */
+            arrivals: number;
+            /** Has More */
+            has_more: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2384,7 +2950,10 @@ export interface components {
             /** Display Name */
             display_name: string;
             /** Items */
-            items: components["schemas"]["MediaCardSchema"][];
+            items: (components["schemas"]["MediaCardSchema"] | components["schemas"]["ItemCardSchema"])[];
+            browse?: components["schemas"]["CatalogueRow"] | null;
+            /** Shuffle Seed */
+            shuffle_seed?: number | null;
         };
         /** IdentifyRequest */
         IdentifyRequest: {
@@ -2410,6 +2979,10 @@ export interface components {
          * @description Bounded projection used by catalogue, search and viewing rows.
          */
         ItemCardSchema: {
+            /** Sort Value */
+            sort_value?: number | string | null;
+            /** Tmdb Score */
+            tmdb_score?: number | null;
             /** Id */
             id: number;
             /**
@@ -2449,6 +3022,11 @@ export interface components {
              * @default false
              */
             watched: boolean;
+            /**
+             * Watched Episode Count
+             * @default 0
+             */
+            watched_episode_count: number;
             /**
              * State Revision
              * @default 0
@@ -2484,6 +3062,10 @@ export interface components {
         };
         /** ItemDetailSchema */
         ItemDetailSchema: {
+            /** Sort Value */
+            sort_value?: number | string | null;
+            /** Tmdb Score */
+            tmdb_score?: number | null;
             /** Id */
             id: number;
             /**
@@ -2524,6 +3106,11 @@ export interface components {
              */
             watched: boolean;
             /**
+             * Watched Episode Count
+             * @default 0
+             */
+            watched_episode_count: number;
+            /**
              * State Revision
              * @default 0
              */
@@ -2555,6 +3142,26 @@ export interface components {
              * @default pending
              */
             metadata_status: string;
+            /** Followed Tmdb Id */
+            followed_tmdb_id?: number | null;
+            series_status?: components["schemas"]["SeriesStatus"] | null;
+            /** My Rating */
+            my_rating?: number | null;
+            /**
+             * Association Detached
+             * @default false
+             */
+            association_detached: boolean;
+            /** Collections */
+            collections?: components["schemas"]["CollectionRef"][];
+            /** Trailer */
+            trailer?: components["schemas"]["LocalTrailerSchema"] | components["schemas"]["TrailerSchema"] | null;
+            /** Trailers */
+            trailers?: (components["schemas"]["LocalTrailerSchema"] | components["schemas"]["TrailerSchema"])[];
+            /** Age Rating */
+            age_rating?: string | null;
+            /** Tmdb Vote Count */
+            tmdb_vote_count?: number | null;
             /**
              * In Watchlist
              * @default false
@@ -2789,6 +3396,11 @@ export interface components {
             /** Metadata Export Nfo */
             metadata_export_nfo?: boolean | null;
         };
+        /** LocalTrailerSchema */
+        LocalTrailerSchema: {
+            /** Media File Id */
+            media_file_id: number;
+        };
         /**
          * LogLineSchema
          * @description One server log line exposed to admins.
@@ -2876,18 +3488,28 @@ export interface components {
             overview: string;
             /** Poster Url */
             poster_url?: string | null;
+            /** Directors */
+            directors?: string[];
+            /** Creators */
+            creators?: string[];
+            /** Runtime */
+            runtime?: number | null;
         };
         /**
          * MediaCardSchema
          * @description Catalogue projection; tracks and server diagnostics belong to media details.
          */
         MediaCardSchema: {
+            /** Tmdb Score */
+            tmdb_score?: number | null;
             /** Id */
             id: number;
             /** Item Id */
             item_id?: number | null;
             /** Item Kind */
             item_kind?: string | null;
+            /** Metadata Status */
+            metadata_status?: string | null;
             /** Title */
             title?: string | null;
             /** Year */
@@ -2937,12 +3559,16 @@ export interface components {
          * @description Schema for MediaFile API responses.
          */
         MediaFileSchema: {
+            /** Tmdb Score */
+            tmdb_score?: number | null;
             /** Id */
             id: number;
             /** Item Id */
             item_id?: number | null;
             /** Item Kind */
             item_kind?: string | null;
+            /** Metadata Status */
+            metadata_status?: string | null;
             /** Title */
             title?: string | null;
             /** Year */
@@ -3087,10 +3713,21 @@ export interface components {
         };
         /** MetadataItemSchema */
         MetadataItemSchema: {
+            /** Collections */
+            collections?: components["schemas"]["CollectionRef"][];
             /** Id */
             id: number;
             /** Metadata Library Id */
             metadata_library_id: number | null;
+            /**
+             * Anime Profile
+             * @default false
+             */
+            anime_profile: boolean;
+            /** Search Title */
+            search_title?: string | null;
+            /** Search Year */
+            search_year?: number | null;
             /**
              * Kind
              * @enum {string}
@@ -3194,6 +3831,12 @@ export interface components {
         };
         /** MetadataPatch */
         MetadataPatch: {
+            /** Collections */
+            collections?: components["schemas"]["CollectionRef"][] | null;
+            /** Artwork */
+            artwork?: {
+                [key: string]: string;
+            };
             /** Expected Revision */
             expected_revision: number;
             /** Changes */
@@ -3205,6 +3848,32 @@ export interface components {
             /** Locked */
             locked?: boolean | null;
         };
+        /** PersonDetail */
+        PersonDetail: {
+            /** Name */
+            name: string;
+            /** Known For Department */
+            known_for_department?: string | null;
+            gender?: components["schemas"]["PersonGender"] | null;
+            /** Biography */
+            biography?: string | null;
+            /** Birthday */
+            birthday?: string | null;
+            /** Deathday */
+            deathday?: string | null;
+            /** Birthplace */
+            birthplace?: string | null;
+            /** Portrait */
+            portrait?: string | null;
+            /** Available */
+            available: components["schemas"]["ItemCardSchema"][];
+            /** Works */
+            works: components["schemas"]["Work"][];
+            /** Offline */
+            offline: boolean;
+        };
+        /** @enum {string} */
+        PersonGender: "female" | "male" | "nonbinary";
         /**
          * PlayMethod
          * @description Playback methods supported by the client.
@@ -3427,6 +4096,29 @@ export interface components {
             /** Metadata Dir */
             metadata_dir: string;
         };
+        /** RatingInput */
+        RatingInput: {
+            /** Stars */
+            stars: number | null;
+        };
+        /** ReaderActivity */
+        ReaderActivity: {
+            item: components["schemas"]["ItemCardSchema"];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "rating" | "partial" | "watched";
+            /**
+             * Date
+             * Format: date-time
+             */
+            date: string;
+            /** Stars */
+            stars?: number | null;
+            /** Series Title */
+            series_title?: string | null;
+        };
         /**
          * RecommendationRowCreate
          * @description Schema for creating a recommendation row.
@@ -3514,12 +4206,62 @@ export interface components {
             /** Visible On Recommend */
             visible_on_recommend?: boolean | null;
         };
+        /** RemoteDetail */
+        RemoteDetail: {
+            /** Release Date */
+            release_date?: string | null;
+            series_status?: components["schemas"]["SeriesStatus"] | null;
+            /**
+             * In Watchlist
+             * @default false
+             */
+            in_watchlist: boolean;
+            kind: components["schemas"]["RemoteKind"];
+            /** Title */
+            title: string;
+            /** Metadata Locale */
+            metadata_locale: string;
+            /** Year */
+            year: number | null;
+            /** Duration Seconds */
+            duration_seconds: number | null;
+            /** Tagline */
+            tagline: string | null;
+            /** Overview */
+            overview: string | null;
+            /** Genres */
+            genres: {
+                [key: string]: unknown;
+            }[];
+            /** Credits */
+            credits: {
+                [key: string]: unknown;
+            }[];
+            /** Age Rating */
+            age_rating: string | null;
+            /** Tmdb Score */
+            tmdb_score: number | null;
+            /** Tmdb Vote Count */
+            tmdb_vote_count: number | null;
+            /** Poster Url */
+            poster_url: string | null;
+            /** Backdrop Url */
+            backdrop_url: string | null;
+            trailer: components["schemas"]["TrailerSchema"] | null;
+        };
+        /** @enum {string} */
+        RemoteKind: "movie" | "series";
         /** RestoreRequest */
         RestoreRequest: {
             /** Expected Revision */
             expected_revision: number;
             /** Fields */
             fields: string[];
+        };
+        /** RevisionRequest */
+        RevisionRequest: {
+            /** Expected Revision */
+            expected_revision: number;
         };
         /** RunningTask */
         RunningTask: {
@@ -3536,6 +4278,76 @@ export interface components {
             /** Total */
             total: number | null;
         };
+        /** SavedCard */
+        SavedCard: {
+            /**
+             * Added At
+             * Format: date-time
+             */
+            added_at: string;
+            /** Release Date */
+            release_date: string | null;
+            /** Card */
+            card: components["schemas"]["MediaCardSchema"] | components["schemas"]["FollowedCard"];
+        };
+        /** SearchPerson */
+        SearchPerson: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "person";
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Portrait */
+            portrait: string | null;
+        };
+        /** SearchTitle */
+        SearchTitle: {
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "movie" | "series";
+            /** Title */
+            title: string;
+            /** Year */
+            year: number | null;
+            /** Poster */
+            poster: string | null;
+            /** Tmdb Score */
+            tmdb_score: number | null;
+        };
+        /** SelectionRefreshRequest */
+        SelectionRefreshRequest: {
+            /** Item Ids */
+            item_ids: number[];
+        };
+        /** SelectionRefreshResponse */
+        SelectionRefreshResponse: {
+            /** Skipped */
+            skipped: number[];
+        };
+        /** SelectionWatchRequest */
+        SelectionWatchRequest: {
+            /** Watched */
+            watched: boolean;
+            /**
+             * Preview
+             * @default true
+             */
+            preview: boolean;
+            /** Revision Token */
+            revision_token?: string | null;
+            /** Item Ids */
+            item_ids: number[];
+        };
+        /** @enum {string} */
+        SeriesStatus: "returning" | "airing" | "planned" | "production" | "ended" | "canceled" | "pilot";
         /**
          * SettingsSchema
          * @description Schema for Settings API responses.
@@ -3716,6 +4528,21 @@ export interface components {
              */
             is_hardware: boolean;
         };
+        /** SubtitleInfo */
+        SubtitleInfo: {
+            /** Language */
+            language: string | null;
+            /** Forced */
+            forced: boolean;
+            /** Full */
+            full: boolean;
+            /** Sdh */
+            sdh: boolean;
+            /** Commentary */
+            commentary: boolean;
+            /** Extra */
+            extra: string | null;
+        };
         /**
          * SubtitleMode
          * @description Initial subtitle selection; explicit playback choices always take priority.
@@ -3749,10 +4576,41 @@ export interface components {
             language?: string | null;
             /** Title */
             title?: string | null;
+            presentation?: components["schemas"]["SubtitleInfo"] | null;
             /** Is Forced */
             is_forced: boolean;
             /** Is Default */
             is_default: boolean;
+        };
+        /** TasteList */
+        TasteList: {
+            /** Revision */
+            revision: number;
+            /** Titles */
+            titles: components["schemas"]["TasteTitle"][];
+        };
+        /** TasteTitle */
+        TasteTitle: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Year */
+            year?: number | null;
+            /** Poster */
+            poster?: string | null;
+        };
+        /** TitleSearch */
+        TitleSearch: {
+            /**
+             * Has More
+             * @default false
+             */
+            has_more: boolean;
+            /** Titles */
+            titles: components["schemas"]["TasteTitle"][];
+            /** Offline */
+            offline: boolean;
         };
         /**
          * TokenResponse
@@ -3769,6 +4627,29 @@ export interface components {
              */
             token_type: string;
             user: components["schemas"]["UserSchema"];
+        };
+        /** TrailerSchema */
+        TrailerSchema: {
+            /**
+             * Kind
+             * @default Trailer
+             * @enum {string}
+             */
+            kind: "Trailer" | "Teaser";
+            /** Site */
+            site: string;
+            /** Language */
+            language?: string | null;
+            /**
+             * Url
+             * @description Public HTTPS link to open with a compatible app or browser.
+             */
+            url: string;
+            /**
+             * Embed Url
+             * @description Optional web player URL, never a direct media stream.
+             */
+            embed_url?: string | null;
         };
         /**
          * TranscodeReason
@@ -3995,6 +4876,11 @@ export interface components {
             preferred_audio_language?: string | null;
             /** Preferred Subtitle Language */
             preferred_subtitle_language?: string | null;
+            /**
+             * Prefer Sdh
+             * @default false
+             */
+            prefer_sdh: boolean;
             /** @default off */
             subtitle_mode: components["schemas"]["SubtitleMode"];
             /**
@@ -4034,6 +4920,8 @@ export interface components {
             preferred_audio_language?: string | null;
             /** Preferred Subtitle Language */
             preferred_subtitle_language?: string | null;
+            /** Prefer Sdh */
+            prefer_sdh?: boolean | null;
             subtitle_mode?: components["schemas"]["SubtitleMode"] | null;
         };
         /** ValidationError */
@@ -4121,12 +5009,48 @@ export interface components {
             /** Expected Revision */
             expected_revision?: number | null;
         };
+        /** WatchlistPage */
+        WatchlistPage: {
+            /** Available */
+            available: components["schemas"]["SavedCard"][];
+            /** Unavailable */
+            unavailable: components["schemas"]["SavedCard"][];
+            /** Has More */
+            has_more: boolean;
+        };
         /** WatchlistState */
         WatchlistState: {
             /** Media File Id */
             media_file_id: number;
             /** In Watchlist */
             in_watchlist: boolean;
+        };
+        /** Work */
+        Work: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Year */
+            year?: number | null;
+            /** Poster */
+            poster?: string | null;
+            series_status?: components["schemas"]["SeriesStatus"] | null;
+            /**
+             * Available Only
+             * @default false
+             */
+            available_only: boolean;
+            /** Tmdb Score */
+            tmdb_score?: number | null;
+            /** Credits */
+            credits?: {
+                [key: string]: string[];
+            };
+            /** Roles */
+            roles?: string[];
+            /** Item Id */
+            item_id?: number | null;
         };
         /**
          * RefreshRequest
@@ -4989,6 +5913,7 @@ export interface operations {
     get_homepage_rows_api_v1_homepage_rows_get: {
         parameters: {
             query?: {
+                seed?: number | null;
                 api_key?: string | null;
             };
             header?: never;
@@ -5020,6 +5945,7 @@ export interface operations {
     get_library_rows_api_v1_libraries__library_id__rows_get: {
         parameters: {
             query?: {
+                seed?: number | null;
                 api_key?: string | null;
             };
             header?: never;
@@ -6815,6 +7741,485 @@ export interface operations {
             };
         };
     };
+    rate_item_api_v1_profile_ratings__item_id__put: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RatingInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingInput"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    activity_api_v1_profile_activity_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReaderActivity"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tastes_api_v1_profile_tastes_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasteList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_tastes_api_v1_profile_tastes_put: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TasteList"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasteList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_tastes_api_v1_profile_search_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                language?: string;
+                page?: number;
+                kind?: "all" | "movie" | "series";
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleSearch"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discovery_search_api_v1_discovery_search_get: {
+        parameters: {
+            query: {
+                q: string;
+                language?: string;
+                page?: number;
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoveryResults"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    person_api_v1_people__person_id__get: {
+        parameters: {
+            query?: {
+                language?: string;
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discovery_series_status_api_v1_discovery_series_status_get: {
+        parameters: {
+            query: {
+                ids: number[];
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: components["schemas"]["SeriesStatus"];
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discovery_detail_api_v1_discovery__kind___tmdb_id__get: {
+        parameters: {
+            query?: {
+                language?: string;
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                kind: "movie" | "series";
+                tmdb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_followed_api_v1_users_me_followed_get: {
+        parameters: {
+            query?: {
+                skip?: number;
+                limit?: number;
+                available_only?: boolean;
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowedPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_followed_api_v1_users_me_followed__kind___tmdb_id__put: {
+        parameters: {
+            query?: {
+                language?: string;
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                kind: "movie" | "series";
+                tmdb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": boolean;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_followed_api_v1_users_me_followed__kind___tmdb_id__delete: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                kind: "movie" | "series";
+                tmdb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": boolean;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    seen_followed_api_v1_users_me_followed__kind___tmdb_id__seen_put: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                kind: "movie" | "series";
+                tmdb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_watchlist_page_api_v1_users_me_watchlist_page_get: {
+        parameters: {
+            query?: {
+                sort?: "added" | "added_asc" | "release" | "release_asc" | "title" | "title_desc";
+                skip?: number;
+                limit?: number;
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_resume_items_api_v1_items_resume_get: {
         parameters: {
             query?: {
@@ -6953,6 +8358,41 @@ export interface operations {
             };
         };
     };
+    post_selection_watch_state_api_v1_items_selection_watch_state_post: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectionWatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkWatchStateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_continuation_api_v1_items__item_id__continuation_get: {
         parameters: {
             query?: {
@@ -6987,14 +8427,143 @@ export interface operations {
             };
         };
     };
+    library_genres_api_v1_items_genres_get: {
+        parameters: {
+            query: {
+                library_id: number;
+                kind: "movie" | "series";
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    library_filter_values_api_v1_items_filter_values_get: {
+        parameters: {
+            query: {
+                library_id: number;
+                kind: "movie" | "series";
+                field: "genre" | "year" | "decade" | "director" | "actor";
+                q?: string;
+                skip?: number;
+                limit?: number;
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    library_alphabet_api_v1_items_alphabet_get: {
+        parameters: {
+            query: {
+                available_titles?: boolean;
+                advanced?: string | components["schemas"]["CatalogueGroup"] | null;
+                genres?: string[];
+                year_from?: number | null;
+                year_to?: number | null;
+                watched?: boolean | null;
+                preset?: ("duplicates" | "unmatched") | null;
+                director?: string | null;
+                actor?: string | null;
+                min_score?: number | null;
+                row_id?: number | null;
+                library_id: number;
+                kind: "movie" | "series" | "collection";
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_items_api_v1_items_get: {
         parameters: {
             query?: {
+                available_titles?: boolean;
+                advanced?: string | components["schemas"]["CatalogueGroup"] | null;
+                genres?: string[];
+                year_from?: number | null;
+                year_to?: number | null;
+                watched?: boolean | null;
+                preset?: ("duplicates" | "unmatched") | null;
+                director?: string | null;
+                actor?: string | null;
+                min_score?: number | null;
+                row_id?: number | null;
                 library_id?: number | null;
                 kind?: ("movie" | "series" | "season" | "episode" | "collection") | null;
                 parent_id?: number | null;
                 collection_id?: number | null;
                 q?: string | null;
+                seed?: number;
+                sort?: ("random" | "title" | "title_desc" | "added" | "added_asc" | "release" | "release_asc" | "bitrate" | "bitrate_asc" | "resolution" | "resolution_asc" | "duration" | "duration_asc" | "score" | "score_asc") | ("count" | "count_asc" | "latest_added" | "latest_added_asc" | "latest_release" | "latest_release_asc" | "progress" | "progress_asc") | ("row" | "row_reverse") | null;
                 skip?: number;
                 limit?: number;
                 api_key?: string | null;
@@ -7125,6 +8694,40 @@ export interface operations {
             };
         };
     };
+    item_portrait_api_v1_items__item_id__portraits__key__get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                item_id: number;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     providers_api_v1_dashboard_metadata_providers_get: {
         parameters: {
             query?: {
@@ -7160,7 +8763,8 @@ export interface operations {
         parameters: {
             query: {
                 q: string;
-                kind?: "movie" | "series";
+                year?: number | null;
+                kind?: "movie" | "series" | "collection";
                 locale?: string;
                 provider?: "tmdb" | "anidb";
                 api_key?: string | null;
@@ -7178,6 +8782,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MatchCandidate"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_v1_dashboard_metadata_preview_get: {
+        parameters: {
+            query: {
+                kind: "movie" | "series" | "collection";
+                provider: "tmdb" | "anidb" | "imdb";
+                provider_id: string;
+                locale?: string;
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchCandidate"];
                 };
             };
             /** @description Validation Error */
@@ -7295,6 +8934,178 @@ export interface operations {
             };
         };
     };
+    suggest_collections_api_v1_dashboard_metadata_collection_suggestions_get: {
+        parameters: {
+            query: {
+                q: string;
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionRef"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggest_metadata_api_v1_dashboard_metadata_suggestions_get: {
+        parameters: {
+            query: {
+                field: "genres" | "keywords" | "studios" | "countries" | "aliases" | "directors" | "cast" | "title" | "original_title" | "sort_title" | "tagline" | "overview" | "original_language";
+                q: string;
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_artwork_options_api_v1_dashboard_metadata_items__item_id__artwork_options_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkOption"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_with_files_api_v1_dashboard_metadata_items__item_id__edit_post: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_edit_with_files_api_v1_dashboard_metadata_items__item_id__edit_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataItemSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detach_api_v1_dashboard_metadata_items__item_id__detach_post: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataItemSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     identify_api_v1_dashboard_metadata_items__item_id__identify_post: {
         parameters: {
             query?: {
@@ -7319,6 +9130,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MetadataJobSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_selection_api_v1_dashboard_metadata_selection_refresh_post: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectionRefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionRefreshResponse"];
                 };
             };
             /** @description Validation Error */

@@ -24,18 +24,22 @@ from app.models import (
     User,
     WatchlistState,
 )
+from app.models.metadata import ItemCardSchema
 from app.models.playback import (
     PlaybackInfoRequest,
     PlaybackInfoResponse,
     PlayMethod,
 )
 from app.services.catalogue import (
+    browse_spec,
     media_card,
     media_card_query,
     recommendation_cards,
+    row_seeds,
     visible_media_filter,
     watchlist_membership,
 )
+from app.services.catalogue_filters import CatalogueRow
 from app.services.item_catalogue import enrich_file_cards
 from app.services.library_paths import library_file_filter
 from app.services.media_access import require_owned_playback_session
@@ -123,7 +127,9 @@ class HomepageRow(BaseModel):
     library_name: str
     name: str
     display_name: str
-    items: list[MediaCardSchema]
+    items: list[MediaCardSchema | ItemCardSchema]
+    browse: CatalogueRow | None = None
+    shuffle_seed: int | None = None
 
 
 # Library endpoints (authenticated users - enabled libraries only)
@@ -344,13 +350,14 @@ async def get_media_file(
             detail="Media file not found",
         )
 
-    view = await get_user_media_view(session, user.id, media_id)
+    view = await get_user_media_view(session, user.id, media_id) if media_file.trailer_for is None else None
     schema = media_file_with_user_view(media_file, view)
     schema.in_watchlist = bool(media_result and media_result[1])
     video = select_video_track(media_file)
     schema.default_video_stream_index = video.stream_index if video else None
     schema.default_audio_stream_index, schema.default_subtitle_stream_index = resolve_playback_tracks(media_file, user)
-    await enrich_file_cards(session, user.id, [schema])
+    if media_file.trailer_for is None:
+        await enrich_file_cards(session, user.id, [schema])
     return schema
 
 
@@ -411,6 +418,7 @@ async def get_media_thumbnail(
 async def get_homepage_rows(
     user: Annotated[User, Depends(get_current_active_user)],
     session: Annotated[AsyncSession, Depends(get_session)],
+    seed: Annotated[int | None, Query(ge=0, le=4294967295)] = None,
 ) -> list[HomepageRow]:
     """Get all visible rows for homepage.
 
@@ -432,7 +440,8 @@ async def get_homepage_rows(
     )
 
     row_libraries = [(row, library) for row, library in result.all()]
-    cards = await recommendation_cards(session, user.id, row_libraries)
+    seeds = row_seeds(row_libraries, user.id, seed)
+    cards = await recommendation_cards(session, user.id, row_libraries, seeds)
     rows = []
 
     for recommendation_row, library in row_libraries:
@@ -448,6 +457,7 @@ async def get_homepage_rows(
 
         rows.append({
             "playlist_id": recommendation_row.id,
+            "browse": browse_spec(recommendation_row),
             "library_id": library.id,
             "library_name": library.name,
             "name": recommendation_row.name,
@@ -474,6 +484,8 @@ async def get_homepage_rows(
         final_rows.append(
             HomepageRow(
                 playlist_id=row["playlist_id"],
+                browse=row["browse"],
+                shuffle_seed=seeds.get(row["playlist_id"]),
                 library_id=row["library_id"],
                 library_name=row["library_name"],
                 name=row["name"],
@@ -491,6 +503,7 @@ async def get_library_rows(
     library_id: int,
     user: Annotated[User, Depends(get_current_active_user)],
     session: Annotated[AsyncSession, Depends(get_session)],
+    seed: Annotated[int | None, Query(ge=0, le=4294967295)] = None,
 ) -> list[HomepageRow]:
     """Get rows for a specific library (for Library View "Recommended" tab).
 
@@ -530,7 +543,8 @@ async def get_library_rows(
     )
 
     row_libraries = [(row, library) for row in result.scalars().all()]
-    cards = await recommendation_cards(session, user.id, row_libraries)
+    seeds = row_seeds(row_libraries, user.id, seed)
+    cards = await recommendation_cards(session, user.id, row_libraries, seeds)
     rows = []
 
     for recommendation_row, _library in row_libraries:
@@ -547,11 +561,13 @@ async def get_library_rows(
         rows.append(
             HomepageRow(
                 playlist_id=recommendation_row.id,
+                browse=browse_spec(recommendation_row),
+                shuffle_seed=seeds.get(recommendation_row.id),
                 library_id=library.id,
                 library_name=library.name,
                 name=recommendation_row.name,
                 display_name=display_name,
-                items=cards[recommendation_row.id],
+                items=list(cards[recommendation_row.id]),
             )
         )
 
@@ -560,7 +576,7 @@ async def get_library_rows(
 
 async def require_media_file(session: AsyncSession, media_id: int) -> MediaFile:
     media_file = await session.get(MediaFile, media_id)
-    if not media_file or media_file.deleted_at is not None:
+    if not media_file or media_file.deleted_at is not None or media_file.trailer_for is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media file not found")
     return media_file
 

@@ -9,12 +9,15 @@ import re
 import unicodedata
 from datetime import UTC, datetime, timedelta
 from itertools import batched
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
 from .credentials import tmdb_token
 from .files import parse_xml
 from .http import CachedHTTP, download
+from .portraits import portrait_source
+from .trailers import select_trailers
 from .types import (
     IdentificationRequired,
     MatchCandidate,
@@ -29,18 +32,35 @@ def normalized_title(value: str) -> str:
     return re.sub(r"[^\w]+", " ", unicodedata.normalize("NFKC", value).casefold()).strip()
 
 
-def select_match(candidates: list[MatchCandidate], title: str, year: int | None) -> MatchCandidate:
-    """Auto-identification requires an exact title and a corroborating year."""
-    matches = [
+def _exact_titles(candidates: list[MatchCandidate], title: str) -> list[MatchCandidate]:
+    key = normalized_title(title)
+    return [
         candidate
         for candidate in candidates
-        if year is not None
-        and candidate.year == year
-        and normalized_title(title) in {normalized_title(candidate.title), normalized_title(candidate.original_title)}
+        if key and key in {normalized_title(candidate.title), normalized_title(candidate.original_title)}
     ]
+
+
+def select_match(candidates: list[MatchCandidate], title: str, year: int | None) -> MatchCandidate:
+    """Auto-identification requires an exact title and a corroborating year."""
+    matches = [row for row in _exact_titles(candidates, title) if year and row.year == year]
     if len(matches) != 1:
         raise IdentificationRequired("Choose the matching work; automatic identification is ambiguous")
     return matches[0]
+
+
+_DETAILS = "translations,credits,keywords,alternative_titles,external_ids,videos"
+_MOVIE_DETAILS = _DETAILS + ",release_dates"
+_SERIES_DETAILS = _DETAILS + ",content_ratings"
+
+
+def _detail_params(kind: str, locale: str) -> dict[str, str]:
+    language = locale.partition("-")[0]
+    return {
+        "language": locale,
+        "append_to_response": _MOVIE_DETAILS if kind == "movie" else _SERIES_DETAILS,
+        "include_video_language": "en" if language == "en" else f"{language},en",
+    }
 
 
 class TMDB:
@@ -62,12 +82,18 @@ class TMDB:
             raise ProviderUnavailable("TMDB returned an invalid response")
         return result
 
-    async def search(self, query: str, kind: str, locale: str) -> list[MatchCandidate]:
-        endpoint = "movie" if kind == "movie" else "tv"
-        data = await self.get(f"search/{endpoint}", query=query, language=locale, include_adult="false")
+    async def search(self, query: str, kind: str, locale: str, *, year: int | None = None) -> list[MatchCandidate]:
+        endpoint = "tv" if kind == "series" else kind
+        filters: dict[str, Any] = (
+            {("primary_release_year" if kind == "movie" else "first_air_date_year"): year}
+            if year and kind != "collection"
+            else {}
+        )
+        data = await self.get(f"search/{endpoint}", query=query, language=locale, include_adult="false", **filters)
         results = []
         for row in data.get("results", [])[:20]:
             released = parse_date(row.get("release_date") or row.get("first_air_date"))
+            runtime = row.get("runtime")
             results.append(
                 MatchCandidate(
                     "tmdb",
@@ -78,9 +104,115 @@ class TMDB:
                     released.year if released else None,
                     row.get("overview", ""),
                     image_url(row.get("poster_path"), size="w342"),
+                    runtime=runtime if kind == "movie" and type(runtime) is int and runtime > 0 else None,
                 )
             )
         return results
+
+    async def identify_by_episodes(self, title: str, locale: str, files: dict[tuple[int, int], Path]) -> str:
+        """For undated series require an exact name and two distinct episode titles at their actual coordinates."""
+        evidence: dict[int, dict[int, str]] = {}
+        for (season, number), path in files.items():
+            marker = re.search(r"(?i)(?<![a-z0-9])S(\d{1,3})[ ._-]*E(\d{1,4})", path.stem)
+            if not marker or (int(marker[1]), int(marker[2])) != (season, number) or not season:
+                continue
+            suffix = normalized_title(path.stem[marker.end() :].replace("_", " "))
+            if suffix:
+                evidence.setdefault(season, {})[number] = suffix
+        seasons = sorted(evidence, key=lambda s: (-len(evidence[s]), s))
+        if not seasons or len(evidence[seasons[0]]) < 2:
+            raise IdentificationRequired("A year or at least two named episodes from one season are required")
+        season = seasons[0]
+        languages = (locale,) if locale.lower().startswith("en") else (locale, "en-US")
+        candidates = set()
+        for language in languages:
+            rows = await self.search(title, "series", language)
+            candidates.update(row.provider_id for row in _exact_titles(rows, title))
+        if len(candidates) != 1:
+            raise IdentificationRequired("Choose the series matching this title")
+        identifier = positive_id(candidates.pop())
+        for language in languages:
+            data = await self.get(
+                f"tv/{identifier}/season/{season}", language=language, append_to_response="translations"
+            )
+            matches = set()
+            for row in data.get("episodes", []):
+                name = normalized_title(row.get("name") or "")
+                if not name or re.fullmatch(r"[ée]pisode \d+|pilot|pilote", name):
+                    continue
+                if evidence[season].get(row.get("episode_number")) == name:
+                    matches.add(name)
+            if len(matches) >= 2:
+                return identifier
+        raise IdentificationRequired("Episode titles do not confirm this series")
+
+    async def identify(self, title: str, kind: str, locale: str, year: int | None, duration: float | None) -> str:
+        if not year or not normalized_title(title):
+            raise IdentificationRequired("A title and release year are required")
+        languages = (locale,) if locale.lower().startswith("en") else (locale, "en-US")
+        checked = set()
+        for language in languages:
+            rows = await self.search(title, kind, language, year=year)
+            exact = [row for row in _exact_titles(rows, title) if row.year == year and row.provider_id not in checked]
+            if not exact:
+                continue
+            if kind != "movie" or not duration or duration <= 0:
+                return select_match(exact, title, year).provider_id
+            if identifier := await self._match_runtime(exact, year, duration, locale):
+                return identifier
+            checked.update(row.provider_id for row in exact)
+
+        if kind != "movie" or not duration or duration <= 0:
+            raise IdentificationRequired("No matching title and release year")
+
+        # A festival premiere and the main theatrical release may straddle years.
+        adjacent = {}
+        for nearby in (year - 1, year + 1):
+            for language in languages:
+                rows = await self.search(title, kind, language, year=nearby)
+                for row in _exact_titles(rows, title):
+                    if row.year == nearby:
+                        adjacent[row.provider_id] = row
+        if identifier := await self._match_runtime(list(adjacent.values()), year, duration, locale):
+            return identifier
+        raise IdentificationRequired("No unique title, release year and runtime")
+
+    async def _match_runtime(self, pool: list[MatchCandidate], year: int, duration: float, locale: str) -> str | None:
+        if len(pool) > 6:
+            raise IdentificationRequired("Too many movies with the same title")
+        matches = []
+        minutes = duration / 60
+        for candidate in pool:
+            identifier = positive_id(candidate.provider_id)
+            unique = len(pool) == 1 and candidate.year == year
+            # Reuse the normal details response through CachedHTTP for the common case.
+            params = (
+                _detail_params("movie", locale)
+                if unique
+                else {"language": locale, "append_to_response": "release_dates"}
+            )
+            data = await self.get(f"movie/{identifier}", **params)
+            runtime = data.get("runtime")
+            if str(data.get("id")) != identifier:
+                raise ProviderUnavailable("TMDB returned a different identity")
+            if not isinstance(runtime, int) or runtime <= 0:
+                if unique:
+                    return identifier
+                raise IdentificationRequired("Cannot rule out a movie with missing details")
+            if candidate.year != year and not any(
+                (date := parse_date(release.get("release_date"))) and date.year == year
+                for country in (data.get("release_dates") or {}).get("results", [])
+                for release in country.get("release_dates", [])
+            ):
+                continue
+            # A PAL transfer can run about 4% faster, before rounding to minutes.
+            if abs(runtime - minutes) <= max(2, minutes * (0.06 if unique else 0.05)):
+                matches.append(identifier)
+        if not matches:
+            return None
+        if len(matches) != 1:
+            raise IdentificationRequired("Runtime does not identify a unique movie")
+        return matches[0]
 
     async def find_imdb(self, identifier: str, kind: str, locale: str) -> str:
         """Resolve a supplied IMDb title ID without weakening it into a title search."""
@@ -102,11 +234,7 @@ class TMDB:
         if kind == "collection":
             return await self.collection(identifier, locale)
         endpoint = "movie" if kind == "movie" else "tv"
-        data = await self.get(
-            f"{endpoint}/{identifier}",
-            language=locale,
-            append_to_response="translations,credits,keywords,alternative_titles,external_ids",
-        )
+        data = await self.get(f"{endpoint}/{identifier}", **_detail_params(kind, locale))
         if str(data.get("id")) != identifier:
             raise ProviderUnavailable("TMDB returned a different identity")
         proposal = tmdb_proposal(data, kind, locale)
@@ -124,7 +252,6 @@ class TMDB:
                 default=0,
             )
             for batch in batched(seasons, 3):
-                numbers_in_batch = [season["season_number"] for season in batch]
                 responses = await asyncio.gather(
                     *(
                         self.get(
@@ -136,7 +263,10 @@ class TMDB:
                         for season in batch
                     )
                 )
-                for number, details in zip(numbers_in_batch, responses, strict=True):
+                for summary, details in zip(batch, responses, strict=True):
+                    number = summary["season_number"]
+                    if "vote_average" not in details and "vote_average" in summary:
+                        details = {**details, "vote_average": summary["vote_average"]}
                     child = tmdb_proposal(details, "season", locale)
                     child.fields["season_number"] = number
                     episodes = details.get("episodes")
@@ -182,10 +312,73 @@ def image_url(path: Any, *, size: str = "w780") -> str | None:
     return f"https://image.tmdb.org/t/p/{size}{path}" if isinstance(path, str) and path.startswith("/") else None
 
 
+def movie_certifications(releases: list[dict[str, Any]]) -> dict[str, str]:
+    """Prefer a rated theatrical release, then digital, physical, TV and premieres."""
+    priority = {3: 0, 2: 1, 4: 2, 5: 3, 6: 4, 1: 5}
+    selected: dict[str, tuple[int, str, str]] = {}
+    for market in releases:
+        country = market.get("iso_3166_1")
+        if not isinstance(country, str) or not re.fullmatch(r"[A-Z]{2}", country):
+            continue
+        for release in market.get("release_dates") or []:
+            label = release.get("certification")
+            if not isinstance(label, str) or not label.strip():
+                continue
+            rank = (priority.get(release.get("type"), 6), release.get("release_date") or "9999", label.strip())
+            if country not in selected or rank < selected[country]:
+                selected[country] = rank
+    return {country: choice[2] for country, choice in selected.items()}
+
+
+def series_certifications(rows: list[dict[str, Any]]) -> dict[str, str]:
+    ratings: dict[str, str] = {}
+    for row in rows:
+        country = row.get("iso_3166_1")
+        label = row.get("rating")
+        if not isinstance(country, str) or not re.fullmatch(r"[A-Z]{2}", country):
+            continue
+        if isinstance(label, str) and label.strip():
+            ratings.setdefault(country, label.strip())
+    return ratings
+
+
 def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataProposal:  # ruff: ignore[complex-structure]
     result = MetadataProposal(kind)
-    if kind == "series" and data.get("status"):
-        result.series_ended = data["status"] in ("Ended", "Canceled")
+    videos = data.get("videos")
+    if kind in ("movie", "series") and isinstance(videos, dict) and isinstance(videos.get("results"), list):
+        result.trailers = select_trailers(videos["results"], locale)
+    if kind in ("movie", "series", "season", "episode"):
+        votes = data.get("vote_count")
+        score = data.get("vote_average")
+        # Season summaries often contain only the average.
+        if (type(votes) is int and votes == 0) or (kind == "season" and votes is None and score == 0):
+            result.tmdb_score = 0
+        elif (
+            ((type(votes) is int and votes > 0) or (kind == "season" and votes is None))
+            and isinstance(score, (float, int))
+            and not isinstance(score, bool)
+            and 0 < score <= 10
+        ):
+            result.tmdb_score = score
+            result.tmdb_vote_count = votes
+    if kind == "movie" and isinstance((data.get("release_dates") or {}).get("results"), list):
+        result.certifications = movie_certifications(data["release_dates"]["results"])
+    if kind == "series" and isinstance((data.get("content_ratings") or {}).get("results"), list):
+        result.certifications = series_certifications(data["content_ratings"]["results"])
+    if kind == "series" and isinstance(data.get("status"), str):
+        result.series_status = {
+            "Returning Series": "returning",
+            "Planned": "planned",
+            "In Production": "production",
+            "Ended": "ended",
+            "Canceled": "canceled",
+            "Cancelled": "canceled",
+            "Pilot": "pilot",
+        }.get(data["status"].strip())
+        for key in ("last_episode_to_air", "next_episode_to_air"):
+            episode = data.get(key)
+            if isinstance(episode, dict) and (air_date := parse_date(episode.get("air_date"))):
+                result.episode_air_dates.append(air_date)
     fields: dict[str, Any] = {
         "title": data.get("title") or data.get("name", ""),
         "original_title": data.get("original_title") or data.get("original_name"),
@@ -201,16 +394,25 @@ def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataPropo
             fields[key] = data[key]
     if "keywords" in data:
         fields["keywords"] = data["keywords"].get("keywords", data["keywords"].get("results", []))
-    if "credits" in data:
+    if "credits" in data or data.get("guest_stars"):
+        credits = data.get("credits") or {}
+        cast = credits.get("cast") or data.get("guest_stars") or []
+        # Directors can appear hundreds of entries into a film's technical credits.
+        directors = [row for row in credits.get("crew") or [] if row.get("job") == "Director"]
         fields["credits"] = [
             {
                 "id": row.get("id"),
                 "name": row.get("name"),
-                "role": row.get("character") or row.get("job"),
-                "department": row.get("department"),
+                "role": row.get("character") if group == "cast" else row.get("job"),
+                "department": "Acting" if group == "cast" else row.get("department"),
+                "group": group,
                 "source": "tmdb",
+                "portrait": portrait_source(image_url(row.get("profile_path"), size="w185"))
+                if group == "cast"
+                else None,
             }
-            for row in [*data["credits"].get("cast", [])[:50], *data["credits"].get("crew", [])[:50]]
+            for group, people in (("cast", cast), ("director", directors))
+            for row in people[:50]
         ]
     if "production_companies" in data:
         fields["studios"] = [{"id": row["id"], "name": row["name"]} for row in data["production_companies"]]
@@ -251,11 +453,15 @@ def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataPropo
     return result
 
 
+class AnimeTypeMismatch(IdentificationRequired):
+    """The AniDB record is for a different media type."""
+
+
 class AniDB:
     def __init__(self, http: CachedHTTP):
         self.http = http
 
-    async def search(self, query: str, kind: str, locale: str) -> list[MatchCandidate]:
+    async def search(self, query: str, kind: str, locale: str, *, automatic: bool = False) -> list[MatchCandidate]:
         """Search the public title dump locally instead of spending one API call per candidate."""
         payload = await self.http.cached("anidb:title_index:v1")
         if payload is None:
@@ -283,9 +489,15 @@ class AniDB:
             payload = {"titles": titles}
             await self.http.put("anidb:title_index:v1", "anidb", payload, 7 * 86400)
         requested = normalized_title(query)
+        if not requested:
+            return []
         results = []
         for anime in payload["titles"]:
-            matches = [row for row in anime["titles"] if requested in normalized_title(row["title"])]
+            matches = [
+                row
+                for row in anime["titles"]
+                if (not automatic or row.get("type") != "short") and requested in normalized_title(row["title"])
+            ]
             if not matches:
                 continue
             exact = next((row for row in matches if normalized_title(row["title"]) == requested), None)
@@ -302,6 +514,29 @@ class AniDB:
             results.append((0 if exact else 1, display, candidate))
         return [row[2] for row in sorted(results, key=lambda row: (row[0], row[1], row[2].provider_id))[:20]]
 
+    async def identify(self, title: str, kind: str, locale: str, year: int | None) -> str:
+        candidates = await self.search(title, kind, locale, automatic=True)
+        exact = [row.provider_id for row in candidates if row.original_title == title]
+        if len(exact) == 1:
+            return exact[0]
+        # The local title index lacks type and year. Only inspect a small tie
+        # through the globally paced, cached API, never guess from series length.
+        if year and 1 < len(exact) <= 3:
+            matches = []
+            for identifier in exact:
+                try:
+                    record = await self.fetch(identifier, kind, locale)
+                except AnimeTypeMismatch:
+                    continue
+                released = record.fields.get("release_date")
+                if not released:
+                    raise IdentificationRequired("An anime has an unknown release year")
+                if released.year == year:
+                    matches.append(identifier)
+            if len(matches) == 1:
+                return matches[0]
+        raise IdentificationRequired("Select the anime; its title does not identify one entry")
+
     async def fetch(self, identifier: str, kind: str, locale: str) -> MetadataProposal:
         identifier = positive_id(identifier)
         client = os.environ.get("FERELIX_ANIDB_CLIENT", "")
@@ -316,9 +551,11 @@ class AniDB:
             "aid": identifier,
         })
         root = parse_xml(await self.http.anidb(url, identifier))
+        if root.get("id") != identifier or not root.findtext("type"):
+            raise ProviderUnavailable("AniDB returned incomplete or inconsistent identity information")
         is_movie = root.findtext("type") == "Movie"
         if (kind == "movie") != is_movie:
-            raise IdentificationRequired("The AniDB entry has a different media type")
+            raise AnimeTypeMismatch("The AniDB entry has a different media type")
         lang = "{http://www.w3.org/XML/1998/namespace}lang"
         titles = [(node.text or "", node.get(lang), node.get("type")) for node in root.findall("titles/title")]
         chosen = next(
@@ -360,14 +597,23 @@ class AniDB:
                 "name": actor.text or "",
                 "role": character.findtext("name"),
                 "department": "Acting",
+                "group": "cast",
+                "portrait": portrait_source(f"https://cdn.anidb.net/images/main/{actor.get('picture')}"),
                 "source": "anidb",
             }
             for character in root.findall("characters/character")
             for actor in character.findall("seiyuu")
         ]
         credits.extend(
-            {"id": creator.get("id"), "name": creator.text or "", "role": creator.get("type"), "source": "anidb"}
+            {
+                "id": creator.get("id"),
+                "name": creator.text or "",
+                "role": "Director",
+                "group": "director",
+                "source": "anidb",
+            }
             for creator in root.findall("creators/name")
+            if creator.get("type") in {"Direction", "Director"}
         )
         if credits:
             result.fields["credits"] = credits

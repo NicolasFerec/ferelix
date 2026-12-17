@@ -7,6 +7,7 @@ import CustomVideoPlayer from "@/components/CustomVideoPlayer.vue";
 import { usePlaybackCountdown } from "@/composables/usePlaybackCountdown";
 import type { PlaybackRestoreState } from "@/composables/usePlayerPlayback";
 import { useUser } from "@/composables/useUser";
+import { backDestination, navigateBack } from "@/services/backNavigation";
 import { safeReturnTo } from "@/services/authNavigation";
 
 const route = useRoute();
@@ -114,8 +115,7 @@ async function playNext() {
 }
 function handleClose() {
   cancelContinuation();
-  if (route.query.returnTo) void router.push(safeReturnTo(route.query.returnTo));
-  else router.back();
+  navigateBack(router, backDestination(route, router.options.history.state.back));
 }
 function handleEscape(event: KeyboardEvent) {
   if (event.key === "Escape") handleClose();

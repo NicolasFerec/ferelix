@@ -39,16 +39,40 @@ _active: set[int] = set()
 _NETWORK_WORKERS = 4
 
 
+_runtime_slots = asyncio.Semaphore(4)
+
+
+async def _load_runtime(tmdb: TMDB, candidate: MatchCandidate, locale: str) -> None:
+    try:
+        async with _runtime_slots:
+            data = await tmdb.get(f"movie/{candidate.provider_id}", language=locale)
+    except (ProviderUnavailable, OSError):
+        return
+    runtime = data.get("runtime")
+    if str(data.get("id")) == candidate.provider_id and type(runtime) is int and runtime > 0:
+        candidate.runtime = runtime
+
+
 async def search_metadata(
-    query: str, kind: str = "movie", locale: str = "fr-FR", provider: str = "tmdb"
+    query: str, kind: str = "movie", locale: str = "fr-FR", provider: str = "tmdb", year: int | None = None
 ) -> list[MatchCandidate]:
-    if kind not in {"movie", "series"} or not query.strip() or len(query) > 200:
-        raise ValueError("Search requires a movie/series title of at most 200 characters")
-    if provider == "anidb":
+    if kind not in {"movie", "series", "collection"} or not query.strip() or len(query) > 200:
+        raise ValueError("Search requires a movie, series or collection title of at most 200 characters")
+    if provider == "anidb" and kind != "collection":
         return await AniDB(CachedHTTP()).search(query, kind, locale)
     if provider != "tmdb":
         raise ValueError("Unsupported metadata provider")
-    return await TMDB(CachedHTTP()).search(query, kind, locale)
+    tmdb = TMDB(CachedHTTP())
+    results = await tmdb.search(query, kind, locale, year=year)
+    if kind == "movie":
+        # Only manual searches need durations for every result. Return partial
+        # enrichment rather than holding the entire list during a provider outage.
+        try:
+            async with asyncio.timeout(2):
+                await asyncio.gather(*(_load_runtime(tmdb, row, locale) for row in results if not row.runtime))
+        except TimeoutError:
+            pass
+    return results
 
 
 async def _one_artwork(
@@ -79,6 +103,21 @@ async def _one_artwork(
     if http and key:
         await http.put(key, "artwork", {"path": location, "sha256": digest}, 30 * 86400)
     return location, digest, source
+
+
+# Limit concurrent image decodes separately from library scans. Equal URLs
+# share a lock so a second viewer reuses the first viewer's cached WebP.
+_portrait_slots = asyncio.Semaphore(4)
+_portrait_locks = [asyncio.Lock() for _ in range(32)]
+
+
+async def load_portrait(source: str, session_factory: Any) -> tuple[Path, str]:
+    async with _portrait_locks[hash(source) % len(_portrait_locks)], _portrait_slots:
+        try:
+            location, digest, _ = await _one_artwork(source, None, CachedHTTP(session_factory))
+        except (OSError, ValueError, Image.DecompressionBombError) as error:
+            raise ProviderUnavailable("Portrait unavailable") from error
+        return artwork_path(location), digest
 
 
 async def _prepare_artwork(
@@ -125,6 +164,7 @@ class ClaimedMetadata:
     mode: str
     recursive: bool | None
     manual: bool = False
+    duration: float | None = None
 
 
 async def _claim(session_factory: Any) -> ClaimedMetadata | None:
@@ -160,6 +200,7 @@ async def _claim(session_factory: Any) -> ClaimedMetadata | None:
         if item is None or item.generation != job.generation:
             job.status = "cancelled"
             await session.commit()
+            activity.manual_cancelled(job.item_id, job.id)
             return None
         source = item
         if job.mode != "export" and item.kind in {"season", "episode"} and item.series_id is not None:
@@ -167,6 +208,7 @@ async def _claim(session_factory: Any) -> ClaimedMetadata | None:
             if series is None:
                 job.status, job.error = "failed", "Containing series is unavailable"
                 await session.commit()
+                activity.manual_cancelled(job.item_id, job.id)
                 return None
             source = series
         library = await session.get(Library, item.metadata_library_id) if item.metadata_library_id else None
@@ -196,7 +238,17 @@ async def _claim(session_factory: Any) -> ClaimedMetadata | None:
                     absolute_numbers.append(child.provider_data["absolute_number"])
         await session.commit()
         return ClaimedMetadata(
-            job.id, item, source, library, path, child_files, absolute_numbers, job.mode, job.recursive, job.manual
+            job.id,
+            item,
+            source,
+            library,
+            path,
+            child_files,
+            absolute_numbers,
+            job.mode,
+            job.recursive,
+            job.manual,
+            file.duration if file else None,
         )
 
 
@@ -216,7 +268,11 @@ async def process_metadata_jobs(
             scope = claimed.item.series_id or claimed.item.collection_id or claimed.item.id
             _active.add(scope)
         try:
-            with activity.track("export" if claimed.mode == "export" else "metadata", item_id=claimed.item.id):
+            with activity.track(
+                "export" if claimed.mode == "export" else "metadata",
+                item_id=claimed.item.id,
+                manual_job=claimed.id if claimed.manual and claimed.mode != "export" else None,
+            ):
                 completed += await _process_claim(claimed, session_factory, http)
         finally:
             _active.discard(scope)
@@ -306,13 +362,13 @@ async def _fetch_collection_members(
 
 async def _fetch_claimed(claimed: ClaimedMetadata, http: CachedHTTP, session_factory: Any) -> MetadataProposal:
     item, source = claimed.item, claimed.source
-    if item.locked and (
-        item.kind not in {"series", "season", "collection"}
-        or claimed.recursive is False
-        or "order" in (item.locked_fields or [])
-    ):
+    if (source.provider_data or {}).get("detached"):
+        raise IdentificationRequired("Choose a new association before refreshing")
+    if item.locked and (item.kind not in {"series", "season", "collection"} or claimed.recursive is False):
         return MetadataProposal(item.kind)
-    proposal = await _fetch(source, claimed.library, claimed.path, http, claimed.child_files, claimed.absolute_numbers)
+    proposal = await _fetch(
+        source, claimed.library, claimed.path, http, claimed.child_files, claimed.absolute_numbers, claimed.duration
+    )
     if item.id != source.id:
         seasons = [child for child in proposal.children if child.fields.get("season_number") == item.season_number]
         if len(seasons) != 1:
@@ -332,7 +388,7 @@ async def _fetch_claimed(claimed: ClaimedMetadata, http: CachedHTTP, session_fac
             previous[key] != value for key, value in proposal.fields.get("provider_ids", {}).items() if key in previous
         ):
             raise IdentificationRequired("The provider identity conflicts with the selected item")
-    if claimed.recursive is True and item.kind == "collection" and "order" not in (item.locked_fields or []):
+    if claimed.recursive is True and item.kind == "collection":
         proposal.children = await _fetch_collection_members(proposal, item, claimed.library, http, session_factory)
     if claimed.recursive is False:
         proposal.children = []
@@ -367,7 +423,7 @@ async def _apply_downloaded(
         await _save_proposal(session, current, proposal, item.generation, item.revision, mode, manual=manual)
         if current.locked:
             current.metadata_status = "ready"
-        if "order" not in (current.locked_fields or []) and proposal.children:
+        if proposal.children:
             if current.kind == "collection":
                 await _save_collection(session, current, proposal, mode, refresh_members=bool(job and job.recursive))
             else:
@@ -390,7 +446,7 @@ async def _apply_downloaded(
                     proposal.absolute_placements,
                     manual=manual,
                 )
-        if "order" not in (current.locked_fields or []) and proposal.collection:
+        if "collections" not in current.locked_fields and proposal.collection:
             await _save_collection(session, current, proposal.collection, mode)
         await _save_artwork(session, current, assets, mode)
         if job:

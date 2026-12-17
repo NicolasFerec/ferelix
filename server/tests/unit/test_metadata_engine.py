@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.models.media_file import MediaFile
-from app.models.metadata import Artwork, MediaItem, MediaItemFile, MetadataJob, UserItemState
+from app.models.metadata import Artwork, ItemRating, MediaItem, MediaItemFile, MetadataJob, ReaderTastes, UserItemState
 from app.services.metadata import (
     apply_metadata_patch,
     engine,
@@ -401,7 +401,7 @@ async def test_imdb_resolution_rejects_conflicting_detail_identity(db_session, m
 @pytest.mark.asyncio
 @pytest.mark.parametrize("refresh_placeholder", [False, True])
 async def test_collection_import_keeps_existing_movie_and_creates_missing_parts(
-    db_session, monkeypatch, test_user, refresh_placeholder
+    db_session, monkeypatch, test_user, admin_user, refresh_placeholder
 ):
     item = await make_item(db_session, provider_ids={"tmdb": "10"})
     await enqueue_metadata(db_session, item)
@@ -451,6 +451,16 @@ async def test_collection_import_keeps_existing_movie_and_creates_missing_parts(
         sequel.provider_ids = {"tmdb": "11"}
     survivor, duplicate = (placeholder, sequel) if refresh_placeholder else (sequel, placeholder)
     survivor_id, duplicate_id = survivor.id, duplicate.id
+    now = utcnow()
+    older = now - timedelta(days=1)
+    db_session.add_all([
+        ItemRating(user_id=test_user.id, item_id=duplicate_id, stars=5, updated_at=older),
+        ReaderTastes(user_id=test_user.id, revision=2, titles=[]),
+        ItemRating(
+            user_id=admin_user.id, item_id=survivor_id, stars=2, updated_at=older if refresh_placeholder else now
+        ),
+        ItemRating(user_id=admin_user.id, item_id=duplicate_id, stars=5, updated_at=now, favorite_hidden=True),
+    ])
     job = await enqueue_metadata(db_session, survivor)
     job_id = job.id
     await db_session.commit()
@@ -467,6 +477,14 @@ async def test_collection_import_keeps_existing_movie_and_creates_missing_parts(
     )
     assert await process_metadata_jobs(session_factory=factory) == 1
     await db_session.refresh(survivor)
+    rating = await db_session.get(ItemRating, (test_user.id, survivor_id), populate_existing=True)
+    assert rating and rating.stars == 5 and not rating.favorite_hidden and rating.updated_at == older
+    assert await db_session.scalar(select(ReaderTastes.revision).where(ReaderTastes.user_id == test_user.id)) == 3
+    conflict = await db_session.get(ItemRating, (admin_user.id, survivor_id), populate_existing=True)
+    assert conflict and conflict.updated_at == now
+    assert conflict.stars == (5 if refresh_placeholder else 2)
+    assert conflict.favorite_hidden is refresh_placeholder
+    assert await db_session.scalar(select(ItemRating.user_id).where(ItemRating.item_id == duplicate_id)) is None
     assert survivor.title == "Manually edited sequel"
     assert "title" in survivor.locked_fields
     state = await db_session.get(UserItemState, (test_user.id, survivor_id))
@@ -824,7 +842,7 @@ async def test_failed_export_retries_without_damaging_editorial_metadata(db_sess
 
 
 @pytest.mark.asyncio
-async def test_explicit_order_lock_prevents_inventory_changes(db_session, monkeypatch):
+async def test_legacy_order_lock_no_longer_blocks_inventory_changes(db_session, monkeypatch):
     item = await make_item(db_session, kind="series", locked_fields=["order"])
     await enqueue_metadata(db_session, item)
     await db_session.commit()
@@ -838,7 +856,7 @@ async def test_explicit_order_lock_prevents_inventory_changes(db_session, monkey
     assert await process_metadata_jobs(session_factory=factory) == 1
     await db_session.refresh(item)
     assert item.title == "New title"
-    assert await db_session.scalar(select(MediaItem).where(MediaItem.parent_id == item.id)) is None
+    assert await db_session.scalar(select(MediaItem).where(MediaItem.parent_id == item.id)) is not None
 
 
 @pytest.mark.asyncio
@@ -928,13 +946,9 @@ async def test_locked_series_nfo_preserves_fields_and_can_import_seasons(db_sess
     proposal = await enrichment._fetch(item, None, tmp_path, CachedHTTP())
     assert proposal.locked and proposal.fields["title"] == "Local title"
     assert "overview" not in proposal.fields
-    if lock_order:
-        fetch.assert_not_awaited()
-        assert not proposal.children
-    else:
-        fetch.assert_awaited_once()
-        assert proposal.children == [season]
-        assert proposal.hierarchy_complete and proposal.order_confirmed
+    fetch.assert_awaited_once()
+    assert proposal.children == [season]
+    assert proposal.hierarchy_complete and proposal.order_confirmed
 
 
 @pytest.mark.parametrize(

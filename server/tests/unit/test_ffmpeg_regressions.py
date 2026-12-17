@@ -183,7 +183,7 @@ def test_thumbnail_for_short_limited_range_video(tmp_path: Path, monkeypatch) ->
             "-f",
             "lavfi",
             "-i",
-            "testsrc2=size=160x90:rate=10",
+            "color=red:size=160x66:rate=10,pad=160:90:0:12:black",
             "-t",
             "1",
             "-c:v",
@@ -201,6 +201,14 @@ def test_thumbnail_for_short_limited_range_video(tmp_path: Path, monkeypatch) ->
 
     with Image.open(output) as image:
         assert image.format == "WEBP" and image.size == (480, 270)
+        pixel = image.getpixel((240, 1))
+        assert isinstance(pixel, tuple) and pixel[0] > 200
+    poster = generate_video_thumbnail(source, 1.0, True)
+    assert poster and poster != output
+    with Image.open(poster) as image:
+        assert image.size == (288, 432)
+        pixel = image.getpixel((144, 1))
+        assert isinstance(pixel, tuple) and pixel[0] > 200
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="FFmpeg is not installed")

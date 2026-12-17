@@ -7,8 +7,9 @@ from httpx import AsyncClient
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Library, MediaFile, MediaView, RecommendationRow, User
+from app.models import Library, MediaCardSchema, MediaFile, MediaItem, MediaItemFile, MediaView, RecommendationRow, User
 from app.routers.v1.media import get_continue_watching_media_files, get_homepage_rows
+from app.services.item_discovery import attach_file
 
 
 async def seed_media(session: AsyncSession, count: int) -> list[MediaFile]:
@@ -63,6 +64,8 @@ async def test_homepage_batches_rows_and_current_user_progress(
     assert len(statements) == 3  # Rows, batched file cards, then one batched editorial projection.
     assert len(rows) == 10
     assert [card.id for card in rows[0].items] == [file.id for file in files[:3]]
+    assert isinstance(rows[0].items[0], MediaCardSchema)
+    assert isinstance(rows[0].items[1], MediaCardSchema)
     assert rows[0].items[0].user_view is not None
     assert rows[0].items[0].user_view.position_seconds == 100
     assert rows[0].items[1].user_view is None
@@ -136,3 +139,166 @@ async def test_catalogue_rejects_unbounded_or_ambiguous_pages(
     params: str,
 ) -> None:
     assert (await client.get(f"/api/v1/media-files?{params}", headers=auth_headers)).status_code == 422
+
+
+async def test_recent_tv_groups_local_episodes_before_pagination(db_session, test_library, client, auth_headers):
+    test_library.library_type = "tv_show"
+    db_session.add(
+        RecommendationRow(
+            library_id=test_library.id,
+            name="Recently Added",
+            visible_on_homepage=True,
+            visible_on_recommend=True,
+            is_special=True,
+            filter_criteria={"order_by": "scanned_at", "order": "DESC", "limit": 2},
+        )
+    )
+    for index, (title, season, episode) in enumerate([
+        ("Other", 1, 1),
+        ("Happy!", 1, 1),
+        ("Happy!", 1, 2),
+        ("Happy!", 2, 1),
+    ]):
+        name = f"{title} - S{season:02d}E{episode:02d} - Example.mkv"
+        file = MediaFile(
+            file_path=f"{test_library.path}/{title}/Season {season:02d}/{name}",
+            file_name=name,
+            file_size=1,
+            file_extension=".mkv",
+            scanned_at=datetime(2026, 1, 1) - timedelta(days=index),
+            created_at=datetime(2026, 1, 1) + timedelta(days=index),
+        )
+        db_session.add(file)
+        await db_session.flush()
+        (child,) = await attach_file(db_session, file, [test_library])
+        assert child.kind == "episode"
+    await db_session.commit()
+    for path in ["homepage/rows", f"libraries/{test_library.id}/rows"]:
+        response = await client.get(f"/api/v1/{path}", headers=auth_headers)
+        assert response.status_code == 200
+        spec = response.json()[0]["browse"]
+        assert spec["catalogue"]["available_titles"] and spec["sort"] == "added"
+        cards = response.json()[0]["items"]
+        params = {"library_id": test_library.id, "kind": "series", "available_titles": True, "sort": "added"}
+        grid = (await client.get("/api/v1/items", params=params, headers=auth_headers)).json()
+        assert [card["id"] for card in grid] == [card["id"] for card in cards]
+        assert [card["sort_value"][:10] for card in grid] == ["2026-01-04", "2026-01-01"]
+        assert [(card["kind"], card["title"], card["availability"]) for card in cards] == [
+            ("series", "Happy!", "available"),
+            ("series", "Other", "available"),
+        ]
+        seasons = (await client.get(f"/api/v1/items?parent_id={cards[0]['id']}", headers=auth_headers)).json()
+        assert [card["season_number"] for card in seasons] == [1, 2]
+
+
+async def test_expand_legacy_row_keeps_order_and_filters_beyond_preview(client, auth_headers, db_session, test_library):
+    files = await seed_media(db_session, 3)
+    ids = []
+    for index, file in enumerate(files):
+        file.duration = 100 + index
+        (movie,) = await attach_file(db_session, file, [test_library])
+        ids.append(movie.id)
+    row = RecommendationRow(
+        library_id=test_library.id,
+        name="Long",
+        visible_on_homepage=True,
+        filter_criteria={
+            "order_by": "duration",
+            "order": "DESC",
+            "limit": 1,
+            "where": [{"field": "duration", "operator": "gt", "value": 100}],
+        },
+    )
+    db_session.add(row)
+    await db_session.commit()
+    params = {"library_id": test_library.id, "kind": "movie", "row_id": row.id}
+
+    async def get(path, **extra):
+        return await client.get("/api/v1/items" + path, headers=auth_headers, params={**params, **extra})
+
+    assert sum((await get("/alphabet")).json().values()) == 2
+    assert [card["id"] for card in (await get("", sort="row")).json()] == ids[:0:-1]
+    assert [card["id"] for card in (await get("", sort="row_reverse")).json()] == ids[1:]
+    assert (await get("", library_id=test_library.id + 1)).status_code == 404
+    row.visible_on_homepage = False
+    await db_session.commit()
+    assert (await get("/alphabet")).status_code == 404
+
+
+async def test_card_sort_values_use_visible_files(client, auth_headers, db_session, test_library):
+    files = await seed_media(db_session, 4)
+    for file, bitrate in zip(files, [5_000_000, 41_200_000, None, 90_000_000], strict=True):
+        file.bitrate = bitrate
+        await attach_file(db_session, file, [test_library])
+    files[-1].deleted_at = datetime.now(UTC)
+    await db_session.commit()
+
+    async def values(sort):
+        response = await client.get(
+            "/api/v1/items", params={"library_id": test_library.id, "kind": "movie", "sort": sort}, headers=auth_headers
+        )
+        assert response.status_code == 200, response.text
+        return [card["sort_value"] for card in response.json()]
+
+    assert await values("bitrate") == [41_200_000, 5_000_000, None, None]
+    assert await values("bitrate_asc") == [5_000_000, 41_200_000, None, None]
+    assert await values("title") == [None] * 4
+
+
+async def test_resolution_duration_and_score_order(client, auth_headers, db_session, test_library, test_user):
+    files = await seed_media(db_session, 7)
+    dimensions = [(3840, 1600), (1920, 800), (1280, 534), (720, 480), (640, 360), (None, None), (7680, 4320)]
+    movies = []
+    for index, (file, (width, height)) in enumerate(zip(files, dimensions, strict=True)):
+        file.width, file.height = width, height
+        file.duration = (index + 1) * 100
+        if index == 6:
+            db_session.add(MediaItemFile(media_file_id=file.id, item_id=movies[0].id))
+            continue
+        movie = MediaItem(
+            kind="movie",
+            title=str(index),
+            metadata_library_id=test_library.id,
+            provider_ids={"tmdb": "1"},
+            provider_data={"tmdb_score": {"tmdb": "2" if index == 5 else "1", "value": index + 1}},
+        )
+        db_session.add(movie)
+        await db_session.flush()
+        db_session.add(MediaItemFile(media_file_id=file.id, item_id=movie.id))
+        movies.append(movie)
+    await db_session.commit()
+
+    async def cards(sort):
+        result = await client.get(
+            "/api/v1/items", params={"sort": sort, "kind": "movie", "library_id": test_library.id}, headers=auth_headers
+        )
+        assert result.status_code == 200, result.text
+        return result.json()
+
+    assert [c["sort_value"] for c in await cards("resolution")] == [4320, 1080, 720, 480, 360, None]
+    db_session.add(
+        MediaView(user_id=test_user.id, media_file_id=files[-1].id, resume_active=True, duration_seconds=750)
+    )
+    await db_session.commit()
+    assert [c["duration_seconds"] for c in await cards("duration")] == [750, 600, 500, 400, 300, 200]
+    files[-1].deleted_at = datetime.now(UTC)
+    await db_session.commit()
+    assert [c["sort_value"] for c in await cards("resolution_asc")] == [360, 480, 720, 1080, 2160, None]
+    assert [c["duration_seconds"] for c in await cards("duration_asc")] == [100, 200, 300, 400, 500, 600]
+    assert [c["tmdb_score"] for c in await cards("score")] == [5, 4, 3, 2, 1, None]
+    assert [c["tmdb_score"] for c in await cards("score_asc")] == [1, 2, 3, 4, 5, None]
+
+
+async def test_series_duration_counts_shared_file_once(client, auth_headers, db_session, test_library):
+    files = await seed_media(db_session, 2)
+    series = MediaItem(kind="series", metadata_library_id=test_library.id, title="Show")
+    db_session.add(series)
+    await db_session.flush()
+    for file in [files[0], files[0], files[1]]:
+        episode = MediaItem(kind="episode", series_id=series.id, metadata_library_id=test_library.id)
+        db_session.add(episode)
+        await db_session.flush()
+        db_session.add(MediaItemFile(item_id=episode.id, media_file_id=file.id))
+    await db_session.commit()
+    response = await client.get("/api/v1/items?kind=series&sort=duration", headers=auth_headers)
+    assert response.json()[0]["duration_seconds"] == 2000

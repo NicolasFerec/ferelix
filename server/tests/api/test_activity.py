@@ -90,3 +90,35 @@ async def test_activity_socket(db_session, admin_auth_headers, admin_user, monke
         activity.catalogue_changed()
         assert (await outgoing.get())["code"] == 4401
         await live
+
+
+def test_fast_manual_refresh_remains_visible_without_delaying_completion(monkeypatch):
+    monkeypatch.setattr(activity, "_manual", {})
+    now = 100.0
+    monkeypatch.setattr(activity, "monotonic", lambda: now)
+    activity.manual_queued(17, 91)
+    now += 3
+    assert activity.snapshot(False).item_ids == [17]
+    before = activity.snapshot(False).revision
+    with activity.track("metadata", item_id=17, manual_job=91):
+        assert activity.snapshot(True).tasks[-1].id == "metadata"
+    finished = activity.snapshot(True)
+    assert finished.manual_revision == finished.revision > before
+    assert finished.item_ids == [17]
+    assert not any(t.id == "metadata" for t in finished.tasks)
+    now += 2
+    assert activity.snapshot(False).item_ids == []
+    with activity.track("metadata", item_id=17, manual_job=92):
+        now += 5
+        assert activity.snapshot(False).item_ids == [17]
+    assert activity.snapshot(False).item_ids == []
+
+
+def test_newer_manual_refresh_survives_old_job_cleanup(monkeypatch):
+    monkeypatch.setattr(activity, "_manual", {})
+    activity.manual_queued(3, 10)
+    activity.manual_queued(3, 11)
+    activity.manual_cancelled(3, 10)
+    assert activity.snapshot(False).item_ids == [3]
+    activity.manual_cancelled(3, 11)
+    assert activity.snapshot(False).item_ids == []

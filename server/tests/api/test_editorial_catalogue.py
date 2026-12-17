@@ -7,7 +7,8 @@ from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.models import Library, MediaFile, MediaItem, MediaItemFile, MediaView, MetadataJob, UserItemState
-from app.services.item_catalogue import item_cards
+from app.models.media_file import MediaCardSchema
+from app.services.item_catalogue import enrich_file_cards, item_cards
 from app.services.item_discovery import attach_file, discover_items, parse_name
 
 
@@ -337,3 +338,72 @@ async def test_explicit_provider_ids_override_title_similarity(db_session, test_
     assert linked[0].id != linked[1].id
     assert linked[0].id == linked[2].id
     assert linked[1].provider_ids == {"tmdb": "202"}
+
+
+async def test_anime_root_uses_release_name_and_preserves_unconfirmed_order(
+    client, db_session, test_library, admin_auth_headers
+):
+    test_library.library_type = "show"
+    test_library.metadata_profile = "anime"
+    name = "[Group] Hoshi (2020) - 013v2 [1080p] [1234ABCD].mkv"
+    file = MediaFile(file_path=test_library.path + "/" + name, file_name=name, file_size=100, file_extension="mkv")
+    db_session.add(file)
+    await db_session.flush()
+    (episode,) = await attach_file(db_session, file, [test_library])
+    series = await db_session.get(MediaItem, episode.series_id)
+    assert series.title == "Hoshi"
+    assert series.provider_data["year"] == 2020
+    assert episode.provider_data["absolute_number"] == 13
+    assert not episode.order_confirmed
+
+    await db_session.commit()
+    response = await client.get(f"/api/v1/dashboard/metadata/items/{series.id}", headers=admin_auth_headers)
+    assert response.status_code == 200
+    assert response.json()["anime_profile"] is True
+
+
+async def test_unmatched_status_on_file_cards(db_session, test_library, test_user):
+
+    file = MediaFile(
+        file_path=test_library.path + "/Moon.mkv", file_name="Moon.mkv", file_size=10, file_extension="mkv"
+    )
+    db_session.add(file)
+    await db_session.flush()
+    (item,) = await attach_file(db_session, file, [test_library])
+    item.metadata_status = "needs_identification"
+    await db_session.flush()
+    (card,) = await enrich_file_cards(db_session, test_user.id, [MediaCardSchema.model_validate(file)])
+    assert card.item_id == item.id
+    assert card.metadata_status == "needs_identification"
+
+
+async def test_library_alphabet_and_sort_before_pagination(client, db_session, test_library, auth_headers):
+    for title, sort_title, year in [
+        ("Zoo", None, 1999),
+        ("Été", None, 2020),
+        ("300", None, None),
+        ("Le Film", "film", 2010),
+        ("avion", "", 2000),
+    ]:
+        db_session.add(
+            MediaItem(
+                kind="movie",
+                metadata_library_id=test_library.id,
+                title=title,
+                sort_title=sort_title,
+                release_date=date(year, 1, 1) if year else None,
+            )
+        )
+    db_session.add(MediaItem(kind="series", metadata_library_id=test_library.id, title="Autre"))
+    await db_session.commit()
+    params = {"library_id": test_library.id, "kind": "movie"}
+    index = await client.get("/api/v1/items/alphabet", headers=auth_headers, params=params)
+    assert index.json() == {"#": 1, "A": 1, "E": 1, "F": 1, "Z": 1}
+
+    async def titles(sort, **options):
+        response = await client.get("/api/v1/items", headers=auth_headers, params={**params, "sort": sort, **options})
+        return [card["title"] for card in response.json()]
+
+    assert await titles("title", skip=1, limit=3) == ["avion", "Été", "Le Film"]
+    assert await titles("title_desc") == ["Zoo", "Le Film", "Été", "avion", "300"]
+    assert await titles("release") == ["Été", "Le Film", "avion", "Zoo", "300"]

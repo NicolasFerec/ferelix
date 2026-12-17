@@ -53,7 +53,7 @@ export function usePlayerPlayback(
     onControls: () => void,
     lifecycle: { onSuspend: () => void; onRestore: (state: PlaybackRestoreState) => void },
 ) {
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
     const { profile, buildProfile } = useDeviceProfile();
 
     const hlsInstance = shallowRef<Hls | null>(null);
@@ -969,8 +969,8 @@ export function usePlayerPlayback(
         if (request !== subtitleRequest || playbackAbort.signal.aborted || video !== videoElement.value) return;
         const trackElement = document.createElement("track");
         trackElement.kind = "subtitles";
-        trackElement.label = getSubtitleTrackLabel(track);
-        trackElement.srclang = track.language || "und";
+        trackElement.label = getSubtitleTrackLabel(track, locale.value, t);
+        trackElement.srclang = track.presentation?.language || track.language || "und";
         trackElement.src = finalSubtitleUrl;
         trackElement.default = true;
         trackElement.setAttribute("data-external", "true");

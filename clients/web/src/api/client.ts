@@ -337,7 +337,42 @@ export const auth = {
     },
 };
 
+export type FollowedCard = components["schemas"]["FollowedCard"];
+export type FollowTarget = Pick<FollowedCard, "kind" | "tmdb_id">;
+
+export type WatchlistSort = NonNullable<NonNullable<paths["/api/v1/users/me/watchlist-page"]["get"]["parameters"]["query"]>["sort"]>;
+export type SavedCard = components["schemas"]["SavedCard"];
+
 export const watchlist = {
+    async page(skip: number, limit: number, sort: WatchlistSort, signal: AbortSignal) {
+        const { data, error } = await client.GET("/api/v1/users/me/watchlist-page", {
+            params: { query: { skip, limit, sort } },
+            signal,
+        });
+        if (error || !data) throw new Error("Failed to load Watchlist");
+        return data;
+    },
+    async followed(skip = 0, limit = 48, signal?: AbortSignal, options: { availableOnly?: boolean } = {}) {
+        const { data, error } = await client.GET("/api/v1/users/me/followed", {
+            params: { query: { skip, limit, available_only: options.availableOnly } },
+            signal,
+        });
+        if (error || !data) throw new Error("Failed to load followed titles");
+        return data;
+    },
+    async follow(path: FollowTarget, language: string, save: boolean) {
+        const result = save
+            ? await client.PUT("/api/v1/users/me/followed/{kind}/{tmdb_id}", { params: { path, query: { language } } })
+            : await client.DELETE("/api/v1/users/me/followed/{kind}/{tmdb_id}", { params: { path } });
+        if (result.error || result.data !== save) throw new Error("Failed to update followed title");
+        return result.data;
+    },
+    async acknowledge({ kind, tmdb_id }: FollowTarget) {
+        const { error } = await client.PUT("/api/v1/users/me/followed/{kind}/{tmdb_id}/seen", {
+            params: { path: { kind, tmdb_id } },
+        });
+        if (error) throw new Error("Failed to acknowledge arrival");
+    },
     async list(skip = 0, limit = 49, signal?: AbortSignal): Promise<MediaCardInfo[]> {
         const { data, error } = await client.GET("/api/v1/users/me/watchlist", {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
@@ -364,13 +399,68 @@ export const watchlist = {
     },
 };
 
+export type LibrarySort = NonNullable<NonNullable<paths["/api/v1/items"]["get"]["parameters"]["query"]>["sort"]>;
+
+export type CatalogueGroup = components["schemas"]["CatalogueGroup"];
+export type CatalogueRule = components["schemas"]["CatalogueRule"];
+export type CatalogueFilters = { advanced?: CatalogueGroup } & Pick<
+    paths["/api/v1/items/alphabet"]["get"]["parameters"]["query"],
+    "available_titles" | "row_id" | "genres" | "year_from" | "year_to" | "watched" | "min_score" | "preset" | "actor" | "director"
+>;
+
+type FilterQuery = paths["/api/v1/items/filter-values"]["get"]["parameters"]["query"];
+export type CatalogueFacet = FilterQuery["field"];
+
 export const items = {
+    async filterValues(query: FilterQuery, signal: AbortSignal) {
+        const { data, error } = await client.GET("/api/v1/items/filter-values", {
+            params: { query },
+            signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+        });
+        if (error || !data) throw new Error("Failed to load filter values");
+        return data;
+    },
+    async genres(library_id: number, kind: "movie" | "series", signal: AbortSignal) {
+        const { data, error } = await client.GET("/api/v1/items/genres", {
+            params: { query: { library_id, kind } },
+            signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+        });
+        if (error || !data) throw new Error("Failed to load genres");
+        return data;
+    },
+    async alphabet(
+        library_id: number,
+        kind: "movie" | "series" | "collection",
+        signal: AbortSignal,
+        filters: CatalogueFilters = {},
+    ) {
+        const { data, error } = await client.GET("/api/v1/items/alphabet", {
+            params: { query: { library_id, kind, ...filters, advanced: JSON.stringify(filters.advanced) } },
+            signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+        });
+        if (error || !data) throw new Error("Failed to load catalogue index");
+        return data;
+    },
+    async watchSelection(ids: number[], watched: boolean, token?: string) {
+        const { data, error, response } = await client.POST("/api/v1/items/selection/watch-state", {
+            body: { item_ids: ids, watched, preview: token === undefined, revision_token: token },
+            signal: AbortSignal.timeout(30000),
+        });
+        if (error || !data)
+            throw Object.assign(new Error(apiErrorMessage(error, "Failed to update viewing history")), {
+                status: response.status,
+            });
+        return data;
+    },
     async list(
-        options: {
+        options: CatalogueFilters & {
             library_id?: number;
             kind?: ItemCard["kind"];
             parent_id?: number;
             collection_id?: number;
+            available_titles?: boolean;
+            sort?: LibrarySort;
+            seed?: number;
             q?: string;
             skip?: number;
             limit?: number;
@@ -379,7 +469,7 @@ export const items = {
     ): Promise<ItemCard[]> {
         const { data, error } = await client.GET("/api/v1/items", {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
-            params: { query: { limit: 49, ...options } },
+            params: { query: { limit: 49, ...options, advanced: JSON.stringify(options.advanced) } },
         });
         if (error || !data) throw new Error(apiErrorMessage(error, "Failed to load items"));
         return data;
@@ -458,7 +548,58 @@ export const items = {
     },
 };
 
+export type ArtworkOption = components["schemas"]["ArtworkOption"];
+export type ArtworkDraft = Partial<Record<ArtworkOption["role"], File | string>>;
+export type SuggestionField = paths["/api/v1/dashboard/metadata/suggestions"]["get"]["parameters"]["query"]["field"];
+
 export const metadata = {
+    async refreshSelection(ids: number[]) {
+        const { data, error } = await client.POST("/api/v1/dashboard/metadata/selection/refresh", {
+            body: { item_ids: ids },
+            signal: AbortSignal.timeout(30000),
+        });
+        if (error || !data) throw new Error(apiErrorMessage(error, "Failed to refresh selection"));
+        return data;
+    },
+    async collectionSuggestions(q: string, signal: AbortSignal) {
+        const { data, error } = await client.GET("/api/v1/dashboard/metadata/collection-suggestions", {
+            params: { query: { q } },
+            signal,
+        });
+        if (error || !data) throw new Error("Suggestions unavailable");
+        return data;
+    },
+    async suggestions(field: SuggestionField, q: string, signal: AbortSignal) {
+        const { data, error } = await client.GET("/api/v1/dashboard/metadata/suggestions", {
+            params: { query: { field, q } },
+            signal,
+        });
+        if (error || !data) throw new Error("Suggestions unavailable");
+        return data;
+    },
+    async artworkOptions(itemId: number, signal: AbortSignal) {
+        const { data, error } = await client.GET("/api/v1/dashboard/metadata/items/{item_id}/artwork-options", {
+            params: { path: { item_id: itemId } },
+            signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+        });
+        if (error || !data) throw new Error("Artwork unavailable");
+        return data;
+    },
+    async updateWithFiles(itemId: number, patch: MetadataPatch, files: FormData) {
+        const payload = JSON.stringify(patch);
+        files.set("payload", payload);
+        const { data, error, response } = await client.POST("/api/v1/dashboard/metadata/items/{item_id}/edit", {
+            params: { path: { item_id: itemId } },
+            signal: AbortSignal.timeout(60000),
+            body: { payload },
+            bodySerializer: () => files,
+        });
+        if (error || !data)
+            throw Object.assign(new Error(apiErrorMessage(error, "Failed to update metadata")), {
+                status: response.status,
+            });
+        return data;
+    },
     async get(itemId: number, signal?: AbortSignal): Promise<MetadataItem> {
         const { data, error } = await client.GET("/api/v1/dashboard/metadata/items/{item_id}", {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
@@ -481,14 +622,15 @@ export const metadata = {
     },
     async search(
         q: string,
-        kind: "movie" | "series",
+        kind: "movie" | "series" | "collection",
         locale: string,
         provider: "tmdb" | "anidb",
         signal?: AbortSignal,
+        year?: number,
     ) {
         const { data, error } = await client.GET("/api/v1/dashboard/metadata/search", {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
-            params: { query: { q, kind, locale, provider } },
+            params: { query: { q, kind, locale, provider, year } },
         });
         if (error || !data) throw new Error(apiErrorMessage(error, "Failed to search metadata"));
         return data;
@@ -498,6 +640,32 @@ export const metadata = {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
         });
         if (error || !data) throw new Error(apiErrorMessage(error, "Failed to load providers"));
+        return data;
+    },
+    async preview(
+        kind: "movie" | "series" | "collection",
+        provider: "tmdb" | "anidb" | "imdb",
+        providerId: string,
+        locale: string,
+        signal: AbortSignal,
+    ) {
+        const { data, error } = await client.GET("/api/v1/dashboard/metadata/preview", {
+            signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+            params: { query: { kind, provider, provider_id: providerId, locale } },
+        });
+        if (error || !data) throw new Error(apiErrorMessage(error, "Failed to load preview"));
+        return data;
+    },
+    async detach(itemId: number, expectedRevision: number) {
+        const { data, error, response } = await client.POST("/api/v1/dashboard/metadata/items/{item_id}/detach", {
+            signal: AbortSignal.timeout(30000),
+            params: { path: { item_id: itemId } },
+            body: { expected_revision: expectedRevision },
+        });
+        if (error || !data)
+            throw Object.assign(new Error(apiErrorMessage(error, "Failed to detach item")), {
+                status: response.status,
+            });
         return data;
     },
     async identify(itemId: number, expectedRevision: number, provider: "tmdb" | "anidb", providerId: string) {
@@ -941,8 +1109,8 @@ export const libraries = {
     /**
      * Get homepage rows
      */
-    async getHomepageRows(signal?: AbortSignal): Promise<HomepageRow[]> {
-        const { data, error } = await client.GET("/api/v1/homepage/rows", { signal });
+    async getHomepageRows(signal?: AbortSignal, seed?: number): Promise<HomepageRow[]> {
+        const { data, error } = await client.GET("/api/v1/homepage/rows", { signal, params: { query: { seed } } });
         if (error || !data) {
             throw new Error("Failed to get homepage rows");
         }
@@ -952,10 +1120,10 @@ export const libraries = {
     /**
      * Get rows for a specific library
      */
-    async getLibraryRows(libraryId: number, signal?: AbortSignal): Promise<HomepageRow[]> {
+    async getLibraryRows(libraryId: number, signal?: AbortSignal, seed?: number): Promise<HomepageRow[]> {
         const { data, error } = await client.GET("/api/v1/libraries/{library_id}/rows", {
             signal,
-            params: { path: { library_id: libraryId } },
+            params: { path: { library_id: libraryId }, query: { seed } },
         });
         if (error || !data) {
             throw new Error("Failed to get library rows");
@@ -1434,6 +1602,87 @@ export const activity = {
     async snapshot(signal: AbortSignal): Promise<ServerActivity> {
         const { data, error } = await client.GET("/api/v1/activity", { signal });
         if (error || !data) throw new Error("Cannot read server activity");
+        return data;
+    },
+};
+
+export type ReaderActivity = components["schemas"]["ReaderActivity"];
+export type TasteKind = "all" | "movie" | "series";
+export type TasteTitle = components["schemas"]["TasteTitle"];
+export type TasteList = components["schemas"]["TasteList"];
+export type SeriesStatus = components["schemas"]["SeriesStatus"];
+export type PersonDetail = components["schemas"]["PersonDetail"];
+
+export const reader = {
+    posterUrl(poster: string) {
+        return poster.startsWith("/") ? (items.artworkUrl(poster) ?? undefined) : poster;
+    },
+    async rate(item_id: number, stars: number | null) {
+        const { data, error } = await client.PUT("/api/v1/profile/ratings/{item_id}", {
+            params: { path: { item_id } },
+            body: { stars },
+        });
+        if (!data || error) throw new Error("Rating update failed");
+        return data.stars;
+    },
+    async activity(offset: number, limit: number) {
+        const { data, error } = await client.GET("/api/v1/profile/activity", { params: { query: { offset, limit } } });
+        if (!data || error) throw new Error("Activity unavailable");
+        return data;
+    },
+    async tastes() {
+        const { data, error } = await client.GET("/api/v1/profile/tastes");
+        if (!data || error) throw new Error("Tastes unavailable");
+        return data;
+    },
+    async saveTastes(body: TasteList) {
+        const { data, error, response } = await client.PUT("/api/v1/profile/tastes", { body });
+        if (!data || error) throw Object.assign(new Error("Tastes update failed"), { status: response.status });
+        return data;
+    },
+    async search(q: string, language: string, signal: AbortSignal, page = 1, kind: TasteKind = "all") {
+        const { data, error } = await client.GET("/api/v1/profile/search", {
+            params: { query: { q, language, page, kind } },
+            signal,
+        });
+        if (!data || error) throw new Error("Search failed");
+        return data;
+    },
+    async discover(q: string, language: string, page: number, signal: AbortSignal) {
+        const { data, error } = await client.GET("/api/v1/discovery/search", {
+            params: { query: { q, language, page } },
+            signal,
+        });
+        if (!data || error) throw new Error("TMDB search unavailable");
+        return data;
+    },
+    async seriesStatuses(ids: number[], signal: AbortSignal) {
+        const { data, error } = await client.GET("/api/v1/discovery/series-status", {
+            params: { query: { ids } },
+            signal,
+        });
+        if (!data || error) throw new Error("Series statuses unavailable");
+        return data;
+    },
+    async remoteDetail(
+        kind: components["schemas"]["RemoteKind"],
+        tmdb_id: number,
+        language: string,
+        signal: AbortSignal,
+    ) {
+        const { data, error } = await client.GET("/api/v1/discovery/{kind}/{tmdb_id}", {
+            params: { path: { kind, tmdb_id }, query: { language } },
+            signal,
+        });
+        if (!data || error) throw new Error("TMDB title unavailable");
+        return data;
+    },
+    async person(person_id: number, language: string, signal: AbortSignal) {
+        const { data, error } = await client.GET("/api/v1/people/{person_id}", {
+            params: { path: { person_id }, query: { language } },
+            signal,
+        });
+        if (!data || error) throw new Error("Person unavailable");
         return data;
     },
 };

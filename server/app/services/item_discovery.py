@@ -13,26 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import async_session_maker
 from app.models import Library, MediaFile, MediaItem, MediaItemFile, MediaView, MetadataJob, UserItemState
 from app.services import activity
+from app.services.media_names import absolute_episode, anime_name, movie_name, parse_name
 from app.services.metadata import enqueue_metadata
 
 _discovery_lock = asyncio.Lock()
 _EPISODES = re.compile(r"(?i)(?<![a-z0-9])S(\d{1,3})[ ._-]*E(\d{1,4})(?:[ ._-]*(?:E|-E?)(\d{1,4}))?")
-_ABSOLUTE = re.compile(r"(?:^|\s-\s)(\d{1,4})(?:v\d+)?(?:$|\s|\[)", re.IGNORECASE)
-_YEAR = re.compile(r"(?:^|[ ._(\[])((?:19|20)\d{2})(?:$|[ ._)\]])")
-_PROVIDER_ID = re.compile(r"(?i)[\[{](tmdb|imdb|anidb)(?:id)?[=:-]([a-z0-9]+)[\]}]")
-_RELEASE_SUFFIX = re.compile(
-    r"(?i)(?:^|[ ._-])(?:2160p|1080p|720p|480p|bluray|bdrip|webrip|web-dl|hdtv|x26[45]|h26[45]|hevc)\b.*$"
-)
-
-
-def parse_name(value: str) -> tuple[str, int | None, dict[str, str]]:
-    provider_ids = {match[0].lower(): match[1] for match in _PROVIDER_ID.findall(value)}
-    value = _PROVIDER_ID.sub("", value)
-    years = list(_YEAR.finditer(value))
-    year = years[-1] if years else None
-    title = value[: year.start()] if year else _RELEASE_SUFFIX.sub("", value)
-    title = re.sub(r"[._]+", " ", title).strip(" -_()[]")
-    return title or value, int(year[1]) if year else None, provider_ids
 
 
 @dataclass
@@ -47,7 +32,11 @@ class _DiscoveryBatch:
     async def unseen_movie(self, session: AsyncSession, title: str) -> bool:
         # Only skip identity resolution when the existing SQL predicate cannot match.
         if self.movie_titles is None:
-            names = [parse_name(Path(f.file_path).stem)[0].lower() for f in self.files]
+            names = {
+                parse_name(name)[0].lower()
+                for f in self.files
+                for name in (Path(f.file_path).stem, anime_name(Path(f.file_path).stem))
+            }
             fields = (
                 func.lower(MediaItem.title),
                 func.lower(MediaItem.original_title),
@@ -166,6 +155,8 @@ async def _local_item(
 async def attach_file(  # ruff: ignore[complex-structure]
     session: AsyncSession, file: MediaFile, libraries: list[Library], *, batch: _DiscoveryBatch | None = None
 ) -> list[MediaItem]:
+    if file.trailer_for is not None:
+        return []
     existing_ids = (
         []
         if batch
@@ -199,7 +190,9 @@ async def attach_file(  # ruff: ignore[complex-structure]
     if is_tv_library and match:
         relative = path.relative_to(Path(library.path))
         series_name = relative.parts[0] if len(relative.parts) > 1 else path.stem[: match.start()]
-        title, year, identifiers = parse_name(series_name)
+        title, year, identifiers = parse_name(
+            anime_name(series_name) if library.metadata_profile == "anime" else series_name
+        )
         series, new = await find_series(title, year, identifiers)
         if new:
             directory = Path(library.path) / relative.parts[0] if len(relative.parts) > 1 else Path(library.path)
@@ -234,12 +227,16 @@ async def attach_file(  # ruff: ignore[complex-structure]
             items.append(item)
     elif is_tv_library:
         relative = path.relative_to(Path(library.path))
-        title, year, identifiers = parse_name(relative.parts[0] if len(relative.parts) > 1 else library.name)
+        name = relative.parts[0] if len(relative.parts) > 1 else library.name
+        absolute = None
+        if library.metadata_profile == "anime":
+            prefix, absolute = absolute_episode(path.stem)
+            name = prefix if len(relative.parts) == 1 and prefix and absolute else anime_name(name)
+        title, year, identifiers = parse_name(name)
         series, new = await find_series(title, year, identifiers)
         if new:
             directory = Path(library.path) / relative.parts[0] if len(relative.parts) > 1 else Path(library.path)
             series.provider_data = {**series.provider_data, "directory": str(directory)}
-        absolute = _ABSOLUTE.search(path.stem) if library.metadata_profile == "anime" else None
         item = MediaItem(
             kind="episode",
             parent_id=series.id,
@@ -249,15 +246,15 @@ async def attach_file(  # ruff: ignore[complex-structure]
             metadata_library_id=library.id,
             metadata_locale=library.metadata_locale,
             metadata_status="needs_identification",
-            provider_data={"absolute_number": int(absolute[1]) if absolute else None},
+            provider_data={"absolute_number": absolute},
         )
         session.add(item)
         await session.flush()
-        if new or series.metadata_status != "pending":
+        if new or (series.metadata_status != "pending" and not series.provider_data.get("detached")):
             await enqueue_metadata(session, series, force=not new)
         items.append(item)
     else:
-        title, year, identifiers = parse_name(path.stem)
+        title, year, identifiers = movie_name(path, Path(library.path), anime=library.metadata_profile == "anime")
         item, new = await _local_item(
             session, library, "movie", title, batch=batch, year=year, provider_ids=identifiers, available=available
         )
@@ -307,6 +304,7 @@ async def discover_items(limit: int = 100, session_factory=async_session_maker) 
                 select(MediaFile)
                 .where(
                     MediaFile.deleted_at.is_(None),
+                    MediaFile.trailer_for.is_(None),
                     select(Library.id)
                     .where(
                         func.substr(MediaFile.file_path, 1, func.length(func.rtrim(Library.path, "/")) + 1)
