@@ -117,7 +117,8 @@ async def test_handoff(encoder_db, monkeypatch, tmp_path, case, video):
     def command(c, o):
         cmd = original(c, o)
         if o.start_time is None:
-            cmd[1:1] = ["-readrate", "16"]
+            # Ubuntu FFmpeg 8.0.1 can stall at 16x before writing the first HLS segment.
+            cmd[1:1] = ["-readrate", "8"]
         return cmd
 
     monkeypatch.setattr(t.scheduler, "command", command)
