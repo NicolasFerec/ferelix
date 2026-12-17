@@ -384,7 +384,6 @@ else->max/10.0}}"
     // supported by a single AVC decoder rather than combining independent maxima.
     private fun outputCaps(track: Obj?, maxMbps: Int): JsonArray {
         val fps = track?.num("fps")?.takeIf { it > 0 } ?: 30.0
-        val sizes = listOf(3840 to 2160, 2560 to 1440, 1920 to 1080, 1280 to 720, 854 to 480)
         val supported =
             decoders("video/avc")
                 .filter { prefs.enabled("software") || it.isHardwareAccelerated }
@@ -392,29 +391,9 @@ else->max/10.0}}"
                     runCatching { it.getCapabilitiesForType("video/avc").videoCapabilities }
                         .getOrNull()
                 }
-        val limits = mutableMapOf<String, Int>()
-        val rate = minOf(fps, 60.0)
-        val target = sizes.firstOrNull { (w, h) ->
+        return transcodeCaps(fps, maxMbps) { w, h, rate ->
             supported.any { it.areSizeAndRateSupported(w, h, rate) }
         }
-        if (target != null) {
-            limits["Width"] = target.first
-            limits["Height"] = target.second
-        }
-        if (maxMbps > 0) limits["VideoBitrate"] = maxMbps * 1000000
-        val conditions = limits.map { (key, value) ->
-            json(
-                "Condition" to "LessThanEqual",
-                "Property" to key,
-                "Value" to value.toString(),
-                "IsRequired" to true,
-            )
-        }
-        return JsonArray(
-            listOf(
-                json("Type" to "Video", "Codec" to "h264", "Conditions" to JsonArray(conditions))
-            )
-        )
     }
 
     fun request(file: Obj, audio: Int?, sub: Int?, height: Int, stage: Int): Obj {
@@ -493,4 +472,36 @@ else->max/10.0}}"
                 if (height > 0) json("height" to height, "width" to height * 16 / 9) else null,
         )
     }
+}
+
+internal fun transcodeCaps(
+    fps: Double,
+    maxMbps: Int,
+    supports: (Int, Int, Double) -> Boolean,
+): JsonArray {
+    val sizes = listOf(3840 to 2160, 2560 to 1440, 1920 to 1080, 1280 to 720, 854 to 480)
+    val limits = mutableMapOf<String, Number>()
+    val rate = minOf(fps, 60.0)
+    val target = sizes.firstOrNull { (w, h) ->
+        supports(w, h, rate)
+    }
+    if (target != null) {
+        limits["Width"] = target.first
+        limits["Height"] = target.second
+        limits["VideoFramerate"] = rate
+    }
+    if (maxMbps > 0) limits["VideoBitrate"] = maxMbps * 1000000
+    val conditions = limits.map { (key, value) ->
+        json(
+            "Condition" to "LessThanEqual",
+            "Property" to key,
+            "Value" to value.toString(),
+            "IsRequired" to true,
+        )
+    }
+    return JsonArray(
+        listOf(
+            json("Type" to "Video", "Codec" to "h264", "Conditions" to JsonArray(conditions))
+        )
+    )
 }

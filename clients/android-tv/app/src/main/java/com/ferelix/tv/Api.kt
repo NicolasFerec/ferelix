@@ -137,12 +137,31 @@ class Api(val context: Context, val server: String) {
             access = tokens.str("access_token")
         }
 
-    suspend fun logout() = lock.withLock {
+    suspend fun logout(): Boolean = lock.withLock {
+        if (closed) return@withLock true
+        // Keep refresh rotation and revocation serialized. A retry must send the new token.
+        suspend fun revoke() = withContext(Dispatchers.IO) {
+            request("auth/logout", "POST", json("refresh_token" to refresh), access)
+        }
+        try {
+            if (access.isEmpty()) rotate()
+            try {
+                revoke()
+            } catch (e: HttpFailure) {
+                if (e.status != 401) throw e
+                rotate()
+                revoke()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!expired) return@withLock false
+        }
         closed = true
         context.sessionStore.edit { it.remove(saved) }
-        runCatching { publicPost("auth/logout", json("refresh_token" to refresh)) }
         access = ""
         refresh = ""
+        true
     }
 
     private fun request(path: String, method: String, body: Obj?, token: String): JsonElement {
@@ -160,15 +179,17 @@ class Api(val context: Context, val server: String) {
     suspend fun publicPost(path: String, body: Obj) =
         withContext(Dispatchers.IO) { request(path, "POST", body, "") }
 
-    private suspend fun renew(old: String) = lock.withLock {
-        if (old == access && !closed) {
-            try {
-                accept(publicPost("auth/refresh", json("refresh_token" to refresh)).jsonObject)
-            } catch (e: HttpFailure) {
-                if (e.status == 401) expired = true
-                throw e
-            }
+    private suspend fun rotate() {
+        try {
+            accept(publicPost("auth/refresh", json("refresh_token" to refresh)).jsonObject)
+        } catch (e: HttpFailure) {
+            if (e.status == 401) expired = true
+            throw e
         }
+    }
+
+    private suspend fun renew(old: String) = lock.withLock {
+        if (old == access && !closed) rotate()
     }
 
     suspend fun call(

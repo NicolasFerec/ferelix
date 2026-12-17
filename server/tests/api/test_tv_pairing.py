@@ -41,3 +41,20 @@ async def test_poll_waits_for_explicit_approval_and_throttles(client):
         assert (await client.post(url + "/poll", json=ticket)).status_code == 429
     finally:
         pending.pop(ticket["code"], None)
+
+
+async def test_tv_logout_revokes_rotated_token(client, admin_auth_headers):
+    limits.clear()
+    url = "/api/v1/auth/tv"
+    ticket = (await client.post(url + "/start", json={"name": "Bedroom"})).json()
+    await client.post(url + "/approve", json={"code": ticket["code"]}, headers=admin_auth_headers)
+    tokens = (await client.post(url + "/poll", json=ticket)).json()
+    rotated = (await client.post("/api/v1/auth/refresh", json={"refresh_token": tokens["refresh_token"]})).json()
+    tv = {"Authorization": "Bearer " + rotated["access_token"]}
+    body = {"refresh_token": rotated["refresh_token"]}
+    assert (await client.post("/api/v1/auth/logout", json=body)).status_code == 401
+    assert (await client.get(url + "/devices", headers=tv)).status_code == 403
+    assert (await client.post("/api/v1/auth/logout", json=body, headers=tv)).status_code == 204
+    assert (await client.get("/api/v1/libraries", headers=tv)).status_code == 401
+    assert (await client.post("/api/v1/auth/refresh", json=body)).status_code == 401
+    assert (await client.get(url + "/devices", headers=admin_auth_headers)).json() == []

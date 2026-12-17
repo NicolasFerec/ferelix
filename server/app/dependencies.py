@@ -74,7 +74,8 @@ async def get_current_user(
     if "tv" in payload:
         # Only endpoints used by the player. Never grant dashboard access via pairing.
         resource = request.url.path.removeprefix("/api/v1/").split("/")[0] if request else ""
-        if resource not in {
+        is_logout = request and request.method == "POST" and request.url.path == "/api/v1/auth/logout"
+        if not is_logout and resource not in {
             "items",
             "libraries",
             "homepage",

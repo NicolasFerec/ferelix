@@ -1,11 +1,24 @@
 package com.ferelix.tv
 
 import android.media.MediaCodecInfo.CodecProfileLevel as PL
-import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 
 class PlaybackTest {
+    @Test
+    fun transcodeOutputIncludesTheTestedDecoderRate() {
+        for (fps in listOf(120.0, 23.976)) {
+            val caps = transcodeCaps(fps, 0) { w, _, rate -> w <= 1920 && rate <= 60 }
+            val limits = caps.single().jsonObject["Conditions"]!!.jsonArray.associate {
+                assertTrue(it.jsonObject["IsRequired"]!!.jsonPrimitive.boolean)
+                it.jsonObject.str("Property") to it.jsonObject.str("Value").toDouble()
+            }
+            assertEquals(1920.0, limits["Width"]!!, 0.0)
+            assertEquals(minOf(60.0, fps), limits["VideoFramerate"]!!, 0.0)
+        }
+    }
+
     @Test
     fun directPlayKeepsIdleTimeoutWithoutLimitingFilmDuration() {
         val api = okhttp3.OkHttpClient.Builder().callTimeout(45, java.util.concurrent.TimeUnit.SECONDS).build()

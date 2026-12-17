@@ -300,8 +300,10 @@ fun Catalogue(api: Api, logout: () -> Unit) {
         composable("settings") {
             Settings(api, prefs) {
                 scope.launch {
-                    api.logout()
-                    logout()
+                    if (api.logout()) logout()
+                    else android.widget.Toast.makeText(
+                        api.context, R.string.error, android.widget.Toast.LENGTH_LONG
+                    ).show()
                 }
             }
         }
