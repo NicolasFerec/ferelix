@@ -27,12 +27,14 @@ emulator @Ferelix_Android_TV_API_36 -no-snapshot -read-only
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-The Android TV APK workflow runs for PRs and pushes to main that change
-`clients/android-tv/**`. Download and unzip the debug artifact within 14 days.
+The Android TV workflow runs unit tests and lint on pull requests that change
+`clients/android-tv/**`, excluding Markdown files. Only pushes to `main`
+matching the same paths also build and upload the debug APK after checks pass.
+Download and unzip the artifact within 14 days.
 For repeatable main builds, set the repository secret
 `ANDROID_TV_DEBUG_KEYSTORE_BASE64` to a base64-encoded dedicated standard Android
 debug keystore (alias androiddebugkey, both passwords android). Never use a
-release keystore. PRs and main without this secret use ephemeral keys. Android
+release keystore. Without this secret, each build uses an ephemeral key. Android
 requires the same signing key to update an installed package in place.
 
 ## Connect
