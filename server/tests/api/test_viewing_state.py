@@ -7,7 +7,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.sql.dml import Update
 
 from app.models import Library, MediaFile, MediaView, PlaybackSession, Settings
-from app.models.metadata import MediaItem, MediaItemFile, UserItemState
+from app.models.metadata import Artwork, MediaItem, MediaItemFile, UserItemState
 from app.services.viewing import is_media_watched
 
 
@@ -340,3 +340,27 @@ async def test_paused_heartbeats_and_session_creation_do_not_invent_business_act
     )
     await db_session.refresh(state)
     assert state.last_activity_at == activity
+
+
+async def test_resume_episode_includes_series_preview(client, db_session, auth_headers, watched_movie):
+    episode, file = watched_movie
+    series = MediaItem(kind="series", title="Happy!", metadata_library_id=episode.metadata_library_id)
+    db_session.add(series)
+    await db_session.flush()
+    episode.kind = "episode"
+    episode.title = "Pilot"
+    episode.series_id = series.id
+    episode.parent_id = series.id
+    episode.episode_number = 1
+    db_session.add(Artwork(item_id=series.id, role="poster", path="test.jpg", sha256="abc", source="local"))
+    await db_session.commit()
+    playback = await start(client, auth_headers, episode, file)
+    response = await client.post(
+        f"/api/v1/playback-sessions/{playback['id']}/heartbeat",
+        headers=auth_headers,
+        json={"position_seconds": 20, "duration_seconds": 100},
+    )
+    assert response.status_code == 200
+    [card] = (await client.get("/api/v1/items/resume", headers=auth_headers)).json()
+    assert card["series_preview"] == {"title": "Happy!", "poster_url": f"/api/v1/items/{series.id}/images/poster?v=abc"}
+    assert (card["title"], card["playable_file_id"], card["position_seconds"]) == ("Pilot", file.id, 20)

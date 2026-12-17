@@ -18,7 +18,7 @@ from app.services.continuation import (
     resolve_continuation,
     resume_choices,
 )
-from app.services.item_catalogue import item_cards
+from app.services.item_catalogue import add_resume_series, item_cards
 from app.services.viewing import bulk_watch_state, set_item_watch_state
 
 router = APIRouter(prefix="/api/v1/items", tags=["viewing"])
@@ -82,7 +82,9 @@ async def get_resume_items(
     session: Annotated[AsyncSession, Depends(get_session)],
     limit: Annotated[int, Query(ge=1, le=100)] = 24,
 ) -> list[ItemCardSchema]:
-    return await _choice_cards(session, user.id, await resume_choices(session, user.id, limit))
+    cards = await _choice_cards(session, user.id, await resume_choices(session, user.id, limit))
+    await add_resume_series(session, cards)
+    return cards
 
 
 @router.get("/next-up", response_model=list[ItemCardSchema])

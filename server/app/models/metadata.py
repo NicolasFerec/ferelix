@@ -152,9 +152,15 @@ class Artwork(Base):
 type SeriesStatus = Literal["returning", "airing", "planned", "production", "ended", "canceled", "pilot"]
 
 
+class SeriesPreview(BaseModel):
+    title: str
+    poster_url: str | None = None
+
+
 class ItemCardSchema(BaseModel):
     """Bounded projection used by catalogue, search and viewing rows."""
 
+    series_preview: SeriesPreview | None = None
     remote: bool = False
     remote_revision: int | None = None
     remote_movie_id: int | None = None

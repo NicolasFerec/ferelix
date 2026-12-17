@@ -76,6 +76,19 @@ async function open(path = "/items/1", realCards = false) {
     await flushPromises();
     return { view, router };
 }
+it.each([true, false])("shows episode poster progress only for active resumes (active=%s)", async (active) => {
+    vi.mocked(items.get).mockResolvedValueOnce({
+        ...series, kind: "episode", playable_file_id: 22, resume_active: active, progress_percent: 36.5,
+    } as never);
+    const { view } = await open();
+    const bar = view.find('[role="progressbar"]');
+    expect(bar.exists()).toBe(active);
+    if (active) {
+        expect(bar.attributes("aria-valuenow")).toBe("37");
+        expect(bar.get("div").attributes("style")).toContain("36.5%");
+    }
+});
+
 it.each(["movie", "episode"])("shows a disabled play replacement for a missing %s", async (kind) => {
     vi.mocked(items.get).mockResolvedValue({
         ...series,

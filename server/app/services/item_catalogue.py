@@ -18,6 +18,7 @@ from app.models.metadata import (
     ItemKind,
     ItemRating,
     LocalTrailerSchema,
+    SeriesPreview,
     SeriesStatus,
     TrailerSchema,
 )
@@ -224,6 +225,24 @@ async def _container_states(session: AsyncSession, user_id: int, ids: Sequence[i
         .group_by(children.c.container_id)
     )
     return {row[0]: (row[1], row[2], row[3]) for row in rows}
+
+
+async def add_resume_series(session: AsyncSession, cards: list[ItemCardSchema]) -> None:
+    series_ids = {card.series_id for card in cards if card.kind == "episode" and card.series_id}
+    if not series_ids:
+        return
+    rows = await session.execute(
+        select(MediaItem.id, MediaItem.title, MediaItem.original_title, Artwork)
+        .outerjoin(Artwork, and_(Artwork.item_id == MediaItem.id, Artwork.role == "poster"))
+        .where(MediaItem.id.in_(series_ids), MediaItem.kind == "series", visible_item_filter())
+    )
+    previews = {
+        key: SeriesPreview(title=display_title(title, original), poster_url=artwork_url(art) if art else None)
+        for key, title, original, art in rows
+    }
+    for card in cards:
+        if card.kind == "episode" and card.series_id:
+            card.series_preview = previews.get(card.series_id)
 
 
 async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int]) -> list[ItemCardSchema]:
