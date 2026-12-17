@@ -76,8 +76,7 @@ class HlsCommandBuilder:
         """Build an HLS command that can transcode video, audio, or both."""
         cmd = [self.ffmpeg_path, "-hide_banner", "-y", "-stats_period", "0.1"]
 
-        active_device = self.hw_accel.get_active_device()
-        encoder, encoder_args = self.hw_accel.get_video_encoder(options.video_codec)
+        active_device, encoder, encoder_args = self.hw_accel.select_encoder(options.video_codec)
         hardware_decode = self._should_hardware_decode(active_device, options, encoder)
         if active_device and active_device.type == "vaapi" and active_device.path and options.video_codec != "copy":
             cmd.extend(["-vaapi_device", active_device.path])
@@ -91,7 +90,8 @@ class HlsCommandBuilder:
 
         cmd.extend(self._output_sanitizing_args())
         cmd.extend(["-c:v", encoder])
-        if options.hls_segment_type == "fmp4" and options.source_video_codec in {"hevc", "h265"}:
+        output_codec = options.source_video_codec if encoder == "copy" else options.video_codec
+        if options.hls_segment_type == "fmp4" and output_codec in {"hevc", "h265"}:
             cmd.extend(["-tag:v", "hvc1"])
         if self._needs_tonemap(options):
             cmd.extend(["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"])
@@ -196,7 +196,7 @@ class HlsCommandBuilder:
             output_filter = ",".join(["overlay", *software_filters])
             if "vaapi" in encoder:
                 output_filter += ",format=nv12,hwupload"
-            video_input = f"0:{options.video_stream_index}" if options.video_stream_index is not None else "0:v:0"
+            video_input = f"0:{options.video_stream_index}" if options.video_stream_index is not None else "0:V:0"
             cmd.extend([
                 "-filter_complex",
                 f"[{video_input}][0:{options.subtitle_stream_index}]{output_filter}[vout]",
@@ -309,7 +309,7 @@ class HlsCommandBuilder:
     def _append_default_maps(
         self, cmd: list[str], audio_stream_index: int | None, video_stream_index: int | None = None
     ) -> None:
-        cmd.extend(["-map", f"0:{video_stream_index}" if video_stream_index is not None else "0:v:0"])
+        cmd.extend(["-map", f"0:{video_stream_index}" if video_stream_index is not None else "0:V:0"])
         self._append_audio_map(cmd, audio_stream_index)
 
     def _append_audio_map(self, cmd: list[str], audio_stream_index: int | None) -> None:

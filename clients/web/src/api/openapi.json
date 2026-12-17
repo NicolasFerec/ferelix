@@ -10943,6 +10943,20 @@
             "title": "Directplayprofiles",
             "default": []
           },
+          "HlsProfiles": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DirectPlayProfile"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hlsprofiles"
+          },
           "CodecProfiles": {
             "items": {
               "$ref": "#/components/schemas/CodecProfile"

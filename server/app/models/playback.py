@@ -105,6 +105,8 @@ class DeviceProfile(BaseModel):
     Id: str
     Identification: dict[str, Any] | None = None
     DirectPlayProfiles: list[DirectPlayProfile] = []
+    # Omitted by legacy clients. An explicit empty list disables HLS.
+    HlsProfiles: list[DirectPlayProfile] | None = None
     CodecProfiles: list[CodecProfile] = []
     TranscodingProfiles: list[TranscodingProfile] = []
     SubtitleProfiles: list[SubtitleProfile] = []

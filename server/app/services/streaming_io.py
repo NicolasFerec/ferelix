@@ -45,7 +45,7 @@ def parse_range_header(range_header: str | None, file_size: int) -> tuple[int, i
         raise_invalid_range(file_size)
 
     start_text, separator, end_text = range_header.removeprefix("bytes=").partition("-")
-    if not separator:
+    if not separator or not re.fullmatch(r"[0-9]*-[0-9]*", range_header[6:]):
         raise_invalid_range(file_size)
 
     start = 0
@@ -111,6 +111,7 @@ async def wait_for_playlist(job: TranscodingJob, session: AsyncSession, timeout_
             return playlist_path
         if job.status == TranscodingJobStatus.COMPLETED:
             raise HTTPException(status_code=404, detail="Completed job has no readable playlist")
+        await session.commit()  # Release the connection while waiting for FFmpeg.
         await asyncio.sleep(0.25)
 
     raise HTTPException(status_code=404, detail="Playlist not ready yet")
@@ -137,6 +138,7 @@ async def wait_for_segment(
         if segment_ready:
             return segment_path
 
+        await session.commit()  # Release the connection while waiting for FFmpeg.
         await asyncio.sleep(0.25)
 
     if await asyncio.to_thread(_is_nonempty_file, segment_path):
@@ -165,6 +167,7 @@ async def wait_for_hls_asset(
         if await asyncio.to_thread(_is_nonempty_file, asset_path):
             return asset_path
 
+        await session.commit()  # Release the connection while waiting for FFmpeg.
         await asyncio.sleep(0.25)
 
     if await asyncio.to_thread(_is_nonempty_file, asset_path):

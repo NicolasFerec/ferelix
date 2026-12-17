@@ -4,10 +4,13 @@ import { items as api, type CatalogueFilters, type ItemCard, type LibrarySort } 
 import { useI18n } from "vue-i18n";
 import { formatReleaseDate } from "@/services/mediaDisplay";
 import { useCatalogueRefresh } from "@/composables/useActivity";
+import { useDelayedLoading } from "@/composables/useDelayedLoading";
+import LoadingSkeleton from "./LoadingSkeleton.vue";
 import LibraryAlphabet from "./LibraryAlphabet.vue";
 import MediaList from "./MediaList.vue";
 
 const props = defineProps<{
+  queryKey: string;
   libraryId: number;
   kind: "movie" | "series" | "collection";
   filters: CatalogueFilters;
@@ -151,19 +154,51 @@ onBeforeUnmount(() => {
 
 function refresh() { revision.value++; }
 useCatalogueRefresh(refresh, busy);
-watch(revision, async (_, __, cleanup) => {
+const displayedKey = ref("");
+const switching = computed(() => displayedKey.value !== props.queryKey);
+const placeholder = useDelayedLoading(switching, () => visible.value.cards.length > 0);
+function fetchBlock(block: number, size: number, signal: AbortSignal) {
+  return api.list({
+    library_id: props.libraryId, kind: props.kind, sort: props.sort, ...(props.seed == null ? {} : { seed: props.seed }), ...props.filters,
+    skip: block * size, limit: size,
+  }, signal);
+}
+
+let loadedGeneration = -1;
+watch([revision, () => props.queryKey], async ([, key], _, cleanup) => {
   const controller = new AbortController();
   cleanup(() => controller.abort());
   failed.value = false;
   indexing.value = true;
   try {
-    const result = await api.alphabet(props.libraryId, props.kind, controller.signal, props.filters);
+    // Wait for the grid's real column count, then request the window and
+    // alphabet together. Publish both in one render for tab/filter changes.
+    await nextTick();
     controller.signal.throwIfAborted();
+    measure();
+    const size = blockSize.value;
+    const prefetch = switching.value && !props.restore && !Object.keys(props.filters).length;
+    const [result, prefetched] = await Promise.all([
+      api.alphabet(props.libraryId, props.kind, controller.signal, props.filters),
+      prefetch ? fetchBlock(0, size, controller.signal) : undefined,
+    ]);
+    controller.signal.throwIfAborted();
+    const changed = switching.value;
+    if (changed) {
+      const initial = prefetched ?? (!props.restore && Object.values(result).some(Boolean)
+        ? await fetchBlock(0, size, controller.signal) : undefined);
+      controller.signal.throwIfAborted();
+      displayedKey.value = key;
+      selectionIndex.value = undefined;
+      firstRow.value = 0;
+      blocks.value = initial && size === blockSize.value ? new Map([[0, initial]]) : new Map();
+      loadedGeneration = generation.value + 1;
+    }
     counts.value = result;
     emit("total", total.value);
     await nextTick();
     controller.signal.throwIfAborted();
-    if (!generation.value && props.restore) jump(props.restore.index, props.restore.delta);
+    if (changed && props.restore) jump(props.restore.index, props.restore.delta);
     else measureScroll();
     generation.value++;
   } catch {
@@ -173,9 +208,11 @@ watch(revision, async (_, __, cleanup) => {
   }
 }, { immediate: true });
 
-let loadedGeneration = -1;
-watch([generation, blockSize, () => range.value.first, () => range.value.last], async ([version, size, first, last], _, cleanup) => {
-  if (!version) return;
+watch([generation, blockSize, () => range.value.first, () => range.value.last, indexing, switching], async ([version, size, first, last], _, cleanup) => {
+  if (!version || indexing.value || switching.value) {
+    fetching.value = false;
+    return;
+  }
   const controller = new AbortController();
   cleanup(() => controller.abort());
   const cache = loadedGeneration === version ? blocks.value : new Map<number, ItemCard[]>();
@@ -184,10 +221,7 @@ watch([generation, blockSize, () => range.value.first, () => range.value.last], 
   try {
     await Promise.all(Array.from({ length: Math.max(0, last - first + 1) }, async (_, i) => {
       const block = first + i;
-      const cards = cache.get(block) ?? await api.list({
-        library_id: props.libraryId, kind: props.kind, sort: props.sort, ...(props.seed == null ? {} : { seed: props.seed }), ...props.filters,
-        skip: block * size, limit: size,
-      }, controller.signal);
+      const cards = cache.get(block) ?? await fetchBlock(block, size, controller.signal);
       next.set(block, cards);
     }));
     controller.signal.throwIfAborted();
@@ -203,11 +237,11 @@ watch([generation, blockSize, () => range.value.first, () => range.value.last], 
 </script>
 
 <template>
-  <LibraryAlphabet v-if="alphabetical && total" :counts="counts" :descending="sort === 'title_desc'"
+  <LibraryAlphabet v-if="alphabetical && total && !switching" :counts="counts" :descending="sort === 'title_desc'"
     :first-visible="firstRow * columns" @jump="jump" />
-  <div ref="grid" class="poster-grid relative min-h-24 [overflow-anchor:none]" :style="{ height: height + 'px' }"
+  <div ref="grid" class="poster-grid relative min-h-24 [overflow-anchor:none]" :style="{ height: placeholder && !total ? '100vh' : height + 'px' }"
     :aria-busy="busy">
-    <div class="absolute inset-x-0 grid poster-grid" :style="{ top: visible.top + 'px', gridAutoRows: (pitch - gap) + 'px' }">
+    <div v-if="!switching || (!placeholder && !failed)" :inert="switching" class="absolute inset-x-0 grid poster-grid" :style="{ top: visible.top + 'px', gridAutoRows: (pitch - gap) + 'px' }">
       <MediaList @opened="remember" :items="visible.cards" :selection-items="selectionItems" @selecting="selectionChanged" @changed="refresh">
         <template #caption="{ item }">
           <p v-if="showSortValue && 'sort_value' in item && item.sort_value != null" class="mt-1 truncate text-xs leading-4 text-muted">{{ sortCaption(item.sort_value) }}</p>
@@ -218,7 +252,8 @@ watch([generation, blockSize, () => range.value.first, () => range.value.last], 
       {{ $t('library.loadFailed') }}
       <button type="button" class="button-secondary" @click="refresh">{{ $t('common.retry') }}</button>
     </div>
-    <p v-else-if="busy && !visible.cards.length" role="status" class="sticky top-24 empty-state">{{ $t('common.loading') }}</p>
-    <p v-else-if="generation && !total" class="empty-state">{{ $t(kind === 'collection' ? 'library.noCollections' : Object.keys(filters).length ? 'filters.empty' : 'home.noItems') }}</p>
+    <LoadingSkeleton v-else-if="placeholder || (busy && !visible.cards.length)" class="absolute inset-x-0 overflow-hidden"
+      :style="{ top: firstRow * pitch + 'px', maxHeight: total ? Math.max(pitch, height - firstRow * pitch) + 'px' : '100vh' }" />
+    <p v-else-if="!switching && generation && !total" class="empty-state">{{ $t(kind === 'collection' ? 'library.noCollections' : Object.keys(filters).length ? 'filters.empty' : 'home.noItems') }}</p>
   </div>
 </template>

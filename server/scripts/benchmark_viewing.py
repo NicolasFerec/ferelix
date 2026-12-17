@@ -18,7 +18,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import event, insert
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.database import get_session
+from app.database import configure_sqlite, get_session
 from app.models import Base, Library, MediaFile, MediaView, PlaybackSession, Settings, User
 from app.models.metadata import MediaItem, MediaItemFile, UserItemState
 from app.routers.v1 import items, streaming, viewing
@@ -27,7 +27,7 @@ from app.services.catalogue import media_card, media_card_query, visible_media_f
 from app.services.item_catalogue import enrich_file_cards, item_cards
 
 
-async def seed(engine, series_count: int, episodes: int, movies: int) -> list[int]:
+async def seed(engine, series_count: int, episodes: int, movies: int, retention: int = 90) -> list[int]:
     now = datetime.now(UTC).replace(tzinfo=None)
     metadata, files, links, states, views = [], [], [], [], []
     episode_start = series_count * 2 + 1
@@ -116,7 +116,7 @@ async def seed(engine, series_count: int, episodes: int, movies: int) -> list[in
         await connection.execute(
             insert(Library), [{"id": 1, "path": "/synthetic", "name": "Synthetic", "enabled": True}]
         )
-        await connection.execute(insert(Settings), [{"id": 1}])
+        await connection.execute(insert(Settings), [{"id": 1, "next_up_retention_days": retention}])
         # Core executemany needs a consistent set of keys per batch.
         for table, rows in (
             (MediaItem, metadata),
@@ -184,8 +184,9 @@ def _view(file_id: int, duration: int, watched: bool, resume: bool, activity: da
 async def benchmark(args) -> dict:
     with tempfile.TemporaryDirectory(prefix="ferelix-viewing-") as directory:
         engine = create_async_engine(f"sqlite+aiosqlite:///{Path(directory) / 'benchmark.db'}")
+        event.listen(engine.sync_engine, "connect", configure_sqlite)
         try:
-            card_ids = await seed(engine, args.series, args.episodes, args.movies)
+            card_ids = await seed(engine, args.series, args.episodes, args.movies, args.retention)
             factory = async_sessionmaker(engine, expire_on_commit=False)
 
             async def sessions():
@@ -243,6 +244,8 @@ async def benchmark(args) -> dict:
                     "http_resume_50": lambda: get("/api/v1/items/resume?limit=50"),
                     "http_next_up_50": lambda: get("/api/v1/items/next-up?limit=50"),
                     "http_heartbeat": heartbeat,
+                    "http_alphabet": lambda: get("/api/v1/items/alphabet?library_id=1&kind=movie"),
+                    "http_movies": lambda: get("/api/v1/items?library_id=1&kind=movie&sort=title&limit=50"),
                     "item_cards_1": lambda: cards(1),
                     "item_cards_50": lambda: cards(50),
                     "http_list_items_50": lambda: get("/api/v1/items?limit=50"),
@@ -270,6 +273,7 @@ async def benchmark(args) -> dict:
                     }
                 return {
                     "dataset": {"series": args.series, "episodes_per_series": args.episodes, "movies": args.movies},
+                    "retention_days": args.retention,
                     "iterations": args.iterations,
                     "warmups_per_operation": 1,
                     "p95_method": "nearest_rank",
@@ -290,6 +294,7 @@ def main() -> None:
     parser.add_argument("--series", type=int, default=100)
     parser.add_argument("--episodes", type=int, default=24)
     parser.add_argument("--movies", type=int, default=1000)
+    parser.add_argument("--retention", type=int, default=90, help="Next-up retention days, 0 for unlimited")
     parser.add_argument("--iterations", type=int, default=20)
     parser.add_argument("--output", type=Path, default=Path("/tmp/viewing-benchmark.json"))
     args = parser.parse_args()

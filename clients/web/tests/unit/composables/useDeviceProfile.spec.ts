@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock the buildDeviceProfile function
 vi.mock("@/services/deviceProfile", () => ({
-    buildDeviceProfile: vi.fn(() => ({
+    buildDeviceProfile: vi.fn(async () => ({
         DirectPlayProfiles: [
             {
                 Type: "Video",

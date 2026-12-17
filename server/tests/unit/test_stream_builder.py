@@ -447,3 +447,29 @@ class TestPlaybackResult:
 
         assert result.can_play is False
         assert TranscodeReason.VIDEO_CODEC_NOT_SUPPORTED in result.reasons
+
+
+def test_separate_mp4_profiles_do_not_imply_cross_codec_pairs() -> None:
+    builder = StreamBuilder(
+        create_device_profile([
+            DirectPlayProfile(Type="Video", Container="mp4", VideoCodec="h264", AudioCodec="aac"),
+            DirectPlayProfile(Type="Video", Container="mp4", VideoCodec="hevc", AudioCodec="ac3"),
+        ])
+    )
+    assert builder.build_stream_info(create_media_file("hevc", "aac")).TranscodingType == "full"
+    assert builder.build_stream_info(create_media_file("h264", "ac3")).TranscodingType == "audio-only"
+    assert builder.build_stream_info(create_media_file("hevc", "ac3")).PlayMethod == PlayMethod.DIRECT_PLAY
+
+
+def test_native_and_hls_decoder_support_are_independent() -> None:
+    native = DirectPlayProfile(Type="Video", Container="mp4", VideoCodec="h264", AudioCodec="aac")
+    hls = DirectPlayProfile(Type="Video", Container="mp4", VideoCodec="h264,hevc", AudioCodec="aac")
+    profile = create_device_profile([native])
+    profile.HlsProfiles = [hls]
+    assert StreamBuilder(profile).build_stream_info(create_media_file("hevc")).TranscodingType == "remux"
+    profile.DirectPlayProfiles, profile.HlsProfiles = [hls], [native]
+    builder = StreamBuilder(profile)
+    assert builder.build_stream_info(create_media_file("hevc")).PlayMethod == PlayMethod.DIRECT_PLAY
+    assert builder.build_stream_info(create_media_file("hevc", container=".mkv")).TranscodingType == "full"
+    profile.HlsProfiles = []
+    assert StreamBuilder(profile).build_stream_info(create_media_file(container=".mkv")).PlayMethod == PlayMethod.NONE

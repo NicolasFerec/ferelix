@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { probeHDRSupport, probeHevcPlayback } from "@/services/deviceProfile";
+import { buildDeviceProfile, probeHDRSupport, probeHevcPlayback } from "@/services/deviceProfile";
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -30,10 +30,10 @@ describe("HEVC HLS capabilities", () => {
         );
     });
 
-    it("tries hev1 when hvc1 is unavailable", async () => {
+    it("does not promise hvc1 remux to an hev1-only decoder", async () => {
         vi.stubGlobal("MediaSource", { isTypeSupported: (type: string) => type.includes("hev1") });
         vi.stubGlobal("navigator", { mediaCapabilities: { decodingInfo: async () => ({ supported: true }) } });
-        expect(await probeHevcPlayback()).toEqual({ main: true, main10: true });
+        expect(await probeHevcPlayback()).toEqual({ main: false, main10: false });
     });
 
     it("preserves native HLS playback when MediaSource is unavailable", async () => {
@@ -92,4 +92,22 @@ describe("HDR evidence", () => {
         });
         expect(await probeHDRSupport(true)).toMatchObject({ hdr10: false, hlg: false });
     });
+});
+
+it("rejects HEVC profiles that the decoder cannot play smoothly", async () => {
+    vi.stubGlobal("MediaSource", { isTypeSupported: () => true });
+    vi.stubGlobal("navigator", {
+        mediaCapabilities: { decodingInfo: async () => ({ supported: true, smooth: false }) },
+    });
+    expect(await probeHevcPlayback()).toEqual({ main: false, main10: false });
+});
+
+it("does not advertise MSE-only HEVC for native MP4 files", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockImplementation((type) =>
+        type.includes("avc1") || type.includes("mp4a") ? "probably" : "",
+    );
+    vi.stubGlobal("MediaSource", { isTypeSupported: () => true });
+    const profile = await buildDeviceProfile();
+    expect(profile.DirectPlayProfiles.some((p) => p.VideoCodec?.includes("hevc"))).toBe(false);
+    expect(profile.HlsProfiles?.some((p) => p.VideoCodec?.includes("hevc"))).toBe(true);
 });

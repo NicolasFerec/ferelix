@@ -17,6 +17,7 @@ let lastSearch: SearchSnapshot | undefined;
 </script>
 
 <script setup lang="ts">
+import LoadingSkeleton from "./LoadingSkeleton.vue";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import { useRouter } from "vue-router";
 import { useCatalogueRefresh } from "@/composables/useActivity";
@@ -161,7 +162,8 @@ onBeforeUnmount(() => {
       <button type="button" class="text-primary-300 hover:underline" @click="loadRemote">{{ $t('common.retry') }}</button>
     </div>
     <div v-else-if="canLoadRemote && (!people.length || titles.length)" ref="remoteEnd" class="h-px" aria-hidden="true"></div>
-    <p v-if="localBusy || remoteBusy" role="status" class="mt-6 text-center text-sm text-muted">{{ $t('common.loading') }}</p>
+    <LoadingSkeleton v-if="empty && (localBusy || remoteBusy)" />
+    <p v-else-if="localBusy || remoteBusy" role="status" class="sr-only">{{ $t('common.loading') }}</p>
     <p v-else-if="empty && !localFailed && !remoteFailed && !remote.has_more" role="status" class="empty-state">{{ $t('discovery.noResults', {query}) }}</p>
   </div>
 </template>

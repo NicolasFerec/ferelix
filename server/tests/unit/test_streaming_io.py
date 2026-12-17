@@ -35,6 +35,9 @@ def test_parse_range_header_suffix_range() -> None:
         "bytes=1000-1001",
         "bytes=0-1,10-11",
         "bytes=-0",
+        "bytes=+1-5",
+        "bytes=0-1_0",
+        "bytes= 1-5",
     ],
 )
 def test_parse_range_header_rejects_invalid_ranges(range_header: str) -> None:

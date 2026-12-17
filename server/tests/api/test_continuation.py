@@ -382,3 +382,82 @@ async def test_series_and_season_count_only_watched_episodes(db_session, test_us
     state.watched = False
     await db_session.flush()
     assert [card.watched_episode_count for card in await item_cards(db_session, test_user.id, ids)] == [0, 0]
+
+
+async def test_next_up_does_not_bind_one_parameter_per_episode(db_session, test_user, series):
+    root, season, episodes, _files = series
+    now = datetime(2026, 12, 17)
+    db_session.add(UserItemState(user_id=test_user.id, item_id=episodes[0].id, watched=True, last_activity_at=now))
+    db_session.add_all(
+        MediaItem(
+            kind="episode",
+            title=f"E{number}",
+            metadata_library_id=root.metadata_library_id,
+            parent_id=season.id,
+            series_id=root.id,
+            season_number=1,
+            episode_number=number,
+        )
+        for number in range(4, 1101)
+    )
+    await db_session.commit()
+    engine = db_session.bind.sync_engine
+    sizes = []
+
+    def capture(_conn, _cursor, _statement, params, _context, _many):
+        sizes.append(len(params))
+
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        result = await next_up_choices(db_session, test_user.id, now=now)
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    assert [choice.item_id for choice in result] == [episodes[1].id]
+    assert max(sizes) < 999
+
+
+async def test_next_up_fills_missing_prefix_and_respects_new_releases(db_session, test_user, series):
+    root, _, _, files = series
+    now = datetime(2026, 12, 17)
+    collections = [
+        MediaItem(
+            kind="collection",
+            title=str(i),
+            metadata_library_id=root.metadata_library_id,
+            hierarchy_complete=True,
+            order_confirmed=True,
+        )
+        for i in range(98)
+    ]
+    db_session.add_all(collections)
+    await db_session.flush()
+    movies = [
+        MediaItem(
+            kind="movie",
+            title=str(i),
+            metadata_library_id=root.metadata_library_id,
+            collection_id=collection.id,
+            release_date=date(2020, 1, 1),
+        )
+        for i, collection in enumerate(collections)
+    ]
+    db_session.add_all(movies)
+    await db_session.flush()
+    db_session.add_all(
+        UserItemState(
+            user_id=test_user.id, item_id=movie.id, watched=False, last_activity_at=now - timedelta(hours=i + 1)
+        )
+        for i, movie in enumerate(movies)
+    )
+    for i, existing in zip((0, 96, 97), files, strict=True):
+        file = MediaFile(
+            file_path=existing.file_path + ".mp4", file_name="movie.mp4", file_extension=".mp4", file_size=1
+        )
+        db_session.add(file)
+        await db_session.flush()
+        db_session.add(MediaItemFile(item_id=movies[i].id, media_file_id=file.id))
+    await db_session.commit()
+    assert [c.item_id for c in await next_up_choices(db_session, test_user.id, 2, now)] == [movies[0].id, movies[96].id]
+    movies[97].first_available_at = now
+    await db_session.commit()
+    assert [c.item_id for c in await next_up_choices(db_session, test_user.id, 2, now)] == [movies[97].id, movies[0].id]

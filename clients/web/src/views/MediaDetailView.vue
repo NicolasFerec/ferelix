@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import BackLink from "@/components/BackLink.vue";
 import { computed, type Ref, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -93,9 +94,7 @@ function thumbnailUrl(): string | null {
 <template>
   <div class="media-detail-view min-h-screen bg-background">
     <MenuBar />
-    <div v-if="loading" role="status" class="container mx-auto px-6 py-8 text-center text-gray-400">
-      {{ t("mediaDetail.loading") }}
-    </div>
+    <LoadingSkeleton v-if="loading" layout="detail" class="page-shell" />
 
     <div v-else-if="error" role="alert" class="container mx-auto px-6 py-8 text-center">
       <p class="text-red-400 mb-4">{{ error }}</p>

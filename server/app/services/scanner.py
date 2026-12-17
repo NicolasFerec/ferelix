@@ -182,7 +182,12 @@ def extract_video_metadata(file_path: Path) -> dict:  # ruff: ignore[complex-str
             raise MetadataExtractionError(f"ffprobe exited with status {result.returncode}")
 
         data = json.loads(result.stdout)
-        if not any(stream.get("codec_type") == "video" for stream in data.get("streams", [])):
+        # Album art is a video stream in ffprobe. Preserve absolute indices
+        # while excluding it from both default selection and the track list.
+        streams = [
+            stream for stream in data.get("streams", []) if not stream.get("disposition", {}).get("attached_pic")
+        ]
+        if not any(stream.get("codec_type") == "video" for stream in streams):
             raise MetadataExtractionError("ffprobe found no video stream")
 
         metadata = {}
@@ -196,7 +201,7 @@ def extract_video_metadata(file_path: Path) -> dict:  # ruff: ignore[complex-str
 
         # Extract video tracks
         video_tracks = []
-        for stream in data.get("streams", []):
+        for stream in streams:
             if stream.get("codec_type") == "video":
                 # Parse HDR metadata from side data
                 hdr_info = _parse_hdr_metadata(stream.get("side_data_list", []))
@@ -231,7 +236,7 @@ def extract_video_metadata(file_path: Path) -> dict:  # ruff: ignore[complex-str
 
         # Extract audio tracks
         audio_tracks = []
-        for stream in data.get("streams", []):
+        for stream in streams:
             if stream.get("codec_type") == "audio":
                 track = {
                     "stream_index": stream.get("index"),
@@ -247,7 +252,7 @@ def extract_video_metadata(file_path: Path) -> dict:  # ruff: ignore[complex-str
 
         # Extract subtitle tracks
         subtitle_tracks = []
-        for stream in data.get("streams", []):
+        for stream in streams:
             if stream.get("codec_type") == "subtitle":
                 track = {
                     "stream_index": stream.get("index"),
@@ -261,9 +266,9 @@ def extract_video_metadata(file_path: Path) -> dict:  # ruff: ignore[complex-str
                 }
                 subtitle_tracks.append(track)
 
-        # Keep legacy fields for compatibility (use first video track)
+        # Keep legacy fields consistent with playback track selection.
         if video_tracks:
-            first_video = video_tracks[0]
+            first_video = next((track for track in video_tracks if track["is_default"]), video_tracks[0])
             if first_video.get("width"):
                 metadata["width"] = int(first_video["width"])
             if first_video.get("height"):

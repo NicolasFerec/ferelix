@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import { provideSeriesStatuses } from "@/composables/useSeriesStatuses";
 import { newSeed, rowDestination } from "@/composables/useCatalogueFilters";
 import { useCatalogueRefresh } from "@/composables/useActivity";
@@ -21,7 +22,7 @@ const watchlistItems = ref<MediaCardInfo[]>([]);
 const continueWatchingItems=ref<ItemCard[]>([]);
 const nextUpItems=ref<ItemCard[]>([]);
 const requestBusy = ref(false);
-const loading: Ref<boolean> = ref(false);
+const loading: Ref<boolean> = ref(true);
 const error: Ref<string> = ref("");
 let request:AbortController|undefined;
 let loaded=false;
@@ -85,9 +86,7 @@ onMounted(async () => {
 
     <main id="main-content" class="page-shell">
       <h1 class="sr-only">{{ $t('common.homepage') }}</h1>
-      <div v-if="loading" role="status" class="text-center text-gray-400 py-12">
-        {{ $t('home.loadingMediaFiles') }}
-      </div>
+      <LoadingSkeleton v-if="loading" layout="rows" />
 
       <div v-else-if="error" role="alert" class="text-center py-12">
         <p class="text-red-400 mb-4">{{ error }}</p>

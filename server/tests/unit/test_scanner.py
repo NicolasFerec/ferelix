@@ -304,3 +304,22 @@ async def test_batch_scan_preserves_scan_time_and_skips_track_reads(db_session, 
         assert before == await db_session.scalar(select(MediaFile.scanned_at).order_by(MediaFile.id))
     finally:
         event.remove(db_session.bind.sync_engine, "before_cursor_execute", record)
+
+
+def test_ffprobe_ignores_cover_art_and_keeps_absolute_track_indices(tmp_path: Path) -> None:
+    cover = {"index": 0, "codec_type": "video", "codec_name": "mjpeg", "disposition": {"attached_pic": 1}}
+    with patch("app.services.scanner.subprocess.run") as probe:
+        probe.return_value.returncode = 0
+        probe.return_value.stdout = json.dumps({"streams": [cover]})
+        with pytest.raises(MetadataExtractionError):
+            extract_video_metadata(tmp_path / "album.mp4")
+        probe.return_value.stdout = json.dumps({
+            "streams": [
+                cover,
+                {"index": 2, "codec_type": "video", "codec_name": "h264"},
+                {"index": 3, "codec_type": "video", "codec_name": "hevc", "disposition": {"default": 1}},
+            ]
+        })
+        metadata = extract_video_metadata(tmp_path / "movie.mp4")
+        assert metadata["codec"] == "hevc"
+        assert [track["stream_index"] for track in metadata["video_tracks"]] == [2, 3]

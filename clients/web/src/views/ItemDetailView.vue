@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useDelayedLoading } from "@/composables/useDelayedLoading";
+import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import SeriesStatusBanner from "@/components/SeriesStatusBanner.vue";
 import BackLink from "@/components/BackLink.vue";
 import { useCatalogueRefresh } from "@/composables/useActivity";
@@ -162,6 +164,7 @@ watch([()=>route.params.id,revision,liveRevision],async(nextValues,previous,onCl
   }catch{if(!background && !controller.signal.aborted)error.value=t("items.loadFailed");}
   finally{if(!controller.signal.aborted){loading.value=false;detailBusy.value=false;}}
 },{immediate:true});
+const showChildrenSkeleton = useDelayedLoading(childrenLoading, () => children.value.length > 0);
 const childrenBusy = ref(false);
 useCatalogueRefresh(() => {
   if(item.value && !error.value) liveRevision.value++;
@@ -191,7 +194,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
   <div class="min-h-screen bg-background">
     <MenuBar />
     <main id="main-content">
-      <p v-if="loading" role="status" class="page-shell empty-state">{{ $t('common.loading') }}</p>
+      <LoadingSkeleton v-if="loading" layout="detail" class="page-shell" />
       <div v-else-if="error" role="alert" class="page-shell empty-state"><p class="mb-4 text-red-200">{{ error }}</p><button type="button" class="button-secondary" @click="revision++">{{ $t('common.retry') }}</button></div>
       <template v-else-if="item">
         <div class="relative overflow-hidden">
@@ -263,8 +266,8 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
             <button v-if="seasonsMore" type="button" :disabled="seasonsLoading" class="button-secondary" @click="loadSeasons(true)">{{ $t('items.moreSeasons') }}</button>
           </nav>
           <p v-if="seasonsError || childrenError" role="alert" class="form-error">{{ seasonsError || childrenError }}<button type="button" class="ml-3 underline" @click="revision++">{{ $t('common.retry') }}</button></p>
-          <p v-else-if="childrenLoading" role="status" class="empty-state">{{ $t('common.loading') }}</p>
-          <div v-else-if="children.length" class="grid poster-grid"><MediaList :items="children" :season-context="item.kind==='series' || item.kind==='season'" :show-kind="item.kind==='collection'" @changed="revision++" /></div>
+          <LoadingSkeleton v-else-if="showChildrenSkeleton" />
+          <div v-else-if="children.length" :inert="childrenLoading" class="grid poster-grid"><MediaList :items="children" :season-context="item.kind==='series' || item.kind==='season'" :show-kind="item.kind==='collection'" @changed="revision++" /></div>
           <p v-else class="empty-state">{{ $t(item.hierarchy_complete ? 'items.noChildren' : 'items.hierarchyPending') }}</p>
           <nav v-if="page>1 || hasNext" class="mt-8 flex justify-between gap-4" :aria-label="$t('library.pagination')"><RouterLink v-if="page>1" :to="{query:{...route.query,page:String(page-1)}}" class="button-secondary">← {{ $t('common.previous') }}</RouterLink><span v-else></span><RouterLink v-if="hasNext" :to="{query:{...route.query,page:String(page+1)}}" class="button-secondary">{{ $t('common.next') }} →</RouterLink></nav>
         </section>

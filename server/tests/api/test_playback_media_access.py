@@ -120,3 +120,15 @@ async def test_native_media_token_outlives_an_expired_general_jwt(client, media_
     )
     assert response.status_code == 200
     assert response.headers["cache-control"] == "private, no-store"
+
+
+async def test_native_video_releases_read_transaction_before_streaming(client, db_session, media_access, monkeypatch):
+    media, _, query = media_access
+
+    def read(_path, _start, _end):
+        assert not db_session.in_transaction()
+        return iter([b"0123456789"])
+
+    monkeypatch.setattr("app.routers.v1.streaming.range_reader", read)
+    response = await client.get(f"/api/v1/stream/{media.id}", params=query)
+    assert response.content == b"0123456789"
