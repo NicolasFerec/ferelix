@@ -412,6 +412,14 @@ type FilterQuery = paths["/api/v1/items/filter-values"]["get"]["parameters"]["qu
 export type CatalogueFacet = FilterQuery["field"];
 
 export const items = {
+    async seasonEpisode(season_id: number, number: number, signal: AbortSignal) {
+        const { data, error } = await client.GET("/api/v1/items/{season_id}/episodes/{number}", {
+            params: { path: { season_id, number } },
+            signal,
+        });
+        if (error || !data) throw new Error("Episode unavailable");
+        return data;
+    },
     async filterValues(query: FilterQuery, signal: AbortSignal) {
         const { data, error } = await client.GET("/api/v1/items/filter-values", {
             params: { query },
@@ -541,6 +549,7 @@ export const items = {
     artworkUrl(value: string | null | undefined): string | null {
         if (!value) return null;
         const url = new URL(value, window.location.origin);
+        if (url.origin === "https://image.tmdb.org" && url.pathname.startsWith("/t/p/")) return url.href;
         if (url.origin !== window.location.origin) return null;
         const token = getAccessToken();
         if (token) url.searchParams.set("api_key", token);
@@ -704,13 +713,20 @@ export const metadata = {
             });
         return data;
     },
-    async associateEpisode(itemId: number, expectedRevision: number, targetItemId: number, targetRevision: number) {
+    async associateEpisode(
+        itemId: number,
+        expectedRevision: number,
+        targetItemId: number,
+        targetRevision: number,
+        targetEpisodeNumber?: number,
+    ) {
         const { data, error, response } = await client.POST("/api/v1/dashboard/metadata/items/{item_id}/associate", {
             signal: AbortSignal.timeout(30000),
             params: { path: { item_id: itemId } },
             body: {
                 expected_revision: expectedRevision,
                 target_item_id: targetItemId,
+                target_episode_number: targetEpisodeNumber,
                 target_expected_revision: targetRevision,
             },
         });

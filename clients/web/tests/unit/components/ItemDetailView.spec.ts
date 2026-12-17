@@ -10,7 +10,7 @@ import ItemDetailView from "@/views/ItemDetailView.vue";
 vi.mock("@/api/client", () => ({
     activity: { connect: vi.fn() },
     media: { getMediaFile: vi.fn() },
-    items: { get: vi.fn(), list: vi.fn(), continuation: vi.fn(), artworkUrl: () => null },
+    items: { seasonEpisode: vi.fn(), get: vi.fn(), list: vi.fn(), continuation: vi.fn(), artworkUrl: () => null },
 }));
 const access = vi.hoisted(() => ({ admin: false }));
 vi.mock("@/composables/useUser", () => ({ useUser: () => ({ isAdmin: access.admin }) }));
@@ -46,6 +46,8 @@ async function open(path = "/items/1", realCards = false) {
     const router = createRouter({
         history: createMemoryHistory(),
         routes: [
+            { path: "/seasons/:id/episodes/:number", name: "remote-episode", component: ItemDetailView },
+            { path: "/discovery/:kind/:id", name: "remote-detail", component: { template: "<div/>" } },
             { path: "/items/:id", name: "item-detail", component: ItemDetailView },
             { path: "/people/:id", name: "person", component: { template: "<div/>" } },
             { path: "/player/:id", name: "player", component: { template: "<div/>" } },
@@ -74,6 +76,21 @@ async function open(path = "/items/1", realCards = false) {
     await flushPromises();
     return { view, router };
 }
+it.each(["movie", "episode"])("shows a disabled play replacement for a missing %s", async (kind) => {
+    vi.mocked(items.get).mockResolvedValue({
+        ...series,
+        kind,
+        availability: "missing",
+        playable_file_id: null,
+    } as never);
+    const { view } = await open();
+    const button = view.get("button.button-primary");
+    expect(button.text()).toBe("Unavailable");
+    expect(button.attributes("disabled")).toBeDefined();
+    expect(view.find('a[href^="/player/"]').exists()).toBe(false);
+    expect(view.text()).not.toContain("items.availability.missing");
+});
+
 it("shows missing episodes and refuses to skip an unavailable immediate continuation", async () => {
     vi.mocked(items.list).mockImplementation(async (options) =>
         options.kind === "season"
@@ -483,4 +500,86 @@ it("shows only the episode label and runtime in the selected season while keepin
     expect(card.get("time").attributes("datetime")).toBe("2017-12-06");
     expect(card.find('img[alt="TMDB"]').exists()).toBe(false);
     expect(view.text()).toContain("74%");
+});
+
+it("opens a remote episode without local metadata or viewing controls", async () => {
+    access.admin = true;
+    vi.mocked(items.seasonEpisode).mockResolvedValue({
+        ...series,
+        id: -4,
+        parent_id: 10,
+        series_id: 1,
+        season_number: 1,
+        episode_number: 3,
+        kind: "episode",
+        title: "Finale",
+        availability: "missing",
+        remote: true,
+    } as never);
+    const { view } = await open("/seasons/10/episodes/3");
+    expect(items.seasonEpisode).toHaveBeenCalledWith(10, 3, expect.any(AbortSignal));
+    expect(items.get).not.toHaveBeenCalled();
+    expect(view.text()).toContain("Finale");
+    expect(view.get("button[disabled]").text()).toBe("Unavailable");
+    expect(view.find("watch-state-menu-stub").exists()).toBe(false);
+    expect(view.findComponent({ name: "StarRating" }).exists()).toBe(false);
+    expect(view.findComponent({ name: "ItemMetadataActions" }).exists()).toBe(false);
+    expect(view.find('[aria-label="metadata.edit"]').exists()).toBe(false);
+});
+
+it("links a missing saga member to discovery without exposing selection or editing", async () => {
+    vi.mocked(items.get).mockResolvedValue({ ...series, kind: "collection" } as never);
+    vi.mocked(items.list).mockResolvedValue([
+        {
+            kind: "movie",
+            id: -603,
+            title: "Matrix",
+            remote: true,
+            remote_movie_id: 603,
+            availability: "missing",
+        },
+    ] as never);
+    const { view } = await open("/items/1", true);
+    const card = view.get(".item-card");
+    expect(card.get("a").attributes("href")).toContain("/discovery/movie/603");
+    expect(card.find("watch-state-menu-stub").exists()).toBe(false);
+    expect(view.find(".poster-select").exists()).toBe(false);
+});
+
+it.each([
+    [0, false, "mediaDetail.play"],
+    [1, false, "items.continue"],
+    [1, true, "mediaDetail.resume"],
+] as const)("uses the collection's next movie for tracks and playback (%i watched, resume=%s)", async (count, resume, label) => {
+    vi.mocked(items.get).mockResolvedValueOnce({ ...series, kind: "collection", watched_member_count: count } as never);
+    vi.mocked(items.continuation).mockResolvedValue({
+        status: "ready",
+        item: { id: 12, kind: "movie", title: "Matrix", playable_file_id: 22, resume_active: resume },
+        media_file_id: 22,
+        position_seconds: resume ? 1260 : 0,
+    } as never);
+    vi.mocked(media.getMediaFile).mockResolvedValue({ id: 22, video_tracks: [], audio_tracks: [], subtitle_tracks: [] } as never);
+    const { view } = await open();
+    expect(items.continuation).toHaveBeenCalledWith(1, "continue", expect.any(AbortSignal));
+    expect(media.getMediaFile).toHaveBeenCalledWith(22, expect.any(AbortSignal));
+    expect(view.get('section[aria-label="items.playbackOptions"] a').text()).toBe("Matrix");
+    const button = view.get("a.button-primary");
+    expect(button.text()).toBe(label);
+    expect(button.attributes("href")).toContain("/player/22?");
+    expect(button.attributes("href")).toContain("item=12");
+    expect(button.attributes("href")).toContain("position=" + (resume ? 1260 : 0));
+    expect(view.findAll('a[href^="/player/22"]')).toHaveLength(2);
+});
+
+it("blocks a collection on a missing movie without offering the next available one", async () => {
+    vi.mocked(items.get).mockResolvedValueOnce({ ...series, kind: "collection" } as never);
+    vi.mocked(items.continuation).mockResolvedValue({
+        status: "missing", item: { title: "Matrix Reloaded", kind: "movie", remote: true },
+    } as never);
+    const { view } = await open();
+    expect(view.text()).toContain("items.collectionContinuation.missing");
+    expect(view.text()).toContain("Matrix Reloaded");
+    expect(view.get("button[disabled]").text()).toBe("Unavailable");
+    expect(view.find('a[href^="/player/"]').exists()).toBe(false);
+    expect(media.getMediaFile).not.toHaveBeenCalled();
 });

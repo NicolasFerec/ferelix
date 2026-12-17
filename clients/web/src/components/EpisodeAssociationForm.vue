@@ -13,7 +13,8 @@ const seasonId = ref("");
 const episodeId = ref("");
 const seasons = ref<ItemCard[]>([]);
 const episodes = ref<ItemCard[]>([]);
-const target = ref<MetadataItem | null>(null);
+type EpisodeTarget = Pick<MetadataItem, "id" | "revision" | "title" | "season_number" | "episode_number"> & { remoteNumber?: number };
+const target = ref<EpisodeTarget | null>(null);
 const page = ref(1);
 const seriesMore = ref(false);
 const seasonsMore = ref(false);
@@ -78,6 +79,14 @@ watch(episodeId, async (id, _, onCleanup) => {
   const signal = AbortSignal.any([controller.signal, lifetime.signal]);
   target.value = null; error.value = ""; loadingTarget.value = false;
   if (!id) return;
+  const slot = episodes.value.find(row => row.id === Number(id));
+  if (slot?.remote && slot.remote_revision != null && slot.episode_number != null && slot.parent_id) {
+    target.value = {
+      id: slot.parent_id, revision: slot.remote_revision, title: slot.title,
+      season_number: slot.season_number ?? null, episode_number: slot.episode_number, remoteNumber: slot.episode_number,
+    };
+    return;
+  }
   loadingTarget.value = true;
   try { const result = await metadata.get(Number(id), signal); signal.throwIfAborted(); target.value = result; }
   catch { if (!signal.aborted) error.value = t("items.loadFailed"); }
@@ -87,7 +96,9 @@ async function associate() {
   if (!target.value || pending.value) return;
   pending.value = true; emit("busy", true); error.value = "";
   try {
-    const result = await metadata.associateEpisode(props.item.id, props.item.revision, target.value.id, target.value.revision);
+    const selected = target.value;
+    const result = await metadata.associateEpisode(props.item.id, props.item.revision, selected.id, selected.revision,
+      ...(selected.remoteNumber == null ? [] : [selected.remoteNumber]));
     if (!lifetime.signal.aborted) emit("associated", result.item_id);
   } catch (cause) {
     if (!lifetime.signal.aborted) {

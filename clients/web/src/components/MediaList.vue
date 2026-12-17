@@ -20,7 +20,7 @@ const emit = defineEmits<{ changed: []; opened: []; selecting: [active: boolean]
 const route = useRoute();
 const entries = computed(() => props.items.map(item => ({
   item,
-  id: "file_name" in item ? item.item_id : item.id,
+  id: "file_name" in item ? item.item_id : item.remote || item.remote_movie_id ? null : item.id,
   watched: "file_name" in item ? item.watched ?? item.user_view?.watched ?? false : item.watched,
   title: "file_name" in item ? item.title || item.file_name : item.title,
 })));
@@ -49,7 +49,7 @@ watch(() => route?.fullPath, clear);
       <slot name="caption" :item="item" :index="index" />
     </div>
     <button v-if="id" type="button" class="absolute left-0 top-0 z-10 rounded-sm cursor-pointer focus-visible:outline-2 focus-visible:outline-primary-300"
-      :class="active ? 'size-full' : 'poster-select group-has-[.series-status]/select:top-8 size-8 opacity-0 group-hover/select:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'"
+      :class="active ? 'size-full' : 'poster-select group-has-[.poster-banner]/select:top-8 size-8 opacity-0 group-hover/select:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'"
       :aria-label="$t('selection.select', { title })" :aria-pressed="selected.has(id)" :disabled="busy"
       @mouseenter="hover(id, $event)" @mouseleave="hover(undefined, $event)"
       @click.stop="choose(id, $event)">
@@ -57,7 +57,7 @@ watch(() => route?.fullPath, clear);
         :data-preview="!selected.has(id) || undefined"
         :class="('file_name' in item ? item.item_kind : item.kind) === 'episode' ? 'aspect-video' : 'aspect-2/3'" />
       <span class="absolute left-2 top-2 grid size-3.5 place-items-center rounded-full border-[1.5px] shadow-md"
-        :class="[active && 'group-has-[.series-status]/select:top-10', displayed.has(id) ? 'border-primary-400 bg-primary-600 text-white' : 'border-white/80 bg-black/50 hover:border-white']">
+        :class="[active && 'group-has-[.poster-banner]/select:top-10', displayed.has(id) ? 'border-primary-400 bg-primary-600 text-white' : 'border-white/80 bg-black/50 hover:border-white']">
         <svg v-if="displayed.has(id)" aria-hidden="true" class="size-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 4 4L19 6"/></svg>
       </span>
     </button>

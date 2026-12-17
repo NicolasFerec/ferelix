@@ -20,6 +20,7 @@ from app.models.metadata import (
 )
 from app.models.playback_session import PlaybackSession
 from app.services.collections import transfer_memberships
+from app.services.remote_members import reference, save_references
 
 from .files import artwork_path
 from .types import EDITABLE_FIELDS, IdentificationRequired, MetadataConflict, MetadataProposal
@@ -188,6 +189,7 @@ async def _save_children(
         stills = await asyncio.to_thread(
             lambda: {key: (source, pending) for key, source, path, pending in rows if artwork_path(path).is_file()}
         )
+    missing = []
     for child in proposal.children:
         identifiers = child.fields.get("provider_ids", {})
         match = next(
@@ -220,6 +222,9 @@ async def _save_children(
                 raise IdentificationRequired("Episode numbering conflicts with existing identification")
         if child.kind == "episode" and placeholders and placements:
             match = await _adopt_absolute(session, match, parent, child, placeholders, placements)
+        if match is None and child.kind == "episode":
+            missing.append(reference(child))
+            continue
         if match is None:
             match = MediaItem(
                 kind=child.kind,
@@ -245,8 +250,10 @@ async def _save_children(
             pending_still=pending,
         )
         await _save_artwork(session, match, child.prepared_artwork, mode)
-        if child.children:
+        if child.children or (child.kind == "season" and child.hierarchy_complete):
             await _save_children(session, match, child, series_id, mode, placeholders, placements, manual=manual)
+    if parent.kind == "season":
+        save_references(parent, missing)
 
 
 async def _adopt_absolute(
@@ -307,10 +314,13 @@ async def _save_collection(
     session: AsyncSession, owner: MediaItem, proposal: MetadataProposal, mode: str, *, refresh_members: bool = False
 ) -> None:
     identifier = proposal.fields["provider_ids"]["tmdb"]
+    identifiers = {identifier, *(child.fields["provider_ids"]["tmdb"] for child in proposal.children)}
     existing = list(
         await session.scalars(
             select(MediaItem).where(
-                MediaItem.metadata_library_id == owner.metadata_library_id, MediaItem.kind.in_(["collection", "movie"])
+                MediaItem.metadata_library_id == owner.metadata_library_id,
+                MediaItem.kind.in_(["collection", "movie"]),
+                MediaItem.provider_ids["tmdb"].as_string().in_(identifiers),
             )
         )
     )
@@ -334,6 +344,7 @@ async def _save_collection(
             select(MediaItemFile.item_id).where(MediaItemFile.item_id.in_([row.id for row in existing]))
         )
     )
+    missing = []
     for child in proposal.children:
         movie_id = child.fields["provider_ids"]["tmdb"]
         matches = [row for row in existing if row.kind == "movie" and (row.provider_ids or {}).get("tmdb") == movie_id]
@@ -344,20 +355,14 @@ async def _save_collection(
                 if duplicate.id != movie.id and duplicate.collection_id in (None, collection.id):
                     await _merge_collection_movie(session, movie, duplicate, owner.id)
         if movie is None:
-            movie = MediaItem(
-                kind="movie",
-                metadata_library_id=owner.metadata_library_id,
-                title="",
-                metadata_locale=owner.metadata_locale,
-            )
-            session.add(movie)
-            await session.flush()
-            existing.append(movie)
+            missing.append(reference(child))
+            continue
         if not movie.locked and "collections" not in movie.locked_fields:
             movie.collection_id = collection.id
         member_mode = mode if refresh_members else "missing"
         await _save_proposal(session, movie, child, movie.generation, movie.revision, member_mode)
         await _save_artwork(session, movie, child.prepared_artwork, member_mode)
+    save_references(collection, missing)
 
 
 async def _merge_collection_movie(session: AsyncSession, movie: MediaItem, duplicate: MediaItem, owner_id: int) -> None:

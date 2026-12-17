@@ -12,13 +12,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, load_only
 
 from app.models import MediaFile, MediaView, Settings
-from app.models.metadata import MediaItem, MediaItemFile, UserItemState
+from app.models.metadata import CollectionMember, ItemCardSchema, MediaItem, MediaItemFile, UserItemState
 from app.services.catalogue import visible_media_filter
+from app.services.collections import member_filter
 from app.services.item_catalogue import require_item, visible_item_filter
+from app.services.remote_members import missing_slots
 
 ContinuationStatus = Literal["ready", "missing", "upcoming", "unknown_order", "complete"]
 _ORDER_FIELDS = (
     MediaItem.id,
+    MediaItem.revision,
     MediaItem.kind,
     MediaItem.metadata_library_id,
     MediaItem.parent_id,
@@ -39,13 +42,17 @@ class ContinuationChoice:
     item_id: int | None = None
     media_file_id: int | None = None
     position_seconds: float = 0
+    remote: ItemCardSchema | None = None
 
 
 def _contiguous_numbers(numbers: list[int]) -> bool:
     return bool(numbers) and sorted(numbers) == list(range(1, len(numbers) + 1))
 
 
-def ordered_leaves(root: MediaItem, items: list[MediaItem]) -> list[MediaItem] | None:
+type SequenceMember = MediaItem | ItemCardSchema
+
+
+def ordered_leaves(root: MediaItem, items: list[SequenceMember]) -> list[SequenceMember] | None:
     """Do not use filenames, available files, IDs or scan order to invent an order."""
     if root.kind == "movie":
         return [root]
@@ -61,7 +68,7 @@ def ordered_leaves(root: MediaItem, items: list[MediaItem]) -> list[MediaItem] |
         return None
     if root.kind == "season" and root.season_number == 0:
         return None
-    seasons = {item.id: item for item in items if item.kind == "season"}
+    seasons = {item.id: item for item in items if isinstance(item, MediaItem) and item.kind == "season"}
     if root.kind == "season":
         seasons[root.id] = root
     # Specials are isolated from the main sequence until an explicit supported
@@ -99,7 +106,7 @@ def ordered_leaves(root: MediaItem, items: list[MediaItem]) -> list[MediaItem] |
     return [item for _key, item in sorted(zip(keys, leaves, strict=True), key=lambda pair: pair[0])]
 
 
-async def _hierarchy(session: AsyncSession, source: MediaItem) -> tuple[MediaItem, list[MediaItem]]:
+async def _hierarchy(session: AsyncSession, source: MediaItem) -> tuple[MediaItem, list[SequenceMember]]:
     root = source
     if source.kind == "episode" and source.series_id is not None:
         root = await require_item(session, source.series_id)
@@ -123,12 +130,12 @@ async def _hierarchy(session: AsyncSession, source: MediaItem) -> tuple[MediaIte
             )
         )
     )
-    return root, items
+    return root, [*items, *await missing_slots(session, [root], items)]
 
 
 def choose_logical_target(
     root: MediaItem,
-    items: list[MediaItem],
+    items: list[SequenceMember],
     watched: set[int],
     source: MediaItem,
     mode: Literal["next", "continue"],
@@ -147,7 +154,13 @@ def choose_logical_target(
         target = next((item for item in leaves if item.id not in watched), None)
         if root.kind == "movie":
             target = root  # Explicitly continuing a standalone movie also supports rewatching.
+    if isinstance(target, ItemCardSchema):
+        return _unavailable(target)
     return ContinuationChoice("missing", target.id) if target is not None else ContinuationChoice("complete")
+
+
+def _unavailable(target: ItemCardSchema) -> ContinuationChoice:
+    return ContinuationChoice("upcoming" if target.availability == "upcoming" else "missing", remote=target)
 
 
 async def _resolve_files(
@@ -237,6 +250,82 @@ async def _resolve_files(
             choice.status = "unknown_order" if ambiguous else "missing"
 
 
+async def _collection_series(
+    session: AsyncSession, user_id: int, members: list[SequenceMember]
+) -> dict[int, ContinuationChoice]:
+    """Resolve grouped titles in batches, without checking files for every completed series."""
+    parents = {
+        member.id: member for member in members if isinstance(member, MediaItem) and member.kind in ("series", "season")
+    }
+    if not parents:
+        return {}
+    rows = await session.execute(
+        select(MediaItem, UserItemState.watched)
+        .options(load_only(*_ORDER_FIELDS))
+        .outerjoin(UserItemState, and_(UserItemState.item_id == MediaItem.id, UserItemState.user_id == user_id))
+        .where(or_(MediaItem.series_id.in_(parents), MediaItem.parent_id.in_(parents)), visible_item_filter())
+    )
+    items = []
+    watched = set()
+    for item, seen in rows:
+        items.append(item)
+        if seen:
+            watched.add(item.id)
+    children: dict[int, list[SequenceMember]] = {key: [] for key in parents}
+    slots = await missing_slots(session, list(parents.values()), items)
+    for child in (*items, *slots):
+        for key in {child.series_id, child.parent_id}:
+            if (
+                key is not None
+                and key in parents
+                and (isinstance(child, ItemCardSchema) or child.metadata_library_id == parents[key].metadata_library_id)
+            ):
+                children[key].append(child)
+    return {
+        key: choose_logical_target(parent, children[key], watched, parent, "continue")
+        for key, parent in parents.items()
+    }
+
+
+async def _collection_start(
+    session: AsyncSession, user_id: int, root: MediaItem, *, check_files: bool
+) -> ContinuationChoice | None:
+    """Manual members participate in explicit play only, in the order shown on the collection page."""
+    manual = await session.scalar(
+        select(CollectionMember.item_id).where(CollectionMember.collection_id == root.id).limit(1)
+    )
+    if manual is None:
+        return None
+    if root.provider_ids.get("tmdb") and not (root.order_confirmed and root.hierarchy_complete):
+        return ContinuationChoice("unknown_order")
+    rows = await session.execute(
+        select(MediaItem, UserItemState.watched)
+        .options(load_only(*_ORDER_FIELDS))
+        .outerjoin(UserItemState, and_(UserItemState.item_id == MediaItem.id, UserItemState.user_id == user_id))
+        .where(member_filter(root.id), visible_item_filter())
+        .order_by(
+            MediaItem.release_date.asc().nullslast(),
+            MediaItem.season_number.asc().nullslast(),
+            MediaItem.episode_number.asc().nullslast(),
+            func.coalesce(MediaItem.sort_title, MediaItem.title),
+            MediaItem.id,
+        )
+    )
+    members: list[SequenceMember] = [item for item, watched in rows if not watched]
+    members.extend(await missing_slots(session, [root], []))
+    members.sort(key=lambda member: (member.release_date is None, member.release_date))
+    grouped = await _collection_series(session, user_id, members)
+    for member in members:
+        if isinstance(member, ItemCardSchema):
+            return _unavailable(member)
+        choice = grouped.get(member.id) or ContinuationChoice("missing", member.id)
+        if choice.status == "complete":
+            continue
+        await _resolve_files(session, user_id, [choice], resume=True, check_files=check_files)
+        return choice
+    return ContinuationChoice("complete")
+
+
 async def resolve_continuation(
     session: AsyncSession,
     user_id: int,
@@ -246,6 +335,10 @@ async def resolve_continuation(
     check_files: bool = False,
 ) -> ContinuationChoice:
     source = await require_item(session, item_id)
+    if source.kind == "collection" and mode == "continue":
+        manual = await _collection_start(session, user_id, source, check_files=check_files)
+        if manual is not None:
+            return manual
     if mode == "next":
         shared_files = (
             select(MediaItemFile.media_file_id).group_by(MediaItemFile.media_file_id).having(func.count() > 1)
@@ -269,7 +362,7 @@ async def resolve_continuation(
         await session.scalars(
             select(UserItemState.item_id).where(
                 UserItemState.user_id == user_id,
-                UserItemState.item_id.in_([item.id for item in items]),
+                UserItemState.item_id.in_([item.id for item in items if isinstance(item, MediaItem)]),
                 UserItemState.watched.is_(True),
             )
         )
@@ -433,7 +526,7 @@ async def _next_batch(
     candidates = []
     by_id = {item.id: item for item in items}
     roots_by_id = {root.id: root for root in roots}
-    children_by_root: dict[int, list[MediaItem]] = {root.id: [] for root in roots}
+    children_by_root: dict[int, list[SequenceMember]] = {root.id: [] for root in roots}
     # Group once instead of scanning every episode for every active series.
     # Deduplicate parent/series IDs: a season belongs to the same root via both.
     for item in items:
@@ -441,6 +534,10 @@ async def _next_batch(
             root = roots_by_id.get(id_) if id_ is not None else None
             if root is not None and item.metadata_library_id == root.metadata_library_id:
                 children_by_root[root.id].append(item)
+    for slot in await missing_slots(session, roots, items):
+        root_id = slot.collection_id or slot.series_id
+        if root_id in children_by_root:
+            children_by_root[root_id].append(slot)
     resuming_roots = {
         id_
         for item in items

@@ -46,7 +46,7 @@ async def _load_runtime(tmdb: TMDB, candidate: MatchCandidate, locale: str) -> N
     try:
         async with _runtime_slots:
             data = await tmdb.get(f"movie/{candidate.provider_id}", language=locale)
-    except (ProviderUnavailable, OSError):
+    except ProviderUnavailable, OSError:
         return
     runtime = data.get("runtime")
     if str(data.get("id")) == candidate.provider_id and type(runtime) is int and runtime > 0:
@@ -145,6 +145,8 @@ async def _prepare_artwork(
     proposal.prepared_artwork = results
     children = proposal.children + ([proposal.collection] if proposal.collection else [])
     for child in children:
+        if proposal.kind == "collection" and child.artwork_base is None:
+            continue
         await _prepare_artwork(child, path, http)
         proposal.artwork_errors.extend(child.artwork_errors)
         if child.artwork_retry_at:
@@ -344,9 +346,8 @@ async def _fetch_collection_members(
         )
         for movie, file_path in rows:
             local_movies.setdefault(movie.provider_ids["tmdb"], (movie, Path(file_path)))
-    provider = TMDB(http)
     members = []
-    for identifier in identifiers:
+    for identifier, summary in zip(identifiers, collection.children, strict=True):
         if identifier in local_movies:
             movie, path = local_movies[identifier]
             member = await _fetch(movie, library, path, http, include_collection=False)
@@ -355,7 +356,7 @@ async def _fetch_collection_members(
             if provider_ids.setdefault("tmdb", identifier) != identifier:
                 raise IdentificationRequired("Local NFO identity conflicts with the collection member")
         else:
-            member = await provider.fetch(identifier, "movie", item.metadata_locale, include_collection=False)
+            member = summary
         members.append(member)
     return members
 
@@ -423,7 +424,7 @@ async def _apply_downloaded(
         await _save_proposal(session, current, proposal, item.generation, item.revision, mode, manual=manual)
         if current.locked:
             current.metadata_status = "ready"
-        if proposal.children:
+        if proposal.children or (proposal.hierarchy_complete and current.kind in ("season", "collection")):
             if current.kind == "collection":
                 await _save_collection(session, current, proposal, mode, refresh_members=bool(job and job.recursive))
             else:

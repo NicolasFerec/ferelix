@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isPlaybackContainer, playbackLabel } from "@/services/posterPlayback";
 import { useDelayedLoading } from "@/composables/useDelayedLoading";
 import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import SeriesStatusBanner from "@/components/SeriesStatusBanner.vue";
@@ -17,6 +18,7 @@ import ItemMetadataActions from "@/components/ItemMetadataActions.vue";
 import ItemHeading from "@/components/ItemHeading.vue";
 import StarRating from "@/components/StarRating.vue";
 import MenuBar from "@/components/MenuBar.vue";
+import UnavailableButton from "@/components/UnavailableButton.vue";
 import TrailerButton from "@/components/TrailerButton.vue";
 import WatchlistButton from "@/components/WatchlistButton.vue";
 import WatchStateMenu from "@/components/WatchStateMenu.vue";
@@ -72,7 +74,7 @@ const covers=computed(()=>item.value?.kind==="collection" && !poster.value
   ? children.value.flatMap(child=>child.poster_url ? [items.artworkUrl(child.poster_url) as string] : []).slice(0,4)
   : []);
 const backdrop=computed(()=>items.artworkUrl(item.value?.backdrop_url));
-const playable=computed(()=>item.value?.kind === "series" || item.value?.kind === "season" ? continuation.value?.status === "ready" ? continuation.value.item : null : item.value?.availability === "available" && item.value.playable_file_id ? item.value : null);
+const playable=computed(()=>isPlaybackContainer(item.value) ? continuation.value?.status === "ready" ? continuation.value.item : null : item.value?.availability === "available" && item.value.playable_file_id ? item.value : null);
 const playableFileId = computed(() => playable.value?.playable_file_id);
 const trackFile = ref<MediaFile>();
 const tracks = ref<TrackSelection>({});
@@ -94,14 +96,14 @@ watch([playableFileId, tracksRetry], async ([id], _, onCleanup) => {
     if (!controller.signal.aborted) tracksError.value = true;
   }
 });
-const playLabel = computed(() => t(playable.value?.resume_active ? "mediaDetail.resume" : item.value?.watched_episode_count ? "items.continue" : "mediaDetail.play"));
+const playLabel = computed(() => t(playbackLabel(item.value, playable.value)));
 const playLocation=computed(()=>({name:"player",params:{id:String(playable.value?.playable_file_id)},query:{...tracks.value,item:String(playable.value?.id),position:String(continuation.value?.status === "ready" ? continuation.value.position_seconds : playable.value?.position_seconds ?? 0),returnTo:route.fullPath}}));
 const childrenParent=computed(()=>item.value?.kind === "series" ? selectedSeason.value : item.value?.kind === "season" ? item.value.id : null);
-const hasChildren=computed(()=>item.value && ["series","season","collection"].includes(item.value.kind));
+const hasChildren=computed(()=>isPlaybackContainer(item.value));
 async function selectSeasonFromQuery(signal:AbortSignal){
   const selection=++seasonSelectionRevision;
   const parent=item.value?.id;
-  const episode = playable.value?.kind === "episode" ? playable.value : null;
+  const episode = continuation.value?.item?.kind === "episode" ? continuation.value.item : null;
   const candidates = new Set([Number(route.query.season), episode?.parent_id]);
   let chosen: ItemCard | undefined;
   for (const id of candidates) {
@@ -125,6 +127,7 @@ async function selectSeasonFromQuery(signal:AbortSignal){
 }
 async function openAssociatedItem(itemId:number){
   associating.value=false;
+  if (itemId === item.value?.id) { revision.value++; return; }
   await router.replace({name:"item-detail",params:{id:itemId},query:route.query.returnTo ? {returnTo:route.query.returnTo} : {}});
 }
 async function loadSeasons(append=false){
@@ -142,19 +145,22 @@ async function loadSeasons(append=false){
 }
 const liveRevision = ref(0);
 const detailBusy = ref(false);
-watch([()=>route.params.id,revision,liveRevision],async(nextValues,previous,onCleanup)=>{
-  const background = previous.length > 0 && nextValues[2] !== previous[2] && nextValues[0] === previous[0] && nextValues[1] === previous[1];
+watch([()=>route.params.id,revision,liveRevision,()=>route.params.number],async(nextValues,previous,onCleanup)=>{
+  const background = previous.length > 0 && nextValues[2] !== previous[2] && nextValues[0] === previous[0] && nextValues[1] === previous[1] && nextValues[3] === previous[3];
   detailBusy.value=true;
   const controller=new AbortController();itemRequest=controller;onCleanup(()=>controller.abort());
-  const changedItem=item.value?.id!==Number(route.params.id);
+  const changedItem=!item.value || nextValues[0] !== previous[0] || nextValues[3] !== previous[3];
   loading.value=changedItem;error.value="";if(!background)continuation.value=null;continuationError.value="";
   if(changedItem){editing.value=false;associating.value=false;selectedSeason.value=null;deepSeason.value=null;seasons.value=[];seasonsMore.value=false;}
   try{
-    const result=await items.get(Number(route.params.id),controller.signal);controller.signal.throwIfAborted();item.value=result;
+    const result = route.params.number != null
+      ? await items.seasonEpisode(Number(route.params.id), Number(route.params.number), controller.signal)
+      : await items.get(Number(route.params.id),controller.signal);
+    controller.signal.throwIfAborted();item.value=result;
     const seasonsRequest = result.kind === "series" ? loadSeasons() : null;
-    if(result.kind==="series" || result.kind==="season") {
+    if(isPlaybackContainer(result)) {
       try{const next=await items.continuation(result.id,"continue",controller.signal);controller.signal.throwIfAborted();continuation.value=next;}
-      catch{if(!background && !controller.signal.aborted) continuationError.value=t("items.continuationFailed");}
+      catch{if(!background && !controller.signal.aborted) continuationError.value=t(result.kind === "collection" ? "items.collectionContinuation.failed" : "items.continuationFailed");}
     }
     if (seasonsRequest) {
       await seasonsRequest;
@@ -210,7 +216,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                     <img v-for="(cover,index) in covers" :key="index" :src="cover" alt="" class="size-full min-h-0 object-cover" />
                   </div>
                   <PosterOverlay full-poster v-if="playable" :to="playLocation" :label="playLabel" />
-                  <AnalysisBadge :item-id="item.id" :file-id="item.playable_file_id" />
+                  <AnalysisBadge v-if="!item.remote" :item-id="item.id" :file-id="item.playable_file_id" />
                   <WatchedBadge v-if="item.watched" class="right-2" />
                   <SeriesStatusBanner v-if="item.kind === 'series'" :status="item.series_status" />
                 </div>
@@ -218,27 +224,28 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
               <div class="min-w-0 flex-1 space-y-5">
                 <p v-if="item.kind === 'season' || item.kind === 'episode'" class="text-xs uppercase tracking-widest text-muted">{{ $t(`items.kind.${item.kind}`) }}<span v-if="item.kind==='episode'"> · {{ $t('items.episodeNumber',{season:item.season_number ?? '?',episode:item.episode_number ?? '?'}) }}</span></p>
                 <ItemHeading :item="item">
-                  <template v-if="item.kind !== 'collection'" #default>
+                  <template v-if="!item.remote && item.kind !== 'collection'" #default>
                     <StarRating :key="item.id" :item-id="item.id" :title="item.title" :stars="item.my_rating" @saved="item.my_rating=$event" />
                   </template>
                 </ItemHeading>
                 <div class="flex flex-wrap items-start gap-3">
                   <RouterLink v-if="playable" :to="playLocation" class="button-primary"><svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="currentColor"><path d="M9 5v14l11-7z"/></svg>{{ playLabel }}</RouterLink>
+                  <UnavailableButton v-else-if="continuation?.status === 'missing' || continuation?.status === 'upcoming' || (!hasChildren && item.availability !== 'available')" />
                   <TrailerButton v-if="item.trailer" :key="item.id" :trailer="item.trailer" :title="item.title" />
                   <WatchlistButton v-if="item.followed_tmdb_id && (item.kind === 'movie' || item.kind === 'series')" :key="item.id"
                     :target="{kind: item.kind, tmdb_id: item.followed_tmdb_id}" :language="item.metadata_locale"
                     :in-watchlist="item.in_watchlist" @updated="item.in_watchlist=$event; if (!$event) item.followed_tmdb_id=null" />
                   <WatchlistButton v-else-if="item.playable_file_id" :media-id="item.playable_file_id" :in-watchlist="item.in_watchlist" @updated="item.in_watchlist=$event" />
-                  <WatchStateMenu direct :item-id="item.id" :kind="item.kind" :watched="item.watched" :state-revision="item.state_revision" @changed="revision++" />
-                  <button v-if="isAdmin" type="button" class="button-icon" :aria-label="$t('metadata.edit')" :title="$t('metadata.edit')" @click="editing=true">
+                  <WatchStateMenu v-if="!item.remote" direct :item-id="item.id" :kind="item.kind" :watched="item.watched" :state-revision="item.state_revision" @changed="revision++" />
+                  <button v-if="isAdmin && !item.remote" type="button" class="button-icon" :aria-label="$t('metadata.edit')" :title="$t('metadata.edit')" @click="editing=true">
                     <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z" /></svg>
                   </button>
-                  <ItemMetadataActions v-if="isAdmin" :key="item.id" :item="item" @associate="associating=true" @detached="revision++" />
+                  <ItemMetadataActions v-if="isAdmin && !item.remote" :key="item.id" :item="item" @associate="associating=true" @detached="revision++" />
                 </div>
                 <p v-if="item.tagline" class="text-base italic text-gray-300">{{ item.tagline }}</p>
                 <p v-if="item.overview" class="max-w-3xl whitespace-pre-line text-sm leading-7 text-gray-300">{{ item.overview }}</p>
                 <section v-if="playableFileId" class="max-w-2xl" :aria-label="$t('items.playbackOptions')">
-                  <RouterLink v-if="playable?.kind === 'episode' && playable.id !== item.id"
+                  <RouterLink v-if="playable && playable.id !== item.id"
                     :to="{ name: 'item-detail', params: { id: playable.id }, query: { returnTo: route.fullPath } }"
                     class="mb-2 inline-block text-sm font-medium hover:underline">
                     <span v-if="playable.season_number != null && playable.episode_number != null">{{ $t('items.episodeNumber', { season: playable.season_number, episode: playable.episode_number }) }} · </span>{{ playable.title }}
@@ -251,8 +258,8 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                   <p v-else role="status" class="text-sm text-muted">{{ $t('common.loading') }}</p>
                 </section>
                 <p v-if="continuationError" role="alert" class="text-sm text-red-200">{{ continuationError }}</p>
-                <p v-else-if="continuation && continuation.status!=='ready'" class="text-sm text-muted">{{ $t(`items.continuation.${continuation.status}`) }}<span v-if="continuation.item"> · {{ continuation.item.title }}</span></p>
-                <p v-else-if="item.availability!=='available' && !playable" class="text-sm text-muted">{{ $t(`items.availability.${item.availability}`) }}</p>
+                <p v-else-if="continuation && continuation.status!=='ready'" class="text-sm text-muted">{{ $t(`items.${item.kind === 'collection' ? 'collectionContinuation' : 'continuation'}.${continuation.status}`) }}<span v-if="continuation.item"> · {{ continuation.item.title }}</span></p>
+                <p v-else-if="!playable && item.availability !== 'available' && (item.availability !== 'missing' || item.kind === 'collection')" class="text-sm text-muted">{{ $t(`items.availability.${item.availability}`) }}</p>
                 <p v-if="item.multi_episode_file" class="max-w-2xl text-xs leading-5 text-muted">{{ $t('items.multiEpisode') }}</p>
                 <RouterLink v-if="item.series_id && item.series_id!==item.id" class="inline-block text-sm text-primary-300 hover:underline" :to="`/items/${item.series_id}`">{{ $t('items.viewSeries') }}</RouterLink>
               </div>

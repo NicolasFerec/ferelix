@@ -840,6 +840,13 @@
         "loadFailed": "Could not load this catalogue. Please try again.",
         "continue": "Continue",
         "continuationFailed": "Could not find the next episode. Please try again.",
+        "collectionContinuation": {
+            "failed": "Could not find the next title. Please try again.",
+            "missing": "The next title is missing from the library.",
+            "upcoming": "The next title has not been released yet.",
+            "unknown_order": "Playback order is unconfirmed. Choose a title from the collection.",
+            "complete": "You’ve watched every title in this collection."
+        },
         "continuation": {
             "ready": "Ready to play",
             "missing": "The next episode is missing from the library.",

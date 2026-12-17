@@ -8,10 +8,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import MediaItem, MediaItemFile, MediaView, PlaybackSession, UserItemState
 from app.services.collections import transfer_memberships
+from app.services.metadata.merge import _save_proposal
+from app.services.metadata.types import MetadataProposal
+from app.services.remote_members import member_card, save_references
 
 
 async def associate_episode(
-    session: AsyncSession, source_id: int, target_id: int, source_revision: int, target_revision: int
+    session: AsyncSession,
+    source_id: int,
+    target_id: int,
+    source_revision: int,
+    target_revision: int,
+    target_episode_number: int | None = None,
 ) -> int:
     if source_id == target_id:
         raise HTTPException(422, "Select another catalogue episode")
@@ -29,6 +37,22 @@ async def associate_episode(
     source = await session.get(MediaItem, source_id, populate_existing=True)
     target = await session.get(MediaItem, target_id, populate_existing=True)
     assert source is not None and target is not None
+    if source.season_number is not None and source.episode_number is not None:
+        raise HTTPException(409, "Only unidentified episode placeholders can be associated")
+    if source.locked or set(source.locked_fields) - {"collections"}:
+        raise HTTPException(409, "Unlock the placeholder's edited metadata before associating it")
+    source_links = list(await session.scalars(select(MediaItemFile).where(MediaItemFile.item_id == source_id)))
+    if not source_links:
+        raise HTTPException(422, "The unidentified episode has no file to associate")
+    source_files = [link.media_file_id for link in source_links]
+    if await session.scalar(
+        select(MediaItemFile.item_id)
+        .where(MediaItemFile.media_file_id.in_(source_files), MediaItemFile.item_id != source_id)
+        .limit(1)
+    ):
+        raise HTTPException(409, "A shared multi-episode file cannot be reassigned as a single episode")
+    if target_episode_number is not None:
+        return await _adopt_slot(session, source, target, target_episode_number)
     parent = await session.get(MediaItem, target.parent_id) if target.parent_id else None
     if (
         source.kind != "episode"
@@ -44,20 +68,6 @@ async def associate_episode(
         or not target.order_confirmed
     ):
         raise HTTPException(422, "Select an identified episode in the same library")
-    if source.season_number is not None and source.episode_number is not None:
-        raise HTTPException(409, "Only unidentified episode placeholders can be associated")
-    if source.locked or set(source.locked_fields) - {"collections"}:
-        raise HTTPException(409, "Unlock the placeholder's edited metadata before associating it")
-    source_links = list(await session.scalars(select(MediaItemFile).where(MediaItemFile.item_id == source_id)))
-    if not source_links:
-        raise HTTPException(422, "The unidentified episode has no file to associate")
-    source_files = [link.media_file_id for link in source_links]
-    if await session.scalar(
-        select(MediaItemFile.item_id)
-        .where(MediaItemFile.media_file_id.in_(source_files), MediaItemFile.item_id != source_id)
-        .limit(1)
-    ):
-        raise HTTPException(409, "A shared multi-episode file cannot be reassigned as a single episode")
     states = list(await session.scalars(select(UserItemState).where(UserItemState.item_id.in_((source_id, target_id)))))
     grouped: dict[int, list[UserItemState]] = {}
     for state in states:
@@ -99,3 +109,49 @@ async def associate_episode(
     await session.delete(source)
     await session.flush()
     return target_id
+
+
+async def _adopt_slot(session: AsyncSession, source: MediaItem, season: MediaItem, number: int) -> int:
+    """Keep the original file, user state, ratings and playback sessions on the same ID."""
+    if (
+        source.kind != "episode"
+        or season.kind != "season"
+        or season.parent_id is None
+        or season.parent_id != season.series_id
+        or season.season_number is None
+        or source.metadata_library_id is None
+        or season.metadata_library_id != source.metadata_library_id
+    ):
+        raise HTTPException(422, "Select a season in the same library")
+    slots = season.provider_data.get("remote_members", [])
+    entry = next((slot for slot in slots if slot["episode_number"] == number), None)
+    if entry is None or await session.scalar(
+        select(MediaItem.id).where(
+            MediaItem.parent_id == season.id, MediaItem.episode_number == number, MediaItem.kind == "episode"
+        )
+    ):
+        raise HTTPException(409, "The episode catalogue changed")
+    card = member_card(season, entry)
+    source.parent_id = season.id
+    source.series_id = season.series_id
+    source.metadata_locale = season.metadata_locale
+    source.provider_ids = {}
+    proposal = MetadataProposal(
+        "episode",
+        {
+            "title": card.title,
+            "episode_number": number,
+            "season_number": season.season_number,
+            "release_date": card.release_date,
+            "provider_ids": entry["provider_ids"],
+            "overview": entry["overview"],
+        },
+        deferred_still=card.poster_url,
+        tmdb_score=card.tmdb_score,
+        order_confirmed=True,
+        hierarchy_complete=True,
+    )
+    save_references(season, [slot for slot in slots if slot is not entry])
+    await session.flush()
+    await _save_proposal(session, source, proposal, source.generation, source.revision, manual=True)
+    return source.id

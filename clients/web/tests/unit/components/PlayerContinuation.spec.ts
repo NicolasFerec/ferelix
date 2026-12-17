@@ -101,7 +101,7 @@ it.each(["missing", "upcoming", "unknown_order", "complete"])(
     async (status) => {
         vi.mocked(items.continuation).mockResolvedValue({
             status,
-            item: { id: 12, title: "Unavailable" },
+            item: { id: -4, remote: true, title: "Unavailable", episode_number: 3, series_id: 10, parent_id: 21 },
             media_file_id: null,
             position_seconds: 0,
         } as never);
@@ -111,6 +111,7 @@ it.each(["missing", "upcoming", "unknown_order", "complete"])(
         await vi.advanceTimersByTimeAsync(20000);
         expect(router.currentRoute.value.params.id).toBe("1");
         expect(view.text()).toContain(`items.continuation.${status}`);
+        expect(view.get("a").attributes("href")).toBe("/items/10?season=21");
         expect(view.find(".button-primary").exists()).toBe(false);
     },
 );

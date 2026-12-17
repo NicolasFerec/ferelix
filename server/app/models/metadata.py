@@ -155,6 +155,9 @@ type SeriesStatus = Literal["returning", "airing", "planned", "production", "end
 class ItemCardSchema(BaseModel):
     """Bounded projection used by catalogue, search and viewing rows."""
 
+    remote: bool = False
+    remote_revision: int | None = None
+    remote_movie_id: int | None = None
     series_status: SeriesStatus | None = None
     sort_value: int | float | datetime | date | None = None
     tmdb_score: float | None = Field(default=None, gt=0, le=10)
@@ -174,6 +177,7 @@ class ItemCardSchema(BaseModel):
     playable_file_id: int | None = None
     watched: bool = False
     watched_episode_count: int = 0
+    watched_member_count: int | None = None
     state_revision: int = 0
     position_seconds: float = 0
     duration_seconds: float | None = None

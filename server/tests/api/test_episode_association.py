@@ -164,3 +164,52 @@ async def test_association_transfers_explicit_collections(client, db_session, as
     await db_session.refresh(target)
     assert "collections" in target.locked_fields
     assert await db_session.get(CollectionMember, (group.id, target.id)) is not None
+
+
+async def test_manual_anime_mapping_adopts_remote_slot_without_losing_resume(
+    client, db_session, association, test_user, admin_auth_headers
+):
+    from app.services.metadata.types import MetadataProposal
+    from app.services.remote_members import reference, save_references
+
+    source, target, file, view, playback = association
+    season = await db_session.get(MediaItem, target.parent_id)
+    save_references(
+        season,
+        [
+            reference(
+                MetadataProposal(
+                    "episode",
+                    {
+                        "title": "Special",
+                        "episode_number": 14,
+                        "provider_ids": {"anidb": "100", "anidb_episode": "101"},
+                    },
+                )
+            )
+        ],
+    )
+    await db_session.commit()
+    url = f"/api/v1/dashboard/metadata/items/{source.id}/associate"
+    payload = {
+        "expected_revision": source.revision,
+        "target_item_id": season.id,
+        "target_episode_number": 14,
+        "target_expected_revision": season.revision - 1,
+    }
+    assert (await client.post(url, headers=admin_auth_headers, json=payload)).status_code == 409
+    payload["target_expected_revision"] += 1
+    response = await client.post(url, headers=admin_auth_headers, json=payload)
+    assert response.json() == {"item_id": source.id}
+    await db_session.refresh(source)
+    await db_session.refresh(file)
+    await db_session.refresh(test_user)
+    await db_session.refresh(view)
+    await db_session.refresh(playback)
+    await db_session.refresh(season)
+    assert source.episode_number == 14 and source.parent_id == season.id
+    assert source.provider_ids["anidb_episode"] == "101"
+    assert not season.provider_data["remote_members"]
+    assert playback.item_id == source.id
+    assert view.media_file_id == file.id and view.position_seconds == 420 and view.resume_active
+    assert (await db_session.get(UserItemState, (test_user.id, source.id))).watched

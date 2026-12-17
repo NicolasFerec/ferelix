@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal, cast
 
 from fastapi import HTTPException
-from sqlalchemy import ColumnElement, and_, case, func, or_, select, union
+from sqlalchemy import ColumnElement, and_, case, false, func, null, or_, select, true, union
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, load_only
 
@@ -28,6 +28,7 @@ from app.services.collections import manual_leaves, memberships
 from app.services.local_trailers import local_trailer_ids
 from app.services.metadata.portraits import detail_credits
 from app.services.metadata.trailers import item_trailers
+from app.services.remote_members import released_references
 
 
 def playable_title_filter(library_id: int | None = None) -> ColumnElement[bool]:
@@ -160,6 +161,31 @@ def _container_children(ids: Sequence[int] | None, *, include_upcoming: bool = F
     )
     if not include_upcoming:
         query = query.where(or_(MediaItem.release_date.is_(None), MediaItem.release_date <= datetime.now(UTC).date()))
+        # Remote members cannot have a user state. Count each released gap once
+        # per container, including a season also added via its series.
+        gaps = released_references()
+        parents = union(
+            select(MediaItem.id.label("container_id"), MediaItem.id.label("parent_id")).where(
+                MediaItem.id.in_(ids) if ids is not None else MediaItem.kind == "collection"
+            ),
+            select(MediaItem.series_id, MediaItem.id).where(
+                MediaItem.kind == "season", MediaItem.series_id.in_(ids) if ids is not None else false()
+            ),
+            select(CollectionMember.collection_id, MediaItem.id)
+            .join(
+                MediaItem,
+                or_(MediaItem.id == CollectionMember.item_id, MediaItem.series_id == CollectionMember.item_id),
+            )
+            .where(MediaItem.kind == "season", CollectionMember.collection_id.in_(ids) if ids is not None else true()),
+        ).subquery()
+        remote = (
+            select(parents.c.container_id, null(), gaps.c.released, null())
+            .select_from(parents)
+            .join(gaps, gaps.c.parent_id == parents.c.parent_id)
+            .join(MediaItem, MediaItem.id == parents.c.parent_id)
+            .where(_base_visible())
+        )
+        return query.union_all(remote).subquery()
     return query.subquery()
 
 
@@ -353,6 +379,20 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
             elif duration and duration > 0:
                 progress = 100 * position / duration
         cards[item.id] = ItemCardSchema(
+            remote=not file
+            and item.kind == "episode"
+            and item.parent_id is not None
+            and item.episode_number is not None
+            and item.season_number is not None
+            and item.metadata_status == "ready",
+            remote_movie_id=int(row.tmdb)
+            if item.kind == "movie"
+            and not file
+            and row.tmdb
+            and str(row.tmdb).isdecimal()
+            and len(str(row.tmdb)) <= 18
+            and int(row.tmdb) > 0
+            else None,
             tmdb_score=row.tmdb_score,
             series_status=stored_series_status(row.status, row.tmdb) if item.kind == "series" else None,
             id=item.id,
@@ -372,6 +412,7 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
             availability=availability,
             playable_file_id=file.file_id if file else None,
             watched=(total > 0 and total == seen) if item.id in aggregate else bool(state and state.watched),
+            watched_member_count=seen if item.kind == "collection" else None,
             watched_episode_count=seen if item.kind in ("series", "season") else 0,
             state_revision=revision if item.id in aggregate else (state.state_revision if state else 0),
             position_seconds=position if active else ((file.start_seconds or 0) if file else 0),

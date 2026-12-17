@@ -2049,6 +2049,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{season_id}/episodes/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Season Episode */
+        get: operations["season_episode_api_v1_items__season_id__episodes__number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/for-file/{media_id}": {
         parameters: {
             query?: never;
@@ -2833,6 +2850,11 @@ export interface components {
             expected_revision: number;
             /** Target Item Id */
             target_item_id: number;
+            /**
+             * Target Episode Number
+             * @description For a remote episode, target_item_id and revision refer to the season.
+             */
+            target_episode_number?: number | null;
             /** Target Expected Revision */
             target_expected_revision: number;
         };
@@ -2981,6 +3003,15 @@ export interface components {
          * @description Bounded projection used by catalogue, search and viewing rows.
          */
         ItemCardSchema: {
+            /**
+             * Remote
+             * @default false
+             */
+            remote: boolean;
+            /** Remote Revision */
+            remote_revision?: number | null;
+            /** Remote Movie Id */
+            remote_movie_id?: number | null;
             series_status?: components["schemas"]["SeriesStatus"] | null;
             /** Sort Value */
             sort_value?: number | string | null;
@@ -3030,6 +3061,8 @@ export interface components {
              * @default 0
              */
             watched_episode_count: number;
+            /** Watched Member Count */
+            watched_member_count?: number | null;
             /**
              * State Revision
              * @default 0
@@ -3065,6 +3098,15 @@ export interface components {
         };
         /** ItemDetailSchema */
         ItemDetailSchema: {
+            /**
+             * Remote
+             * @default false
+             */
+            remote: boolean;
+            /** Remote Revision */
+            remote_revision?: number | null;
+            /** Remote Movie Id */
+            remote_movie_id?: number | null;
             series_status?: components["schemas"]["SeriesStatus"] | null;
             /** Sort Value */
             sort_value?: number | string | null;
@@ -3114,6 +3156,8 @@ export interface components {
              * @default 0
              */
             watched_episode_count: number;
+            /** Watched Member Count */
+            watched_member_count?: number | null;
             /**
              * State Revision
              * @default 0
@@ -8572,6 +8616,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemCardSchema"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    season_episode_api_v1_items__season_id__episodes__number__get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                season_id: number;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemDetailSchema"];
                 };
             };
             /** @description Validation Error */

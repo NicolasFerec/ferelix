@@ -8189,6 +8189,78 @@
         }
       }
     },
+    "/api/v1/items/{season_id}/episodes/{number}": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "Season Episode",
+        "operationId": "season_episode_api_v1_items__season_id__episodes__number__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "season_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Season Id"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Number"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDetailSchema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/items/for-file/{media_id}": {
       "get": {
         "tags": [
@@ -11142,6 +11214,19 @@
             "exclusiveMinimum": 0.0,
             "title": "Target Item Id"
           },
+          "target_episode_number": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Episode Number",
+            "description": "For a remote episode, target_item_id and revision refer to the season."
+          },
           "target_expected_revision": {
             "type": "integer",
             "minimum": 0.0,
@@ -11539,6 +11624,33 @@
       },
       "ItemCardSchema": {
         "properties": {
+          "remote": {
+            "type": "boolean",
+            "title": "Remote",
+            "default": false
+          },
+          "remote_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote Revision"
+          },
+          "remote_movie_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote Movie Id"
+          },
           "series_status": {
             "anyOf": [
               {
@@ -11733,6 +11845,17 @@
             "type": "integer",
             "title": "Watched Episode Count",
             "default": 0
+          },
+          "watched_member_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watched Member Count"
           },
           "state_revision": {
             "type": "integer",
@@ -11788,6 +11911,33 @@
       },
       "ItemDetailSchema": {
         "properties": {
+          "remote": {
+            "type": "boolean",
+            "title": "Remote",
+            "default": false
+          },
+          "remote_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote Revision"
+          },
+          "remote_movie_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote Movie Id"
+          },
           "series_status": {
             "anyOf": [
               {
@@ -11982,6 +12132,17 @@
             "type": "integer",
             "title": "Watched Episode Count",
             "default": 0
+          },
+          "watched_member_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watched Member Count"
           },
           "state_revision": {
             "type": "integer",

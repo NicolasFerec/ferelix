@@ -3,7 +3,7 @@ import SeriesStatusBanner from "./SeriesStatusBanner.vue";
 import CardDetails from "./CardDetails.vue";
 import WatchedBadge from "@/components/WatchedBadge.vue";
 import PosterOverlay from "./PosterOverlay.vue";
-import { posterPlayback } from "@/services/posterPlayback";
+import { isPlaybackContainer, playbackLabel, posterPlayback } from "@/services/posterPlayback";
 import AssociationWarning from "./AssociationWarning.vue";
 import AnalysisBadge from "./AnalysisBadge.vue";
 import type { RouteLocationRaw, Router } from "vue-router";
@@ -23,12 +23,15 @@ watch(() => props.item.poster_url, () => { failed.value = false; });
 const poster=computed(()=>failed.value ? null : items.artworkUrl(props.item.poster_url));
 const progress=computed(()=>Math.min(100,Math.max(0,props.item.progress_percent || 0)));
 const destination = computed(() => {
+  const query = props.returnTo ? { returnTo: props.returnTo } : {};
+  if (props.item.remote_movie_id) return { name: "remote-detail", params: { kind: "movie", id: props.item.remote_movie_id }, query };
+  if (props.item.remote) return { name: "remote-episode", params: { id: String(props.item.parent_id), number: String(props.item.episode_number) }, query };
   // A collection preview includes the current title. Keep its original back link.
   if (props.returnTo?.split(/[?#]/, 1)[0] === `/items/${props.item.id}`) return props.returnTo;
   return { name: "item-detail", params: { id: String(props.item.id) }, query: props.returnTo ? { returnTo: props.returnTo } : {} };
 });
 
-const container = computed(() => props.item.availability === "available" && ["series", "season"].includes(props.item.kind));
+const container = computed(() => props.item.availability === "available" && isPlaybackContainer(props.item));
 const playback = computed(() => {
   const item = props.item;
   return item.availability === "available" && item.playable_file_id
@@ -36,7 +39,7 @@ const playback = computed(() => {
     : null;
 });
 const actionLabel = computed(() => {
-  const action = container.value && props.item.watched_episode_count ? "items.continue" : props.item.resume_active ? "mediaDetail.resume" : "mediaDetail.play";
+  const action = playbackLabel(props.item);
   return playback.value || container.value ? `${t(action)} · ${props.item.title}` : detailLabel.value;
 });
 const detailLabel = computed(() => props.item.watched ? `${props.item.title} · ${t("mediaDetail.watched")}` : props.item.title);
@@ -48,7 +51,7 @@ function cancelContinuation() {
 }
 onUnmounted(cancelContinuation);
 watch(() => [props.item.id, props.returnTo], cancelContinuation);
-async function continueSeries(router: Router) {
+async function continueContainer(router: Router) {
   if (!container.value || pending.value) return;
   const controller = new AbortController();
   request = controller;
@@ -75,17 +78,18 @@ async function continueSeries(router: Router) {
     <div class="group/poster relative rounded-sm">
       <RouterLink :to="destination" @click="emit('opened')" :aria-label="detailLabel" class="relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
         <img v-if="poster" :src="poster" alt="" width="480" height="720" loading="lazy" decoding="async" class="size-full object-cover" @error="failed=true" />
-        <span v-if="item.availability !== 'available'" class="absolute top-2 group-has-[.series-status]/poster:top-10 left-2 max-w-[calc(100%-3.5rem)] group-hover/select:left-8 group-focus-within/select:left-8 [@media(hover:none)]:left-8 rounded-sm bg-black/75 px-2 py-1 text-xs text-gray-200">{{ $t(`items.availability.${item.availability}`) }}</span>
+        <span v-if="item.availability === 'missing'" class="poster-banner text-orange-300">{{ $t('reader.unavailable') }}</span>
+        <span v-else-if="item.availability !== 'available'" class="absolute top-2 group-has-[.poster-banner]/poster:top-10 left-2 max-w-[calc(100%-3.5rem)] group-hover/select:left-8 group-focus-within/select:left-8 [@media(hover:none)]:left-8 rounded-sm bg-black/75 px-2 py-1 text-xs text-gray-200">{{ $t(`items.availability.${item.availability}`) }}</span>
         <WatchedBadge v-if="item.watched" :class="needsAssociation ? 'right-12' : 'right-2'" />
-        <AnalysisBadge :item-id="item.id" :file-id="item.playable_file_id" />
+        <AnalysisBadge v-if="!item.remote" :item-id="item.id" :file-id="item.playable_file_id" />
         <div v-if="progress>0 && item.resume_active" role="progressbar" :aria-label="$t('mediaDetail.progress')" :aria-valuenow="Math.round(progress)" :aria-valuemin="0" :aria-valuemax="100" class="absolute inset-x-0 bottom-0 h-1.5 bg-black/30"><div class="h-full min-w-0.5 bg-white/45" :style="{width:`${progress}%`}"></div></div>
       </RouterLink>
-      <div v-if="item.kind === 'series' && item.series_status" class="pointer-events-none absolute inset-0 overflow-hidden rounded-sm">
+      <div v-if="item.availability !== 'missing' && item.kind === 'series' && item.series_status" class="pointer-events-none absolute inset-0 overflow-hidden rounded-sm">
         <SeriesStatusBanner :status="item.series_status" />
       </div>
-      <slot v-else name="poster" />
-      <PosterOverlay @click="emit('opened')" v-if="playback || container" :to="playback" :label="actionLabel" :pending="pending" @continue="continueSeries($router)" />
-      <div class="absolute bottom-1 left-1 right-1"><WatchStateMenu :hide-watch-actions="hideWatchActions" :item-id="item.id" :poster="poster" :duration-seconds="item.duration_seconds" :kind="item.kind" :watched="item.watched" :state-revision="item.state_revision" @changed="emit('changed')" /></div>
+      <slot v-else-if="item.availability !== 'missing'" name="poster" />
+      <PosterOverlay @click="emit('opened')" v-if="playback || container" :to="playback" :label="actionLabel" :pending="pending" @continue="continueContainer($router)" />
+      <div v-if="!item.remote && !item.remote_movie_id" class="absolute bottom-1 left-1 right-1"><WatchStateMenu :hide-watch-actions="hideWatchActions" :item-id="item.id" :poster="poster" :duration-seconds="item.duration_seconds" :kind="item.kind" :watched="item.watched" :state-revision="item.state_revision" @changed="emit('changed')" /></div>
     </div>
     <RouterLink :to="destination" @click="emit('opened')" class="@container group/title mt-3 block min-w-0 rounded-sm" :aria-label="detailLabel">
       <h3 class="group-hover/title:underline group-focus-visible/title:underline underline-offset-4 truncate text-sm font-semibold" :title="item.title">{{ item.title }}</h3>

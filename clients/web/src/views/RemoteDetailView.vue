@@ -10,6 +10,7 @@ import ItemHeading from "@/components/ItemHeading.vue";
 import ItemCredits from "@/components/ItemCredits.vue";
 import MenuBar from "@/components/MenuBar.vue";
 import WatchlistButton from "@/components/WatchlistButton.vue";
+import UnavailableButton from "@/components/UnavailableButton.vue";
 import TrailerButton from "@/components/TrailerButton.vue";
 
 const route = useRoute();
@@ -51,7 +52,7 @@ watch([() => route.params.kind, () => route.params.id, locale, revision], async 
           <div class="min-w-0 flex-1 space-y-5">
             <ItemHeading :item="item" />
             <div class="flex flex-wrap items-start gap-3">
-              <button type="button" disabled class="button-primary cursor-not-allowed opacity-60">{{ $t('reader.unavailable') }}</button>
+              <UnavailableButton />
               <WatchlistButton :key="item.kind + route.params.id" :target="{kind: item.kind, tmdb_id: Number(route.params.id)}"
                 :language="item.metadata_locale" :in-watchlist="!!item.in_watchlist" @updated="item.in_watchlist = $event" />
               <TrailerButton v-if="item.trailer" :trailer="item.trailer" :title="item.title" />

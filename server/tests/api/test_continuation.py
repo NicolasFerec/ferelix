@@ -461,3 +461,263 @@ async def test_next_up_fills_missing_prefix_and_respects_new_releases(db_session
     movies[97].first_available_at = now
     await db_session.commit()
     assert [c.item_id for c in await next_up_choices(db_session, test_user.id, 2, now)] == [movies[97].id, movies[0].id]
+
+
+@pytest.mark.parametrize("anime", [False, True])
+async def test_virtual_gap_blocks_autoplay_and_preserves_resume(
+    client, db_session, auth_headers, test_user, series, anime
+):
+    from app.services.metadata.merge import _save_children
+    from app.services.metadata.types import MetadataProposal
+
+    root, season, episodes, files = series
+    episodes[2].episode_number = 4
+    if anime:
+        episodes[2].parent_id = root.id
+        episodes[2].season_number = episodes[2].episode_number = None
+        episodes[2].provider_data = {"absolute_number": 16}
+    await db_session.flush()
+    children = [
+        MetadataProposal(
+            "episode",
+            {
+                "episode_number": n,
+                "season_number": 1,
+                "title": f"Part {n}",
+                "provider_ids": {"anidb": "1", "anidb_episode": str(n)} if anime else {"tmdb": str(n)},
+            },
+        )
+        for n in range(1, 5)
+    ]
+    await _save_children(
+        db_session,
+        season,
+        MetadataProposal("season", children=children),
+        root.id,
+        placeholders=[episodes[2]] if anime else [],
+        placements={16: (1, 4)} if anime else {},
+    )
+    db_session.add(
+        UserItemState(user_id=test_user.id, item_id=episodes[0].id, watched=True, last_activity_at=datetime.now())
+    )
+    view = MediaView(
+        user_id=test_user.id, media_file_id=files[1].id, resume_active=True, position_seconds=30, duration_seconds=100
+    )
+    db_session.add(view)
+    await db_session.commit()
+    assert episodes[2].episode_number == 4
+    resume = await resolve_continuation(db_session, test_user.id, root.id)
+    assert (resume.media_file_id, resume.position_seconds) == (files[1].id, 30)
+    view.resume_active = False
+    db_session.add(
+        UserItemState(user_id=test_user.id, item_id=episodes[1].id, watched=True, last_activity_at=datetime.now())
+    )
+    await db_session.commit()
+    requests: list[tuple[int, Literal["continue", "next"]]] = [(root.id, "continue"), (episodes[1].id, "next")]
+    for source, mode in requests:
+        choice = await resolve_continuation(db_session, test_user.id, source, mode)
+        assert choice.status == "missing" and choice.media_file_id is None
+    assert await next_up_choices(db_session, test_user.id) == []
+    response = await client.post(
+        "/api/v1/playback-sessions",
+        headers=auth_headers,
+        json={"item_id": episodes[2].id, "media_file_id": files[2].id, "continuation_from_item_id": episodes[1].id},
+    )
+    assert response.status_code == 409
+    response = await client.get(
+        f"/api/v1/items?parent_id={season.id}&kind=episode&skip=2&limit=2", headers=auth_headers
+    )
+    assert [(card["episode_number"], card["remote"]) for card in response.json()] == [(3, True), (4, False)]
+    detail = await client.get(f"/api/v1/items/{season.id}/episodes/3", headers=auth_headers)
+    assert detail.json()["title"] == "Part 3"
+    from app.services.item_discovery import attach_file
+
+    library = await db_session.get(Library, root.metadata_library_id)
+    library.library_type = "tv_show"
+    filename = "Series S01E03.mkv"
+    arrival = MediaFile(
+        file_path=f"{library.path}/Series/{filename}", file_name=filename, file_size=1, file_extension=".mkv"
+    )
+    db_session.add(arrival)
+    await db_session.flush()
+    (local,) = await attach_file(db_session, arrival, [library])
+    await db_session.commit()
+    assert local.parent_id == season.id and root.metadata_status == "pending"
+    assert (await resolve_continuation(db_session, test_user.id, episodes[1].id, "next")).media_file_id == arrival.id
+    detail = await client.get(f"/api/v1/items/{season.id}/episodes/3", headers=auth_headers)
+    assert detail.json()["id"] == local.id
+    response = await client.get(f"/api/v1/items?parent_id={season.id}&kind=episode", headers=auth_headers)
+    assert [card["episode_number"] for card in response.json()] == [1, 2, 3, 4]
+
+
+async def test_missing_last_episode_prevents_jumping_to_next_season(db_session, series, test_user):
+    from app.services.metadata.types import MetadataProposal
+    from app.services.remote_members import reference
+
+    root, season, episodes, _files = series
+    second = MediaItem(
+        kind="season",
+        season_number=2,
+        parent_id=root.id,
+        series_id=root.id,
+        metadata_library_id=root.metadata_library_id,
+        hierarchy_complete=True,
+        order_confirmed=True,
+    )
+    db_session.add(second)
+    await db_session.flush()
+    episodes[2].parent_id = second.id
+    episodes[2].season_number = 2
+    episodes[2].episode_number = 1
+    season.provider_data = {
+        "remote_members": [reference(MetadataProposal("episode", {"episode_number": 3, "title": "Finale"}))]
+    }
+    await db_session.commit()
+    next_choice = await resolve_continuation(db_session, test_user.id, episodes[1].id, "next")
+    assert next_choice.status == "missing" and next_choice.remote and next_choice.remote.title == "Finale"
+
+
+async def test_virtual_collection_member_is_replaced_on_match(
+    client, db_session, series, test_user, auth_headers, tmp_path
+):
+    from app.services.metadata.merge import _save_collection
+    from app.services.metadata.types import MetadataProposal
+
+    root, _, _, _ = series
+    movie = MediaItem(
+        kind="movie", title="First", provider_ids={"tmdb": "1"}, metadata_library_id=root.metadata_library_id
+    )
+    db_session.add(movie)
+    await db_session.flush()
+    proposal = MetadataProposal(
+        "collection",
+        {"title": "Saga", "provider_ids": {"tmdb": "60"}},
+        children=[
+            MetadataProposal(
+                "movie", {"title": f"Movie {n}", "release_date": date(2000 + n, 1, 1), "provider_ids": {"tmdb": str(n)}}
+            )
+            for n in (1, 2)
+        ],
+        hierarchy_complete=True,
+        order_confirmed=True,
+    )
+    await _save_collection(db_session, movie, proposal, "unlocked")
+    await db_session.commit()
+    url = f"/api/v1/items?collection_id={movie.collection_id}&skip=1&limit=1"
+    result = await client.get(url, headers=auth_headers)
+    assert result.json()[0]["remote_movie_id"] == 2 and result.json()[0]["remote"]
+    choice = await resolve_continuation(db_session, test_user.id, movie.id, "next")
+    assert choice.status == "missing" and choice.remote and choice.remote.title == "Movie 2"
+    sequel = MediaItem(
+        kind="movie", title="Second", provider_ids={"tmdb": "2"}, metadata_library_id=root.metadata_library_id
+    )
+    db_session.add(sequel)
+    await db_session.flush()
+    file = MediaFile(
+        file_path=str(tmp_path / "sequel.mkv"), file_name="sequel.mkv", file_size=100, file_extension=".mkv"
+    )
+    db_session.add(file)
+    await db_session.flush()
+    db_session.add(MediaItemFile(item_id=sequel.id, media_file_id=file.id))
+    await _save_collection(db_session, sequel, proposal, "unlocked")
+    await db_session.commit()
+    result = await client.get(url, headers=auth_headers)
+    assert result.json()[0]["id"] == sequel.id and not result.json()[0]["remote"]
+    assert (await resolve_continuation(db_session, test_user.id, movie.id, "next")).media_file_id == file.id
+
+
+async def test_mixed_collection_resumes_inside_series_then_stops_on_gap(
+    db_session, series, test_user, client, auth_headers
+):
+    from app.models.metadata import CollectionMember
+
+    root, _, episodes, files = series
+    collection = MediaItem(kind="collection", title="Mixed", hierarchy_complete=True)
+    movie = MediaItem(
+        kind="movie", title="First", release_date=date(2000, 1, 1), metadata_library_id=root.metadata_library_id
+    )
+    db_session.add_all([collection, movie])
+    await db_session.flush()
+    db_session.add_all([CollectionMember(collection_id=collection.id, item_id=member.id) for member in [root, movie]])
+    db_session.add_all([
+        UserItemState(user_id=test_user.id, item_id=movie.id, watched=True),
+        MediaView(
+            user_id=test_user.id,
+            media_file_id=files[0].id,
+            resume_active=True,
+            position_seconds=45,
+            duration_seconds=100,
+        ),
+    ])
+    await db_session.commit()
+    url = f"/api/v1/items/{collection.id}"
+    assert (await client.get(url, headers=auth_headers)).json()["watched_member_count"] == 1
+    result = (await client.get(url + "/continuation", headers=auth_headers)).json()
+    assert result["item"]["id"] == episodes[0].id
+    assert (result["media_file_id"], result["position_seconds"]) == (files[0].id, 45)
+    files[0].deleted_at = datetime.now()
+    await db_session.commit()
+    assert (await resolve_continuation(db_session, test_user.id, collection.id)).status == "missing"
+
+
+async def test_collection_continue_does_not_skip_missing_second_movie(db_session, test_user, series):
+    root, _, episodes, files = series
+    collection = MediaItem(
+        kind="collection", metadata_library_id=root.metadata_library_id, hierarchy_complete=True, order_confirmed=True
+    )
+    db_session.add(collection)
+    await db_session.flush()
+    for n, item in enumerate(episodes):
+        item.kind = "movie"
+        item.parent_id = item.series_id = None
+        item.collection_id = collection.id
+        item.release_date = date(2000 + n, 1, 1)
+    files[1].deleted_at = datetime.now()
+    await db_session.commit()
+    assert (await resolve_continuation(db_session, test_user.id, collection.id)).media_file_id == files[0].id
+    db_session.add(UserItemState(user_id=test_user.id, item_id=episodes[0].id, watched=True))
+    await db_session.commit()
+    result = await resolve_continuation(db_session, test_user.id, collection.id)
+    assert (result.status, result.item_id, result.media_file_id) == ("missing", episodes[1].id, None)
+
+
+@pytest.mark.parametrize("release", ["aired", "future", "undated", "replaced"])
+async def test_remote_episode_watched_state_and_filters(db_session, series, test_user, release):
+    from app.models.metadata import CollectionMember
+    from app.services.catalogue_filters import watched_filter
+    from app.services.item_catalogue import collection_metric
+    from app.services.metadata.types import MetadataProposal
+    from app.services.remote_members import reference, save_references
+
+    root, season, episodes, _files = series
+    for episode in episodes:
+        db_session.add(UserItemState(user_id=test_user.id, item_id=episode.id, watched=True))
+    slot = reference(
+        MetadataProposal(
+            "episode",
+            {
+                "title": "Gap",
+                "episode_number": 3 if release == "replaced" else 4,
+                "release_date": None if release == "undated" else date.max if release == "future" else date.min,
+            },
+        )
+    )
+    save_references(season, [slot])
+    collection = MediaItem(kind="collection", title="Mixed")
+    db_session.add(collection)
+    await db_session.flush()
+    db_session.add_all([CollectionMember(collection_id=collection.id, item_id=member.id) for member in [root, season]])
+    await db_session.flush()
+    watched = release in ("future", "replaced")
+    cards = await item_cards(db_session, test_user.id, [root.id, season.id])
+    assert [(card.watched_episode_count, card.watched) for card in cards] == [(3, watched)] * 2
+    for expected in [True, False]:
+        found = await db_session.scalar(
+            select(MediaItem.id).where(MediaItem.id == root.id, watched_filter(test_user.id) == expected)
+        )
+        assert (found is not None) == (expected == watched)
+
+    assert (await item_cards(db_session, test_user.id, [collection.id]))[0].watched == watched
+    metric = collection_metric("progress", test_user.id)
+    ratio = await db_session.scalar(select(metric.c.metric).where(metric.c.collection_id == collection.id))
+    assert ratio == pytest.approx(1 if watched else 0.75)

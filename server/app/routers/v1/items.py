@@ -1,5 +1,6 @@
 """Logical catalogue, including seasons and episodes without local files."""
 
+from datetime import date
 from typing import Annotated, Literal, TypeIs, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -39,6 +40,7 @@ from app.services.item_catalogue import (
 from app.services.metadata import ProviderUnavailable, artwork_path
 from app.services.metadata.engine import load_portrait
 from app.services.metadata.portraits import portrait_key, portrait_source
+from app.services.remote_members import member_card
 
 router = APIRouter(prefix="/api/v1/items", tags=["items"])
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -232,8 +234,89 @@ async def list_items(
         order = metric.asc() if sort.endswith("_asc") else metric.desc()
         _, _, fallback = catalogue_order(query, "title", library_id, user.id)
         query = query.outerjoin(metrics, metrics.c.collection_id == MediaItem.id).order_by(order.nullslast(), *fallback)
+    return await _list_page(session, user.id, params, query, metric)
+
+
+async def _list_page(
+    session: AsyncSession, user_id: int, params: ItemQuery, query: Select[int], metric
+) -> list[ItemCardSchema]:
+    container = await _remote_container(session, user_id, params)
+    if container:
+        return await _member_page(session, user_id, container, query, params.skip, params.limit)
     query = query.offset(params.skip).limit(params.limit)
-    return await _page_cards(session, user.id, query, metric, duration=sort in ("duration", "duration_asc"))
+    return await _page_cards(session, user_id, query, metric, duration=params.sort in ("duration", "duration_asc"))
+
+
+async def _remote_container(session: AsyncSession, user_id: int, params: ItemQuery) -> MediaItem | None:
+    if params.sort or params.q or params.row_id or not (params.parent_id or params.collection_id):
+        return None
+    if list(params.conditions(user_id, params.library_id)):
+        return None
+    if params.parent_id and not params.collection_id and params.kind in (None, "episode"):
+        kind = "season"
+    elif params.collection_id and not params.parent_id and params.kind in (None, "movie"):
+        kind = "collection"
+    else:
+        return None
+    return await session.scalar(
+        select(MediaItem).where(
+            MediaItem.id == (params.parent_id or params.collection_id),
+            MediaItem.kind == kind,
+            MediaItem.provider_data["remote_members"][0].as_string().is_not(None),
+            visible_item_filter(params.library_id),
+        )
+    )
+
+
+async def _member_page(
+    session: AsyncSession, user_id: int, parent: MediaItem, query: Select[int], skip: int, limit: int
+) -> list[ItemCardSchema]:
+    """Merge ordering keys first so only the requested local cards need hydration."""
+    movies = parent.kind == "collection"
+    order = MediaItem.release_date if movies else MediaItem.episode_number
+    rows = (await session.execute(query.add_columns(order))).all()
+    occupied = {value for _, value in rows}
+    keys = [(key, value) for key, value in rows]
+    remote = {}
+    for entry in parent.provider_data["remote_members"]:
+        if not movies and entry["episode_number"] in occupied:
+            continue
+        key = -int(entry["provider_ids"]["tmdb"]) if movies else -(entry["episode_number"] + 1)
+        remote[key] = entry
+        value = date.fromisoformat(entry["release_date"]) if entry["release_date"] else None
+        keys.append((key, value if movies else entry["episode_number"]))
+    keys.sort(key=lambda pair: (pair[1] is None, pair[1]))
+    page = [key for key, _ in keys[skip : skip + limit]]
+    cards = {card.id: card for card in await item_cards(session, user_id, [key for key in page if key > 0])}
+    return [member_card(parent, remote[key]) if key < 0 else cards[key] for key in page if key < 0 or key in cards]
+
+
+@router.get("/{season_id}/episodes/{number}")
+async def season_episode(season_id: int, number: int, session: Session, user: CurrentUser) -> ItemDetailSchema:
+    season = await require_item(session, season_id)
+    if season.kind != "season":
+        raise HTTPException(404, "Season not found")
+    local = await session.scalar(
+        select(MediaItem.id).where(
+            MediaItem.parent_id == season_id,
+            MediaItem.kind == "episode",
+            MediaItem.episode_number == number,
+            visible_item_filter(),
+        )
+    )
+    if local is not None:
+        return await get_item_detail(session, user.id, local)
+    for entry in season.provider_data.get("remote_members", []):
+        if entry["episode_number"] == number:
+            card = member_card(season, entry)
+            return ItemDetailSchema(
+                **card.model_dump(),
+                metadata_locale=season.metadata_locale,
+                overview=entry["overview"],
+                provider_ids=entry["provider_ids"],
+                backdrop_url=card.poster_url,
+            )
+    raise HTTPException(404, "Episode not found")
 
 
 async def _page_cards(

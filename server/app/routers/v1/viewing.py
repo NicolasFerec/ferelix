@@ -157,7 +157,7 @@ async def get_continuation(
     cards = await _choice_cards(session, user.id, [choice])
     return ContinuationResponse(
         status=choice.status,
-        item=cards[0] if cards else None,
+        item=cards[0] if cards else choice.remote,
         media_file_id=choice.media_file_id,
         position_seconds=choice.position_seconds,
     )

@@ -145,9 +145,9 @@ async def test_complete_hierarchy_created_without_media_files(db_session, monkey
     factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
     assert await process_metadata_jobs(session_factory=factory) == 1
     items = list(await db_session.scalars(select(MediaItem).order_by(MediaItem.id)))
-    assert [row.kind for row in items] == ["series", "season", "episode"]
-    assert items[2].series_id == item.id
-    assert items[2].order_confirmed
+    assert [row.kind for row in items] == ["series", "season"]
+    assert items[1].series_id == item.id
+    assert items[1].provider_data["remote_members"][0]["provider_ids"] == {"tmdb": "103"}
     await db_session.refresh(item)
     assert item.hierarchy_complete
 
@@ -428,7 +428,7 @@ async def test_collection_import_keeps_existing_movie_and_creates_missing_parts(
     assert await process_metadata_jobs(session_factory=factory) == 1
     await db_session.refresh(item)
     movies = list(await db_session.scalars(select(MediaItem).where(MediaItem.kind == "movie")))
-    assert len(movies) == 2
+    assert len(movies) == 1
     assert item.title == "Detailed original"
     saga = await db_session.get(MediaItem, item.collection_id)
     assert saga.hierarchy_complete and saga.order_confirmed
@@ -436,7 +436,9 @@ async def test_collection_import_keeps_existing_movie_and_creates_missing_parts(
 
     # Files indexed before the first provider response already have their own
     # entries. Identifying one later must retire the now-redundant placeholder.
-    placeholder = next(movie for movie in movies if movie.id != item.id)
+    assert saga.provider_data["remote_members"][0]["provider_ids"] == {"tmdb": "11"}
+    # Simulate a legacy placeholder carrying personal data.
+    placeholder = await make_item(db_session, collection_id=saga.id, provider_ids={"tmdb": "11"})
     placeholder_id = placeholder.id
     placeholder.title = "Manually edited sequel"
     placeholder.locked_fields = ["title"]
@@ -494,6 +496,8 @@ async def test_collection_import_keeps_existing_movie_and_creates_missing_parts(
     assert (await db_session.get(MediaItemFile, (survivor_id, file.id))) is not None
     ids = set(await db_session.scalars(select(MediaItem.id).where(MediaItem.collection_id == saga.id)))
     assert ids == {item.id, survivor_id}
+    await db_session.refresh(saga)
+    assert not saga.provider_data["remote_members"]
     completed = await db_session.get(MetadataJob, job_id, populate_existing=True)
     assert completed and completed.status == "done" and completed.item_id == survivor_id
 
@@ -585,6 +589,10 @@ async def test_child_artwork_is_downloaded_and_saved_locally(db_session, tmp_pat
     Image.new("RGB", (4, 4), color="blue").save(image, format="PNG")
     monkeypatch.setattr(engine, "download", lambda *args: image.getvalue())
     root = await make_item(db_session, kind="series")
+    season = await make_item(db_session, kind="season", parent_id=root.id, series_id=root.id, season_number=1)
+    await make_item(
+        db_session, kind="episode", parent_id=season.id, series_id=root.id, season_number=1, episode_number=1
+    )
     await enqueue_metadata(db_session, root)
     await db_session.commit()
     episode = MetadataProposal(
@@ -1054,23 +1062,29 @@ async def test_manual_collection_refresh_respects_scope_and_member_locks(
         overview="Manual overview",
         locked_fields=["overview"],
     )
-    monkeypatch.setattr(
-        engine,
-        "_fetch",
-        AsyncMock(
-            return_value=MetadataProposal(
-                "collection",
-                {"title": "New collection", "provider_ids": {"tmdb": "30"}},
-                children=[MetadataProposal("movie", {"title": "Summary", "provider_ids": {"tmdb": "10"}})],
-            )
-        ),
+    file = MediaFile(file_path="/films/test.mkv", file_name="test.mkv", file_size=1, file_extension=".mkv")
+    db_session.add(file)
+    await db_session.flush()
+    db_session.add(MediaItemFile(item_id=movie.id, media_file_id=file.id))
+    collection_summary = MetadataProposal(
+        "collection",
+        {"title": "New collection", "provider_ids": {"tmdb": "30"}},
+        children=[
+            MetadataProposal("movie", {"title": "Summary", "provider_ids": {"tmdb": "10"}}),
+            MetadataProposal(
+                "movie",
+                {"title": "Missing", "provider_ids": {"tmdb": "11"}},
+                artwork={"poster": "https://image.tmdb.org/t/p/w780/missing.jpg"},
+            ),
+        ],
     )
-    fetch_movie = AsyncMock(
-        return_value=MetadataProposal(
-            "movie", {"title": "New movie", "provider_ids": {"tmdb": "10"}, "overview": "Provider overview"}
-        )
+    detail = MetadataProposal(
+        "movie", {"title": "New movie", "provider_ids": {"tmdb": "10"}, "overview": "Provider overview"}
     )
+    fetch_movie = AsyncMock(side_effect=[collection_summary, detail])
     monkeypatch.setattr(engine.TMDB, "fetch", fetch_movie)
+    download = AsyncMock()
+    monkeypatch.setattr(engine, "_one_artwork", download)
     await refresh_metadata(db_session, collection.id, collection.revision, recursive=recursive)
     await db_session.commit()
     factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
@@ -1082,10 +1096,13 @@ async def test_manual_collection_refresh_respects_scope_and_member_locks(
     assert movie.collection_id == collection.id
     assert movie.overview == "Manual overview"
     if recursive:
-        fetch_movie.assert_awaited_once_with("10", "movie", collection.metadata_locale, include_collection=False)
+        assert fetch_movie.await_count == 2
+        fetch_movie.assert_awaited_with("10", "movie", collection.metadata_locale, include_collection=False)
+        download.assert_not_awaited()
+        assert collection.provider_data["remote_members"][0]["title"] == "Missing"
         assert movie.title == "New movie"
     else:
-        fetch_movie.assert_not_awaited()
+        assert fetch_movie.await_count == 1
         assert movie.title == "Original"
 
 

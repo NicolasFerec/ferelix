@@ -98,3 +98,29 @@ it("does not navigate or reuse a stale target after a conflict", async () => {
     expect(view.emitted("conflict")).toHaveLength(1);
     expect(metadata.associateEpisode).toHaveBeenCalledOnce();
 });
+
+it("confirms a remote episode against its season revision without loading a local placeholder", async () => {
+    vi.mocked(items.list)
+        .mockResolvedValueOnce([{ id: 10, title: "Series" }] as never)
+        .mockResolvedValueOnce([{ id: 20, title: "Season" }] as never)
+        .mockResolvedValueOnce([
+            {
+                id: -4,
+                parent_id: 20,
+                title: "Missing",
+                remote: true,
+                remote_revision: 7,
+                season_number: 1,
+                episode_number: 3,
+            },
+        ] as never);
+    vi.mocked(metadata.associateEpisode).mockResolvedValue({ item_id: 1 });
+    const view = await open();
+    await view.findAll("select")[2].setValue("-4");
+    await flushPromises();
+    expect(metadata.get).not.toHaveBeenCalled();
+    await view.get(".button-primary").trigger("click");
+    await flushPromises();
+    expect(metadata.associateEpisode).toHaveBeenCalledWith(1, 4, 20, 7, 3);
+    expect(view.emitted("associated")).toEqual([[1]]);
+});
