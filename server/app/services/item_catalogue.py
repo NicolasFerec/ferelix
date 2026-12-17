@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal, cast
 
 from fastapi import HTTPException
-from sqlalchemy import ColumnElement, and_, case, func, or_, select, union
+from sqlalchemy import ColumnElement, and_, case, false, func, null, or_, select, true, union
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, load_only
 
@@ -28,6 +28,7 @@ from app.services.collections import manual_leaves, memberships
 from app.services.local_trailers import local_trailer_ids
 from app.services.metadata.portraits import detail_credits
 from app.services.metadata.trailers import item_trailers
+from app.services.remote_members import released_references
 
 
 def playable_title_filter(library_id: int | None = None) -> ColumnElement[bool]:
@@ -160,6 +161,31 @@ def _container_children(ids: Sequence[int] | None, *, include_upcoming: bool = F
     )
     if not include_upcoming:
         query = query.where(or_(MediaItem.release_date.is_(None), MediaItem.release_date <= datetime.now(UTC).date()))
+        # Remote members cannot have a user state. Count each released gap once
+        # per container, including a season also added via its series.
+        gaps = released_references()
+        parents = union(
+            select(MediaItem.id.label("container_id"), MediaItem.id.label("parent_id")).where(
+                MediaItem.id.in_(ids) if ids is not None else MediaItem.kind == "collection"
+            ),
+            select(MediaItem.series_id, MediaItem.id).where(
+                MediaItem.kind == "season", MediaItem.series_id.in_(ids) if ids is not None else false()
+            ),
+            select(CollectionMember.collection_id, MediaItem.id)
+            .join(
+                MediaItem,
+                or_(MediaItem.id == CollectionMember.item_id, MediaItem.series_id == CollectionMember.item_id),
+            )
+            .where(MediaItem.kind == "season", CollectionMember.collection_id.in_(ids) if ids is not None else true()),
+        ).subquery()
+        remote = (
+            select(parents.c.container_id, null(), gaps.c.released, null())
+            .select_from(parents)
+            .join(gaps, gaps.c.parent_id == parents.c.parent_id)
+            .join(MediaItem, MediaItem.id == parents.c.parent_id)
+            .where(_base_visible())
+        )
+        return query.union_all(remote).subquery()
     return query.subquery()
 
 

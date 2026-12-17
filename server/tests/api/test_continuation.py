@@ -679,3 +679,45 @@ async def test_collection_continue_does_not_skip_missing_second_movie(db_session
     await db_session.commit()
     result = await resolve_continuation(db_session, test_user.id, collection.id)
     assert (result.status, result.item_id, result.media_file_id) == ("missing", episodes[1].id, None)
+
+
+@pytest.mark.parametrize("release", ["aired", "future", "undated", "replaced"])
+async def test_remote_episode_watched_state_and_filters(db_session, series, test_user, release):
+    from app.models.metadata import CollectionMember
+    from app.services.catalogue_filters import watched_filter
+    from app.services.item_catalogue import collection_metric
+    from app.services.metadata.types import MetadataProposal
+    from app.services.remote_members import reference, save_references
+
+    root, season, episodes, _files = series
+    for episode in episodes:
+        db_session.add(UserItemState(user_id=test_user.id, item_id=episode.id, watched=True))
+    slot = reference(
+        MetadataProposal(
+            "episode",
+            {
+                "title": "Gap",
+                "episode_number": 3 if release == "replaced" else 4,
+                "release_date": None if release == "undated" else date.max if release == "future" else date.min,
+            },
+        )
+    )
+    save_references(season, [slot])
+    collection = MediaItem(kind="collection", title="Mixed")
+    db_session.add(collection)
+    await db_session.flush()
+    db_session.add_all([CollectionMember(collection_id=collection.id, item_id=member.id) for member in [root, season]])
+    await db_session.flush()
+    watched = release in ("future", "replaced")
+    cards = await item_cards(db_session, test_user.id, [root.id, season.id])
+    assert [(card.watched_episode_count, card.watched) for card in cards] == [(3, watched)] * 2
+    for expected in [True, False]:
+        found = await db_session.scalar(
+            select(MediaItem.id).where(MediaItem.id == root.id, watched_filter(test_user.id) == expected)
+        )
+        assert (found is not None) == (expected == watched)
+
+    assert (await item_cards(db_session, test_user.id, [collection.id]))[0].watched == watched
+    metric = collection_metric("progress", test_user.id)
+    ratio = await db_session.scalar(select(metric.c.metric).where(metric.c.collection_id == collection.id))
+    assert ratio == pytest.approx(1 if watched else 0.75)

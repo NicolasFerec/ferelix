@@ -3,8 +3,9 @@
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models.metadata import ItemCardSchema, MediaItem
 
@@ -77,3 +78,33 @@ async def missing_slots(session: AsyncSession, roots: list[MediaItem], items: li
                 continue
             slots.append(member_card(parent, entry))
     return slots
+
+
+def released_references():
+    """SQL counterpart to missing_slots. Newly scanned episodes already occupy their
+    slot during the interval before the next provider refresh."""
+    parent = aliased(MediaItem)
+    local = aliased(MediaItem)
+    entries = func.json_each(parent.provider_data, "$.remote_members").table_valued("value")
+    released = func.json_extract(entries.c.value, "$.release_date")
+    occupied = (
+        select(local.id)
+        .where(
+            local.parent_id == parent.id,
+            local.kind == "episode",
+            local.episode_number == func.json_extract(entries.c.value, "$.episode_number"),
+        )
+        .correlate(parent, entries)
+        .exists()
+    )
+    return (
+        select(parent.id.label("parent_id"), parent.series_id, parent.kind, released.label("released"))
+        .select_from(parent)
+        .join(entries, true())
+        .where(
+            parent.kind.in_(("season", "collection")),
+            or_(released.is_(None), released <= datetime.now(UTC).date().isoformat()),
+            or_(parent.kind == "collection", ~occupied),
+        )
+        .subquery()
+    )

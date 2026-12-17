@@ -9,6 +9,7 @@ from sqlalchemy.orm import aliased
 
 from app.models import MediaFile, MediaItem, MediaItemFile, MediaView, UserItemState
 from app.services.catalogue_rules import CatalogueGroup
+from app.services.remote_members import released_references
 
 LibrarySort = Literal[
     "random",
@@ -216,8 +217,11 @@ def watched_filter(user_id: int):
         .group_by(episode.series_id)
         .subquery()
     )
+    gaps = released_references()
+    incomplete = select(gaps.c.series_id).where(gaps.c.kind == "season", gaps.c.series_id.is_not(None))
     direct = select(UserItemState.item_id).where(UserItemState.user_id == user_id, UserItemState.watched.is_(True))
     return case(
+        (and_(MediaItem.kind == "series", MediaItem.id.in_(incomplete)), False),
         (
             and_(MediaItem.kind == "series", MediaItem.id.in_(select(progress.c.series))),
             MediaItem.id.in_(select(progress.c.series).where(progress.c.seen == 1)),
