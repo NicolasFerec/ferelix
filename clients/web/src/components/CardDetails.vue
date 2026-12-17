@@ -12,7 +12,7 @@ const { t, locale } = useI18n();
     <slot />
     <span v-if="duration">{{ formatRuntime(duration, t) }}</span>
     <span v-if="score" class="inline-flex items-center gap-1 @max-[170px]:gap-0.5 whitespace-nowrap">
-      <img src="/tmdb-compact.svg" alt="TMDB" class="@max-[170px]:w-[18px]" width="22" height="10" />
+      <img src="/assets/brand/tmdb-compact.svg" alt="TMDB" class="@max-[170px]:w-[18px]" width="22" height="10" />
       {{ (score / 10).toLocaleString(locale, { style: "percent", maximumFractionDigits: 0 }) }}
     </span>
   </p>
