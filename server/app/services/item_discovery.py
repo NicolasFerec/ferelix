@@ -19,10 +19,12 @@ from app.models import (
     MediaView,
     MetadataJob,
     PlaybackSession,
+    PlaybackSessionStatus,
     UserItemState,
 )
 from app.services import activity
 from app.services.library_paths import library_file_filter
+from app.services.media_access import MEDIA_ACCESS_IDLE_TIMEOUT
 from app.services.media_names import EPISODES, absolute_episode, clean_release_name, movie_name, parse_name
 from app.services.metadata import enqueue_metadata
 
@@ -350,6 +352,28 @@ async def _discovery_batch(session: AsyncSession, files: list[MediaFile]) -> _Di
     return batch
 
 
+async def _preserve_shared_origins(session: AsyncSession, item_ids: set[int]) -> set[int]:
+    """Remember multiple versions before deleting links, even across restarts."""
+    shared = (
+        select(MediaItemFile.item_id)
+        .where(MediaItemFile.item_id.in_(item_ids))
+        .group_by(MediaItemFile.item_id)
+        .having(func.count() > 1)
+    )
+    flag = "recovered_from_multiple_files"
+    ambiguous = set()
+    for movie in await session.scalars(
+        select(MediaItem).where(
+            MediaItem.id.in_(item_ids),
+            or_(MediaItem.id.in_(shared), MediaItem.provider_data[flag].as_boolean().is_(True)),
+        )
+    ):
+        if not movie.provider_data.get(flag):
+            movie.provider_data = {**movie.provider_data, flag: True}
+        ambiguous.add(movie.id)
+    return ambiguous
+
+
 async def recover_orphan_movies(session: AsyncSession, library: Library, roots: list[str]) -> int:
     """Reclassify files from a deleted movie library under their current TV owner."""
     if library.library_type not in {"show", "tv_show"} or not library.enabled:
@@ -369,7 +393,12 @@ async def recover_orphan_movies(session: AsyncSession, library: Library, roots: 
             library_file_filter(roots),
             ~select(other.item_id).where(other.media_file_id == MediaFile.id, other.item_id != MediaItem.id).exists(),
             ~select(PlaybackSession.id)
-            .where(PlaybackSession.media_file_id == MediaFile.id, PlaybackSession.active_filter())
+            # Dashboard visibility expires sooner than access to an existing stream.
+            .where(
+                PlaybackSession.media_file_id == MediaFile.id,
+                PlaybackSession.status == PlaybackSessionStatus.ACTIVE,
+                PlaybackSession.last_heartbeat_at > datetime.now(UTC).replace(tzinfo=None) - MEDIA_ACCESS_IDLE_TIMEOUT,
+            )
             .exists(),
         )
         .order_by(MediaFile.id)
@@ -395,15 +424,13 @@ async def recover_orphan_movies(session: AsyncSession, library: Library, roots: 
             if not eligible:
                 continue
             batch = await _discovery_batch(session, [file for file, _ in eligible])
-            # A movie with multiple versions has no unambiguous per-file state.
+            ambiguous = await _preserve_shared_origins(session, {link.item_id for _, link in eligible})
             states = (
                 select(MediaItemFile.media_file_id, UserItemState)
                 .join(UserItemState, UserItemState.item_id == MediaItemFile.item_id)
                 .where(
                     MediaItemFile.media_file_id.in_([file.id for file in batch.files]),
-                    ~select(other.media_file_id)
-                    .where(other.item_id == MediaItemFile.item_id, other.media_file_id != MediaItemFile.media_file_id)
-                    .exists(),
+                    MediaItemFile.item_id.not_in(ambiguous),
                 )
             )
             for file_id, state in await session.execute(states):

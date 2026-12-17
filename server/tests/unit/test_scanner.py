@@ -3,7 +3,7 @@
 import asyncio
 import json
 import subprocess
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -561,3 +561,59 @@ async def test_scan_only_reclaims_safe_orphans_in_the_current_tv_root(
     await db_session.commit()
     await scan_library_path(db_session, tv)
     assert await db_session.get(MediaItemFile, entries["active"]) is None
+
+
+async def test_recovery_keeps_shared_movie_state_ambiguous_across_scans(db_session, tmp_path, test_user):
+    library = Library(name="Shows", path=str(tmp_path), library_type="tv_show")
+    movie = MediaItem(kind="movie", provider_data={"year": 2001})
+    db_session.add_all([library, movie])
+    await db_session.flush()
+    db_session.add(UserItemState(user_id=test_user.id, item_id=movie.id, watched=True, state_revision=1))
+    files = []
+    for number in (1, 2):
+        path = tmp_path / f"Show.S01E0{number}.mkv"
+        _write_media_file(path)
+        file = await _create_media_file(db_session, path)
+        db_session.add(MediaItemFile(media_file_id=file.id, item_id=movie.id))
+        files.append(file)
+    session = PlaybackSession(user_id=test_user.id, media_file_id=files[1].id, item_id=movie.id)
+    db_session.add(session)
+    await db_session.commit()
+    await scan_library_path(db_session, library)
+    assert list(
+        await db_session.scalars(select(MediaItemFile.media_file_id).where(MediaItemFile.item_id == movie.id))
+    ) == [files[1].id]
+    session.status = "ended"
+    await db_session.commit()
+    await scan_library_path(db_session, library)
+    assert (
+        await db_session.scalar(
+            select(func.count()).select_from(MediaItemFile).where(MediaItemFile.item_id == movie.id)
+        )
+        == 0
+    )
+    assert await db_session.scalar(select(func.count()).select_from(MediaItem).where(MediaItem.kind == "episode")) == 2
+    assert list(await db_session.scalars(select(UserItemState.item_id).where(UserItemState.watched))) == [movie.id]
+    assert movie.provider_data["year"] == 2001
+
+
+async def test_recovery_waits_for_media_access_lease_after_dashboard_timeout(db_session, tmp_path, test_user):
+    library = Library(name="Shows", path=str(tmp_path), library_type="tv_show")
+    movie = MediaItem(kind="movie")
+    db_session.add_all([library, movie])
+    path = tmp_path / "Show.S01E01.mkv"
+    _write_media_file(path)
+    file = await _create_media_file(db_session, path)
+    db_session.add(MediaItemFile(media_file_id=file.id, item_id=movie.id))
+    now = datetime.now(UTC).replace(tzinfo=None)
+    playback = PlaybackSession(
+        user_id=test_user.id, media_file_id=file.id, item_id=movie.id, last_heartbeat_at=now - timedelta(minutes=5)
+    )
+    db_session.add(playback)
+    await db_session.commit()
+    await scan_library_path(db_session, library)
+    assert await db_session.get(MediaItemFile, (movie.id, file.id)) is not None
+    playback.last_heartbeat_at = now - timedelta(minutes=11)
+    await db_session.commit()
+    await scan_library_path(db_session, library)
+    assert await db_session.get(MediaItemFile, (movie.id, file.id)) is None
