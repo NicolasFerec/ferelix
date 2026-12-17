@@ -26,6 +26,8 @@
         "movie": "Film",
         "movies": "{count} film | {count} films",
         "series": "{count} séries | {count} série | {count} séries",
+        "scanErrors": "1 fichier en erreur | {count} fichiers en erreur",
+        "scanRetry": "Les 10 dernières erreurs au maximum sont affichées. Le prochain scan réessaiera les fichiers concernés.",
         "scanned": "Analyse {when}",
         "never": "À analyser",
         "scanning": "Analyse en cours",

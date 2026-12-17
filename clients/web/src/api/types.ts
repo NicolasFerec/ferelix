@@ -3084,6 +3084,13 @@ export interface components {
             /** Last Scan At */
             last_scan_at?: string | null;
             /**
+             * Scan Error Count
+             * @default 0
+             */
+            scan_error_count: number;
+            /** Scan Issues */
+            scan_issues?: components["schemas"]["ScanIssue"][];
+            /**
              * Suspected Episodes
              * @default 0
              */
@@ -4872,6 +4879,13 @@ export interface components {
             release_date: string | null;
             /** Card */
             card: components["schemas"]["MediaCardSchema"] | components["schemas"]["FollowedCard"];
+        };
+        /** ScanIssue */
+        ScanIssue: {
+            /** Path */
+            path: string;
+            /** Error */
+            error: string;
         };
         /** SearchPerson */
         SearchPerson: {

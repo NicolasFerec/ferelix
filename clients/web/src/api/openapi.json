@@ -12121,6 +12121,18 @@
             ],
             "title": "Last Scan At"
           },
+          "scan_error_count": {
+            "type": "integer",
+            "title": "Scan Error Count",
+            "default": 0
+          },
+          "scan_issues": {
+            "items": {
+              "$ref": "#/components/schemas/ScanIssue"
+            },
+            "type": "array",
+            "title": "Scan Issues"
+          },
           "suspected_episodes": {
             "type": "integer",
             "title": "Suspected Episodes",
@@ -17100,6 +17112,24 @@
           "card"
         ],
         "title": "SavedCard"
+      },
+      "ScanIssue": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "error": {
+            "type": "string",
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "error"
+        ],
+        "title": "ScanIssue"
       },
       "SearchPerson": {
         "properties": {
