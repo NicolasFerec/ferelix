@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { type Library, libraries as libraryApi } from "@/api/client";
+import { type DashboardLibrary, type Library, libraries as libraryApi } from "@/api/client";
 import { useToast } from "@/composables/useToast";
 import DashboardTable from "./DashboardTable.vue";
 import LibraryForm from "./LibraryForm.vue";
@@ -10,7 +10,7 @@ import LibraryItem from "./LibraryItem.vue";
 const { t } = useI18n();
 const toast = useToast();
 
-const libraries = ref<Library[]>([]);
+const libraries = ref<DashboardLibrary[]>([]);
 const loading = ref(false);
 const error = ref("");
 const showForm = ref(false);
@@ -29,6 +29,13 @@ async function loadLibraries() {
   } finally {
     loading.value = false;
   }
+}
+
+function nestedLibraries(parent: Library): string[] {
+  const prefix = parent.path.replace(/\/+$/, "") + "/";
+  return libraries.value
+    .filter((child) => child.id !== parent.id && child.enabled && child.path.startsWith(prefix))
+    .map((child) => child.name);
 }
 
 function handleEdit(library: Library) {
@@ -148,6 +155,7 @@ onMounted(() => {
             v-for="library in libraries"
             :key="library.id"
             :library="library"
+            :nested="nestedLibraries(library)"
             @edit="handleEdit"
             @delete="handleDelete"
             @scan="handleScan"

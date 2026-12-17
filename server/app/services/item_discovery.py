@@ -1,23 +1,23 @@
 """Incrementally attach physical files to local editorial identities, without networking."""
 
 import asyncio
-import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.database import async_session_maker
 from app.models import Library, MediaFile, MediaItem, MediaItemFile, MediaView, MetadataJob, UserItemState
 from app.services import activity
-from app.services.media_names import absolute_episode, anime_name, movie_name, parse_name
+from app.services.library_paths import library_file_filter
+from app.services.media_names import EPISODES, absolute_episode, anime_name, movie_name, parse_name
 from app.services.metadata import enqueue_metadata
 
 _discovery_lock = asyncio.Lock()
-_EPISODES = re.compile(r"(?i)(?<![a-z0-9])S(\d{1,3})[ ._-]*E(\d{1,4})(?:[ ._-]*(?:E|-E?)(\d{1,4}))?")
 
 
 @dataclass
@@ -153,7 +153,12 @@ async def _local_item(
 
 
 async def attach_file(  # ruff: ignore[complex-structure]
-    session: AsyncSession, file: MediaFile, libraries: list[Library], *, batch: _DiscoveryBatch | None = None
+    session: AsyncSession,
+    file: MediaFile,
+    libraries: list[Library],
+    *,
+    batch: _DiscoveryBatch | None = None,
+    reclassify: MediaItem | None = None,
 ) -> list[MediaItem]:
     if file.trailer_for is not None:
         return []
@@ -169,7 +174,7 @@ async def attach_file(  # ruff: ignore[complex-structure]
         return []
     library = max(owners, key=lambda entry: len(entry.path.rstrip("/")))
     path = Path(file.file_path)
-    match = _EPISODES.search(path.stem)
+    match = EPISODES.search(path.stem)
     if match and match[3] and not 0 <= int(match[3]) - int(match[2]) <= 20:
         # Keep ambiguous ranges in the catalogue for manual association instead
         # of repeatedly starving the durable backlog with the same invalid file.
@@ -187,6 +192,8 @@ async def attach_file(  # ruff: ignore[complex-structure]
             batch.series[key] = result
         return result, created
 
+    if reclassify is not None and (not is_tv_library or not match or match[3] or len(EPISODES.findall(path.stem)) != 1):
+        return []
     if is_tv_library and match:
         relative = path.relative_to(Path(library.path))
         series_name = relative.parts[0] if len(relative.parts) > 1 else path.stem[: match.start()]
@@ -199,6 +206,8 @@ async def attach_file(  # ruff: ignore[complex-structure]
             series.provider_data = {**series.provider_data, "directory": str(directory)}
         if new:
             await enqueue_metadata(session, series)
+        if reclassify is not None and (series.provider_data.get("detached") or series.locked):
+            return []
         season_number, first = int(match[1]), int(match[2])
         last = int(match[3]) if match[3] else first
         season, _ = await _local_item(
@@ -211,6 +220,27 @@ async def attach_file(  # ruff: ignore[complex-structure]
             series=series,
             season=season_number,
         )
+        if reclassify is not None:
+            assert batch is not None
+            siblings = await batch.siblings(session, season, "episode")
+            if siblings[season_number, first] or season.locked:
+                return []
+            # Preserve the physical link, playback state, ratings and item URL.
+            reclassify.kind = "episode"
+            reclassify.parent_id = season.id
+            reclassify.series_id = series.id
+            reclassify.season_number = season_number
+            reclassify.episode_number = first
+            reclassify.metadata_library_id = library.id
+            reclassify.metadata_locale = library.metadata_locale
+            reclassify.title = f"{title} — S{season_number:02d}E{first:02d}"
+            reclassify.provider_data = {}
+            reclassify.generation += 1
+            reclassify.revision += 1
+            siblings[season_number, first].append(reclassify)
+            if not new and series.metadata_status != "pending":
+                await enqueue_metadata(session, series, force=True)
+            return [reclassify]
         for number in range(first, last + 1):
             item, created = await _local_item(
                 session,
@@ -333,3 +363,62 @@ async def discover_items(limit: int = 100, session_factory=async_session_maker) 
             await session.commit()
         activity.catalogue_changed()
         return len(files)
+
+
+async def recover_misclassified_episodes(session: AsyncSession, library: Library) -> int:
+    """A newly configured TV folder may already have been scanned by a movie library."""
+    if library.library_type not in {"show", "tv_show"} or not library.enabled:
+        return 0
+    other = aliased(MediaItemFile)
+    candidates = (
+        select(MediaItem, MediaFile)
+        .join(MediaItemFile, MediaItemFile.item_id == MediaItem.id)
+        .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
+        .where(
+            library_file_filter(library.path),
+            MediaFile.deleted_at.is_(None),
+            MediaFile.trailer_for.is_(None),
+            MediaFile.file_name.regexp_match(EPISODES.pattern),
+            MediaItem.kind == "movie",
+            MediaItem.metadata_status == "needs_identification",
+            MediaItem.locked.is_(False),
+            MediaItem.collection_id.is_(None),
+            ~select(other.item_id)
+            .where(
+                or_(
+                    and_(other.item_id == MediaItem.id, other.media_file_id != MediaFile.id),
+                    and_(other.media_file_id == MediaFile.id, other.item_id != MediaItem.id),
+                )
+            )
+            .exists(),
+        )
+        .order_by(MediaItem.id)
+    )
+    recovered = cursor = 0
+    async with _discovery_lock:
+        while rows := (await session.execute(candidates.where(MediaItem.id > cursor).limit(100))).all():
+            libraries = list(await session.scalars(select(Library)))
+            batch = _DiscoveryBatch([])
+            for item, file in rows:
+                cursor = item.id
+                if item.provider_ids or item.locked_fields or item.provider_data.get("detached"):
+                    continue
+                owners = [root for root in libraries if Path(file.file_path).is_relative_to(root.path)]
+                if max(owners, key=lambda root: len(root.path.rstrip("/")), default=None) != library:
+                    continue
+                # A concurrent edit or manual refresh wins over automatic reclassification.
+                claimed = await session.scalar(
+                    update(MediaItem)
+                    .where(
+                        MediaItem.id == item.id,
+                        MediaItem.revision == item.revision,
+                        MediaItem.generation == item.generation,
+                        MediaItem.metadata_status == "needs_identification",
+                    )
+                    .values(updated_at=MediaItem.updated_at)
+                    .returning(MediaItem.id)
+                )
+                if claimed is not None and await attach_file(session, file, [library], batch=batch, reclassify=item):
+                    recovered += 1
+            await session.commit()
+    return recovered

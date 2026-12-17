@@ -5,17 +5,62 @@ import logging
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import case, func, select
+from sqlalchemy import and_, case, func, or_, select
 
 from app.database import async_session_maker
-from app.models import Library, MediaItem, MetadataJob, PlaybackSession, PlaybackSessionStatus
+from app.models import Library, MediaFile, MediaItem, MediaItemFile, MetadataJob, PlaybackSession, PlaybackSessionStatus
 from app.services.item_discovery import discover_items
+from app.services.media_names import EPISODES
 from app.services.metadata import enqueue_metadata, process_metadata_jobs
 from app.services.metadata.engine import _NETWORK_WORKERS, process_episode_images
 from app.services.scan_workers import video_budget
 from app.services.thumbnails import fill_thumbnails
 
 logger = logging.getLogger(__name__)
+
+
+def misplaced_episode():
+    """Flag unresolved episode filenames in movie libraries without changing their identity."""
+    return and_(
+        Library.library_type == "movie",
+        MediaItem.kind == "movie",
+        MediaItem.metadata_status == "needs_identification",
+        MediaItem.provider_data["detached"].as_boolean().is_not(True),
+        func.coalesce(MediaItem.provider_data["discovery"]["title"].as_string(), MediaItem.title).regexp_match(
+            EPISODES.pattern
+        ),
+    )
+
+
+def _legacy_movie_retry():
+    # Earlier releases only checked localized/original titles. Retry that specific
+    # rejection once, with a known year and runtime, under the normal queue limit.
+    return and_(
+        Library.metadata_profile == "standard",
+        Library.metadata_refresh_days == 0,
+        MediaItem.kind == "movie",
+        MediaItem.metadata_status == "needs_identification",
+        MediaItem.provider_data["year"].as_integer().is_not(None),
+        MediaItem.provider_data["legacy_retry"].as_boolean().is_not(True),
+        MediaItem.provider_ids["tmdb"].as_string().is_(None),
+        select(MetadataJob.id)
+        .where(
+            MetadataJob.item_id == MediaItem.id,
+            MetadataJob.generation == MediaItem.generation,
+            MetadataJob.status == "needs_identification",
+            MetadataJob.manual.is_(False),
+            MetadataJob.error == "Choose the matching work; automatic identification is ambiguous",
+        )
+        .exists(),
+        select(MediaItemFile.item_id)
+        .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
+        .where(
+            MediaItemFile.item_id == MediaItem.id,
+            MediaFile.deleted_at.is_(None),
+            MediaFile.duration > 0,
+        )
+        .exists(),
+    )
 
 
 async def enqueue_due_metadata(limit: int = 20) -> int:
@@ -67,13 +112,20 @@ async def enqueue_due_metadata(limit: int = 20) -> int:
                     MediaItem.locked.is_(False),
                     MediaItem.provider_data["detached"].as_boolean().is_not(True),
                     ~active,
-                    func.coalesce(latest.c.last_attempt, MediaItem.updated_at) < cutoff,
+                    or_(
+                        Library.metadata_refresh_days != 0,
+                        ~misplaced_episode(),
+                        MediaItem.provider_data["year"].as_integer().is_not(None),
+                    ),
+                    or_(func.coalesce(latest.c.last_attempt, MediaItem.updated_at) < cutoff, _legacy_movie_retry()),
                 )
                 .order_by(latest.c.last_attempt.asc().nullsfirst(), MediaItem.id)
                 .limit(limit)
             )
         )
         for item in items:
+            if item.kind == "movie" and item.metadata_status == "needs_identification":
+                item.provider_data = {**item.provider_data, "legacy_retry": True}
             await enqueue_metadata(session, item, force=True)
         await session.commit()
         return len(items)

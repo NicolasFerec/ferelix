@@ -2773,6 +2773,58 @@ export interface components {
         };
         /** @enum {string} */
         CreditGroup: "cast" | "crew";
+        /** DashboardLibrary */
+        DashboardLibrary: {
+            /** Id */
+            id?: number | null;
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /**
+             * Library Type
+             * @default movie
+             */
+            library_type: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Metadata Locale
+             * @default fr-FR
+             */
+            metadata_locale: string;
+            /**
+             * Metadata Profile
+             * @default standard
+             */
+            metadata_profile: string;
+            /**
+             * Metadata Refresh Days
+             * @default 0
+             * @enum {integer}
+             */
+            metadata_refresh_days: -1 | 0 | 1 | 7 | 30 | 90;
+            /**
+             * Metadata Export Nfo
+             * @default false
+             */
+            metadata_export_nfo: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Scan At */
+            last_scan_at?: string | null;
+            /**
+             * Suspected Episodes
+             * @default 0
+             */
+            suspected_episodes: number;
+        };
         /** Decision */
         Decision: {
             /**
@@ -6760,7 +6812,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LibrarySchema"][];
+                    "application/json": components["schemas"]["DashboardLibrary"][];
                 };
             };
             /** @description Validation Error */

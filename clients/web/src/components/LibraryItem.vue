@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import {
-  type Library,
+  type DashboardLibrary,
   libraries as libraryApi,
   type RecommendationRow,
   type RecommendationRowUpdate,
@@ -13,7 +13,8 @@ import DashboardTable from "./DashboardTable.vue";
 import RecommendationRowForm from "./RecommendationRowForm.vue";
 
 const props = defineProps<{
-  library: Library;
+  library: DashboardLibrary;
+  nested?: string[];
 }>();
 
 const emit = defineEmits(["edit", "delete", "scan"]);
@@ -208,6 +209,13 @@ onBeforeUnmount(() => {
     </td>
     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-300">
       {{ library.path }}
+      <p v-if="library.suspected_episodes" class="mt-1 max-w-sm whitespace-normal text-xs text-amber-300">
+        {{ t("libraries.suspectedEpisodes", library.suspected_episodes) }}
+        {{ t("libraries.episodeRecovery") }}
+      </p>
+      <p v-if="library.enabled && nested?.length" class="mt-1 max-w-sm whitespace-normal text-xs text-muted">
+        {{ t("libraries.nested", { names: nested.join(", ") }) }}
+      </p>
     </td>
     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-300">
       {{ getLibraryTypeLabel(library.library_type) }}

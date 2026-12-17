@@ -254,6 +254,7 @@
         "comingSoon": "Bientôt disponible..."
     },
     "logs": {
+        "lineRange": "Lignes {start} à {end} sur {total}",
         "title": "Logs serveur",
         "subtitle": "Consultez l'historique disponible et suivez les nouvelles lignes en direct.",
         "refresh": "Rafraîchir",
@@ -332,6 +333,9 @@
         }
     },
     "libraries": {
+        "suspectedEpisodes": "{count} titre sans correspondance ressemble à un épisode. | {count} titres sans correspondance ressemblent à des épisodes.",
+        "episodeRecovery": "Configurez le dossier des séries en bibliothèque Séries, puis lancez son analyse pour reclasser les épisodes identifiables.",
+        "nested": "Ce dossier inclut aussi les médias de « {names} ».",
         "actionsLabel": "Actions de la bibliothèque",
         "title": "Bibliothèques",
         "add": "Ajouter une bibliothèque",

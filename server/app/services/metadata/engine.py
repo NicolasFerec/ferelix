@@ -217,7 +217,8 @@ async def _claim(session_factory: Any) -> ClaimedMetadata | None:
         file = await session.scalar(
             select(MediaFile)
             .join(MediaItemFile, MediaItemFile.media_file_id == MediaFile.id)
-            .where(MediaItemFile.item_id == source.id)
+            .where(MediaItemFile.item_id == source.id, MediaFile.deleted_at.is_(None))
+            .order_by(MediaItemFile.position, MediaFile.id)
             .limit(1)
         )
         path = Path(file.file_path) if file else None

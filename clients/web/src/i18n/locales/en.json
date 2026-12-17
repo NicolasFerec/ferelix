@@ -233,6 +233,7 @@
         "comingSoon": "Coming soon..."
     },
     "logs": {
+        "lineRange": "Lines {start} to {end} of {total}",
         "title": "Server Logs",
         "subtitle": "Read the available history and follow new lines live.",
         "refresh": "Refresh",
@@ -311,6 +312,9 @@
         }
     },
     "libraries": {
+        "suspectedEpisodes": "{count} unmatched title looks like an episode. | {count} unmatched titles look like episodes.",
+        "episodeRecovery": "Set up the TV folder as a TV library and scan it to reclassify identifiable episodes.",
+        "nested": "This folder also includes media from “{names}”.",
         "actionsLabel": "Library actions",
         "title": "Libraries",
         "add": "Add Library",
