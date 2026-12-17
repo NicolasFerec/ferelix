@@ -3,33 +3,75 @@ name: Test Suite
 on:
   workflow_dispatch:
   pull_request:
+  # Seed the default-branch cache for other PRs when the pinned build changes.
+  push:
+    branches: [main]
+    paths: [.github/workflows/ci.yml]
 
 permissions:
   contents: read
 
 jobs:
-  ci:
-    name: CI
+  web:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-deps
+        with:
+          component: web
+      - run: pnpm test:dev
+      - run: pnpm test:web
+      - run: pnpm type-check:web
 
-      - name: Setup dependencies
-        uses: ./.github/actions/setup-deps
-
-      - name: Ensure FFmpeg is available for HLS integration tests
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      web_only: ${{ steps.diff.outputs.web_only }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+      - id: diff
+        name: Check for changes outside the web client
+        # Compare the PR merge commit with its base parent, including deletions.
         run: |
-          if ! command -v ffmpeg || ! command -v ffprobe; then
-            sudo apt-get update
-            sudo apt-get install -y ffmpeg
+          if git diff --quiet --no-renames HEAD^1 HEAD -- . ':(exclude)clients/web/**'; then
+            echo "web_only=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Run tests
-        run: pnpm test
-
-      - name: Run type checks
-        run: pnpm type-check
+  server:
+    needs: changes
+    if: >-
+      always() && !cancelled() &&
+      (github.event_name != 'pull_request' || needs.changes.outputs.web_only != 'true')
+    runs-on: ubuntu-latest
+    env:
+      FFMPEG_VERSION: 7.1.4-3
+      FFMPEG_SHA256: cab9ff40a47e4232d231e4eb7e4e85fabfeec56c6905266bc94291fc0881f83f
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-deps
+        with:
+          component: server
+      - uses: actions/cache@v6.1.0
+        with:
+          path: ${{ runner.temp }}/jellyfin-ffmpeg.tar.xz
+          key: jellyfin-ffmpeg-linux64-${{ env.FFMPEG_VERSION }}-${{ env.FFMPEG_SHA256 }}
+      - name: Verify and install portable FFmpeg and FFprobe
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive=jellyfin-ffmpeg.tar.xz
+          if [[ ! -f "$archive" ]] || ! echo "$FFMPEG_SHA256  $archive" | sha256sum --check --status; then
+            curl -fsSL --retry 2 --max-time 60 -o "$archive" \
+              "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v${FFMPEG_VERSION}/jellyfin-ffmpeg_${FFMPEG_VERSION}_portable_linux64-gpl.tar.xz"
+          fi
+          echo "$FFMPEG_SHA256  $archive" | sha256sum --check
+          mkdir -p ffmpeg-bin
+          tar -xJf "$archive" -C ffmpeg-bin ffmpeg ffprobe
+          ./ffmpeg-bin/ffmpeg -version
+          ./ffmpeg-bin/ffprobe -version
+          echo "$RUNNER_TEMP/ffmpeg-bin" >> "$GITHUB_PATH"
+      - run: uv run --locked --directory server pytest
+      - run: uv run --locked --directory server basedpyright
