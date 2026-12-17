@@ -147,13 +147,14 @@ function changeSort(value: LibrarySort) {
     // Retain the current choice for this view.
   }
 }
-const gridKey = computed(() => JSON.stringify([libraryId.value, collections.value, sortKey.value, sort.value, seed.value, gridFilters.value]));
+const gridKind = computed(() => collections.value ? "collection" : library.value?.library_type === "movie" ? "movie" : "series");
+const gridKey = computed(() => !library.value ? "" : JSON.stringify([libraryId.value, gridKind.value, sortKey.value, sort.value, seed.value, gridFilters.value]));
 const total = ref<number>();
 const restore = ref<{ index: number; delta: number }>();
 watch([gridKey, activeTab, ready], ([key, tab, loaded]) => {
   total.value = undefined;
   restore.value = undefined;
-  if (!loaded || tab === "recommended") return;
+  if (!loaded || !key || tab === "recommended") return;
   const saved = window.history.state?.libraryGrid;
   if (saved?.key === key) {
     restore.value = saved;
@@ -251,7 +252,7 @@ watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCl
         <MediaRow v-for="row in rows" :key="`${row.playlist_id}-${row.library_id}`" :display-name="displayName(row)" :title-to="rowDestination(row)" :items="row.items" :source-library-id="libraryId" @changed="revision++" />
       </template>
       <VirtualLibraryGrid v-else-if="library" :key="library.id" :query-key="gridKey" :library-id="library.id"
-        :kind="collections ? 'collection' : library.library_type === 'movie' ? 'movie' : 'series'"
+        :kind="gridKind"
         :sort="sort" :seed="seed" :filters="gridFilters" :restore="restore" @remember="remember" @total="total = $event" />
     </main>
   </div>

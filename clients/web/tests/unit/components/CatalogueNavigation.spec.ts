@@ -109,9 +109,17 @@ it("lets admins edit and scan the current library from its heading", async () =>
     await choose("libraries.edit");
     const form = wrapper!.getComponent({ name: "LibraryForm" });
     expect(form.props("library")).toMatchObject({ id: 1, name: "Films" });
-    form.vm.$emit("saved", { id: 1, name: "Cinéma", enabled: true, library_type: "movie" });
+    vi.mocked(items.alphabet).mockResolvedValue({ H: 1 });
+    vi.mocked(items.list).mockResolvedValue([{ id: 24, title: "HAPPY!", kind: "series" }] as never);
+    form.vm.$emit("saved", { id: 1, name: "Séries", enabled: true, library_type: "tv_show" });
     await flushPromises();
-    expect(wrapper!.get("main header h1").text()).toBe("Cinéma");
+    expect(wrapper!.get("main header h1").text()).toBe("Séries");
+    expect(items.alphabet).toHaveBeenLastCalledWith(1, "series", expect.any(AbortSignal), { available_titles: true });
+    expect(items.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ library_id: 1, kind: "series" }),
+        expect.any(AbortSignal),
+    );
+    expect(wrapper!.get(".poster-grid").text()).toContain("HAPPY!");
     expect(wrapper!.find("library-form-stub").exists()).toBe(false);
 });
 
