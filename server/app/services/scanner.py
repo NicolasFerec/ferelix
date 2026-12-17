@@ -13,6 +13,7 @@ from pathlib import Path
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from sqlalchemy import delete, select, update
+from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import async_session_maker
@@ -215,7 +216,7 @@ def extract_video_metadata(file_path: Path) -> dict:  # ruff: ignore[complex-str
 
                 track = {
                     "stream_index": stream.get("index"),
-                    "codec": stream.get("codec_name"),
+                    "codec": (stream.get("codec_name") or "").strip() or "unknown",
                     "codec_tag": stream.get("codec_tag_string"),
                     "width": stream.get("width"),
                     "height": stream.get("height"),
@@ -247,7 +248,7 @@ def extract_video_metadata(file_path: Path) -> dict:  # ruff: ignore[complex-str
             if stream.get("codec_type") == "audio":
                 track = {
                     "stream_index": stream.get("index"),
-                    "codec": stream.get("codec_name"),
+                    "codec": (stream.get("codec_name") or "").strip() or "unknown",
                     "language": stream.get("tags", {}).get("language"),
                     "title": stream.get("tags", {}).get("title"),
                     "channels": stream.get("channels"),
@@ -263,7 +264,7 @@ def extract_video_metadata(file_path: Path) -> dict:  # ruff: ignore[complex-str
             if stream.get("codec_type") == "subtitle":
                 track = {
                     "stream_index": stream.get("index"),
-                    "codec": stream.get("codec_name"),
+                    "codec": (stream.get("codec_name") or "").strip() or "unknown",
                     "language": stream.get("tags", {}).get("language"),
                     "title": stream.get("tags", {}).get("title"),
                     "hearing_impaired": stream.get("disposition", {}).get("hearing_impaired", 0) == 1,
@@ -313,7 +314,7 @@ def _add_tracks(session: AsyncSession, media_file: MediaFile, metadata: dict) ->
         video_track = VideoTrack(
             media_file_id=media_file.id,
             stream_index=track_data.get("stream_index", 0),
-            codec=track_data.get("codec", "unknown"),
+            codec=track_data.get("codec") or "unknown",
             codec_tag=track_data.get("codec_tag"),
             width=track_data.get("width"),
             height=track_data.get("height"),
@@ -343,7 +344,7 @@ def _add_tracks(session: AsyncSession, media_file: MediaFile, metadata: dict) ->
         audio_track = AudioTrack(
             media_file_id=media_file.id,
             stream_index=track_data.get("stream_index", 0),
-            codec=track_data.get("codec", "unknown"),
+            codec=track_data.get("codec") or "unknown",
             language=track_data.get("language"),
             title=track_data.get("title"),
             channels=track_data.get("channels"),
@@ -358,7 +359,7 @@ def _add_tracks(session: AsyncSession, media_file: MediaFile, metadata: dict) ->
         subtitle_track = SubtitleTrack(
             media_file_id=media_file.id,
             stream_index=track_data.get("stream_index", 0),
-            codec=track_data.get("codec", "unknown"),
+            codec=track_data.get("codec") or "unknown",
             language=track_data.get("language"),
             title=track_data.get("title"),
             hearing_impaired=track_data.get("hearing_impaired", False),
@@ -387,9 +388,7 @@ async def _probe(path: Path, file_id: int | None = None) -> tuple[Path, dict | M
         return path, error
 
 
-async def _persist_batch(session: AsyncSession, rows: list[tuple[MediaFile, dict | None, bool]]) -> None:
-    if not rows:
-        return
+async def _write_rows(session: AsyncSession, rows: list[tuple[MediaFile, dict | None, bool]]) -> None:
     session.add_all([row for row, _, _ in rows])
     await session.flush()
     changed = [row.id for row, metadata, new in rows if metadata is not None and not new]
@@ -399,9 +398,57 @@ async def _persist_batch(session: AsyncSession, rows: list[tuple[MediaFile, dict
     for row, metadata, _ in rows:
         if metadata is not None:
             _add_tracks(session, row, metadata)
+    await session.flush()
+
+
+type ProbeInput = tuple[Path, os.stat_result, MediaFile | None, dict | MetadataExtractionError]
+
+
+async def _persist_probes(
+    session: AsyncSession,
+    batch: list[ProbeInput],
+    stats: dict[str, int | bool],
+    trailers: dict[Path, str],
+) -> None:
+    if not batch:
+        return
+    # Mutate ORM objects only inside the savepoint. A rejected track must not
+    # destroy a prior snapshot or expire unrelated rows in the scan session.
+    delta: dict[str, int | bool] = dict.fromkeys(("new", "updated", "restored", "failed"), 0)
+    try:
+        async with session.begin_nested():
+            rows = []
+            for path, info, existing, result in batch:
+                entry = _apply_probe(path, info, existing, result, delta)
+                entry[0].trailer_for = trailers.get(path)
+                rows.append(entry)
+            await _write_rows(session, rows)
+    except (IntegrityError, DataError, OverflowError) as exc:
+        # Retry only failed groups. Operational errors (disk full, locks, etc.)
+        # must still fail the job rather than being attributed to a media file.
+        for _, _, existing, _ in batch:
+            if existing is not None:
+                await session.refresh(existing)
+        if len(batch) > 1:
+            middle = len(batch) // 2
+            await _persist_probes(session, batch[:middle], stats, trailers)
+            await _persist_probes(session, batch[middle:], stats, trailers)
+            batch.clear()
+            return
+        path, info, existing, result = batch[0]
+        if isinstance(result, MetadataExtractionError):
+            raise
+        reason = str(getattr(exc, "orig", exc))[:500]
+        logger.warning("Cannot store metadata for %s: %s", path, reason)
+        delta = dict.fromkeys(delta, 0)
+        failed = _apply_probe(path, info, existing, MetadataExtractionError(reason), delta)
+        failed[0].trailer_for = trailers.get(path)
+        await _write_rows(session, [failed])
     await session.commit()
+    for key, count in delta.items():
+        stats[key] += count
     activity.catalogue_changed()
-    rows.clear()
+    batch.clear()
 
 
 def _collect_roots(library: Library, job_id: str | None):
@@ -525,6 +572,13 @@ def _apply_probe(
         return row, result, new
 
 
+async def _persist_file_changes(session: AsyncSession, rows: list[tuple[MediaFile, dict | None, bool]]) -> None:
+    if rows:
+        await _write_rows(session, rows)
+        await session.commit()
+        activity.catalogue_changed()
+
+
 async def _scan_batch(
     session: AsyncSession,
     entries: list[tuple[Path, str, str]],
@@ -565,7 +619,8 @@ async def _scan_batch(
         stats["processed"] = stats.get("processed", 0) + 1
     if job_id:
         update_job_progress(job_id, files_processed=int(stats.get("processed", 0)))
-    await _persist_batch(session, rows)
+    await _persist_file_changes(session, rows)
+    batch: list[ProbeInput] = []
     remaining = iter(probes)
     pending = set()
     loop = asyncio.get_running_loop()
@@ -580,23 +635,21 @@ async def _scan_batch(
             if not pending:
                 break
             done, pending = await asyncio.wait(
-                pending, timeout=max(0, deadline - loop.time()) if rows else None, return_when=asyncio.FIRST_COMPLETED
+                pending, timeout=max(0, deadline - loop.time()) if batch else None, return_when=asyncio.FIRST_COMPLETED
             )
             for task in done:
                 path, result = task.result()
-                probed = _apply_probe(path, files[path], existing.get(str(path)), result, stats)
-                probed[0].trailer_for = trailers.get(path)
-                rows.append(probed)
+                batch.append((path, files[path], existing.get(str(path)), result))
                 stats["processed"] = stats.get("processed", 0) + 1
                 if job_id:
                     update_job_progress(job_id, files_processed=int(stats["processed"]), current_file=str(path))
-                if len(rows) >= 25:
-                    await _persist_batch(session, rows)
+                if len(batch) >= 25:
+                    await _persist_probes(session, batch, stats, trailers)
                     deadline = loop.time() + 1
             if loop.time() >= deadline:
-                await _persist_batch(session, rows)
+                await _persist_probes(session, batch, stats, trailers)
                 deadline = loop.time() + 1
-    await _persist_batch(session, rows)
+    await _persist_probes(session, batch, stats, trailers)
 
 
 def _raise_walk_error(error: OSError) -> None:

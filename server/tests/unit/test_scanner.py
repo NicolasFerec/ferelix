@@ -20,6 +20,7 @@ from app.models import (
     MediaView,
     MetadataJob,
     PlaybackSession,
+    SubtitleTrack,
     UserItemState,
     VideoTrack,
 )
@@ -617,3 +618,64 @@ async def test_recovery_waits_for_media_access_lease_after_dashboard_timeout(db_
     await db_session.commit()
     await scan_library_path(db_session, library)
     assert await db_session.get(MediaItemFile, (movie.id, file.id)) is None
+
+
+async def test_unknown_codecs_keep_tracks_and_finish_scan(db_session, tmp_path):
+    library = await _create_library(db_session, tmp_path)
+    _write_media_file(tmp_path / "movie.mkv")
+    with patch("app.services.scanner.subprocess.run") as probe:
+        probe.return_value.returncode = 0
+        probe.return_value.stdout = json.dumps({
+            "streams": [
+                {"index": 0, "codec_type": "video", "codec_name": None},
+                {"index": 1, "codec_type": "audio", "codec_name": " "},
+                {
+                    "index": 2,
+                    "codec_type": "subtitle",
+                    "tags": {"language": "fre", "title": "FR Full SDH [WebVTT]"},
+                    "disposition": {"hearing_impaired": 1},
+                },
+            ]
+        })
+        stats = await scan_library_path(db_session, library)
+    assert stats["new"] == 1 and stats["failed"] == 0
+    for track in (VideoTrack, AudioTrack, SubtitleTrack):
+        assert await db_session.scalar(select(track.codec)) == "unknown"
+    sub = await db_session.scalar(select(SubtitleTrack))
+    assert sub.stream_index == 2 and sub.language == "fre" and sub.hearing_impaired
+
+
+@pytest.mark.parametrize("existing", [True, False])
+async def test_rejected_track_isolated_and_retried(db_session, tmp_path, existing, client, admin_auth_headers):
+    library = await _create_library(db_session, tmp_path)
+    bad = tmp_path / "bad.mkv"
+    _write_media_file(bad)
+    if existing:
+        row = await _create_media_file(db_session, bad, file_size=1, thumbnail_path="old.jpg")
+        db_session.add(AudioTrack(media_file_id=row.id, stream_index=1, codec="aac"))
+        await db_session.commit()
+    for i in range(32):
+        _write_media_file(tmp_path / f"{i}.mkv")
+
+    def probe(path):
+        return {"duration": 240, "subtitle_tracks": [{"stream_index": None if path == bad else 2, "codec": "subrip"}]}
+
+    with patch("app.services.scanner.extract_video_metadata", side_effect=probe):
+        stats = await scan_library_path(db_session, library)
+    assert stats["failed"] == 1 and stats["new"] == 32 and stats["updated"] == 0
+    assert await db_session.scalar(select(func.count()).select_from(SubtitleTrack)) == 32
+    failed = await db_session.scalar(select(MediaFile).where(MediaFile.file_name == "bad.mkv"))
+    assert "subtitle_track.stream_index" in failed.scan_error
+    if existing:
+        assert failed.duration == 120 and failed.thumbnail_path == "old.jpg"
+        assert await db_session.scalar(select(AudioTrack.codec)) == "aac"
+    response = await client.get("/api/v1/dashboard/libraries", headers=admin_auth_headers)
+    assert response.json()[0]["scan_error_count"] == 1
+    assert response.json()[0]["scan_issues"][0]["path"] == str(bad)
+    with patch("app.services.scanner.extract_video_metadata", return_value=probe(tmp_path / "good.mkv")) as retry:
+        stats = await scan_library_path(db_session, library)
+    retry.assert_called_once_with(bad)
+    assert stats["failed"] == 0 and failed.scan_error is None and failed.duration == 240
+    assert await db_session.scalar(select(func.count()).select_from(SubtitleTrack)) == 33
+    response = await client.get("/api/v1/dashboard/libraries", headers=admin_auth_headers)
+    assert response.json()[0]["scan_error_count"] == 0
