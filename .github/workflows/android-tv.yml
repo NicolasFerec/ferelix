@@ -45,7 +45,16 @@ jobs:
           fi
 
       - name: Test and build debug APK
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+        shell: bash
+        run: |
+          build=(./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug)
+          log="$RUNNER_TEMP/gradle-build.log"
+          if ! "${build[@]}" 2>&1 | tee "$log"; then
+            grep -q 'Received status code 429' "$log" || exit 1
+            echo "::warning::Dependency repository rate limited the build. Retrying once in 60 seconds."
+            sleep 60
+            "${build[@]}"
+          fi
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v7
