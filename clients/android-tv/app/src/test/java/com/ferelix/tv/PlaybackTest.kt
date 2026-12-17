@@ -7,6 +7,15 @@ import org.junit.Test
 
 class PlaybackTest {
     @Test
+    fun directPlayKeepsIdleTimeoutWithoutLimitingFilmDuration() {
+        val api = okhttp3.OkHttpClient.Builder().callTimeout(45, java.util.concurrent.TimeUnit.SECONDS).build()
+        val media = api.forPlayback()
+        assertEquals(0, media.callTimeoutMillis)
+        assertEquals(api.readTimeoutMillis, media.readTimeoutMillis)
+        assertEquals(45000, api.callTimeoutMillis)
+    }
+
+    @Test
     fun codecLevelsAreNotInterchangeable() {
         assertEquals(PL.HEVCMainTierLevel51, level("hevc", 153))
         assertEquals(PL.AVCLevel51, level("h264", 51))

@@ -82,6 +82,10 @@ private fun key(): SecretKey {
 
 class HttpFailure(val status: Int) : IOException("HTTP $status")
 
+// A Direct Play range can stay open for the entire film. Retain the socket idle timeout.
+internal fun OkHttpClient.forPlayback(): OkHttpClient =
+    newBuilder().callTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS).build()
+
 class Api(val context: Context, val server: String) {
     val http =
         OkHttpClient.Builder()

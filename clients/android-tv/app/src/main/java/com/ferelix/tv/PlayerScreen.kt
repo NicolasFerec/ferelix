@@ -56,7 +56,7 @@ fun PlayerScreen(
         val subtitles = AssSubtitleParserFactory(ass)
         val sources =
             DefaultMediaSourceFactory(
-                    OkHttpDataSource.Factory(api.http),
+                    OkHttpDataSource.Factory(api.http.forPlayback()),
                     DefaultExtractorsFactory().withAssMkvSupport(subtitles, ass),
                 )
                 .setSubtitleParserFactory(subtitles)
