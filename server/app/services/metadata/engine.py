@@ -217,7 +217,8 @@ async def _claim(session_factory: Any) -> ClaimedMetadata | None:
         file = await session.scalar(
             select(MediaFile)
             .join(MediaItemFile, MediaItemFile.media_file_id == MediaFile.id)
-            .where(MediaItemFile.item_id == source.id)
+            .where(MediaItemFile.item_id == source.id, MediaFile.deleted_at.is_(None))
+            .order_by(MediaItemFile.position, MediaFile.id)
             .limit(1)
         )
         path = Path(file.file_path) if file else None
@@ -591,9 +592,6 @@ async def _record_failure(session_factory: Any, job_id: int, snapshot: MediaItem
         job.next_attempt_at = utcnow() + timedelta(seconds=min(3600, 60 * 2 ** min(job.attempts, 6)))
         if item and not stale and job.mode != "export":
             item.metadata_status = "needs_identification" if needs_match else "error"
-            if needs_match:
-                data = item.provider_data or {}
-                item.provider_data = {**data, "unmatched_count": min(4, data.get("unmatched_count", 0) + 1)}
             if item.kind == "series":
                 item.hierarchy_complete = False
         await session.commit()

@@ -3399,7 +3399,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/LibrarySchema"
+                    "$ref": "#/components/schemas/DashboardLibrary"
                   },
                   "title": "Response Get Libraries Api V1 Dashboard Libraries Get"
                 }
@@ -11078,6 +11078,96 @@
           "cast",
           "crew"
         ]
+      },
+      "DashboardLibrary": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "library_type": {
+            "type": "string",
+            "title": "Library Type",
+            "default": "movie"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "metadata_locale": {
+            "type": "string",
+            "title": "Metadata Locale",
+            "default": "fr-FR"
+          },
+          "metadata_profile": {
+            "type": "string",
+            "title": "Metadata Profile",
+            "default": "standard"
+          },
+          "metadata_refresh_days": {
+            "type": "integer",
+            "enum": [
+              -1,
+              0,
+              1,
+              7,
+              30,
+              90
+            ],
+            "title": "Metadata Refresh Days",
+            "default": 0
+          },
+          "metadata_export_nfo": {
+            "type": "boolean",
+            "title": "Metadata Export Nfo",
+            "default": false
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_scan_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Scan At"
+          },
+          "suspected_episodes": {
+            "type": "integer",
+            "title": "Suspected Episodes",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "path",
+          "created_at"
+        ],
+        "title": "DashboardLibrary"
       },
       "Decision": {
         "properties": {

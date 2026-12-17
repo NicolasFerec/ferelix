@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+from collections import deque
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -188,24 +189,31 @@ def read_logs(
 ) -> LogsResponse:
     """Read the persistent logs, including rotated files, oldest first."""
     log_path = get_log_path()
-    parsed_lines: list[LogLineSchema] = []
-    line_number = 1
+    # Keep global line numbers, but defer expensive timestamp parsing for
+    # unfiltered requests until we know which lines will actually be shown.
+    raw: deque[tuple[int, str]] = deque(maxlen=max_lines)
+    parsed: deque[LogLineSchema] = deque(maxlen=max_lines)
+    line_number = matches = next_offset = 0
     for path in log_files_oldest_first(log_path):
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            parsed = _schema_for_line(line_number, line)
-            line_number += 1
-            if _matches_filters(parsed, levels=levels, channels=channels):
-                parsed_lines.append(parsed)
-
-    truncated = False
-    if max_lines is not None and len(parsed_lines) > max_lines:
-        parsed_lines = parsed_lines[-max_lines:]
-        truncated = True
-
+        with path.open("rb") as stream:
+            for data in stream:
+                line_number += 1
+                line = data.decode("utf-8", errors="replace").rstrip("\r\n")
+                if max_lines is not None and not levels and not channels:
+                    raw.append((line_number, line))
+                else:
+                    entry = _schema_for_line(line_number, line)
+                    if not _matches_filters(entry, levels=levels, channels=channels):
+                        continue
+                    parsed.append(entry)
+                matches += 1
+            if path == log_path:
+                next_offset = stream.tell()
+    parsed.extend(_schema_for_line(number, text) for number, text in raw)
     return LogsResponse(
-        lines=parsed_lines,
-        next_offset=_file_size(log_path),
-        truncated=truncated,
+        lines=list(parsed),
+        next_offset=next_offset,
+        truncated=matches > len(parsed),
         path=str(log_path),
     )
 

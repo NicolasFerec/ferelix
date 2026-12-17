@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { type LogLine, serverLogs } from "@/api/client";
 import { useFloatingDropdown } from "@/composables/useFloatingDropdown";
@@ -8,7 +8,12 @@ import { useToast } from "@/composables/useToast";
 const { t } = useI18n();
 const toast = useToast();
 
-const lines = ref<LogLine[]>([]);
+const lines = shallowRef<LogLine[]>([]);
+const pageSize = 250;
+const page = ref(0);
+let requestVersion = 0;
+let polling = false;
+let retainedLines = 0;
 const loading = ref(false);
 const autoscroll = ref(true);
 const logPath = ref("");
@@ -76,7 +81,29 @@ const displayedLines = computed(() => {
   return lines.value.filter((line) => lineMatchesSearch(line, searchTerms.value));
 });
 
+// Full history can contain tens of thousands of variable-height rows.
+// Search all rows but only mount one page, following the latest page by default.
+const lastPage = computed(() => Math.max(0, Math.ceil(displayedLines.value.length / pageSize) - 1));
+const start = computed(() => page.value * pageSize);
+const pageLines = computed(() => displayedLines.value.slice(start.value, start.value + pageSize));
+watch(searchQuery, () => {
+  if (!searchTerms.value.length && autoscroll.value) {
+    page.value = lastPage.value;
+    void scrollToBottom();
+    return;
+  }
+  page.value = 0;
+  if (logViewport.value) logViewport.value.scrollTop = 0;
+});
+
+function movePage(delta: number) {
+  autoscroll.value = false;
+  page.value = Math.max(0, Math.min(lastPage.value, page.value + delta));
+  if (logViewport.value) logViewport.value.scrollTop = 0;
+}
+
 async function loadLogs(): Promise<void> {
+  const version = ++requestVersion;
   loading.value = true;
   try {
     const response = await serverLogs.getLogs({
@@ -85,15 +112,19 @@ async function loadLogs(): Promise<void> {
       levels: activeLevels.value,
       channels: activeChannels.value,
     });
+    if (version !== requestVersion) return;
+    retainedLines = selectedRange.value === "all" ? response.lines.length + 10000 : Number(selectedRange.value);
     lines.value = response.lines;
+    page.value = autoscroll.value && !searchTerms.value.length ? lastPage.value : 0;
     logPath.value = response.path;
     nextOffset.value = response.next_offset;
     await maybeScrollToBottom();
   } catch (err) {
+    if (version !== requestVersion) return;
     console.error("Failed to load server logs:", err);
     toast.error(t("logs.loadFailed"));
   } finally {
-    loading.value = false;
+    if (version === requestVersion) loading.value = false;
   }
 }
 
@@ -111,13 +142,16 @@ async function loadLogConfig(): Promise<void> {
 }
 
 async function pollTail(): Promise<void> {
-  if (loading.value) return;
+  if (loading.value || polling) return;
+  const version = requestVersion;
+  polling = true;
 
   try {
     const response = await serverLogs.tail(nextOffset.value, {
       levels: activeLevels.value,
       channels: activeChannels.value,
     });
+    if (version !== requestVersion) return;
     nextOffset.value = response.next_offset;
     logPath.value = response.path;
     if (response.lines.length > 0) {
@@ -126,17 +160,22 @@ async function pollTail(): Promise<void> {
         ...line,
         number: previousNumber + index + 1,
       }));
-      lines.value = [...lines.value, ...newLines].slice(-10000);
+      const combined = [...lines.value, ...newLines];
+      lines.value = combined.slice(-retainedLines);
+      page.value = Math.min(page.value, lastPage.value);
       await maybeScrollToBottom();
     }
   } catch (err) {
     console.error("Failed to tail server logs:", err);
+  } finally {
+    polling = false;
   }
 }
 
 function setAutoscroll(enabled: boolean): void {
   autoscroll.value = enabled;
   if (autoscroll.value) {
+    page.value = lastPage.value;
     scrollToBottom();
   }
 }
@@ -226,13 +265,18 @@ function normalizeSearchTerms(query: string): string[] {
     .filter(Boolean);
 }
 
+const searchIndex = new WeakMap<LogLine, string>();
 function searchableText(line: LogLine): string {
-  return [formatLogTimestamp(line.timestamp), line.timestamp, line.channel, line.level, logMessage(line)].filter(Boolean).join(" ").toLowerCase();
+  const cached = searchIndex.get(line);
+  if (cached !== undefined) return cached;
+  const text = [formatLogTimestamp(line.timestamp), line.timestamp, line.channel, line.level, logMessage(line)].filter(Boolean).join(" ").toLowerCase();
+  searchIndex.set(line, text);
+  return text;
 }
 
 function lineMatchesSearch(line: LogLine, terms: string[]): boolean {
   const text = searchableText(line);
-  return terms.every((term) => text.includes(term) || fuzzyPositions(text, term).length > 0);
+  return terms.every((term) => text.includes(term) || (terms.length === 1 && fuzzyPositions(text, term).length > 0));
 }
 
 function fuzzyPositions(text: string, term: string): number[] {
@@ -263,7 +307,7 @@ function highlightedSegments(value: string | null | undefined) {
       index = lowerText.indexOf(term, index + Math.max(term.length, 1));
     }
 
-    if (!lowerText.includes(term)) {
+    if (terms.length === 1 && !lowerText.includes(term)) {
       for (const position of fuzzyPositions(lowerText, term)) {
         ranges.push([position, position + 1]);
       }
@@ -301,6 +345,8 @@ function buildHighlightedSegments(text: string, ranges: Array<[number, number]>)
   return segments;
 }
 
+const timestampFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeStyle: "medium" });
+
 function formatLogTimestamp(timestamp: string | null | undefined): string {
   if (!timestamp) return "-";
   if (!timestamp.includes("T")) return timestamp;
@@ -308,10 +354,7 @@ function formatLogTimestamp(timestamp: string | null | undefined): string {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return timestamp;
 
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "short",
-    timeStyle: "medium",
-  }).format(date);
+  return timestampFormatter.format(date);
 }
 
 async function scrollToBottom(): Promise<void> {
@@ -322,7 +365,8 @@ async function scrollToBottom(): Promise<void> {
 }
 
 async function maybeScrollToBottom(): Promise<void> {
-  if (autoscroll.value) {
+  if (autoscroll.value && !searchTerms.value.length) {
+    page.value = lastPage.value;
     await scrollToBottom();
   }
 }
@@ -490,6 +534,11 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <div v-if="lastPage" class="mb-2 flex items-center justify-end gap-3 text-xs text-muted">
+      <button type="button" class="hover:text-white disabled:opacity-40" :disabled="page === 0" @click="movePage(-1)">{{ t("common.previous") }}</button>
+      <span>{{ t("logs.lineRange", { start: start + 1, end: start + pageLines.length, total: displayedLines.length }) }}</span>
+      <button type="button" class="hover:text-white disabled:opacity-40" :disabled="page === lastPage" @click="movePage(1)">{{ t("common.next") }}</button>
+    </div>
     <div
       ref="logViewport"
       class="min-h-0 flex-1 overflow-auto rounded-md border border-outline bg-black px-4 py-3 font-mono text-xs leading-5 text-gray-200"
@@ -501,7 +550,7 @@ onBeforeUnmount(() => {
         {{ $t("logs.searchNoResults") }}
       </div>
       <div
-        v-for="line in displayedLines"
+        v-for="line in pageLines"
         :key="`${line.number}-${line.text}`"
         class="grid grid-cols-[4rem_11rem_6rem_5rem_minmax(0,1fr)] gap-3 whitespace-pre-wrap"
       >

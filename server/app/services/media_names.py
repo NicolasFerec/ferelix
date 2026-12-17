@@ -8,6 +8,7 @@ from pathlib import Path
 
 from app.services.scan_workers import BACKGROUND_PREFIX
 
+EPISODES = re.compile(r"(?i)(?<![a-z0-9])S(\d{1,3})[ ._-]*E(\d{1,4})(?:[ ._-]*(?:E|-E?)(\d{1,4}))?")
 _ABSOLUTE = re.compile(r"(?:^|\s-\s|\bep(?:isode)?[ ._-]*)(\d{1,4})(?:v\d+)?(?=$|\s|\[)", re.IGNORECASE)
 _YEAR = re.compile(r"(?:^|[ ._(\[])((?:19|20)\d{2})(?=$|[ ._)\]])")
 _PROVIDER_ID = re.compile(r"(?i)[\[{](tmdb|imdb|anidb)(?:id)?[=:-]([a-z0-9]+)[\]}]")

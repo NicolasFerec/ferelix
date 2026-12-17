@@ -5,17 +5,31 @@ import logging
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import case, func, select
+from sqlalchemy import and_, case, func, select
 
 from app.database import async_session_maker
 from app.models import Library, MediaItem, MetadataJob, PlaybackSession, PlaybackSessionStatus
 from app.services.item_discovery import discover_items
+from app.services.media_names import EPISODES
 from app.services.metadata import enqueue_metadata, process_metadata_jobs
 from app.services.metadata.engine import _NETWORK_WORKERS, process_episode_images
 from app.services.scan_workers import video_budget
 from app.services.thumbnails import fill_thumbnails
 
 logger = logging.getLogger(__name__)
+
+
+def misplaced_episode():
+    """Flag unresolved episode filenames in movie libraries without changing their identity."""
+    return and_(
+        Library.library_type == "movie",
+        MediaItem.kind == "movie",
+        MediaItem.metadata_status == "needs_identification",
+        MediaItem.provider_data["detached"].as_boolean().is_not(True),
+        func.coalesce(MediaItem.provider_data["discovery"]["title"].as_string(), MediaItem.title).regexp_match(
+            EPISODES.pattern
+        ),
+    )
 
 
 async def enqueue_due_metadata(limit: int = 20) -> int:
@@ -29,18 +43,8 @@ async def enqueue_due_metadata(limit: int = 20) -> int:
             .exists()
         )
         # Ordered SQL cutoffs avoid repeatedly loading the first page of non-due items.
-        count = MediaItem.provider_data["unmatched_count"].as_integer()
         cutoff = case(
             *((Library.metadata_refresh_days == days, now - timedelta(days=days)) for days in (1, 7, 30, 90)),
-            (
-                MediaItem.metadata_status == "needs_identification",
-                case(
-                    (count >= 4, now - timedelta(days=30)),
-                    (count == 3, now - timedelta(days=14)),
-                    (count == 2, now - timedelta(days=7)),
-                    else_=now - timedelta(days=1),
-                ),
-            ),
             (MediaItem.metadata_status.in_(("error", "partial")), now - timedelta(days=1)),
             (
                 MediaItem.kind == "series",
@@ -67,6 +71,7 @@ async def enqueue_due_metadata(limit: int = 20) -> int:
                     MediaItem.locked.is_(False),
                     MediaItem.provider_data["detached"].as_boolean().is_not(True),
                     ~active,
+                    MediaItem.metadata_status != "needs_identification",
                     func.coalesce(latest.c.last_attempt, MediaItem.updated_at) < cutoff,
                 )
                 .order_by(latest.c.last_attempt.asc().nullsfirst(), MediaItem.id)

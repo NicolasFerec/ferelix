@@ -233,6 +233,7 @@
         "comingSoon": "Coming soon..."
     },
     "logs": {
+        "lineRange": "Lines {start} to {end} of {total}",
         "title": "Server Logs",
         "subtitle": "Read the available history and follow new lines live.",
         "refresh": "Refresh",
@@ -311,6 +312,9 @@
         }
     },
     "libraries": {
+        "suspectedEpisodes": "{count} unmatched title looks like an episode. | {count} unmatched titles look like episodes.",
+        "episodeFolders": "Check that movies and TV shows are in separate folders and that each library has the correct type.",
+        "nested": "This folder also includes media from “{names}”.",
         "actionsLabel": "Library actions",
         "title": "Libraries",
         "add": "Add Library",
@@ -976,8 +980,8 @@
         "adaptive": "Automatic (recommended)",
         "intervalDays": "Every day | Every {count} days",
         "manualOnly": "Manual only",
-        "adaptiveHelp": "Ongoing shows are checked daily. Older titles are checked less often.",
-        "refreshHelp": "New media is still identified when added.",
+        "adaptiveHelp": "Ongoing shows are checked daily. Older titles are checked less often. Each scan retries identification for unmatched movies and TV shows.",
+        "refreshHelp": "New media is still identified when added. Each scan retries identification for unmatched movies and TV shows.",
         "exportNfo": "Export NFO metadata beside media files",
         "fields": {
             "title": "Title",

@@ -1,7 +1,6 @@
 """Incrementally attach physical files to local editorial identities, without networking."""
 
 import asyncio
-import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -13,11 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import async_session_maker
 from app.models import Library, MediaFile, MediaItem, MediaItemFile, MediaView, MetadataJob, UserItemState
 from app.services import activity
-from app.services.media_names import absolute_episode, anime_name, movie_name, parse_name
+from app.services.media_names import EPISODES, absolute_episode, anime_name, movie_name, parse_name
 from app.services.metadata import enqueue_metadata
 
 _discovery_lock = asyncio.Lock()
-_EPISODES = re.compile(r"(?i)(?<![a-z0-9])S(\d{1,3})[ ._-]*E(\d{1,4})(?:[ ._-]*(?:E|-E?)(\d{1,4}))?")
 
 
 @dataclass
@@ -169,7 +167,7 @@ async def attach_file(  # ruff: ignore[complex-structure]
         return []
     library = max(owners, key=lambda entry: len(entry.path.rstrip("/")))
     path = Path(file.file_path)
-    match = _EPISODES.search(path.stem)
+    match = EPISODES.search(path.stem)
     if match and match[3] and not 0 <= int(match[3]) - int(match[2]) <= 20:
         # Keep ambiguous ranges in the catalogue for manual association instead
         # of repeatedly starving the durable backlog with the same invalid file.

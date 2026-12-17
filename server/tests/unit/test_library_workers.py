@@ -188,7 +188,7 @@ async def test_refresh_cutoffs(db_session, monkeypatch, test_library):
         entry("active", 2, "series"),
         entry("ended", 20, "series", provider_data={"series_ended": True}),
         entry("overdue", 31, "series", provider_data={"series_ended": True}),
-        entry("unmatched", 10, metadata_status="needs_identification", provider_data={"unmatched_count": 3}),
+        entry("unmatched", 100, metadata_status="needs_identification"),
     ])
     await db_session.commit()
     assert await metadata_jobs.enqueue_due_metadata() == 4
@@ -399,3 +399,29 @@ async def test_upgrade_movie_preview_on_access(db_session, tmp_path, monkeypatch
     assert await thumbnails.thumbnail_for_file(db_session, file.id) == new
     await db_session.refresh(file)
     assert file.thumbnail_path == str(new)
+
+
+async def test_dashboard_warns_about_unmatched_episodes_in_movie_libraries(
+    db_session, test_library, client, admin_auth_headers
+):
+    for title in ("Movie", "Show - S01E01", "Show.s02e02", "Deleted S01E03", "Detached S01E04"):
+        item = MediaItem(
+            kind="movie",
+            metadata_library_id=test_library.id,
+            title=title,
+            metadata_status="needs_identification",
+            provider_data={"detached": title.startswith("Detached")},
+        )
+        file = MediaFile(
+            file_name=title,
+            file_path=f"{test_library.path}/{title}.mkv",
+            file_size=10,
+            file_extension=".mkv",
+            deleted_at=utcnow() if title.startswith("Deleted") else None,
+        )
+        db_session.add_all([file, item])
+        await db_session.flush()
+        db_session.add(MediaItemFile(item_id=item.id, media_file_id=file.id))
+    await db_session.commit()
+    response = await client.get("/api/v1/dashboard/libraries", headers=admin_auth_headers)
+    assert response.json()[0]["suspected_episodes"] == 2

@@ -20,6 +20,8 @@ from app.models import (
     LibrarySchema,
     LibraryUpdate,
     MediaFile,
+    MediaItem,
+    MediaItemFile,
     PlaybackSession,
     PlaybackSessionStatus,
     RecommendationRow,
@@ -47,6 +49,7 @@ from app.services.jobs import (
 )
 from app.services.library_storage import ImageUsage, image_usage
 from app.services.logging_config import LogsConfigResponse, LogsResponse, logs_config, read_logs, tail_logs
+from app.services.metadata_jobs import misplaced_episode
 from app.services.profile_images import delete_profile_image, save_profile_image
 from app.services.recommendation_row import validate_filter_criteria
 from app.services.scanner import schedule_library_scan
@@ -67,10 +70,14 @@ router = APIRouter(
 # ============================================================================
 
 
-@router.get("/libraries", response_model=list[LibrarySchema])
+class DashboardLibrary(LibrarySchema):
+    suspected_episodes: int = 0
+
+
+@router.get("/libraries", response_model=list[DashboardLibrary])
 async def get_libraries(
     session: Annotated[AsyncSession, Depends(get_session)],
-) -> list[Library]:
+) -> list[DashboardLibrary]:
     """Get all libraries (admin only - includes disabled libraries).
 
     Args:
@@ -79,8 +86,24 @@ async def get_libraries(
     Returns:
         List of all libraries (including disabled)
     """
-    result = await session.execute(select(Library))
-    return list(result.scalars().all())
+    counts = dict(
+        (
+            await session.execute(
+                select(Library.id, func.count(MediaItem.id.distinct()))
+                .join(MediaItem, MediaItem.metadata_library_id == Library.id)
+                .join(MediaItemFile, MediaItemFile.item_id == MediaItem.id)
+                .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
+                .where(misplaced_episode(), MediaFile.deleted_at.is_(None), MediaFile.trailer_for.is_(None))
+                .group_by(Library.id)
+            )
+        )
+        .tuples()
+        .all()
+    )
+    return [
+        DashboardLibrary.model_validate(row).model_copy(update={"suspected_episodes": counts.get(row.id, 0)})
+        for row in await session.scalars(select(Library))
+    ]
 
 
 @router.post(
@@ -642,7 +665,7 @@ async def stop_active_stream(
 
 
 @router.get("/logs", response_model=LogsResponse)
-async def get_server_logs(
+def get_server_logs(
     max_lines: Annotated[int, Query(ge=1, le=50000)] = 1000,
     all_lines: bool = False,
     levels: Annotated[list[str] | None, Query()] = None,
@@ -663,7 +686,7 @@ async def get_server_logs_config() -> LogsConfigResponse:
 
 
 @router.get("/logs/tail", response_model=LogsResponse)
-async def tail_server_logs(
+def tail_server_logs(
     offset: Annotated[int, Query(ge=0)] = 0,
     levels: Annotated[list[str] | None, Query()] = None,
     channels: Annotated[list[str] | None, Query()] = None,

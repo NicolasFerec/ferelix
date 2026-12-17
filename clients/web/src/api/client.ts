@@ -12,6 +12,7 @@ const REFRESH_KEY = "auth_refresh_token";
 let tokenGeneration = 0;
 
 // Re-export types from generated OpenAPI types
+export type DashboardLibrary = components["schemas"]["DashboardLibrary"];
 export type Library = components["schemas"]["LibrarySchema"];
 export type LibraryCreate = components["schemas"]["LibraryCreate"];
 export type LibraryUpdate = components["schemas"]["LibraryUpdate"];
@@ -1056,7 +1057,7 @@ export const libraries = {
     /**
      * Get all libraries (admin only - for management)
      */
-    async getAllLibraries(): Promise<Library[]> {
+    async getAllLibraries(): Promise<DashboardLibrary[]> {
         const { data, error } = await client.GET("/api/v1/dashboard/libraries");
         if (error || !data) {
             throw new Error("Failed to get all libraries");

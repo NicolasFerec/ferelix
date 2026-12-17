@@ -156,7 +156,6 @@ async def detach_metadata(session: AsyncSession, item_id: int, expected_revision
         "trailer",
         "series_ended",
         "series_status",
-        "unmatched_count",
     ):
         data.pop(key, None)
     item.provider_data = {**data, "detached": True}
