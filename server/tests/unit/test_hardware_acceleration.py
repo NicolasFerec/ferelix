@@ -1,8 +1,12 @@
 """Tests for hardware transcoding detection and selection."""
 
 from pathlib import Path
+from subprocess import CompletedProcess
+
+import pytest
 
 from app.services.transcoding.hardware import HardwareAcceleration, HardwareDevice
+from app.services.transcoding.hdr import probe_hdr
 
 
 def test_software_selection_uses_software_encoder() -> None:
@@ -248,7 +252,7 @@ def test_nvidia_hevc_decode_probe_uses_realistic_sample(monkeypatch, tmp_path) -
 
     hw_accel = HardwareAcceleration()
 
-    assert hw_accel._test_nvidia_decoder(
+    assert hw_accel._test_gpu_decoder(
         "hevc",
         "hevc_cuvid",
         "libx265 hevc_cuvid",
@@ -259,3 +263,72 @@ def test_nvidia_hevc_decode_probe_uses_realistic_sample(monkeypatch, tmp_path) -
     assert "color=black:s=256x256:d=0.2" in encode_cmd
     assert encode_cmd[encode_cmd.index("-frames:v") + 1] == "3"
     assert encode_cmd[encode_cmd.index("-pix_fmt") + 1] == "yuv420p"
+
+
+@pytest.mark.parametrize("failures, expected", [(0, "cuda"), (1, "cuda-opencl"), (2, "cuda-cpu"), (3, None)])
+def test_nvidia_hdr_probe_requires_encoded_frames(monkeypatch, failures, expected):
+    calls = []
+
+    def fake_run(cmd, **kwargs):
+        if "libx265" in cmd:
+            assert "yuv420p10le" in cmd
+            return CompletedProcess(cmd, 0, stdout=b"sample")
+        assert kwargs["input"] == b"sample"
+        assert cmd[cmd.index("-hwaccel_device") + 1] == cmd[cmd.index("-gpu") + 1] == "1"
+        vf = cmd[cmd.index("-vf") + 1]
+        assert vf.startswith("scale_cuda=")
+        calls.append(vf)
+        if "tonemap_cuda" in vf and failures >= 1:
+            raise TimeoutError
+        if "tonemap_opencl" in vf and failures >= 2:
+            return CompletedProcess(cmd, 1, stderr=b"OpenCL unavailable")
+        return CompletedProcess(cmd, 0, stdout=b"" if failures == 3 else b"frame", stderr=b"")
+
+    monkeypatch.setattr("app.services.transcoding.hdr.subprocess.run", fake_run)
+    result = probe_hdr("ffmpeg", "nvidia", None, 1, "h264_nvenc", ["-gpu", "1"], source="hevc")
+    assert {key: p.name for key, p in result.items()} == (
+        {"smpte2084": expected, "arib-std-b67": expected} if expected else {}
+    )
+    assert len(calls) == 2 * min(3, failures + 1)
+
+
+def test_quick_sync_does_not_claim_unusable_decoders(monkeypatch):
+    hardware = HardwareAcceleration()
+    monkeypatch.setattr(hardware, "_test_encoder", lambda *_: True)
+    monkeypatch.setattr(hardware, "_test_gpu_decoder", lambda codec, *a, backend: backend == "qsv" and codec == "h264")
+    (device,) = hardware._detect_qsv_devices("h264_qsv libx264 libx265", "h264_qsv hevc_qsv", "qsv")
+    assert device.decoders == {"h264"}
+
+
+def test_vaapi_driver_claim_does_not_override_failed_decode(monkeypatch, tmp_path):
+    hardware = HardwareAcceleration()
+    monkeypatch.setattr(Path, "glob", lambda *_: [tmp_path / "renderD128"])
+    monkeypatch.setattr(hardware, "_vaapi_device_name", lambda _: "GPU")
+    monkeypatch.setattr(hardware, "_test_vaapi_encoder", lambda *_: True)
+    monkeypatch.setattr(hardware, "_vainfo_decoders", lambda _: {"h264", "hevc", "av1"})
+    monkeypatch.setattr(hardware, "_ffmpeg_vaapi_decoders", lambda *_: {"h264"})
+    (device,) = hardware._detect_vaapi_devices("h264_vaapi libx264 libx265", "vaapi")
+    assert device.decoders == {"h264", "av1"}
+
+
+def test_hdr_detection_keeps_codec_and_transfer_results_separate(monkeypatch):
+    hardware = HardwareAcceleration()
+    device = HardwareDevice(
+        id="vaapi:0",
+        type="vaapi",
+        name="AMD",
+        path="/dev/dri/renderD128",
+        encoders={"h264": "h264_vaapi"},
+        decoders={"hevc", "vp9", "av1"},
+    )
+
+    def fake_run(cmd, **kwargs):
+        if "-vf" not in cmd:
+            return CompletedProcess(cmd, 0, stdout=cmd[cmd.index("-c:v") + 1].encode())
+        vf = cmd[cmd.index("-vf") + 1]
+        ok = kwargs["input"] == b"libsvtav1" and "libplacebo" in vf and "arib-std-b67" in vf
+        return CompletedProcess(cmd, 0 if ok else 1, stdout=b"video" if ok else b"", stderr=b"")
+
+    monkeypatch.setattr("app.services.transcoding.hdr.subprocess.run", fake_run)
+    hardware._probe_hdr_paths(device, "libsvtav1 libvpx-vp9 libx265")
+    assert {key: graph.name for key, graph in device.hdr.items()} == {("av1", "arib-std-b67"): "vaapi-vulkan"}

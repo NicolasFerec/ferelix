@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from app.services.transcoding.hardware import HardwareAcceleration, HardwareDevice, normalize_video_codec
+from app.services.transcoding.hdr import HDR_SAMPLES, HDR_TRANSFERS, SDR_TAGS, HdrPipeline, software_tonemap
 
 
 @dataclass(slots=True)
@@ -13,6 +14,7 @@ class HlsCommandOptions:
     playlist_path: str
     segment_pattern: str
     source_video_codec: str | None = None
+    source_pixel_format: str | None = None
     source_color_transfer: str | None = None
     video_codec: str = "h264"
     audio_codec: str = "aac"
@@ -76,17 +78,17 @@ class HlsCommandBuilder:
         """Build an HLS command that can transcode video, audio, or both."""
         cmd = [self.ffmpeg_path, "-hide_banner", "-y", "-stats_period", "0.1"]
 
-        active_device, encoder, encoder_args = self.hw_accel.select_encoder(options.video_codec)
-        hardware_decode = self._should_hardware_decode(active_device, options, encoder)
-        if active_device and active_device.type == "vaapi" and active_device.path and options.video_codec != "copy":
-            cmd.extend(["-vaapi_device", active_device.path])
-
-        self._append_seek_and_input(
-            cmd,
-            options.input_path,
-            options.start_time,
-            input_args=self._hardware_decode_args(active_device, hardware_decode),
+        source = normalize_video_codec(options.source_video_codec)
+        hdr_transfer = self._hdr_transfer(options, source)
+        active_device, encoder, encoder_args = self.hw_accel.select_encoder(
+            options.video_codec, source=source, hdr_transfer=hdr_transfer
         )
+        pipeline = active_device.hdr.get((source, hdr_transfer)) if active_device and hdr_transfer else None
+        hardware_decode = pipeline is not None or self._should_hardware_decode(active_device, options, encoder)
+        input_args = (
+            list(pipeline.input_args) if pipeline else self._hardware_decode_args(active_device, hardware_decode)
+        )
+        self._append_seek_and_input(cmd, options.input_path, options.start_time, input_args=input_args)
 
         cmd.extend(self._output_sanitizing_args())
         cmd.extend(["-c:v", encoder])
@@ -94,13 +96,10 @@ class HlsCommandBuilder:
         if options.hls_segment_type == "fmp4" and output_codec in {"hevc", "h265"}:
             cmd.extend(["-tag:v", "hvc1"])
         if self._needs_tonemap(options):
-            cmd.extend(["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"])
+            cmd.extend(SDR_TAGS)
         if encoder != "copy":
             cmd.extend(encoder_args)
-            if hardware_decode and "nvenc" in encoder:
-                cmd.extend(["-pix_fmt", "cuda"])
-            elif "vaapi" not in encoder:
-                cmd.extend(["-pix_fmt", "yuv420p"])
+            cmd.extend(self._pixel_format_args(encoder, hardware_decode, pipeline))
             output_fps = options.real_frame_rate
             if options.max_frame_rate:
                 output_fps = min(output_fps, options.max_frame_rate) if output_fps else options.max_frame_rate
@@ -129,7 +128,7 @@ class HlsCommandBuilder:
         elif encoder == "libx264":
             cmd.extend(["-crf", "18"])
 
-        vf_filters = self._video_filters(options, encoder, hardware_decode)
+        vf_filters = self._video_filters(options, encoder, hardware_decode, pipeline)
         if options.subtitle_stream_index is not None and encoder != "copy":
             self._append_subtitle_filters(cmd, options, encoder, vf_filters)
         else:
@@ -217,49 +216,69 @@ class HlsCommandBuilder:
         self._append_default_maps(cmd, options.audio_stream_index, options.video_stream_index)
         cmd.extend(["-vf", ",".join(vf_filters)])
 
-    def _video_filters(self, options: HlsCommandOptions, encoder: str, hardware_decode: bool) -> list[str]:
-        filters: list[str] = []
-        if self._needs_tonemap(options):
-            filters.extend([
-                f"zscale=pin=bt2020:p=bt2020:tin={options.source_color_transfer}:min=bt2020nc:t=linear:npl=100",
-                "format=gbrpf32le",
-                "tonemap=tonemap=mobius:desat=0",
-                "zscale=p=bt709:t=bt709:m=bt709:r=tv",
-                "format=yuv420p",
-            ])
+    @staticmethod
+    def _pixel_format_args(encoder: str, hardware_decode: bool, pipeline: HdrPipeline | None) -> list[str]:
+        if pipeline:
+            return ["-pix_fmt", pipeline.pixel_format]
         if hardware_decode and "nvenc" in encoder:
-            # CUDA frames must stay on the GPU. Convert 10-bit sources to an
-            # 8-bit surface here instead of asking software auto_scale to do it.
-            filters.append("scale_cuda=format=yuv420p")
-        uses_vaapi_encoder = "vaapi" in encoder
-        if uses_vaapi_encoder and not hardware_decode:
-            filters.extend(["format=nv12", "hwupload"])
+            return ["-pix_fmt", "cuda"]
+        if hardware_decode and "qsv" in encoder:
+            return ["-pix_fmt", "qsv"]
+        if "vaapi" in encoder:
+            return []
+        return ["-pix_fmt", "yuv420p"]
 
-        if (options.max_width or options.max_height) and encoder != "copy":
-            scale = "scale_vaapi" if uses_vaapi_encoder else "scale"
-            ratios = ["1"]
-            if options.max_width:
-                ratios.append(f"{options.max_width}/(iw*sar)")
-            if options.max_height:
-                ratios.append(f"{options.max_height}/ih")
-            ratio = ratios[0]
-            for bound in ratios[1:]:
-                ratio = f"min({ratio},{bound})"
-            # Round down both dimensions from the same display-aspect factor.
-            # -2/force_original_aspect_ratio can round up and produce non-square
-            # SAR, making HTMLVideoElement.videoWidth exceed the requested cap.
-            scale_args = [
-                f"w='max(2,trunc(iw*sar*{ratio}/2)*2)'",
-                f"h='max(2,trunc(ih*{ratio}/2)*2)'",
-            ]
+    @staticmethod
+    def _dimensions(options: HlsCommandOptions) -> str | None:
+        if not (options.max_width or options.max_height) or options.video_codec == "copy":
+            return None
+        ratio = "1"
+        if options.max_width:
+            ratio = f"min({ratio},{options.max_width}/(iw*sar))"
+        if options.max_height:
+            ratio = f"min({ratio},{options.max_height}/ih)"
+        # Round both dimensions down from the same display-aspect factor.
+        return f"w='max(2,trunc(iw*sar*{ratio}/2)*2)':h='max(2,trunc(ih*{ratio}/2)*2)'"
 
-            if uses_vaapi_encoder:
-                scale_args.append("format=nv12")
-            filters.extend([f"{scale}={':'.join(scale_args)}", "setsar=1"])
-        elif uses_vaapi_encoder and hardware_decode and encoder == "h264_vaapi":
-            filters.append("scale_vaapi=format=nv12")
+    def _video_filters(
+        self, options: HlsCommandOptions, encoder: str, hardware_decode: bool, pipeline: HdrPipeline | None = None
+    ) -> list[str]:
+        dimensions = self._dimensions(options)
+        if pipeline:
+            return [pipeline.video_filter(dimensions)]
+        filters: list[str] = []
+        if self._needs_tonemap(options) and options.source_color_transfer:
+            filters.append(software_tonemap(options.source_color_transfer))
 
+        scale, fmt = "scale", ""
+        if "vaapi" in encoder:
+            if not hardware_decode:
+                filters.extend(["format=nv12", "hwupload"])
+            scale, fmt = "scale_vaapi", "format=nv12"
+        elif hardware_decode and "nvenc" in encoder:
+            scale, fmt = "scale_cuda", "format=yuv420p"
+        elif hardware_decode and "qsv" in encoder:
+            scale, fmt = "scale_qsv", "format=nv12"
+
+        if dimensions:
+            args = f"{dimensions}:{fmt}" if fmt else dimensions
+            filters.extend([f"{scale}={args}", "setsar=1"])
+        elif hardware_decode and fmt and encoder not in {"hevc_vaapi", "av1_vaapi"}:
+            filters.append(f"{scale}={fmt}")
         return filters
+
+    @staticmethod
+    def _hdr_transfer(options: HlsCommandOptions, source: str) -> str | None:
+        # Only use a graph for the exact input and output formats tested.
+        if (
+            source in HDR_SAMPLES
+            and options.video_codec == "h264"
+            and options.subtitle_stream_index is None
+            and options.source_pixel_format in {"yuv420p10le", "p010le"}
+            and options.source_color_transfer in HDR_TRANSFERS
+        ):
+            return options.source_color_transfer
+        return None
 
     def _should_hardware_decode(
         self,
@@ -267,44 +286,38 @@ class HlsCommandBuilder:
         options: HlsCommandOptions,
         encoder: str,
     ) -> bool:
-        if (
-            not active_device
-            or options.video_codec == "copy"
-            or options.subtitle_stream_index is not None
-            or self._needs_tonemap(options)
-        ):
+        if not active_device or options.video_codec == "copy" or options.subtitle_stream_index is not None:
             return False
 
         source_codec = normalize_video_codec(options.source_video_codec)
         if source_codec not in active_device.decoders:
             return False
 
-        if active_device.type == "vaapi":
-            return "vaapi" in encoder
-
-        if active_device.type == "nvidia":
-            return "nvenc" in encoder and not (options.max_width or options.max_height)
-
-        return False
+        if self._needs_tonemap(options):
+            return False
+        return (active_device.type, encoder.rsplit("_", maxsplit=1)[-1]) in {
+            ("vaapi", "vaapi"),
+            ("nvidia", "nvenc"),
+            ("qsv", "qsv"),
+        }
 
     @staticmethod
     def _needs_tonemap(options: HlsCommandOptions) -> bool:
-        return options.video_codec != "copy" and options.source_color_transfer in {"smpte2084", "arib-std-b67"}
+        return options.video_codec != "copy" and options.source_color_transfer in HDR_TRANSFERS
 
     def _hardware_decode_args(self, active_device: HardwareDevice | None, hardware_decode: bool) -> list[str]:
-        if not hardware_decode or not active_device:
+        if not active_device:
             return []
-
-        if active_device.type == "vaapi":
-            return ["-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi"]
-
-        if active_device.type == "nvidia":
-            args = ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]
-            if active_device.index is not None:
-                args.extend(["-hwaccel_device", str(active_device.index)])
+        args: list[str] = []
+        if active_device.type == "vaapi" and active_device.path:
+            args.extend(["-vaapi_device", active_device.path])
+        if not hardware_decode:
             return args
-
-        return []
+        backend = "cuda" if active_device.type == "nvidia" else active_device.type
+        args.extend(["-hwaccel", backend, "-hwaccel_output_format", backend])
+        if backend == "cuda" and active_device.index is not None:
+            args.extend(["-hwaccel_device", str(active_device.index)])
+        return args
 
     def _append_default_maps(
         self, cmd: list[str], audio_stream_index: int | None, video_stream_index: int | None = None

@@ -20,7 +20,7 @@ RUN pnpm build
 # =============================================================================
 # Stage 2: Build backend
 # =============================================================================
-FROM python:3.15.3-slim
+FROM python:3.15.3-slim-trixie
 
 # Set environment variables
 ENV PYTHONUNBUFFERED=1 \
@@ -31,7 +31,6 @@ ENV PYTHONUNBUFFERED=1 \
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ffmpeg \
     vainfo \
     mesa-va-drivers \
     pciutils \
@@ -40,6 +39,29 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     openssl \
     gosu \
     && rm -rf /var/lib/apt/lists/*
+
+# Use the matching Jellyfin ffmpeg and ffprobe, including their private libraries.
+# Pin both release artifacts so an upstream change cannot silently alter playback.
+ENV PATH="/usr/lib/jellyfin-ffmpeg:${PATH}"
+RUN set -eu; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+        amd64) sha=8e30f9f7f3958c524bec8334540e4241145ad4300b328a08a55783c619187225 ;; \
+        arm64) sha=a8fa3ec7cf8fbaf06bb4fdb768d4dd7798277fe4c4b66884c777dc7d575877fb ;; \
+        *) echo "Unsupported architecture: $arch" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL --retry 3 "https://repo.jellyfin.org/debian/pool/main/j/jellyfin-ffmpeg/jellyfin-ffmpeg7_7.1.4-3-trixie_${arch}.deb" -o /tmp/jellyfin.deb; \
+    echo "$sha  /tmp/jellyfin.deb" | sha256sum -c -; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends /tmp/jellyfin.deb; \
+    ffmpeg -version | grep -q Jellyfin; \
+    ffprobe -version | grep -q Jellyfin; \
+    if [ "$arch" = amd64 ]; then ffmpeg -hide_banner -filters | grep -q tonemap_cuda; fi; \
+    rm /tmp/jellyfin.deb; \
+    rm -rf /var/lib/apt/lists/*
+
+# Avoid experimental AMD encoder format conversion during VA-API/Vulkan interop.
+ENV AMD_DEBUG=noefc
 
 # Install uv
 COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /uvx /bin/

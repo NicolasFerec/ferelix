@@ -4,6 +4,7 @@ import pytest
 
 from app.services.transcoding.commands import HlsCommandBuilder, HlsCommandOptions
 from app.services.transcoding.hardware import HardwareAcceleration, HardwareDevice
+from app.services.transcoding.hdr import hdr_candidates
 
 
 def test_vaapi_transcode_uses_hardware_decode_when_source_codec_is_supported() -> None:
@@ -161,7 +162,7 @@ def test_explicit_nvenc_bitrate_overrides_automatic_quality(bitrate: int) -> Non
     assert "-cq" not in command
 
 
-def test_nvidia_transcode_keeps_software_decode_when_scaling() -> None:
+def test_nvidia_transcode_uses_cuda_decode_when_scaling() -> None:
     hw_accel = HardwareAcceleration(selected_device="auto")
     hw_accel.devices = [
         HardwareDevice(
@@ -187,9 +188,59 @@ def test_nvidia_transcode_keeps_software_decode_when_scaling() -> None:
         )
     )
 
-    assert "-hwaccel" not in cmd
-    assert cmd[cmd.index("-vf") + 1].startswith("scale=")
-    assert cmd[cmd.index("-pix_fmt") + 1] == "yuv420p"
+    assert cmd[cmd.index("-hwaccel") + 1] == "cuda"
+    vf = cmd[cmd.index("-vf") + 1]
+    assert vf.startswith("scale_cuda=")
+    assert vf.endswith(":format=yuv420p,setsar=1")
+    assert cmd[cmd.index("-pix_fmt") + 1] == "cuda"
+
+
+@pytest.mark.parametrize("height", [1080, None])
+@pytest.mark.parametrize("supported,pixel_format", [(True, "yuv420p10le"), (False, "yuv420p10le"), (True, "yuv420p")])
+def test_nvidia_hdr_pipeline(height, supported, pixel_format):
+    hardware = HardwareAcceleration(selected_device="auto")
+    hardware.devices = [
+        HardwareDevice(
+            id="nvidia:0",
+            type="nvidia",
+            name="GPU",
+            encoders={"h264": "h264_nvenc"},
+            decoders={"hevc"},
+            hdr={("hevc", "smpte2084"): list(hdr_candidates("nvidia", "smpte2084", None, 0))[1]} if supported else {},
+        )
+    ]
+    hardware._detected = True
+    cmd = HlsCommandBuilder("ffmpeg", hardware).build_transcode(
+        HlsCommandOptions(
+            input_path="/movie.mkv",
+            playlist_path="/tmp/playlist.m3u8",
+            segment_pattern="/tmp/%03d.ts",
+            source_video_codec="hevc",
+            source_color_transfer="smpte2084",
+            source_pixel_format=pixel_format,
+            max_height=height,
+        )
+    )
+    vf = cmd[cmd.index("-vf") + 1]
+    assert cmd[cmd.index("-color_trc") + 1] == "bt709"
+    if not supported or pixel_format == "yuv420p":
+        assert "-init_hw_device" not in cmd
+        assert "zscale=" in vf
+        return
+    assert cmd.index("-init_hw_device") < cmd.index("-i")
+    assert cmd[cmd.index("-hwaccel") + 1] == "cuda"
+    assert cmd[cmd.index("-pix_fmt") + 1] == "nv12"
+    assert (
+        "hwdownload,format=p010le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,hwupload,tonemap_opencl="
+        in vf
+    )
+    assert vf.endswith("hwdownload,format=nv12")
+    assert "zscale" not in vf
+    if height:
+        assert vf.startswith("scale_cuda=")
+        assert ":format=p010le,setsar=1,hwdownload" in vf
+    else:
+        assert vf.startswith("hwdownload")
 
 
 @pytest.mark.parametrize("transfer", ["smpte2084", "arib-std-b67"])
@@ -301,3 +352,85 @@ def test_auto_skips_incompatible_first_gpu_and_never_initializes_it_for_software
     command = builder.build_transcode(options)
     assert "libx264" in command
     assert "-vaapi_device" not in command
+
+
+@pytest.mark.parametrize("transfer", ["smpte2084", "arib-std-b67"])
+@pytest.mark.parametrize("height", [None, 720])
+@pytest.mark.parametrize(
+    "backend,route,filter_name",
+    [
+        ("nvidia", "cuda", "tonemap_cuda=tonemap=reinhard"),
+        ("vaapi", "vaapi-vulkan", "libplacebo=format=bgra:tonemapping=reinhard"),
+        ("vaapi", "vaapi-opencl", "tonemap_opencl"),
+        ("qsv", "qsv-opencl", "tonemap_opencl"),
+    ],
+)
+def test_auto_hdr_uses_best_tested_device_and_honors_manual_selection(transfer, height, backend, route, filter_name):
+    hardware = HardwareAcceleration(selected_device="auto")
+    path = "/dev/dri/renderD129"
+    encoder = {"qsv": "h264_qsv", "vaapi": "h264_vaapi", "nvidia": "h264_nvenc"}[backend]
+    pipeline = next(p for p in hdr_candidates(backend, transfer, path, 1) if p.name == route)
+    hardware.devices = [
+        HardwareDevice(
+            id="first",
+            type="nvidia",
+            name="A",
+            index=0,
+            encoders={"h264": "h264_nvenc"},
+            decoders={"hevc"},
+            hdr={("hevc", transfer): list(hdr_candidates("nvidia", transfer, None, 0))[-1]},
+        ),
+        HardwareDevice(
+            id="second",
+            type=backend,
+            name="B",
+            index=1,
+            path=path,
+            encoders={"h264": encoder},
+            decoders={"hevc"},
+            hdr={("hevc", transfer): pipeline},
+        ),
+    ]
+    hardware._detected = True
+    builder = HlsCommandBuilder("ffmpeg", hardware)
+    options = HlsCommandOptions(
+        "input.mkv",
+        "test.m3u8",
+        "%03d.ts",
+        source_video_codec="hevc",
+        source_pixel_format="yuv420p10le",
+        source_color_transfer=transfer,
+        max_height=height,
+    )
+    cmd = builder.build_transcode(options)
+    vf = cmd[cmd.index("-vf") + 1]
+    assert cmd[cmd.index("-c:v") + 1] == encoder
+    assert filter_name in vf and "hwdownload" not in vf and "zscale" not in vf
+    assert f"color_trc={transfer}" in vf
+    assert (":format=p010le,setsar=1" in vf) == bool(height)
+    assert cmd[cmd.index("-color_trc") + 1] == "bt709"
+    if backend == "vaapi":
+        assert any(path in arg for arg in cmd)
+        assert "-vaapi_device" not in cmd
+    hardware.set_selected_device("first")
+    fallback = builder.build_transcode(options)
+    assert "hwdownload,format=p010le,zscale" in fallback[fallback.index("-vf") + 1]
+    hardware.set_selected_device("software")
+    assert "-hwaccel" not in builder.build_transcode(options)
+    options.video_codec = "copy"
+    hardware.set_selected_device("auto")
+    assert "-vf" not in builder.build_transcode(options)
+
+
+def test_quick_sync_resizes_sdr_on_device():
+    hardware = HardwareAcceleration(selected_device="auto")
+    hardware.devices = [
+        HardwareDevice(id="qsv:auto", type="qsv", name="Intel", encoders={"h264": "h264_qsv"}, decoders={"hevc"})
+    ]
+    hardware._detected = True
+    cmd = HlsCommandBuilder("ffmpeg", hardware).build_transcode(
+        HlsCommandOptions("movie", "list", "seg", source_video_codec="hevc", max_height=720)
+    )
+    assert cmd[cmd.index("-hwaccel") + 1] == "qsv"
+    assert cmd[cmd.index("-vf") + 1].startswith("scale_qsv=")
+    assert cmd[cmd.index("-pix_fmt") + 1] == "qsv"
