@@ -7,6 +7,14 @@ import org.junit.Test
 
 class PlaybackTest {
     @Test
+    fun legacyAmlogicSoftwareDecoderIsNotHardware() {
+        assertFalse(hardwareDecoder("OMX.amlogic.vp8.decoder.sw", true, 28))
+        assertTrue(hardwareDecoder("OMX.amlogic.hevc.decoder.awesome", true, 28))
+        assertFalse(hardwareDecoder("OMX.google.h264.decoder", false, 28))
+        assertTrue(hardwareDecoder("OMX.amlogic.vp8.decoder.sw", true, 29))
+    }
+
+    @Test
     fun transcodeOutputIncludesTheTestedDecoderRate() {
         for (fps in listOf(120.0, 23.976)) {
             val caps = transcodeCaps(fps, 0) { w, _, rate -> w <= 1920 && rate <= 60 }

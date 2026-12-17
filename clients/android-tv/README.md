@@ -1,6 +1,6 @@
 # Ferelix Android TV
 
-Native Kotlin TV player, Android 12 (API 31) or newer. This client uses the
+Native Kotlin TV player, Android 9 (API 28) or newer. This client uses the
 TV pairing, subtitle and playback endpoints in the matching Ferelix server
 and web build. The server migration `tv_video` adds optional HDR metadata.
 Existing HEVC and AV1 files are re-probed on the next library scan if their

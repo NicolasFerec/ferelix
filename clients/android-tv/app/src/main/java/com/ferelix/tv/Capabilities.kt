@@ -1,3 +1,5 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.ferelix.tv
 
 import android.content.Context
@@ -7,6 +9,9 @@ import android.media.MediaCodecInfo.CodecProfileLevel as PL
 import android.os.Build
 import android.view.Display
 import android.view.Display.HdrCapabilities as HDR
+import androidx.media3.common.Format
+import androidx.media3.exoplayer.audio.AudioCapabilities
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import kotlinx.serialization.json.*
 
 val delays = listOf(0, 250, 500, 1000, 2000, -2000, -1000, -500, -250)
@@ -145,11 +150,25 @@ fun level(codec: String, raw: Int): Int? {
 class Capabilities(private val context: Context, val prefs: Options) {
     private val codecs =
         MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter {
-            !it.isEncoder && !it.isAlias
+            !it.isEncoder && (Build.VERSION.SDK_INT < 29 || !it.isAlias)
+        }
+
+    // Android 9 lacks the platform hardware flag. Use the same classification as TvRenderers.
+    private val MediaCodecInfo.hardware: Boolean
+        get() {
+            if (Build.VERSION.SDK_INT >= 29) return isHardwareAccelerated
+            return supportedTypes.any { mime ->
+                runCatching {
+                    MediaCodecSelector.DEFAULT.getDecoderInfos(mime, false, false).any {
+                        it.name == name &&
+                            hardwareDecoder(it.name, it.hardwareAccelerated, Build.VERSION.SDK_INT)
+                    }
+                }.getOrDefault(false)
+            }
         }
 
     private fun decoders(mime: String) =
-        codecs.filter { mime in it.supportedTypes }.sortedByDescending { it.isHardwareAccelerated }
+        codecs.filter { mime in it.supportedTypes }.sortedByDescending { it.hardware }
 
     @Suppress("DEPRECATION")
     private fun hdr(): Set<Int> {
@@ -165,7 +184,7 @@ class Capabilities(private val context: Context, val prefs: Options) {
         appendLine(hdrTypes.filterValues { it in hdr() }.keys.joinToString().ifEmpty { "SDR" })
         for ((key, mime) in videoTypes + audioTypes + ("DV" to "video/dolby-vision")) {
             for (codec in decoders(mime)) {
-                append("$key · ${codec.name} · ${if(codec.isHardwareAccelerated)"HW" else "SW"}")
+                append("$key · ${codec.name} · ${if(codec.hardware)"HW" else "SW"}")
                 runCatching {
                     val caps = codec.getCapabilitiesForType(mime)
                     caps.videoCapabilities?.let { v ->
@@ -312,7 +331,7 @@ else->max/10.0}}"
             }
         val fps = track.num("fps")
         return decoders(mime).any { d ->
-            (prefs.enabled("software") || d.isHardwareAccelerated) &&
+            (prefs.enabled("software") || d.hardware) &&
                 runCatching {
                         val caps = d.getCapabilitiesForType(mime)
                         val sizes = caps.videoCapabilities ?: return@runCatching false
@@ -358,7 +377,19 @@ else->max/10.0}}"
                 if (Build.VERSION.SDK_INT >= 33)
                     AudioManager.getDirectPlaybackSupport(format, attr) and
                         AudioManager.DIRECT_PLAYBACK_BITSTREAM_SUPPORTED != 0
-                else @Suppress("DEPRECATION") AudioTrack.isDirectPlaybackSupported(format, attr)
+                else if (Build.VERSION.SDK_INT >= 29)
+                    @Suppress("DEPRECATION") AudioTrack.isDirectPlaybackSupported(format, attr)
+                else {
+                    val mediaAttributes = androidx.media3.common.AudioAttributes.DEFAULT
+                    val mediaFormat =
+                        Format.Builder()
+                            .setSampleMimeType(audioTypes.getValue(key))
+                            .setChannelCount(track.int("channels")!!)
+                            .setSampleRate(format.sampleRate)
+                            .build()
+                    AudioCapabilities.getCapabilities(context, mediaAttributes, null, emptyList())
+                        .isPassthroughPlaybackSupported(mediaFormat, mediaAttributes)
+                }
             }
             .getOrDefault(false)
     }
@@ -386,7 +417,7 @@ else->max/10.0}}"
         val fps = track?.num("fps")?.takeIf { it > 0 } ?: 30.0
         val supported =
             decoders("video/avc")
-                .filter { prefs.enabled("software") || it.isHardwareAccelerated }
+                .filter { prefs.enabled("software") || it.hardware }
                 .mapNotNull {
                     runCatching { it.getCapabilitiesForType("video/avc").videoCapabilities }
                         .getOrNull()

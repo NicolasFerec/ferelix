@@ -3,11 +3,16 @@
 package com.ferelix.tv
 
 import android.content.Context
+import android.os.Build
 import androidx.media3.common.Format
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+
+// API 28 Media3 infers acceleration from codec names and misses Amlogic's software VP8.
+internal fun hardwareDecoder(name: String, accelerated: Boolean, sdk: Int): Boolean =
+    accelerated && !(sdk < 29 && name.equals("OMX.amlogic.vp8.decoder.sw", ignoreCase = true))
 
 /** Keep actual decoder and passthrough selection aligned with the advertised profile. */
 class TvRenderers(context: Context, private val options: Options) :
@@ -19,9 +24,9 @@ class TvRenderers(context: Context, private val options: Options) :
                 .filter {
                     !mime.startsWith("video/") ||
                         options.enabled("software") ||
-                        it.hardwareAccelerated
+                        hardwareDecoder(it.name, it.hardwareAccelerated, Build.VERSION.SDK_INT)
                 }
-                .sortedByDescending { it.hardwareAccelerated }
+                .sortedByDescending { hardwareDecoder(it.name, it.hardwareAccelerated, Build.VERSION.SDK_INT) }
         }
     }
 

@@ -47,7 +47,7 @@ jobs:
       - name: Test and build debug APK
         shell: bash
         run: |
-          build=(./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug)
+          build=(./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug)
           log="$RUNNER_TEMP/gradle-build.log"
           if ! "${build[@]}" 2>&1 | tee "$log"; then
             grep -q 'Received status code 429' "$log" || exit 1
