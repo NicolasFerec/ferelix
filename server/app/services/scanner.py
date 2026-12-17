@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import async_session_maker
 from app.models import AudioTrack, Library, MediaFile, SubtitleTrack, VideoTrack
 from app.services import activity
-from app.services.item_discovery import recover_absolute_numbers
+from app.services.item_discovery import recover_absolute_numbers, recover_orphan_movies
 from app.services.jobs import is_cancellation_requested, mark_job_cancelled, update_job_progress
 from app.services.library_paths import library_file_filter
 from app.services.local_trailers import trailer_targets
@@ -479,6 +479,9 @@ async def scan_library_path(
         await session.commit()
         if missing or queued or recovered:
             activity.catalogue_changed()
+        reclassified = await recover_orphan_movies(session, library_path, roots)
+        if reclassified:
+            logger.info("Reclassified %d orphan movie files in TV library %s", reclassified, library_path.id)
     if job_id:
         update_job_progress(job_id, files_processed=len(entries), current_file=None)
     return stats

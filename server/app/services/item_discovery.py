@@ -8,11 +8,23 @@ from pathlib import Path
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.database import async_session_maker
-from app.models import Library, MediaFile, MediaItem, MediaItemFile, MediaView, MetadataJob, UserItemState
+from app.models import (
+    Library,
+    MediaFile,
+    MediaItem,
+    MediaItemFile,
+    MediaView,
+    MetadataJob,
+    PlaybackSession,
+    PlaybackSessionStatus,
+    UserItemState,
+)
 from app.services import activity
 from app.services.library_paths import library_file_filter
+from app.services.media_access import MEDIA_ACCESS_IDLE_TIMEOUT
 from app.services.media_names import EPISODES, absolute_episode, clean_release_name, movie_name, parse_name
 from app.services.metadata import enqueue_metadata
 
@@ -23,6 +35,7 @@ _discovery_lock = asyncio.Lock()
 class _DiscoveryBatch:
     files: list[MediaFile]
     views: dict[int, list[MediaView]] = field(default_factory=lambda: defaultdict(list))
+    previous_states: dict[int, list[UserItemState]] = field(default_factory=lambda: defaultdict(list))
     series: dict[tuple, MediaItem] = field(default_factory=dict)
     children: dict[tuple[int, str], dict[tuple, list[MediaItem]]] = field(default_factory=dict)
 
@@ -151,6 +164,16 @@ async def _local_item(
     return item, True
 
 
+def _file_owner(file: MediaFile, libraries: list[Library]) -> tuple[Library, Path] | None:
+    owners = [
+        (library, Path(root))
+        for library in libraries
+        for root in library.paths
+        if file.file_path.startswith(root.rstrip("/") + "/")
+    ]
+    return max(owners, key=lambda entry: len(entry[1].parts), default=None)
+
+
 async def attach_file(  # ruff: ignore[complex-structure]
     session: AsyncSession, file: MediaFile, libraries: list[Library], *, batch: _DiscoveryBatch | None = None
 ) -> list[MediaItem]:
@@ -163,15 +186,10 @@ async def attach_file(  # ruff: ignore[complex-structure]
     )
     if existing_ids:
         return list(await session.scalars(select(MediaItem).where(MediaItem.id.in_(existing_ids))))
-    owners = [
-        (library, Path(root))
-        for library in libraries
-        for root in library.paths
-        if file.file_path.startswith(root.rstrip("/") + "/")
-    ]
-    if not owners:
+    owner = _file_owner(file, libraries)
+    if not owner:
         return []
-    library, root = max(owners, key=lambda entry: len(entry[1].parts))
+    library, root = owner
     path = Path(file.file_path)
     match = EPISODES.search(path.stem)
     if match and match[3] and not 0 <= int(match[3]) - int(match[2]) <= 20:
@@ -286,6 +304,20 @@ async def attach_file(  # ruff: ignore[complex-structure]
     await session.flush()
     if len(items) == 1:
         # Seed only unambiguous associations; keep physical positions untouched.
+        # A manual watched flag may exist only on the previous editorial item.
+        if batch:
+            for state in batch.previous_states[file.id]:
+                if await session.get(UserItemState, (state.user_id, items[0].id)) is None:
+                    session.add(
+                        UserItemState(
+                            user_id=state.user_id,
+                            item_id=items[0].id,
+                            watched=state.watched,
+                            watched_at=state.watched_at,
+                            state_revision=state.state_revision,
+                            last_activity_at=state.last_activity_at,
+                        )
+                    )
         views = (
             batch.views[file.id]
             if batch
@@ -312,6 +344,106 @@ async def attach_file(  # ruff: ignore[complex-structure]
     return items
 
 
+async def _discovery_batch(session: AsyncSession, files: list[MediaFile]) -> _DiscoveryBatch:
+    batch = _DiscoveryBatch(files)
+    for view in await session.scalars(select(MediaView).where(MediaView.media_file_id.in_([f.id for f in files]))):
+        if view.media_file_id is not None:
+            batch.views[view.media_file_id].append(view)
+    return batch
+
+
+async def _preserve_shared_origins(session: AsyncSession, item_ids: set[int]) -> set[int]:
+    """Remember multiple versions before deleting links, even across restarts."""
+    shared = (
+        select(MediaItemFile.item_id)
+        .where(MediaItemFile.item_id.in_(item_ids))
+        .group_by(MediaItemFile.item_id)
+        .having(func.count() > 1)
+    )
+    flag = "recovered_from_multiple_files"
+    ambiguous = set()
+    for movie in await session.scalars(
+        select(MediaItem).where(
+            MediaItem.id.in_(item_ids),
+            or_(MediaItem.id.in_(shared), MediaItem.provider_data[flag].as_boolean().is_(True)),
+        )
+    ):
+        if not movie.provider_data.get(flag):
+            movie.provider_data = {**movie.provider_data, flag: True}
+        ambiguous.add(movie.id)
+    return ambiguous
+
+
+async def recover_orphan_movies(session: AsyncSession, library: Library, roots: list[str]) -> int:
+    """Reclassify files from a deleted movie library under their current TV owner."""
+    if library.library_type not in {"show", "tv_show"} or not library.enabled:
+        return 0
+    other = aliased(MediaItemFile)
+    candidates = (
+        select(MediaFile, MediaItemFile)
+        .select_from(MediaItem)
+        .join(MediaItemFile, MediaItemFile.item_id == MediaItem.id)
+        .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
+        .where(
+            MediaItem.metadata_library_id.is_(None),
+            MediaItem.kind == "movie",
+            MediaItem.locked.is_(False),
+            MediaFile.deleted_at.is_(None),
+            MediaFile.trailer_for.is_(None),
+            library_file_filter(roots),
+            ~select(other.item_id).where(other.media_file_id == MediaFile.id, other.item_id != MediaItem.id).exists(),
+            ~select(PlaybackSession.id)
+            # Dashboard visibility expires sooner than access to an existing stream.
+            .where(
+                PlaybackSession.media_file_id == MediaFile.id,
+                PlaybackSession.status == PlaybackSessionStatus.ACTIVE,
+                PlaybackSession.last_heartbeat_at > datetime.now(UTC).replace(tzinfo=None) - MEDIA_ACCESS_IDLE_TIMEOUT,
+            )
+            .exists(),
+        )
+        .order_by(MediaFile.id)
+        .limit(100)
+    )
+    recovered = cursor = 0
+    # Hold the discovery lock only for one transaction. Other consumers never
+    # observe an unlinked file, even if a later batch fails or the server stops.
+    while True:
+        async with _discovery_lock:
+            rows = (await session.execute(candidates.where(MediaFile.id > cursor))).all()
+            if not rows:
+                break
+            cursor = rows[-1][0].id
+            libraries = list(await session.scalars(select(Library).execution_options(populate_existing=True)))
+            if not library.enabled or library.library_type not in {"show", "tv_show"}:
+                break
+            eligible = [
+                (file, link)
+                for file, link in rows
+                if (owner := _file_owner(file, libraries)) and owner[0].id == library.id
+            ]
+            if not eligible:
+                continue
+            batch = await _discovery_batch(session, [file for file, _ in eligible])
+            ambiguous = await _preserve_shared_origins(session, {link.item_id for _, link in eligible})
+            states = (
+                select(MediaItemFile.media_file_id, UserItemState)
+                .join(UserItemState, UserItemState.item_id == MediaItemFile.item_id)
+                .where(
+                    MediaItemFile.media_file_id.in_([file.id for file in batch.files]),
+                    MediaItemFile.item_id.not_in(ambiguous),
+                )
+            )
+            for file_id, state in await session.execute(states):
+                batch.previous_states[file_id].append(state)
+            for file, link in eligible:
+                if await attach_file(session, file, libraries, batch=batch):
+                    await session.delete(link)
+                    recovered += 1
+            await session.commit()
+        activity.catalogue_changed()
+    return recovered
+
+
 async def discover_items(limit: int = 100, session_factory=async_session_maker) -> int:
     """Physical rows form a durable discovery backlog, including after restart."""
     async with _discovery_lock, session_factory() as session:
@@ -333,12 +465,7 @@ async def discover_items(limit: int = 100, session_factory=async_session_maker) 
         if not files:
             return 0
         with activity.track("discovery", queue="discovery"):
-            batch = _DiscoveryBatch(files)
-            for view in await session.scalars(
-                select(MediaView).where(MediaView.media_file_id.in_([f.id for f in files]))
-            ):
-                if view.media_file_id is not None:
-                    batch.views[view.media_file_id].append(view)
+            batch = await _discovery_batch(session, files)
             for index, file in enumerate(files):
                 if index:
                     progress.finish()

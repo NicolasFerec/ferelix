@@ -3,16 +3,28 @@
 import asyncio
 import json
 import subprocess
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AudioTrack, Library, MediaFile, MediaItem, MediaItemFile, MetadataJob, VideoTrack
+from app.models import (
+    AudioTrack,
+    Library,
+    MediaFile,
+    MediaItem,
+    MediaItemFile,
+    MediaView,
+    MetadataJob,
+    PlaybackSession,
+    UserItemState,
+    VideoTrack,
+)
 from app.services import library_watch, scanner
+from app.services.continuation import resume_choices
 from app.services.local_trailers import local_trailer_ids
 from app.services.scanner import MetadataExtractionError, extract_video_metadata, scan_library_path
 
@@ -446,3 +458,162 @@ async def test_watch_movie_rename_keeps_local_trailers(db_session: AsyncSession,
     await db_session.refresh(movie)
     assert movie.file_path == str(target)
     assert set(await local_trailer_ids(db_session, MediaItem(kind="movie"), [movie.id])) == set(trailers)
+
+
+async def test_scan_rebuilds_orphan_movies_as_six_series(
+    db_session: AsyncSession, tmp_path: Path, test_user, client, admin_auth_headers
+) -> None:
+    old = await _create_library(db_session, tmp_path)
+    root = tmp_path / "série"
+    files, movies = [], []
+    for i in range(536):
+        folder = root / f"Show {i % 6}" / f"Season {i // 60 + 1}"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"Show {i % 6} S{i // 60 + 1:02d}E{i // 6 % 10 + 1:02d}.mkv"
+        _write_media_file(path)
+        files.append(
+            MediaFile(file_path=str(path), file_name=path.name, file_size=5, file_extension=".mkv", duration=1800)
+        )
+        movies.append(MediaItem(kind="movie", title=path.stem, metadata_library_id=old.id))
+    db_session.add_all(files + movies)
+    await db_session.flush()
+    db_session.add_all([MediaItemFile(item_id=m.id, media_file_id=f.id) for m, f in zip(movies, files, strict=True)])
+    db_session.add(MediaView(user_id=test_user.id, media_file_id=files[0].id, position_seconds=375, resume_active=True))
+    db_session.add(UserItemState(user_id=test_user.id, item_id=movies[1].id, watched=True, state_revision=3))
+    tv = Library(name="Séries", path=str(root), library_type="tv_show")
+    db_session.add(tv)
+    await db_session.commit()
+    await db_session.delete(old)
+    await db_session.commit()
+
+    links = (
+        select(MediaItemFile.media_file_id, MediaItem.id)
+        .join(MediaItem, MediaItem.id == MediaItemFile.item_id)
+        .where(MediaItem.kind == "episode", MediaItem.metadata_library_id == tv.id)
+    )
+    with patch("app.services.scanner.extract_video_metadata") as probe:
+        await scan_library_path(db_session, tv)
+        episodes = dict((await db_session.execute(links)).tuples().all())
+        assert len(set(episodes.values())) == len(episodes) == 536
+        assert set(episodes) == {file.id for file in files}
+        await scan_library_path(db_session, tv)
+        assert dict((await db_session.execute(links)).tuples().all()) == episodes
+        probe.assert_not_called()
+    assert await db_session.scalar(select(func.count()).select_from(MediaItemFile)) == 536
+    series = list(
+        await db_session.scalars(
+            select(MediaItem.id).where(MediaItem.kind == "series", MediaItem.metadata_library_id == tv.id)
+        )
+    )
+    assert len(series) == 6
+    assert set(await db_session.scalars(select(MetadataJob.item_id))) == set(series)
+    state = await db_session.get(UserItemState, (test_user.id, episodes[files[1].id]))
+    assert state and state.watched and state.state_revision == 3
+    view = await db_session.scalar(select(MediaView).where(MediaView.media_file_id == files[0].id))
+    assert view and view.resume_active and view.position_seconds == 375
+    first = await db_session.get(MediaItem, episodes[files[0].id])
+    assert first and first.series_id
+    (resume,) = await resume_choices(db_session, test_user.id)
+    assert (resume.item_id, resume.position_seconds) == (first.id, 375)
+    response = await client.get("/api/v1/items", params={"library_id": tv.id}, headers=admin_auth_headers)
+    assert response.status_code == 200
+    assert {item["id"] for item in response.json()} == set(series)
+    listing = await client.get("/api/v1/dashboard/libraries", headers=admin_auth_headers)
+    assert listing.json()[0]["title_count"] == 6
+
+
+async def test_scan_only_reclaims_safe_orphans_in_the_current_tv_root(
+    db_session: AsyncSession, tmp_path: Path, test_user
+) -> None:
+    tv = Library(name="Shows", path=str(tmp_path), library_type="tv_show")
+    nested = await _create_library(db_session, tmp_path / "nested")
+    db_session.add(tv)
+    await db_session.commit()
+    playback = None
+    entries = {}
+    for name in ("active", "locked", "nested", "owned", "ambiguous", "ready"):
+        folder = tmp_path / name
+        folder.mkdir()
+        path = folder / "Show.S01E01.mkv"
+        _write_media_file(path)
+        file = await _create_media_file(db_session, path)
+        movie = MediaItem(
+            kind="movie", locked=name == "locked", metadata_library_id=nested.id if name == "owned" else None
+        )
+        db_session.add(movie)
+        await db_session.flush()
+        db_session.add(MediaItemFile(media_file_id=file.id, item_id=movie.id))
+        entries[name] = movie.id, file.id
+        if name == "active":
+            playback = PlaybackSession(user_id=test_user.id, media_file_id=file.id, item_id=movie.id)
+            db_session.add(playback)
+        if name == "ambiguous":
+            other = MediaItem(kind="episode", metadata_library_id=tv.id)
+            db_session.add(other)
+            await db_session.flush()
+            db_session.add(MediaItemFile(media_file_id=file.id, item_id=other.id))
+    await db_session.commit()
+    await scan_library_path(db_session, tv)
+    for name, key in entries.items():
+        assert (await db_session.get(MediaItemFile, key) is None) == (name == "ready")
+    assert playback is not None
+    playback.status = "ended"
+    await db_session.commit()
+    await scan_library_path(db_session, tv)
+    assert await db_session.get(MediaItemFile, entries["active"]) is None
+
+
+async def test_recovery_keeps_shared_movie_state_ambiguous_across_scans(db_session, tmp_path, test_user):
+    library = Library(name="Shows", path=str(tmp_path), library_type="tv_show")
+    movie = MediaItem(kind="movie", provider_data={"year": 2001})
+    db_session.add_all([library, movie])
+    await db_session.flush()
+    db_session.add(UserItemState(user_id=test_user.id, item_id=movie.id, watched=True, state_revision=1))
+    files = []
+    for number in (1, 2):
+        path = tmp_path / f"Show.S01E0{number}.mkv"
+        _write_media_file(path)
+        file = await _create_media_file(db_session, path)
+        db_session.add(MediaItemFile(media_file_id=file.id, item_id=movie.id))
+        files.append(file)
+    session = PlaybackSession(user_id=test_user.id, media_file_id=files[1].id, item_id=movie.id)
+    db_session.add(session)
+    await db_session.commit()
+    await scan_library_path(db_session, library)
+    assert list(
+        await db_session.scalars(select(MediaItemFile.media_file_id).where(MediaItemFile.item_id == movie.id))
+    ) == [files[1].id]
+    session.status = "ended"
+    await db_session.commit()
+    await scan_library_path(db_session, library)
+    assert (
+        await db_session.scalar(
+            select(func.count()).select_from(MediaItemFile).where(MediaItemFile.item_id == movie.id)
+        )
+        == 0
+    )
+    assert await db_session.scalar(select(func.count()).select_from(MediaItem).where(MediaItem.kind == "episode")) == 2
+    assert list(await db_session.scalars(select(UserItemState.item_id).where(UserItemState.watched))) == [movie.id]
+    assert movie.provider_data["year"] == 2001
+
+
+async def test_recovery_waits_for_media_access_lease_after_dashboard_timeout(db_session, tmp_path, test_user):
+    library = Library(name="Shows", path=str(tmp_path), library_type="tv_show")
+    movie = MediaItem(kind="movie")
+    db_session.add_all([library, movie])
+    path = tmp_path / "Show.S01E01.mkv"
+    _write_media_file(path)
+    file = await _create_media_file(db_session, path)
+    db_session.add(MediaItemFile(media_file_id=file.id, item_id=movie.id))
+    now = datetime.now(UTC).replace(tzinfo=None)
+    playback = PlaybackSession(
+        user_id=test_user.id, media_file_id=file.id, item_id=movie.id, last_heartbeat_at=now - timedelta(minutes=5)
+    )
+    db_session.add(playback)
+    await db_session.commit()
+    await scan_library_path(db_session, library)
+    assert await db_session.get(MediaItemFile, (movie.id, file.id)) is not None
+    playback.last_heartbeat_at = now - timedelta(minutes=11)
+    await db_session.commit()
+    await scan_library_path(db_session, library)
+    assert await db_session.get(MediaItemFile, (movie.id, file.id)) is None
