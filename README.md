@@ -81,7 +81,9 @@ Hardware transcoding is detected automatically from the devices visible to the F
 -e NVIDIA_DRIVER_CAPABILITIES=all
 ```
 
-Ferelix uses `auto` by default. At startup and on hardware refresh, it tests visible devices with short video samples. The server logs the selected HDR paths per device, codec and transfer function. For each transcode it prefers a tested path that keeps frames on the GPU, then a path with memory transfers, then CPU tone mapping with hardware decoding and encoding. The server can still encode in software if no GPU is available. These probes test compatibility. Throughput depends on the movie and the hardware. Admins can pin a specific detected device, or force software encoding, from Dashboard > Settings > Hardware Transcoding. The optional `FERELIX_HW_ACCEL_DEVICE` environment variable accepts the same values (`auto`, `software`, or a detected device id such as `vaapi:/dev/dri/renderD128`).
+See [GPU scheduling and live HLS handoff](docs/gpu-scheduling.md) for automatic load balancing, shared session limits, energy strategies and diagnostics.
+
+Ferelix uses `auto` by default. At startup and on hardware refresh, it tests visible devices with short video samples. The server logs the selected HDR paths per device, codec and transfer function. For each transcode it prefers a tested path that keeps frames on the GPU, then a path with memory transfers, then CPU tone mapping with hardware decoding and encoding. The server can still encode in software if no GPU is available. These probes test compatibility. Throughput depends on the movie and the hardware. Under Dashboard > Settings > Hardware Transcoding, admins can reorder GPUs, uncheck individual devices or switch acceleration off to use software encoding. The optional `FERELIX_HW_ACCEL_DEVICE` environment variable accepts `auto`, `software`, or a detected device id such as `vaapi:/dev/dri/renderD128`.
 
 ### Available Commands
 

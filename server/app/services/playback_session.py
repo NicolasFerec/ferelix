@@ -240,6 +240,7 @@ class PlaybackSessionService:
     async def _sync_hardware_device(self) -> None:
         settings = await self.session.get(Settings, 1)
         self.transcoder.set_hardware_device(settings.hardware_transcoding_device if settings else "auto")
+        self.transcoder.set_policy(settings.gpu_policy if settings else {})
 
     async def start_from_stream_info(
         self,

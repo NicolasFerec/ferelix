@@ -1,0 +1,258 @@
+"""Simulated heterogeneous systems, including one PCI device with two APIs."""
+
+import asyncio
+from dataclasses import replace
+from time import monotonic
+
+import pytest
+
+from app.models.settings import GpuRule
+from app.services.transcoding.commands import HlsCommandOptions
+from app.services.transcoding.hardware import HardwareAcceleration, HardwareDevice
+from app.services.transcoding.hdr import HdrPipeline
+from app.services.transcoding.scheduling import Scheduler, work
+from app.services.transcoding.telemetry import Reading
+
+HD = HlsCommandOptions(
+    "input", "list", "pattern", source_video_codec="h264", width=1920, height=1080, real_frame_rate=30
+)
+AV1 = replace(
+    HD, source_video_codec="av1", width=3840, height=2160, depth=10, profile="Main", source_pixel_format="yuv420p10le"
+)
+
+
+@pytest.fixture
+def pool():
+    hw = HardwareAcceleration(selected_device="auto")
+    hw._detected = True
+    hw.devices = [
+        HardwareDevice(
+            "nv",
+            "nvidia",
+            "NVIDIA",
+            index=2,
+            encoders={"h264": "h264_nvenc"},
+            decoders={"h264", "hevc", "av1"},
+            pci="A",
+        ),
+        HardwareDevice(
+            "intel",
+            "qsv",
+            "Intel",
+            path="/dev/dri/renderD129",
+            encoders={"h264": "h264_qsv"},
+            decoders={"h264", "hevc"},
+            pci="B",
+            integrated=True,
+        ),
+        HardwareDevice(
+            "va",
+            "vaapi",
+            "Intel",
+            path="/dev/dri/renderD129",
+            encoders={"h264": "h264_vaapi"},
+            decoders={"h264", "hevc"},
+            pci="B",
+            integrated=True,
+        ),
+    ]
+    s = Scheduler(hw)
+    s.policy.devices = {"A": GpuRule(sessions=1), "B": GpuRule(sessions=1)}
+    return s
+
+
+@pytest.mark.parametrize("order", [(HD, AV1), (AV1, HD)])
+def test_reserve_specialized_device_in_both_arrival_orders(pool, order):
+    assert work(AV1) > work(HD)
+    for o in order:
+        c = pool.reserve(o.source_video_codec, o).choice
+        assert c.key == ("A" if o == AV1 else "B")
+        cmd = pool.command(c, o)
+        if c.key == "A":
+            assert cmd[cmd.index("-gpu") + 1] == "2"
+        else:
+            assert cmd[cmd.index("-qsv_device") + 1] == "/dev/dri/renderD129"
+    assert pool.pick(HD).reason == "capacity"
+
+
+async def test_simultaneous_starts_share_one_hardware_budget(pool, monkeypatch):
+    monkeypatch.setattr("app.services.transcoding.telemetry.sample", lambda _: {})
+
+    async def start(index):
+        await pool.sample()
+        return pool.reserve(str(index), HD).choice.key
+
+    assignments = await asyncio.gather(*(start(i) for i in range(10)))
+    assert sorted(assignments) == ["A", "B"] + ["software"] * 8
+    pool.jobs.clear()
+    assert pool.pick(HD).device
+
+
+def test_manual_offline_memory_and_no_hardware(pool):
+    pool.hardware.selected_device = "nv"
+    assert pool.pick(HD).key == "A"
+    pool.readings["A"] = Reading(free_mb=70)
+    assert not pool.pick(HD).device
+    pool.readings["A"] = Reading(offline=True)
+    assert pool.pick(HD).reason == "unavailable"
+    pool.hardware.selected_device = "auto"
+    pool.policy.devices["B"].enabled = False
+    assert not pool.pick(HD).device
+    pool.hardware.devices = []
+    assert "libx264" in pool.command(pool.pick(HD), HD)
+
+
+def test_exact_hdr_pipeline_and_scoped_failure(pool):
+    o = replace(AV1, source_video_codec="hevc", source_color_transfer="smpte2084")
+    pool.hardware.devices[0].hdr["hevc", "smpte2084"] = HdrPipeline("cuda", (), "scale_cuda", "tonemap_cuda", "cuda")
+    c = pool.reserve("job", o).choice
+    assert c.path == "cuda"
+    pool.reject("job", c)
+    assert pool.pick(o, ignore="job").level == 1
+    assert pool.pick(AV1, ignore="job").level == 4
+    pool.confirm("job")
+    assert "3840x2160" in pool.snapshot().verified["nv"][0]
+
+
+def test_energy_prioritizes_igpu_and_avoids_overload(pool):
+    pool.hardware.devices[0].decoders.remove("av1")
+    pool.policy.strategy = "energy"
+    pool.readings["A"] = Reading(sleeping=True)
+    assert pool.pick(HD).key == "B"
+    pool.readings["B"] = Reading(busy=100)
+    assert pool.pick(HD).key == "A"
+
+
+def test_saturation_and_migration_cooldown(pool):
+    pool.policy.devices["B"].enabled = False
+    first = pool.reserve("movie", HD)
+    waiting = pool.reserve("rare", AV1)
+    assert waiting.choice.key == "software"
+    pool.policy.devices["B"].enabled = True
+    dest = pool.plan("movie")
+    assert dest.key == "B" and dest.reason == "scarcity"
+    first.target = dest
+    assert not pool.pick(HD).device
+    first.choice, first.target = dest, None
+    assert pool.plan("rare").key == "A"
+    waiting.cooldown = monotonic() + 30
+    assert pool.plan("rare") is None
+
+
+def test_consolidation_requires_speed_and_meaningful_savings(pool):
+    pool.policy.devices["B"].sessions = 3
+    pool.policy.devices["B"].enabled = False
+    first = pool.reserve("1", HD)
+    pool.policy.devices["B"].enabled = True
+    pool.reserve("2", HD)
+    first.since -= 150
+    first.speed = 0.9
+    assert pool.plan("1") is None
+    first.speed = 3
+    pool.readings["A"] = Reading(watts=6)
+    assert pool.plan("1") is None
+    pool.readings["A"] = Reading(watts=35)
+    assert pool.plan("1").reason == "consolidate"
+    pool.policy.strategy = "performance"
+    assert pool.plan("1") is None
+
+
+def test_sustained_slowdown_only(pool):
+    lease = pool.reserve("1", HD)
+    lease.slow_since = monotonic()
+    assert pool.plan("1") is None
+    lease.slow_since -= 15
+    assert pool.plan("1").reason == "overload"
+    pool.hardware.selected_device = "intel"
+    assert pool.plan("1") is None
+
+
+def test_driver_sessions_and_pending_reservations_are_additive(pool):
+    pool.policy.devices["A"].sessions = 2
+    pool.readings["A"] = Reading(sessions=1)
+    pool.reserve("1", AV1)
+    assert pool.pick(AV1).key == "B"
+
+
+def test_learn_driver_limit_without_disabling_existing_streams(pool):
+    pool.policy.devices["A"].sessions = 0
+    pool.reserve("1", AV1)
+    second = pool.reserve("2", AV1)
+    pool.reject("2", second.choice, "OpenEncodeSessionEx failed")
+    del pool.jobs["2"]
+    assert pool.pick(AV1).key == "B"
+    del pool.jobs["1"]
+    assert pool.pick(AV1).key == "A"
+
+
+def test_driver_telemetry_and_unknown_values(monkeypatch):
+    from app.services.transcoding import telemetry
+
+    monkeypatch.setattr(telemetry, "nvidia", lambda *_: [["0", "GPU-test", "8", "91", "N/A", "4400", "24.5", "2"]])
+    value = telemetry.sample([("pci", "nvidia:GPU-test", None)])["pci"]
+    assert (value.busy, value.free_mb, value.watts, value.sessions) == (91, 4400, 24.5, 2)
+    assert telemetry.number("N/A") is None
+    assert telemetry.number("nan") is None
+
+
+def test_resolution_and_profile_evidence_break_tie(pool):
+    stream = replace(AV1, source_video_codec="hevc", profile="Main 10")
+    pool.profiles = {
+        ("nv", "hevc", "Main 10", 10): "scale_cuda",
+        ("intel", "hevc", "Main 10", 10): "",
+        ("va", "hevc", "Main 10", 10): "",
+    }
+    assert pool.pick(stream).key == "A"
+    assert pool.pick(HD).key == "B"
+
+
+def test_aac_preroll_does_not_change_requested_video_or_subtitle_selection(pool):
+    o = replace(
+        HD,
+        start_time=24,
+        audio_offset=-2048 / 48000,
+        video_stream_index=2,
+        audio_stream_index=4,
+        subtitle_stream_index=7,
+        subtitle_filter_index=1,
+        video_bitrate=3000000,
+    )
+    cmd = pool.command(pool.pick(o), o)
+    assert float(cmd[cmd.index("-ss") + 1]) == pytest.approx(23.957333)
+    assert "0:2" in cmd and "0:4" in cmd
+    filters = cmd[cmd.index("-vf") + 1]
+    assert "trim=start=24" in filters and "stream_index=1" in filters
+    assert cmd[cmd.index("-b:v") + 1] == "3000000"
+
+
+def test_explicit_physical_order_respects_pipeline_capacity_and_disable(pool):
+    pool.policy.order = ["A", "B"]
+    assert pool.pick(HD).key == "A"
+    pool.readings["A"] = Reading(busy=97)
+    assert pool.pick(HD).key == "B"
+    pool.readings.clear()
+    pool.policy.order = ["B", "A"]
+    assert pool.pick(AV1).key == "A"
+    pool.policy.devices["B"].enabled = False
+    assert pool.pick(HD).key == "A"
+    pool.policy.devices["A"].enabled = False
+    assert pool.pick(HD).key == "software"
+
+
+def test_global_switch_overrides_saved_order(pool):
+    pool.policy.order = ["A", "B"]
+    pool.hardware.selected_device = "software"
+    assert pool.pick(HD).key == "software"
+    pool.hardware.selected_device = "auto"
+    assert pool.pick(HD).key == "A"
+    pool.policy.order = []
+    assert pool.pick(HD).key == "B"
+
+
+def test_default_order_prefers_integrated_then_lower_board_power(pool):
+    high, integrated, _ = pool.hardware.devices
+    high.power_limit = 220
+    low = replace(high, id="low", pci="C", power_limit=60)
+    pool.hardware.devices = [high, low, integrated]
+    assert [d.id for d in pool.hardware.status().devices] == ["intel", "low", "nv"]
+    assert pool.pick(AV1).id == "low"

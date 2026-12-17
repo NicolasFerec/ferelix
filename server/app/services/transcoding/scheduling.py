@@ -1,0 +1,423 @@
+"""One event loop owns all leases. Ranking and reservation never yield."""
+
+import asyncio
+from collections import deque
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
+from time import monotonic
+
+from pydantic import BaseModel
+
+from app.models.settings import GpuPolicy, GpuRule
+from app.services.transcoding import telemetry
+from app.services.transcoding.commands import HlsCommandBuilder, HlsCommandOptions
+from app.services.transcoding.hardware import HardwareAcceleration, HardwareDevice, normalize_video_codec
+from app.services.transcoding.hdr import HDR_TRANSFERS
+
+
+class Decision(BaseModel):
+    time: datetime
+    job: str
+    device: str
+    previous: str | None
+    reason: str
+    stream: str
+    path: str
+    load: float
+    estimated_watts: float
+
+
+class Allocation(BaseModel):
+    job: str
+    stream: str
+    device: str
+    speed: float | None
+    moving: bool
+
+
+class GpuSnapshot(BaseModel):
+    readings: dict[str, telemetry.Reading]
+    jobs: list[Allocation]
+    history: list[Decision]
+    verified: dict[str, list[str]]
+    quarantined: list[str]
+
+
+def describe(o: HlsCommandOptions) -> str:
+    return (
+        f"{o.source_video_codec} {o.profile or ''} {o.depth or '?'}b {o.source_pixel_format or ''} {o.width or '?'}x{o.height or '?'} {o.source_color_transfer or ''} → {o.video_codec} {o.max_width or '*'}x{o.max_height or '*'}"
+        + (" + CC" if o.subtitle_stream_index is not None else "")
+    )
+
+
+def work(o: HlsCommandOptions) -> float:
+    pixels = (o.width or 1920) * (o.height or 1080)
+    fps = o.real_frame_rate or 30
+    output = min(o.max_width or 99999, o.width or 1920) * min(o.max_height or 99999, o.height or 1080)
+    cost = (pixels * 0.55 + output * 0.45) * fps / (1920 * 1080 * 30)
+    return (
+        max(0.25, cost) * (1.35 if o.source_color_transfer in HDR_TRANSFERS else 1) * (1.2 if (o.depth or 8) > 8 else 1)
+    )
+
+
+@dataclass
+class Choice:
+    device: HardwareDevice | None = None
+    level: int = 0
+    path: str = "CPU"
+    score: float = 0
+    load: float = 0
+    watts: float = 0
+    reason: str = "unsupported"
+
+    @property
+    def id(self) -> str:
+        return self.device.id if self.device else "software"
+
+    @property
+    def key(self) -> str:
+        return self.device.physical_id if self.device else "software"
+
+
+@dataclass
+class Lease:
+    options: HlsCommandOptions
+    choice: Choice
+    since: float
+    speed: float | None = None
+    slow_since: float | None = None
+    cooldown: float = 0
+    target: Choice | None = None
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    stopping: bool = False
+    failures: int = 0
+    measured_at: float = 0
+    duration: float = 0
+
+
+class Scheduler:
+    def __init__(self, hardware: HardwareAcceleration):
+        self.hardware = hardware
+        self.policy = GpuPolicy()
+        self.jobs: dict[str, Lease] = {}
+        self.readings: dict[str, telemetry.Reading] = {}
+        self.history: deque[Decision] = deque(maxlen=100)
+        self.session_limits: dict[str, tuple[int, float]] = {}
+        self.failed: dict[str, float] = {}
+        self.rejected: dict[tuple[str, str], float] = {}
+        self.profiles: dict[tuple[str, str, str, int], str] = {}
+        self.verified: dict[str, deque[str]] = {}
+        self.sampled = -1e9
+        self.lock = asyncio.Lock()
+
+    async def sample(self) -> None:
+        async with self.lock:
+            if monotonic() - self.sampled < 4:
+                return
+            devices = [(d.physical_id, d.id, d.path) for d in self.hardware.devices]
+            self.readings = await asyncio.to_thread(telemetry.sample, devices)
+            self.sampled = monotonic()
+
+    def snapshot(self) -> GpuSnapshot:
+        verified = {k: list(v) for k, v in self.verified.items()}
+        for (device, codec, profile, depth), path in self.profiles.items():
+            if path:
+                verified.setdefault(device, []).append(
+                    f"{codec} {profile} {depth}b 3840x2160 → {path} → h264 1920x1080"
+                )
+        return GpuSnapshot(
+            readings=self.readings,
+            jobs=[
+                Allocation(
+                    job=j, stream=describe(l.options), device=l.choice.id, speed=l.speed, moving=l.target is not None
+                )
+                for j, l in self.jobs.items()
+            ],
+            history=list(self.history),
+            verified=verified,
+            quarantined=[k for k, t in self.failed.items() if t > monotonic()],
+        )
+
+    def record(self, job: str, c: Choice, reason: str, previous: str | None = None) -> None:
+        self.history.appendleft(
+            Decision(
+                time=datetime.now(UTC),
+                job=job,
+                device=c.id,
+                previous=previous,
+                reason=reason,
+                stream=describe(self.jobs[job].options),
+                path=c.path,
+                load=round(c.load, 2),
+                estimated_watts=round(c.watts, 1),
+            )
+        )
+
+    def reserve(self, job: str, o: HlsCommandOptions) -> Lease:
+        if job in self.jobs:
+            raise ValueError("Duplicate video reservation")
+        choice = self.pick(o)
+        lease = self.jobs[job] = Lease(o, choice, monotonic())
+        self.record(job, choice, choice.reason)
+        return lease
+
+    def reject(self, job: str, c: Choice, error: str = "") -> None:
+        stream = describe(self.jobs[job].options)
+        now = monotonic()
+        if any(
+            marker in error.lower()
+            for marker in (
+                "openencodesessionex failed",
+                "too many sessions",
+                "no free encoding session",
+                "session limit",
+            )
+        ):
+            used = sum(l.choice.key == c.key for j, l in self.jobs.items() if j != job)
+            self.session_limits[c.key] = (used, now + 60)
+            self.record(job, c, "capacity")
+            return
+        if c.level > 1:
+            self.rejected = {k: t for k, t in self.rejected.items() if t > now}
+            self.rejected[c.id, stream] = now + 300
+        elif c.device:
+            self.failed[c.id] = now + 60
+        self.record(job, c, "failure")
+
+    def confirm(self, job: str) -> None:
+        lease = self.jobs[job]
+        if lease.choice.device:
+            known = self.verified.setdefault(lease.choice.id, deque(maxlen=24))
+            value = describe(lease.options) + " · " + lease.choice.path
+            if value not in known:
+                known.appendleft(value)
+
+    def progress(self, job: str, duration: float, paused: bool) -> None:
+        lease = self.jobs.get(job)
+        if not lease:
+            return
+        now = monotonic()
+        elapsed = now - lease.measured_at
+        if paused or elapsed > 5:
+            lease.measured_at, lease.duration = now, duration
+            lease.slow_since = None
+        elif elapsed >= 1:
+            rate = max(0, (duration - lease.duration) / elapsed)
+            lease.speed = round(rate if lease.speed is None else 0.7 * lease.speed + 0.3 * rate, 2)
+            lease.slow_since = (lease.slow_since or now) if lease.speed < 1.05 else None
+            lease.measured_at, lease.duration = now, duration
+
+    def _path(self, d: HardwareDevice, o: HlsCommandOptions) -> tuple[int, str]:
+        src = normalize_video_codec(o.source_video_codec)
+        if (
+            self.rejected.get((d.id, describe(o)), 0) > monotonic()
+            or src not in d.decoders
+            or o.subtitle_stream_index is not None
+        ):
+            return 1, "CPU → " + d.encoders[normalize_video_codec(o.video_codec)]
+        transfer = HlsCommandBuilder._hdr_transfer(o, src)
+        if transfer and (pipeline := d.hdr.get((src, transfer))):
+            return 1 + pipeline.priority, pipeline.name
+        if o.source_color_transfer in HDR_TRANSFERS:
+            return 1, "CPU HDR → " + d.type
+        return 4, {"nvidia": "scale_cuda", "vaapi": "scale_vaapi", "qsv": "scale_qsv"}.get(d.type, d.type)
+
+    def _full(self, key: str, active: list[Lease], occupied: int, requested: float) -> bool:
+        rule = self.policy.devices.get(key, GpuRule())
+        reading = self.readings.get(key, telemetry.Reading())
+        learned, expiry = self.session_limits.get(key, (0, 0))
+        if (rule.sessions and occupied >= rule.sessions) or (monotonic() < expiry and len(active) >= learned):
+            return True
+        pending = sum(96 + 48 * work(l.options) for l in active if l.target or l.since > self.sampled)
+        return requested > 0 and reading.free_mb is not None and reading.free_mb < pending + requested
+
+    def pick(self, o: HlsCommandOptions, *, exclude: str = "", ignore: str = "", only: str = "") -> Choice:
+        mode = self.hardware.selected_device
+        if mode == "software":
+            return Choice(reason="manual")
+        candidates = []
+        reason = "unsupported"
+        strategy = self.policy.strategy
+        devices = self.hardware.devices
+        now = monotonic()
+        for d in devices:
+            key = d.physical_id
+            if (
+                key == exclude
+                or (only and key != only)
+                or mode not in ("auto", d.id)
+                or normalize_video_codec(o.video_codec) not in d.encoders
+            ):
+                continue
+            rule = self.policy.devices.get(key, GpuRule())
+            r = self.readings.get(key, telemetry.Reading())
+            if not rule.enabled or r.offline or self.failed.get(d.id, 0) > now:
+                reason = "unavailable"
+                continue
+            active = [
+                l
+                for j, l in self.jobs.items()
+                if j != ignore and (l.choice.key == key or (l.target and l.target.key == key))
+            ]
+            # Jobs reserved after the sample are absent from driver counters.
+            known = sum(lease.since <= self.sampled for lease in active)
+            occupied = len(active) + max(
+                0,
+                (r.sessions or 0)
+                - known
+                - int(bool(ignore and ignore in self.jobs and self.jobs[ignore].choice.key == key)),
+            )
+            if self._full(key, active, occupied, 0 if d.integrated else 96 + 48 * work(o)):
+                reason = "capacity"
+                continue
+            level, path = self._path(d, o)
+            load = sum(work(l.options) for l in active) / 10
+            load = max(
+                load,
+                (r.busy or 0) / 100,
+                max((1 / max(0.1, l.speed) for l in active if l.speed is not None and l.choice.key == key), default=0),
+            )
+            scarce = sum(
+                1
+                for cap in (set(d.decoders) | set(d.hdr))
+                if not any(
+                    other.physical_id != key
+                    and other.available
+                    and self.policy.devices.get(other.physical_id, GpuRule()).enabled
+                    and (cap in other.decoders or cap in other.hdr)
+                    for other in devices
+                )
+            )
+            # Estimate incremental board power, including waking an idle discrete GPU.
+            wake = 0 if occupied or (r.busy or 0) > 10 else (2 if d.integrated else 15) + (5 if r.sleeping else 0)
+            watts = wake + work(o) * (3 if d.integrated else 7)
+            if r.watts is not None and active:
+                watts = wake + work(o) * r.watts / max(1, sum(work(l.options) for l in active))
+            pressure = load + work(o) / 10
+            score = load * (75 if strategy == "performance" else 32) + scarce * 25 - rule.priority * 6
+            score += min(50, watts) * {"performance": 0, "balanced": 0.65, "energy": 1.6}[strategy]
+            score += max(0, pressure - 0.9) * 100
+            if any(l.slow_since and now - l.slow_since > 8 for l in active):
+                score += 200
+            profile = self.profiles.get((
+                d.id,
+                normalize_video_codec(o.source_video_codec),
+                o.profile or "",
+                o.depth or 8,
+            ))
+            if (
+                level == 4
+                and o.video_codec == "h264"
+                and o.source_color_transfer not in HDR_TRANSFERS
+                and (o.width or 0) >= 3840
+                and profile is not None
+            ):
+                score += -5 if profile else 150
+            if self.rejected.get((d.id, describe(o)), 0) > now:
+                score += 10
+            if any(describe(o) + " · " + path == v for v in self.verified.get(d.id, ())):
+                score -= 4
+            candidates.append(Choice(d, level, path, score, load, watts, "manual" if mode != "auto" else strategy))
+        if not candidates:
+            return Choice(reason=reason)
+        # Do not keep piling up work on a saturated specialized device
+        # while an alternate hardware encoder has spare capacity.
+        viable = [c for c in candidates if c.load < 1]
+        best = min(
+            viable or candidates, key=lambda c: (-c.level, c.score, c.watts, c.device.energy_order if c.device else ())
+        )
+        if mode == "auto" and self.policy.order:
+            # An explicit order applies to equally capable paths with headroom.
+            # Keep the automatic winner if every board is under pressure.
+            preferred = self._preferred(viable, best, work(o))
+            if preferred.key != best.key:
+                return replace(preferred, reason="ordered")
+        if mode == "auto":
+            self._explain(best, candidates)
+        return best
+
+    def _preferred(self, candidates: list[Choice], best: Choice, demand: float) -> Choice:
+        for key in self.policy.order:
+            matching = [
+                c
+                for c in candidates
+                if c.key == key
+                and c.level == best.level
+                and c.load < 0.9
+                and (c.load == 0 or c.load + demand / 10 <= 1)
+            ]
+            if matching:
+                return min(matching, key=lambda c: c.score)
+        return best
+
+    def _explain(self, best: Choice, candidates: list[Choice]) -> None:
+        peers = [c for c in candidates if c.key != best.key]
+        if any(c.load >= 1 and best.load < 1 for c in peers):
+            best.reason = "headroom"
+        elif any(c.level < best.level for c in peers):
+            best.reason = "pipeline"
+        elif any(c.load > best.load + 0.15 for c in peers):
+            best.reason = "headroom"
+        elif any(c.watts > best.watts + 4 for c in peers) and self.policy.strategy != "performance":
+            best.reason = "energy"
+        elif peers and best.device and any(c.device and c.device.decoders > best.device.decoders for c in peers):
+            best.reason = "preserve"
+
+    def plan(self, job: str) -> Choice | None:
+        lease = self.jobs[job]
+        now = monotonic()
+        if lease.target or now < lease.cooldown or self.hardware.selected_device != "auto":
+            return None
+        current = lease.choice
+        dest = self.pick(lease.options, exclude=current.key)
+        if not dest.device or dest.level < current.level or dest.load >= 0.9:
+            return None
+        if dest.level > current.level:
+            return replace(dest, reason="upgrade")
+        if (
+            not self.policy.devices.get(current.key, GpuRule()).enabled
+            or self.readings.get(current.key, telemetry.Reading()).offline
+        ):
+            return replace(dest, reason="unavailable")
+        for other in self.jobs.values():
+            if other is lease or other.target:
+                continue
+            if self.pick(other.options, only=current.key, ignore=job).level > max(
+                other.choice.level, self.pick(other.options).level
+            ):
+                return replace(dest, reason="scarcity")
+        if lease.slow_since and now - lease.slow_since > 10 and dest.load < 0.65:
+            return replace(dest, reason="overload")
+        if (
+            self.policy.strategy == "performance"
+            or now - lease.since < 120
+            or dest.load + work(lease.options) / 10 > 0.65
+        ):
+            return None
+        if sum(l.choice.key == current.key for l in self.jobs.values()) != 1:
+            return None
+        if not any(l.choice.key == dest.key for l in self.jobs.values()):
+            return None
+        saved = self.readings.get(current.key, telemetry.Reading()).watts
+        if saved is None:
+            saved = 4 if current.device and current.device.integrated else 18
+        # Amortize the overlap and seeking over at most the next five minutes.
+        # Require a margin beyond the predicted one-off cost of the move.
+        overlap_joules = (saved + dest.watts) * 12
+        if saved - dest.watts > 8 and (saved - dest.watts) * 300 > 2 * overlap_joules and (lease.speed or 0) > 1.3:
+            return replace(dest, reason="consolidate")
+        return None
+
+    def released(self, c: Choice) -> None:
+        # A stopped NVENC process can still be counted in the cached snapshot.
+        r = self.readings.get(c.key)
+        if r and r.sessions:
+            r.sessions -= 1
+
+    def command(self, c: Choice, o: HlsCommandOptions) -> list[str]:
+        # A private snapshot pins the graph, including across a concurrent re-probe.
+        hw = HardwareAcceleration(self.hardware.ffmpeg_path, c.id)
+        hw._detected = True
+        if c.device:
+            hw.devices = [replace(c.device, decoders=set(), hdr={}) if c.level == 1 else c.device]
+        return HlsCommandBuilder(hw.ffmpeg_path, hw).build_transcode(o)

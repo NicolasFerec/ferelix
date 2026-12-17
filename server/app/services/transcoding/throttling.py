@@ -16,6 +16,7 @@ class PlaybackBuffer:
     encoded_duration: float = 0.0
     paused: bool = False
     ready: bool = True
+    moving: bool = False
     high_water: float = 120.0
     low_water: float = 60.0
 
@@ -25,7 +26,7 @@ class PlaybackBuffer:
 
     def reconcile(self, process: asyncio.subprocess.Process) -> bool:
         """Pause/resume all FFmpeg threads; return whether its state changed."""
-        if not self.ready or os.name != "posix" or process.returncode is not None:
+        if self.moving or not self.ready or os.name != "posix" or process.returncode is not None:
             return False
         should_pause = self.ahead_seconds >= self.high_water
         should_resume = self.ahead_seconds <= self.low_water

@@ -5566,6 +5566,60 @@
         }
       }
     },
+    "/api/v1/dashboard/hardware-transcoding/live": {
+      "get": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Gpu Activity",
+        "operationId": "gpu_activity_api_v1_dashboard_hardware_transcoding_live_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GpuSnapshot"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard/image-storage": {
       "get": {
         "tags": [
@@ -10290,6 +10344,46 @@
         "title": "AdminSetupRequest",
         "description": "Request schema for first-run admin setup."
       },
+      "Allocation": {
+        "properties": {
+          "job": {
+            "type": "string",
+            "title": "Job"
+          },
+          "stream": {
+            "type": "string",
+            "title": "Stream"
+          },
+          "device": {
+            "type": "string",
+            "title": "Device"
+          },
+          "speed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed"
+          },
+          "moving": {
+            "type": "boolean",
+            "title": "Moving"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job",
+          "stream",
+          "device",
+          "speed",
+          "moving"
+        ],
+        "title": "Allocation"
+      },
       "ArtworkOption": {
         "properties": {
           "role": {
@@ -10985,6 +11079,67 @@
           "crew"
         ]
       },
+      "Decision": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time"
+          },
+          "job": {
+            "type": "string",
+            "title": "Job"
+          },
+          "device": {
+            "type": "string",
+            "title": "Device"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "stream": {
+            "type": "string",
+            "title": "Stream"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "load": {
+            "type": "number",
+            "title": "Load"
+          },
+          "estimated_watts": {
+            "type": "number",
+            "title": "Estimated Watts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "time",
+          "job",
+          "device",
+          "previous",
+          "reason",
+          "stream",
+          "path",
+          "load",
+          "estimated_watts"
+        ],
+        "title": "Decision"
+      },
       "DeviceProfile": {
         "properties": {
           "Name": {
@@ -11353,6 +11508,116 @@
         ],
         "title": "FollowedPage"
       },
+      "GpuPolicy": {
+        "properties": {
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "balanced",
+              "performance",
+              "energy"
+            ],
+            "title": "Strategy",
+            "default": "balanced"
+          },
+          "order": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 128,
+            "title": "Order"
+          },
+          "devices": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/GpuRule"
+            },
+            "type": "object",
+            "maxProperties": 128,
+            "title": "Devices"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "GpuPolicy"
+      },
+      "GpuRule": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "priority": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": -10.0,
+            "title": "Priority",
+            "default": 0
+          },
+          "sessions": {
+            "type": "integer",
+            "maximum": 128.0,
+            "minimum": 0.0,
+            "title": "Sessions",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "GpuRule"
+      },
+      "GpuSnapshot": {
+        "properties": {
+          "readings": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Reading"
+            },
+            "type": "object",
+            "title": "Readings"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/Allocation"
+            },
+            "type": "array",
+            "title": "Jobs"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/Decision"
+            },
+            "type": "array",
+            "title": "History"
+          },
+          "verified": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Verified"
+          },
+          "quarantined": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Quarantined"
+          }
+        },
+        "type": "object",
+        "required": [
+          "readings",
+          "jobs",
+          "history",
+          "verified",
+          "quarantined"
+        ],
+        "title": "GpuSnapshot"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -11479,6 +11744,23 @@
             "type": "boolean",
             "title": "Available",
             "default": true
+          },
+          "physical_id": {
+            "type": "string",
+            "title": "Physical Id",
+            "default": ""
+          },
+          "integrated": {
+            "type": "boolean",
+            "title": "Integrated",
+            "default": false
+          },
+          "hdr_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hdr Paths"
           },
           "capabilities": {
             "items": {
@@ -14952,6 +15234,66 @@
         ],
         "title": "ReaderActivity"
       },
+      "Reading": {
+        "properties": {
+          "busy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Busy"
+          },
+          "free_mb": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Mb"
+          },
+          "watts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watts"
+          },
+          "sessions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sessions"
+          },
+          "sleeping": {
+            "type": "boolean",
+            "title": "Sleeping",
+            "default": false
+          },
+          "offline": {
+            "type": "boolean",
+            "title": "Offline",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "Reading"
+      },
       "RecommendationRowCreate": {
         "properties": {
           "library_id": {
@@ -15646,6 +15988,9 @@
             "type": "integer",
             "title": "Cleanup Grace Period Days"
           },
+          "gpu_policy": {
+            "$ref": "#/components/schemas/GpuPolicy"
+          },
           "hardware_transcoding_device": {
             "type": "string",
             "title": "Hardware Transcoding Device"
@@ -15731,6 +16076,16 @@
               }
             ],
             "title": "Cleanup Grace Period Days"
+          },
+          "gpu_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GpuPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "hardware_transcoding_device": {
             "anyOf": [

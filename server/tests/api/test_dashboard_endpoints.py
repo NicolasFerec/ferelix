@@ -575,6 +575,35 @@ class TestSettingsManagement:
         assert response.json()["scan_workers"] == 0
         assert 1 <= response.json()["automatic_scan_workers"] <= 8
 
+    async def test_gpu_policy_and_live_snapshot(self, client, admin_auth_headers, monkeypatch, tmp_path):
+        from app.services.transcoder import FFmpegTranscoder
+        from app.services.transcoding.hardware import HardwareAcceleration
+
+        monkeypatch.setattr(HardwareAcceleration, "detect", lambda self: None)
+        transcoder = FFmpegTranscoder(str(tmp_path))
+        monkeypatch.setattr("app.routers.v1.dashboard.get_transcoder", lambda: transcoder)
+        url = "/api/v1/dashboard/settings"
+        policy = {
+            "strategy": "energy",
+            "order": ["pci"],
+            "devices": {
+                "pci": {
+                    "enabled": True,
+                    "priority": 3,
+                    "sessions": 2,
+                }
+            },
+        }
+        response = await client.patch(url, headers=admin_auth_headers, json={"gpu_policy": policy})
+        assert response.status_code == 200
+        assert (await client.get(url, headers=admin_auth_headers)).json()["gpu_policy"] == policy
+        assert transcoder.scheduler.policy.devices["pci"].sessions == 2
+        policy["devices"]["pci"]["sessions"] = -1
+        assert (await client.patch(url, headers=admin_auth_headers, json={"gpu_policy": policy})).status_code == 422
+        live = "/api/v1/dashboard/hardware-transcoding/live"
+        assert (await client.get(live, headers=admin_auth_headers)).json()["jobs"] == []
+        assert (await client.get(live)).status_code in (401, 403)
+
     async def test_scan_worker_limits(self, client, admin_auth_headers, monkeypatch):
         from app.services.scan_workers import video_budget
 

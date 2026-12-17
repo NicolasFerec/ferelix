@@ -32,6 +32,12 @@ class HlsCommandOptions:
     start_time: float | None = None
     hls_segment_type: str = "mpegts"
     real_frame_rate: float | None = None
+    width: int | None = None
+    height: int | None = None
+    profile: str | None = None
+    depth: int | None = None
+    duration: float | None = None
+    audio_offset: float = 0
 
 
 class HlsCommandBuilder:
@@ -88,7 +94,8 @@ class HlsCommandBuilder:
         input_args = (
             list(pipeline.input_args) if pipeline else self._hardware_decode_args(active_device, hardware_decode)
         )
-        self._append_seek_and_input(cmd, options.input_path, options.start_time, input_args=input_args)
+        seek = (options.start_time or 0) + min(0, options.audio_offset)
+        self._append_seek_and_input(cmd, options.input_path, seek, input_args=input_args)
 
         cmd.extend(self._output_sanitizing_args())
         cmd.extend(["-c:v", encoder])
@@ -136,6 +143,8 @@ class HlsCommandBuilder:
             if vf_filters and encoder != "copy":
                 cmd.extend(["-vf", ",".join(vf_filters)])
 
+        if options.audio_offset > 0:
+            cmd.extend(["-af", f"atrim=start={(options.start_time or 0) + options.audio_offset:.6f}"])
         cmd.extend(["-copyts", "-start_at_zero", "-avoid_negative_ts", "disabled"])
         cmd.extend(
             self._hls_args(
@@ -244,9 +253,9 @@ class HlsCommandBuilder:
         self, options: HlsCommandOptions, encoder: str, hardware_decode: bool, pipeline: HdrPipeline | None = None
     ) -> list[str]:
         dimensions = self._dimensions(options)
+        filters: list[str] = [f"trim=start={options.start_time}"] if options.audio_offset < 0 else []
         if pipeline:
-            return [pipeline.video_filter(dimensions)]
-        filters: list[str] = []
+            return [*filters, pipeline.video_filter(dimensions)]
         if self._needs_tonemap(options) and options.source_color_transfer:
             filters.append(software_tonemap(options.source_color_transfer))
 
@@ -311,6 +320,8 @@ class HlsCommandBuilder:
         args: list[str] = []
         if active_device.type == "vaapi" and active_device.path:
             args.extend(["-vaapi_device", active_device.path])
+        if active_device.type == "qsv" and active_device.path:
+            args.extend(["-qsv_device", active_device.path])
         if not hardware_decode:
             return args
         backend = "cuda" if active_device.type == "nvidia" else active_device.type
@@ -371,6 +382,10 @@ class HlsCommandBuilder:
         if segment_type == "fmp4":
             args.extend(["-hls_fmp4_init_filename", "init.mp4"])
             args.extend(["-hls_segment_options", "movflags=+frag_discont"])
+        elif independent_segments:
+            # Keep the inner TS muxer from shifting the entire timeline by
+            # the encoder's B-frame delay. A replacement restarts TS counters.
+            args.extend(["-hls_segment_options", "avoid_negative_ts=disabled:mpegts_flags=+initial_discontinuity"])
         hls_flags = ["temp_file"]
         if independent_segments:
             hls_flags.append("independent_segments")

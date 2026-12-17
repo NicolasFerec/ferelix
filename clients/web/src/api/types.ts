@@ -1615,6 +1615,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/hardware-transcoding/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gpu Activity */
+        get: operations["gpu_activity_api_v1_dashboard_hardware_transcoding_live_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/image-storage": {
         parameters: {
             query?: never;
@@ -2535,6 +2552,19 @@ export interface components {
              */
             language: string;
         };
+        /** Allocation */
+        Allocation: {
+            /** Job */
+            job: string;
+            /** Stream */
+            stream: string;
+            /** Device */
+            device: string;
+            /** Speed */
+            speed: number | null;
+            /** Moving */
+            moving: boolean;
+        };
         /** ArtworkOption */
         ArtworkOption: {
             /**
@@ -2743,6 +2773,30 @@ export interface components {
         };
         /** @enum {string} */
         CreditGroup: "cast" | "crew";
+        /** Decision */
+        Decision: {
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
+            /** Job */
+            job: string;
+            /** Device */
+            device: string;
+            /** Previous */
+            previous: string | null;
+            /** Reason */
+            reason: string;
+            /** Stream */
+            stream: string;
+            /** Path */
+            path: string;
+            /** Load */
+            load: number;
+            /** Estimated Watts */
+            estimated_watts: number;
+        };
         /**
          * DeviceProfile
          * @description Complete device profile describing client capabilities.
@@ -2889,6 +2943,56 @@ export interface components {
             /** Has More */
             has_more: boolean;
         };
+        /** GpuPolicy */
+        GpuPolicy: {
+            /**
+             * Strategy
+             * @default balanced
+             * @enum {string}
+             */
+            strategy: "balanced" | "performance" | "energy";
+            /** Order */
+            order?: string[];
+            /** Devices */
+            devices?: {
+                [key: string]: components["schemas"]["GpuRule"];
+            };
+        };
+        /** GpuRule */
+        GpuRule: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Priority
+             * @default 0
+             */
+            priority: number;
+            /**
+             * Sessions
+             * @default 0
+             */
+            sessions: number;
+        };
+        /** GpuSnapshot */
+        GpuSnapshot: {
+            /** Readings */
+            readings: {
+                [key: string]: components["schemas"]["Reading"];
+            };
+            /** Jobs */
+            jobs: components["schemas"]["Allocation"][];
+            /** History */
+            history: components["schemas"]["Decision"][];
+            /** Verified */
+            verified: {
+                [key: string]: string[];
+            };
+            /** Quarantined */
+            quarantined: string[];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2953,6 +3057,18 @@ export interface components {
              * @default true
              */
             available: boolean;
+            /**
+             * Physical Id
+             * @default
+             */
+            physical_id: string;
+            /**
+             * Integrated
+             * @default false
+             */
+            integrated: boolean;
+            /** Hdr Paths */
+            hdr_paths?: string[];
             /** Capabilities */
             capabilities?: components["schemas"]["HardwareCodecCapability"][];
             /** Warnings */
@@ -4154,6 +4270,27 @@ export interface components {
             /** Series Title */
             series_title?: string | null;
         };
+        /** Reading */
+        Reading: {
+            /** Busy */
+            busy?: number | null;
+            /** Free Mb */
+            free_mb?: number | null;
+            /** Watts */
+            watts?: number | null;
+            /** Sessions */
+            sessions?: number | null;
+            /**
+             * Sleeping
+             * @default false
+             */
+            sleeping: boolean;
+            /**
+             * Offline
+             * @default false
+             */
+            offline: boolean;
+        };
         /**
          * RecommendationRowCreate
          * @description Schema for creating a recommendation row.
@@ -4405,6 +4542,7 @@ export interface components {
             cleanup_schedule_minute: number;
             /** Cleanup Grace Period Days */
             cleanup_grace_period_days: number;
+            gpu_policy?: components["schemas"]["GpuPolicy"];
             /** Hardware Transcoding Device */
             hardware_transcoding_device: string;
             /**
@@ -4433,6 +4571,7 @@ export interface components {
             cleanup_schedule_minute?: number | null;
             /** Cleanup Grace Period Days */
             cleanup_grace_period_days?: number | null;
+            gpu_policy?: components["schemas"]["GpuPolicy"] | null;
             /** Hardware Transcoding Device */
             hardware_transcoding_device?: string | null;
             /** Watched Threshold Percent */
@@ -7664,6 +7803,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HardwareAccelerationStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    gpu_activity_api_v1_dashboard_hardware_transcoding_live_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GpuSnapshot"];
                 };
             };
             /** @description Validation Error */

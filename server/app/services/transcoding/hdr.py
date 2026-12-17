@@ -120,7 +120,7 @@ def hdr_candidates(backend: str, transfer: str, path: str | None, index: int | N
             1,
         )
     elif backend == "qsv":
-        decode = ("-hwaccel", "qsv", "-hwaccel_output_format", "qsv")
+        decode = (("-qsv_device", path) if path else ()) + ("-hwaccel", "qsv", "-hwaccel_output_format", "qsv")
         if transfer == "smpte2084":
             yield HdrPipeline(
                 "qsv-vaapi",
