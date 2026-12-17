@@ -137,7 +137,8 @@ fun DetailActions(
     ) {
         if (start != null) {
             CatalogueButton(
-                if (pos > 0) tr(R.string.continue_play) + "  " + clock(pos) else tr(R.string.play),
+                tr(item.playLabel(pos > 0)) +
+                    if (pos > 0 && !item.isContainer) "  " + clock(pos) else "",
                 if (initial) Modifier.initialFocus() else Modifier,
                 Glyph.Play,
                 primary = true,
@@ -148,7 +149,7 @@ fun DetailActions(
                 CatalogueButton(tr(R.string.restart), icon = Glyph.Restart, iconOnly = true) {
                     start(0)
                 }
-        } else if (item.str("kind") != "collection") Text(tr(R.string.unavailable), color = Muted)
+        } else if (!item.isContainer) Text(tr(R.string.unavailable), color = Muted)
         item.obj("trailer")?.let { clip ->
             CatalogueButton(tr(R.string.trailer), icon = Glyph.Trailer, iconOnly = true) {
                 val file = clip.int("media_file_id")

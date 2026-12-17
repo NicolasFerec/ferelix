@@ -108,4 +108,9 @@
     <string name="next_page">Page suivante</string>
     <string name="previous_page">Page précédente</string>
     <string name="direct_episodes">Autres épisodes</string>
+    <string name="playback_options">Options de lecture</string>
+    <string name="continue_next">Continuer</string>
+    <string name="all_seen">Tous les titres ont été vus</string>
+    <string name="unknown_order">Ordre de lecture non confirmé. Choisissez un titre ci-dessous.</string>
+    <string name="upcoming">Pas encore disponible</string>
 </resources>

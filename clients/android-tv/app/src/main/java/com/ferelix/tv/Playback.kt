@@ -75,6 +75,7 @@ class Playback(
     private var generation = 0
     var jobId by mutableStateOf<String?>(null)
         private set
+
     private var offset = 0L
     private var stage = 0
     private var epoch = 0
@@ -196,7 +197,8 @@ class Playback(
                 if (status in listOf("failed", "stopping", "cancelled"))
                     throw IOException("HLS $status")
                 if (status == "running" || status == "completed") {
-                    if (api.http.newCall(head).execute().use { it.isSuccessful }) return@withContext
+                    if (api.startup.newCall(head).execute().use { it.isSuccessful })
+                        return@withContext
                 }
                 delay(600)
             }

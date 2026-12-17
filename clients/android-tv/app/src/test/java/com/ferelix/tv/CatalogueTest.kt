@@ -45,4 +45,43 @@ class CatalogueTest {
         )
         assertNull(json("kind" to "season", "id" to 32).watchlistPath(false))
     }
+
+    @Test
+    fun seasonBrowsingKeepsTheResumeFileAndPosition() {
+        val series = json("id" to 100, "kind" to "series", "episode_layout" to "seasons")
+        val seasons = listOf(0, 1, 2).map { json("id" to 10 + it, "season_number" to it) }
+        val episode =
+            json(
+                "id" to 23,
+                "title" to "Pilot",
+                "parent_id" to 12,
+                "season_number" to 2,
+                "episode_number" to 1,
+                "playable_file_id" to 78,
+            )
+        val next = json("status" to "ready", "item" to episode, "position_seconds" to 15.75)
+        assertEquals(11, series.seasonFor(seasons, null, null))
+        assertEquals(12, series.seasonFor(seasons, null, episode))
+        assertEquals(11, series.seasonFor(seasons, 11, episode))
+        assertEquals(DetailPlayback(episode, 78, 15750), series.playbackTarget(next))
+        assertEquals("S2 · E1 · Pilot", series.playbackTarget(next)!!.item.episodeTitle())
+    }
+
+    @Test
+    fun collectionPlaysTheChosenMovieOnlyWhenReady() {
+        val collection = json("kind" to "collection", "watched_member_count" to 1)
+        val movie = json("id" to 9, "kind" to "movie", "title" to "Movie", "playable_file_id" to 20)
+        val next = json("status" to "ready", "item" to movie)
+        assertEquals(DetailPlayback(movie, 20, 0), collection.playbackTarget(next))
+        assertEquals("Movie", movie.episodeTitle())
+        assertEquals(R.string.continue_next, collection.playLabel(false))
+        assertEquals(R.string.continue_play, collection.playLabel(true))
+        for (status in listOf("complete", "upcoming", "missing", "unknown_order")) {
+            assertNull(
+                collection.playbackTarget(
+                    json("status" to status, "item" to movie, "media_file_id" to 20)
+                )
+            )
+        }
+    }
 }

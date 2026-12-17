@@ -1,0 +1,193 @@
+package com.ferelix.tv
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import kotlinx.coroutines.CancellationException
+
+val Obj.isContainer
+    get() = str("kind") in setOf("series", "season", "collection")
+
+// Browsing a season must never change what the main play button starts.
+data class DetailPlayback(val item: Obj, val fileId: Int, val positionMs: Long)
+
+fun Obj.playbackTarget(continuation: Obj?, isFile: Boolean = false): DetailPlayback? {
+    if (isContainer) {
+        if (continuation?.str("status") != "ready") return null
+        val target = continuation.obj("item") ?: return null
+        val file =
+            target.int("playable_file_id") ?: continuation.int("media_file_id") ?: return null
+        if (target.int("id") == null) return null
+        return DetailPlayback(target, file, (continuation.num("position_seconds") * 1000).toLong())
+    }
+    val file = if (isFile) int("id") else int("playable_file_id")
+    val view = if (isFile) obj("user_view") else this
+    val position =
+        view?.takeIf { it.str("resume_active") == "true" }?.num("position_seconds") ?: 0.0
+    return DetailPlayback(this, file ?: return null, (position * 1000).toLong())
+}
+
+fun Obj.playLabel(resume: Boolean) =
+    when {
+        resume -> R.string.continue_play
+        num("watched_episode_count") > 0 || num("watched_member_count") > 0 ->
+            R.string.continue_next
+        else -> R.string.play
+    }
+
+fun Obj.seasonFor(seasons: List<Obj>, selected: Int?, episode: Obj?): Int? {
+    if (str("kind") != "series" || str("episode_layout") == "direct") return int("id")
+    for (candidate in listOfNotNull(selected, episode?.int("parent_id"))) {
+        if (
+            (candidate == int("id") && str("episode_layout") == "mixed") ||
+                seasons.any { it.int("id") == candidate }
+        )
+            return candidate
+    }
+    val number = episode?.int("season_number")
+    return seasons.firstOrNull { number != null && it.int("season_number") == number }?.int("id")
+        ?: seasons.firstOrNull { it.num("season_number") > 0 }?.int("id")
+        ?: seasons.firstOrNull()?.int("id")
+}
+
+@Composable
+fun ContainerOptions(
+    continuation: Obj?,
+    playback: DetailPlayback?,
+    file: Obj?,
+    audio: Int,
+    sub: Int,
+    pickAudio: (Int) -> Unit,
+    pickSub: (Int) -> Unit,
+    tabs: FocusRequester?,
+    open: (Obj) -> Unit,
+) {
+    val title = playback?.item ?: continuation?.obj("item")
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Text(
+            tr(R.string.playback_options) +
+                if (playback != null && playback.positionMs > 0)
+                    "   ·   " + tr(R.string.continue_play) + " " + clock(playback.positionMs)
+                else "",
+            color = Muted,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        if (title != null) {
+            var focused by remember { mutableStateOf(false) }
+            val link =
+                if (title.int("id") != null && title.str("remote") != "true")
+                    Modifier.onFocusChanged { focused = it.isFocused }.clickable { open(title) }
+                else Modifier
+            Text(
+                title.episodeTitle(),
+                link,
+                fontSize = 16.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = if (focused) Highlight else androidx.compose.ui.graphics.Color.White,
+                textDecoration =
+                    if (focused) androidx.compose.ui.text.style.TextDecoration.Underline else null,
+            )
+        }
+        if (file != null) TrackButtons(file, audio, sub, pickAudio, pickSub, nextFocus = tabs)
+        else
+            Text(
+                tr(
+                    when (continuation?.str("status")) {
+                        "complete" -> R.string.all_seen
+                        "unknown_order" -> R.string.unknown_order
+                        "upcoming" -> R.string.upcoming
+                        else -> R.string.unavailable
+                    }
+                ),
+                color = Muted,
+                fontSize = 14.sp,
+            )
+    }
+}
+
+@Composable
+fun ContainerGrid(
+    api: Api,
+    parent: Int,
+    collection: Boolean,
+    revision: Int,
+    tabs: FocusRequester?,
+    initial: Boolean,
+    open: (Obj) -> Unit,
+) {
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    var selected by rememberSaveable { mutableStateOf<Int?>(null) }
+    var retry by remember { mutableIntStateOf(0) }
+    var failed by remember { mutableStateOf(false) }
+    var cards by remember { mutableStateOf<List<Obj>?>(null) }
+    var pageChanged by remember { mutableStateOf(false) }
+    LaunchedEffect(parent, page, revision, retry) {
+        failed = false
+        val filter = if (collection) "collection_id=$parent" else "parent_id=$parent&kind=episode"
+        try {
+            val rows = api.rows("items?$filter&skip=${page*48}&limit=49")
+            if (rows.isEmpty() && page > 0) page-- else cards = rows
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+    if (failed) {
+        CatalogueButton(tr(R.string.retry), Modifier.padding(start = 34.dp)) { retry++ }
+        return
+    }
+    val rows = cards
+    if (rows == null) {
+        LinearProgressIndicator(Modifier.padding(horizontal = 34.dp))
+        return
+    }
+    if (rows.isEmpty()) {
+        Text(tr(R.string.empty), Modifier.padding(start = 34.dp), color = Muted)
+        return
+    }
+    val columns = if (collection) 6 else 4
+    val focusId =
+        selected?.takeIf { id -> rows.take(48).any { it.int("id") == id } }
+            ?: rows.first().int("id")
+    Column(Modifier.padding(horizontal = 29.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.take(48).chunked(columns).forEachIndexed { index, row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                row.forEach { card ->
+                    key(card.int("id")) {
+                        var mod = Modifier.weight(1f)
+                        if (index == 0 && tabs != null) mod = mod.focusProperties { up = tabs }
+                        if ((initial || pageChanged) && card.int("id") == focusId)
+                            mod = mod.initialFocus(page)
+                        Poster(api, card, mod) {
+                            selected = it.int("id")
+                            open(it)
+                        }
+                    }
+                }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        fun change(delta: Int) {
+            selected = null
+            cards = null
+            pageChanged = true
+            page += delta
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (page > 0) CatalogueButton(tr(R.string.previous_page)) { change(-1) }
+            if (rows.size > 48) CatalogueButton(tr(R.string.next_page)) { change(1) }
+        }
+    }
+}

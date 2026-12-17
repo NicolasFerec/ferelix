@@ -228,20 +228,31 @@ fun DetailHeading(d: Obj, file: Obj?, isFile: Boolean, rate: (Int) -> Unit) {
 }
 
 @Composable
-fun Synopsis(text: String) {
+fun Synopsis(text: String, compact: Boolean = false) {
     var expanded by remember { mutableStateOf(false) }
     var long by remember(text) { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
+    val toggle =
+        if (compact && long)
+            Modifier.onFocusChanged { focused = it.isFocused }
+                .clickable(
+                    onClickLabel = tr(if (expanded) R.string.show_less else R.string.show_more)
+                ) {
+                    expanded = !expanded
+                }
+        else Modifier
     Column {
         Text(
             text,
-            color = Color(0xffd7dce5),
+            modifier = toggle,
+            color = if (focused) Highlight else Color(0xffd7dce5),
             fontSize = 14.sp,
             lineHeight = 20.sp,
-            maxLines = if (expanded) Int.MAX_VALUE else 3,
+            maxLines = if (expanded) Int.MAX_VALUE else if (compact) 2 else 3,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (!expanded) long = it.hasVisualOverflow },
         )
-        if (long)
+        if (long && !compact)
             CatalogueButton(
                 tr(if (expanded) R.string.show_less else R.string.show_more),
                 tab = true,
@@ -296,7 +307,7 @@ fun TrackField(label: String, modifier: Modifier = Modifier, open: (() -> Unit)?
     Row(
         modifier
             .fillMaxWidth()
-            .height(32.dp)
+            .heightIn(min = 32.dp)
             .clip(Corners)
             .background(if (focused) Panel else Night.copy(.78f))
             .border(
@@ -306,14 +317,15 @@ fun TrackField(label: String, modifier: Modifier = Modifier, open: (() -> Unit)?
             )
             .onFocusChanged { focused = it.isFocused }
             .then(if (open != null) Modifier.clickable(onClick = open) else Modifier)
-            .padding(horizontal = 11.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             label,
             Modifier.weight(1f),
             fontSize = 13.sp,
-            maxLines = 1,
+            lineHeight = 16.sp,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         if (open != null) Symbol(Glyph.Down, Muted, 16.dp)

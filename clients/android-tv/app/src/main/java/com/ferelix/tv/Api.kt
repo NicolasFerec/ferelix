@@ -86,6 +86,11 @@ class HttpFailure(val status: Int) : IOException("HTTP $status")
 internal fun OkHttpClient.forPlayback(): OkHttpClient =
     newBuilder().callTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS).build()
 
+// Cold hardware probing can exceed OkHttp's 10s idle timeout. HLS playlist readiness
+// may itself wait 15s on the server. Keep the overall request deadline bounded.
+internal fun OkHttpClient.forStreamStartup(): OkHttpClient =
+    newBuilder().readTimeout(40, java.util.concurrent.TimeUnit.SECONDS).build()
+
 class Api(val context: Context, val server: String) {
     val http =
         OkHttpClient.Builder()
@@ -93,6 +98,7 @@ class Api(val context: Context, val server: String) {
             .followRedirects(false)
             .followSslRedirects(false)
             .build()
+    internal val startup = http.forStreamStartup()
     private val lock = Mutex()
     @Volatile private var access = ""
     private var refresh = ""
@@ -140,9 +146,10 @@ class Api(val context: Context, val server: String) {
     suspend fun logout(): Boolean = lock.withLock {
         if (closed) return@withLock true
         // Keep refresh rotation and revocation serialized. A retry must send the new token.
-        suspend fun revoke() = withContext(Dispatchers.IO) {
-            request("auth/logout", "POST", json("refresh_token" to refresh), access)
-        }
+        suspend fun revoke() =
+            withContext(Dispatchers.IO) {
+                request("auth/logout", "POST", json("refresh_token" to refresh), access)
+            }
         try {
             if (access.isEmpty()) rotate()
             try {
@@ -170,7 +177,10 @@ class Api(val context: Context, val server: String) {
                 .url("$server/api/v1/$path")
                 .method(method, body?.toString()?.toRequestBody("application/json".toMediaType()))
         if (token.isNotEmpty()) req.header("Authorization", "Bearer $token")
-        http.newCall(req.build()).execute().use {
+        val client =
+            if (path.startsWith("start-stream/") || path.startsWith("playback-info/")) startup
+            else http
+        client.newCall(req.build()).execute().use {
             if (!it.isSuccessful) throw HttpFailure(it.code)
             return Json.parseToJsonElement(it.body?.string().orEmpty().ifBlank { "null" })
         }

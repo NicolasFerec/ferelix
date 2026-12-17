@@ -42,7 +42,7 @@ fun Poster(api: Api, item: Obj, modifier: Modifier = Modifier, open: (Obj) -> Un
     ) {
         Box(
             Modifier.fillMaxWidth()
-                .aspectRatio(if (episode) 1.65f else .68f)
+                .aspectRatio(if (episode) 16f / 9 else .68f)
                 .clip(Corners)
                 .background(Panel)
         ) {
@@ -292,13 +292,11 @@ fun Detail(
 ) {
     var item by remember { mutableStateOf<Obj?>(null) }
     var file by remember { mutableStateOf<Obj?>(null) }
-    var children by remember { mutableStateOf(listOf<Obj>()) }
     var continuation by remember { mutableStateOf<Obj?>(null) }
     var error by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
     var audio by rememberSaveable { mutableIntStateOf(-2) }
     var sub by rememberSaveable { mutableIntStateOf(-2) }
-    var pages by rememberSaveable { mutableIntStateOf(1) }
     var season by rememberSaveable { mutableStateOf<Int?>(null) }
     var seasons by remember { mutableStateOf(listOf<Obj>()) }
     var seasonLimit by rememberSaveable { mutableIntStateOf(48) }
@@ -306,34 +304,44 @@ fun Detail(
     var childSelected by rememberSaveable { mutableStateOf(false) }
     val state = rememberScrollState()
     val tabsFocus = remember { FocusRequester() }
-    LaunchedEffect(retry, pages, season, seasonLimit) {
+    var optionsFile by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(retry, seasonLimit) {
         error = false
         try {
             val detail = api.get(if (isFile) "media/$id" else "items/$id")
             val type = detail.str("kind")
-            if (type in listOf("series", "season", "collection")) {
-                continuation = api.get("items/$id/continuation")
-                if (type == "series" && detail.str("episode_layout") != "direct") {
-                    seasons = api.detailRows("parent_id=$id&kind=season", seasonLimit)
-                }
-                val preferred = season ?: continuation?.obj("item")?.int("parent_id")
-                val parent =
-                    if (preferred == id && detail.str("episode_layout") == "mixed") id
-                    else
-                        seasons.find { it.int("id") == preferred }?.int("id")
-                            ?: seasons.firstOrNull()?.int("id")
-                            ?: id
-                val path =
-                    if (type == "collection") "collection_id=$id"
-                    else "parent_id=$parent&kind=episode"
-                children = api.detailRows(path, pages * 48)
+            val next =
+                if (detail.isContainer) api.get("items/$id/continuation?mode=continue") else null
+            val choice = detail.playbackTarget(next, isFile)
+            val media = if (isFile) detail else choice?.let { api.get("media/${it.fileId}") }
+            if (type == "series" && detail.str("episode_layout") != "direct") {
+                val loaded = api.detailRows("parent_id=$id&kind=season", seasonLimit)
+                val preferred = season ?: next?.obj("item")?.int("parent_id")
+                val extra =
+                    if (
+                        preferred != null &&
+                            preferred != id &&
+                            loaded.none { it.int("id") == preferred }
+                    ) {
+                        try {
+                            api.get("items/$preferred").takeIf {
+                                it.str("kind") == "season" && it.int("parent_id") == id
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    } else null
+                seasons = loaded + listOfNotNull(extra)
             }
-            file =
-                if (isFile) detail
-                else
-                    (continuation?.int("media_file_id") ?: detail.int("playable_file_id"))?.let {
-                        api.get("media/$it")
-                    }
+            if (optionsFile != choice?.fileId) {
+                audio = -2
+                sub = -2
+                optionsFile = choice?.fileId
+            }
+            file = media
+            continuation = next
             item = detail
         } catch (e: CancellationException) {
             throw e
@@ -347,12 +355,10 @@ fun Detail(
     }
     val d = item ?: return Busy()
     val f = file
-    val viewing = if (isFile) d.obj("user_view") else d
-    val resumeAt =
-        continuation?.num("position_seconds")
-            ?: viewing?.takeIf { it.str("resume_active") == "true" }?.num("position_seconds")
-            ?: 0.0
-    val pos = (resumeAt * 1000).toLong()
+    val playback = d.playbackTarget(continuation, isFile)
+    val pos = playback?.positionMs ?: 0L
+    val container = d.isContainer
+    val isCollection = d.str("kind") == "collection"
     val collection = d.list("collections").firstOrNull()
     LaunchedEffect(collection) {
         if (collection != null && d.str("kind") == "movie") {
@@ -395,21 +401,13 @@ fun Detail(
             }
         }
     }
-    val target = continuation?.obj("item")
-    val selectedSeason =
-        season
-            ?: target?.int("parent_id")?.takeIf { parent ->
-                seasons.any { it.int("id") == parent } ||
-                    (parent == id && d.str("episode_layout") == "mixed")
-            }
-            ?: seasons.firstOrNull()?.int("id")
-    val start: ((Long) -> Unit)? =
-        if (f == null) null
-        else
-            { at ->
-                childSelected = false
-                play(if (isFile) 0 else target?.int("id") ?: id, f.int("id")!!, at, audio, sub)
-            }
+    val selectedSeason = d.seasonFor(seasons, season, continuation?.obj("item"))
+    val start: ((Long) -> Unit)? = playback?.let { choice ->
+        { at ->
+            childSelected = false
+            play(if (isFile) 0 else choice.item.int("id")!!, choice.fileId, at, audio, sub)
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         AsyncImage(
             api.image(d.str("backdrop_url")),
@@ -428,26 +426,27 @@ fun Detail(
             androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides DetailScroll
         ) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(state).padding(top = 5.dp, bottom = 32.dp),
+                Modifier.fillMaxSize()
+                    .verticalScroll(state)
+                    .padding(top = if (container) 17.dp else 5.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                Box(Modifier.padding(start = 24.dp)) {
-                    CatalogueButton(
-                        tr(R.string.back),
-                        if (f == null && children.isEmpty() && seasons.isEmpty())
-                            Modifier.initialFocus()
-                        else Modifier,
-                        icon = Glyph.Arrow,
-                        tab = true,
-                        onClick = back,
-                    )
-                }
+                if (!container || f == null)
+                    Box(Modifier.padding(start = 24.dp)) {
+                        CatalogueButton(
+                            tr(R.string.back),
+                            if (f == null && !childSelected) Modifier.initialFocus() else Modifier,
+                            icon = Glyph.Arrow,
+                            tab = true,
+                            onClick = back,
+                        )
+                    }
                 Row(
                     Modifier.padding(horizontal = 34.dp),
-                    horizontalArrangement = Arrangement.spacedBy(28.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (container) 18.dp else 28.dp),
                 ) {
                     Box(
-                        Modifier.width(186.dp)
+                        Modifier.width(if (container) 134.dp else 186.dp)
                             .aspectRatio(if (d.str("kind") == "episode") 16f / 9 else 2f / 3)
                             .clip(Corners)
                             .background(Panel)
@@ -479,7 +478,7 @@ fun Detail(
                     }
                     Column(
                         Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (container) 6.dp else 9.dp),
                     ) {
                         DetailHeading(d, f, isFile, ::rate)
                         DetailActions(
@@ -493,116 +492,115 @@ fun Detail(
                         ) {
                             retry++
                         }
-                        if (d.str("tagline").isNotBlank())
+                        if (!container && d.str("tagline").isNotBlank())
                             Text(
                                 d.str("tagline"),
                                 fontSize = 15.sp,
                                 fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                                 color = Color(0xffd1d5db),
                             )
-                        if (d.str("overview").isNotBlank()) Synopsis(d.str("overview"))
+                        if (d.str("overview").isNotBlank()) Synopsis(d.str("overview"), container)
                     }
-                }
-                Column(
-                    Modifier.padding(start = 248.dp, end = 34.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (target != null && target.int("id") != id)
-                        CatalogueButton(target.episodeTitle(), tab = true) { open(target) }
-                    if (f != null)
-                        TrackButtons(
-                            f,
-                            audio,
-                            sub,
-                            { audio = it },
-                            { sub = it },
-                            nextFocus = if (seasons.isNotEmpty()) tabsFocus else null,
-                        )
-                    d.int("series_id")
-                        ?.takeIf { it != id }
-                        ?.let { series ->
-                            CatalogueButton(tr(R.string.series_link), tab = true) {
-                                open(json("item_id" to series))
-                            }
+                    if (container)
+                        Box(Modifier.weight(1.05f)) {
+                            ContainerOptions(
+                                continuation,
+                                playback,
+                                f,
+                                audio,
+                                sub,
+                                { audio = it },
+                                { sub = it },
+                                tabsFocus.takeIf { seasons.isNotEmpty() },
+                                open,
+                            )
                         }
                 }
-                if (seasons.isNotEmpty())
-                    Column {
+                if (!container)
+                    Column(
+                        Modifier.padding(start = 248.dp, end = 34.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (f != null) TrackButtons(f, audio, sub, { audio = it }, { sub = it })
+                        d.int("series_id")
+                            ?.takeIf { it != id }
+                            ?.let { series ->
+                                CatalogueButton(tr(R.string.series_link), tab = true) {
+                                    open(json("item_id" to series))
+                                }
+                            }
+                    }
+                if (container)
+                    Row(
+                        Modifier.padding(horizontal = 34.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
                         Text(
-                            tr(R.string.episode),
-                            Modifier.padding(start = 34.dp),
+                            tr(if (isCollection) R.string.collection_titles else R.string.episode),
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp,
                         )
-                        LazyRow(
-                            Modifier.padding(top = 10.dp)
-                                .focusRequester(tabsFocus)
-                                .focusRestorer()
-                                .focusGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            contentPadding = PaddingValues(horizontal = 34.dp),
-                        ) {
-                            val tabs =
-                                seasons.map { it.int("id")!! to it.title } +
-                                    if (d.str("episode_layout") == "mixed")
-                                        listOf(
-                                            id to api.context.getString(R.string.direct_episodes)
-                                        )
-                                    else emptyList()
-                            items(tabs) { (value, label) ->
-                                CatalogueButton(
-                                    label,
-                                    if (f == null && !childSelected && selectedSeason == value)
-                                        Modifier.initialFocus()
-                                    else Modifier,
-                                    tab = true,
-                                    active = selectedSeason == value,
-                                ) {
-                                    if (selectedSeason != value) {
-                                        season = value
-                                        pages = 1
-                                        children = emptyList()
-                                        childSelected = false
+                        if (seasons.isNotEmpty())
+                            LazyRow(
+                                Modifier.weight(1f)
+                                    .focusRequester(tabsFocus)
+                                    .focusRestorer()
+                                    .focusGroup(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                val tabs =
+                                    seasons.map { it.int("id")!! to it.title } +
+                                        if (d.str("episode_layout") == "mixed")
+                                            listOf(
+                                                id to
+                                                    api.context.getString(R.string.direct_episodes)
+                                            )
+                                        else emptyList()
+                                items(tabs) { (value, label) ->
+                                    CatalogueButton(
+                                        label,
+                                        Modifier,
+                                        tab = true,
+                                        active = selectedSeason == value,
+                                    ) {
+                                        if (selectedSeason != value) {
+                                            season = value
+                                            childSelected = false
+                                        }
                                     }
                                 }
+                                if (seasons.size >= seasonLimit)
+                                    item {
+                                        CatalogueButton(tr(R.string.more)) { seasonLimit += 48 }
+                                    }
                             }
-                            if (seasons.size == seasonLimit)
-                                item { CatalogueButton(tr(R.string.more)) { seasonLimit += 48 } }
-                        }
                     }
-                if (children.isNotEmpty())
+                if (container && selectedSeason != null)
                     key(selectedSeason) {
-                        Column(
-                            Modifier.focusProperties { if (seasons.isNotEmpty()) up = tabsFocus }
-                                .focusGroup()
+                        ContainerGrid(
+                            api,
+                            selectedSeason,
+                            isCollection,
+                            retry,
+                            tabsFocus.takeIf { seasons.isNotEmpty() },
+                            childSelected,
                         ) {
-                            val name =
-                                tr(
-                                    if (d.str("kind") == "collection") R.string.collection_titles
-                                    else R.string.episode
-                                )
-                            Shelf(
-                                api,
-                                if (seasons.isEmpty()) name else "",
-                                children,
-                                f == null && seasons.isEmpty(),
-                                childSelected || f == null,
-                            ) {
-                                childSelected = true
-                                open(it)
-                            }
-                        }
-                    }
-                if (children.size == pages * 48)
-                    Column {
-                        CatalogueButton(tr(R.string.more), Modifier.padding(start = 32.dp)) {
-                            pages++
+                            childSelected = true
+                            open(it)
                         }
                     }
                 if (cast.isNotEmpty()) CastRow(api, cast)
                 if (related.isNotEmpty() && collection != null)
                     Column {
-                        Shelf(api, collection.title, related, restore = childSelected) {
+                        CatalogueButton(
+                            collection.title,
+                            Modifier.padding(start = 22.dp),
+                            tab = true,
+                        ) {
+                            open(json("item_id" to collection.int("id")))
+                        }
+                        Shelf(api, "", related, restore = childSelected) {
                             childSelected = true
                             open(it)
                         }
@@ -637,7 +635,10 @@ fun TrackButtons(
             val choices = if (isAudio) ids else listOf(-1 to tr(R.string.off)) + ids
             val selected =
                 when (val value = if (isAudio) audio else sub) {
-                    -2 -> file.int("default_${kind}_stream_index") ?: choices.first().first
+                    -2 ->
+                        file.int("default_${kind}_stream_index")
+                            ?: (if (isAudio) file.track("audio")?.index else null)
+                            ?: choices.first().first
                     else -> value
                 }
             val label =
