@@ -43,7 +43,6 @@ beforeEach(() => {
     vi.mocked(metadata.get).mockResolvedValue(item as never);
     vi.mocked(metadata.providers).mockResolvedValue({
         tmdb_configured: true,
-        anidb_configured: false,
         metadata_dir: "/metadata",
     });
 });
@@ -297,16 +296,6 @@ it.each([{ numberingLocks: [] }, { numberingLocks: ["season_number", "episode_nu
     },
 );
 
-it("defaults to AniDB for an anime library with both providers", async () => {
-    vi.mocked(metadata.get).mockResolvedValue({ ...item, anime_profile: true, provider_ids: {} } as never);
-    vi.mocked(metadata.providers).mockResolvedValue({
-        tmdb_configured: true,
-        anidb_configured: true,
-        metadata_dir: "/metadata",
-    });
-    const view = await open(true);
-    expect((view.get("select").element as HTMLSelectElement).value).toBe("anidb");
-});
 
 it("ranks matching years and original titles without dropping alternatives", async () => {
     vi.mocked(metadata.get).mockResolvedValue({ ...item, provider_data: { discovery: { year: 2020 } } } as never);
@@ -358,11 +347,10 @@ it("adds existing and new collections and locks the memberships on save", async 
     );
 });
 
-it("matches collections through TMDB even for anime libraries", async () => {
-    vi.mocked(metadata.get).mockResolvedValue({ ...item, kind: "collection", anime_profile: true } as never);
+it("matches collections through TMDB", async () => {
+    vi.mocked(metadata.get).mockResolvedValue({ ...item, kind: "collection" } as never);
     vi.mocked(metadata.providers).mockResolvedValue({
         tmdb_configured: true,
-        anidb_configured: true,
         metadata_dir: "/metadata",
     });
     vi.mocked(metadata.search).mockResolvedValue([{ provider: "tmdb", provider_id: "2344", title: "Matrix" }] as never);
@@ -381,11 +369,10 @@ it("matches collections through TMDB even for anime libraries", async () => {
     expect(view.emitted("saved")).toHaveLength(1);
 });
 
-it("requires TMDB for collection search when only AniDB is available", async () => {
+it("requires TMDB for collection search when TMDB is unavailable", async () => {
     vi.mocked(metadata.get).mockResolvedValue({ ...item, kind: "collection", provider_ids: {} } as never);
     vi.mocked(metadata.providers).mockResolvedValue({
         tmdb_configured: false,
-        anidb_configured: true,
         metadata_dir: "/metadata",
     });
     const view = await open(true);

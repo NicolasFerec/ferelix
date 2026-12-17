@@ -293,3 +293,20 @@ async def test_progress_bursts_are_coalesced_without_losing_the_last_value():
     await transcoder._monitor_progress("job", process, 100)
     assert transcoder._update_job_progress.await_count == 2
     assert transcoder._update_job_progress.call_args.args == ("job", {"transcoded_duration": 99})
+
+
+async def test_pressure_cleanup_respects_viewer_lease(job, db_session, monkeypatch, tmp_path):
+    transcoder = object.__new__(FFmpegTranscoder)
+    transcoder.temp_dir = tmp_path
+    monkeypatch.setattr("app.services.transcoder.resource_pressure", lambda _: "system memory")
+    remove = MagicMock()
+    monkeypatch.setattr("app.services.transcoder.remove_output_path", remove)
+    job.last_accessed_at = datetime.now(UTC)
+    await db_session.commit()
+    assert await transcoder.cleanup_if_needed() == 0
+    remove.assert_not_called()
+    job.last_accessed_at = datetime.now(UTC) - timedelta(minutes=11)
+    await db_session.commit()
+    transcoder._next_pressure_cleanup = 0
+    assert await transcoder.cleanup_if_needed() == 1
+    remove.assert_called_once_with("/job")

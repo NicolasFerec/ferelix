@@ -8,10 +8,12 @@ from unittest.mock import patch
 
 import pytest
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.models import Base, Library, MediaFile
-from app.services import scanner
+from app.models import Base, Library, MediaFile, Settings
+from app.models.library import LibraryFolder
+from app.services import library_watch, scanner
 
 
 @pytest.fixture
@@ -118,3 +120,164 @@ def test_pending_scan_requests_reuse_the_scheduled_job() -> None:
     first = scanner.schedule_library_scan(scheduler, 123, "test")
     assert scanner.schedule_library_scan(scheduler, 123, "test") == first
     assert len(scheduler.get_jobs()) == 1
+
+
+async def test_live_library_changes(scan_database, tmp_path, monkeypatch):
+    root = tmp_path / "movies"
+    root.mkdir()
+    sibling = root / "untouched.mkv"
+    sibling.write_bytes(b"untouched")
+    async with scan_database() as session:
+        library = Library(name="Movies", path=str(root))
+        session.add(library)
+        await session.commit()
+    monkeypatch.setattr(library_watch, "async_session_maker", scan_database)
+    monkeypatch.setattr(library_watch, "_SETTLE_SECONDS", 0.3)
+    probes = []
+
+    def extract(path):
+        probes.append(path)
+        return {"duration": 120, "codec": "h264"}
+
+    monkeypatch.setattr(scanner, "extract_video_metadata", extract)
+    started = asyncio.Event()
+    stopped = asyncio.Event()
+    events = library_watch._events
+
+    async def observe(path):
+        try:
+            async for changes in events(path):
+                started.set()
+                yield changes
+        finally:
+            stopped.set()
+
+    monkeypatch.setattr(library_watch, "_events", observe)
+
+    async def wait_for(path, size, deleted=False):
+        async with asyncio.timeout(6):
+            while True:
+                async with scan_database() as session:
+                    row = await session.scalar(select(MediaFile).where(MediaFile.file_path == str(path)))
+                    if row and row.file_size == size and (row.deleted_at is not None) == deleted:
+                        return row.id
+                await asyncio.sleep(0.05)
+
+    task = asyncio.create_task(library_watch.monitor_libraries())
+    try:
+        await asyncio.wait_for(started.wait(), 5)
+        folder = tmp_path / "incoming"
+        folder.mkdir()
+        (folder / "test.mkv").write_bytes(b"abc")
+        movie = root / "incoming" / "test.mkv"
+        async with scanner.scan_root(root):
+            folder.rename(movie.parent)
+            await asyncio.sleep(0.15)
+            movie.write_bytes(b"abcdef")
+            await asyncio.sleep(0.8)
+            assert not probes
+        original = await wait_for(movie, 6)
+        assert probes == [movie]
+        renamed = movie.rename(movie.with_name("new.mkv"))
+        assert await wait_for(renamed, 6) == original
+        renamed.write_bytes(b"longer file")
+        assert await wait_for(renamed, 11) == original
+        renamed.parent.rename(folder)
+        assert await wait_for(renamed, 11, deleted=True) == original
+        assert probes == [movie, renamed]
+        async with scan_database() as session:
+            library.watch_enabled = False
+            session.add(library)
+            await session.commit()
+        library_watch.libraries_changed()
+        await asyncio.wait_for(stopped.wait(), 3)
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_watch_missing_is_limited_to_exact_folder(scan_database, tmp_path):
+    folder = tmp_path / "100%_movies"
+    other = tmp_path / "100%_movies_more"
+    paths = [folder / "a.mkv", other / "a.mkv", tmp_path / "100xaamovies" / "b.mkv"]
+    async with scan_database() as session:
+        session.add_all([
+            MediaFile(file_path=str(p), file_name=p.name, file_extension=".mkv", file_size=20) for p in paths
+        ])
+        await session.commit()
+        missing = await library_watch._missing(session, {folder})
+        assert [row.file_path for row in missing] == [str(paths[0])]
+
+
+async def test_watch_waits_for_stable_file_even_without_second_notification(scan_database, tmp_path, monkeypatch):
+    from watchfiles import Change
+
+    async with scan_database() as session:
+        library = Library(name="Movies", path=str(tmp_path))
+        session.add(library)
+        await session.commit()
+    movie = tmp_path / "growing.mkv"
+    movie.write_bytes(b"partial")
+    probes = []
+
+    async def events(root):
+        yield {(Change.added, str(movie))}
+        movie.write_bytes(b"complete")
+        await asyncio.sleep(0.1)
+        yield set()
+        assert not probes
+        await asyncio.sleep(0.1)
+        yield set()
+
+    monkeypatch.setattr(library_watch, "async_session_maker", scan_database)
+    monkeypatch.setattr(library_watch, "_events", events)
+    monkeypatch.setattr(library_watch, "_SETTLE_SECONDS", 0.05)
+    monkeypatch.setattr(scanner, "extract_video_metadata", lambda path: probes.append(path) or {"duration": 120})
+    await library_watch._watch(library.id, tmp_path)
+    assert probes == [movie]
+
+
+async def test_global_switch_restarts_only_opted_in_libraries(scan_database, tmp_path, monkeypatch):
+    async with scan_database() as session:
+        settings = Settings()
+        movie = Library(
+            name="Movies",
+            path=str(tmp_path / "movies"),
+            folders=[LibraryFolder(path=str(tmp_path / "archive"), position=0)],
+        )
+        series = Library(name="Series", path=str(tmp_path / "series"), watch_enabled=False)
+        session.add_all([settings, movie, series])
+        await session.commit()
+
+    events = asyncio.Queue()
+
+    async def observe(key, root):
+        events.put_nowait(("started", key, root))
+        try:
+            await asyncio.Event().wait()
+        finally:
+            events.put_nowait(("stopped", key, root))
+
+    monkeypatch.setattr(library_watch, "async_session_maker", scan_database)
+    monkeypatch.setattr(library_watch, "_supervise", observe)
+
+    async def expect_both(action):
+        assert {await asyncio.wait_for(events.get(), 2) for _ in range(2)} == {
+            (action, movie.id, tmp_path / "movies"),
+            (action, movie.id, tmp_path / "archive"),
+        }
+
+    task = asyncio.create_task(library_watch.monitor_libraries())
+    try:
+        await expect_both("started")
+        for enabled, action in [(False, "stopped"), (True, "started")]:
+            async with scan_database() as session:
+                settings.library_watch_enabled = enabled
+                session.add(settings)
+                await session.commit()
+            library_watch.libraries_changed()
+            await expect_both(action)
+        assert events.empty()
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)

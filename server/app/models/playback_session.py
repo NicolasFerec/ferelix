@@ -1,7 +1,7 @@
 """Playback session models and schemas."""
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -24,6 +24,11 @@ class PlaybackSession(Base):
 
     __tablename__ = "playback_session"
 
+    @classmethod
+    def active_filter(cls):
+        cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=45)
+        return (cls.status == PlaybackSessionStatus.ACTIVE) & (cls.last_heartbeat_at >= cutoff)
+
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     user_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), index=True)
     media_file_id: Mapped[int] = mapped_column(ForeignKey("mediafile.id", ondelete="CASCADE"), index=True)
@@ -42,6 +47,7 @@ class PlaybackSession(Base):
 
     position_seconds: Mapped[float] = mapped_column(Float, default=0.0)
     duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    is_buffering: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     is_paused: Mapped[bool] = mapped_column(Boolean, default=False)
     video_stream_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
     audio_stream_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -74,6 +80,7 @@ class PlaybackSessionHeartbeat(BaseModel):
 
     position_seconds: float = Field(default=0.0, ge=0, allow_inf_nan=False)
     duration_seconds: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    is_buffering: bool = False
     is_paused: bool = False
     play_method: str | None = None
     transcoding_type: str | None = None
@@ -102,6 +109,7 @@ class PlaybackSessionSchema(BaseModel):
     stopped_reason: str | None = None
     position_seconds: float
     duration_seconds: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    is_buffering: bool = False
     is_paused: bool
     video_stream_index: int | None = None
     audio_stream_index: int | None = None

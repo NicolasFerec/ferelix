@@ -72,7 +72,7 @@ def initialize_scheduler_jobs(scheduler: AsyncIOScheduler, settings: Settings) -
     scheduler.add_job(
         metadata_tick,
         "interval",
-        seconds=60,
+        hours=2,
         id="metadata_catalogue",
         replace_existing=True,
         max_instances=1,
@@ -98,11 +98,10 @@ def initialize_scheduler_jobs(scheduler: AsyncIOScheduler, settings: Settings) -
         kwargs={"grace_period_days": settings.cleanup_grace_period_days},
     )
 
-    # Schedule transcode files cleanup job (every minute)
     scheduler.add_job(
         cleanup_transcode_files_job,
         "interval",
-        minutes=1,
+        minutes=30,
         id="transcode_cleanup",
         replace_existing=True,
     )
@@ -112,7 +111,7 @@ def initialize_scheduler_jobs(scheduler: AsyncIOScheduler, settings: Settings) -
         f"Scheduled database cleanup job (daily at {settings.cleanup_schedule_hour:02d}:{settings.cleanup_schedule_minute:02d}, "
         f"grace period: {settings.cleanup_grace_period_days} days)"
     )
-    logger.info("Scheduled transcode cleanup job (every minute)")
+    logger.info("Scheduled transcode cleanup job (every 30 minutes)")
 
 
 def update_scheduler_jobs(scheduler: AsyncIOScheduler, settings: Settings) -> None:

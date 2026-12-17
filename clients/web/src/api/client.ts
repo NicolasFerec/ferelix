@@ -48,8 +48,8 @@ export type PlaybackSession = components["schemas"]["PlaybackSessionSchema"];
 export type PlaybackSessionHeartbeatResponse = components["schemas"]["PlaybackSessionHeartbeatResponse"];
 export type StreamInfo = components["schemas"]["StreamInfo"];
 export type TranscodingJob = components["schemas"]["TranscodingJobSchema"];
-export type LogLine = components["schemas"]["LogLineSchema"];
-export type LogsResponse = components["schemas"]["LogsResponse"];
+export type LogLine = components["schemas"]["WindowLine"];
+export type LogsResponse = components["schemas"]["LogWindow"];
 export type LogsConfig = components["schemas"]["LogsConfigResponse"];
 
 export interface MediaAccess {
@@ -344,7 +344,9 @@ export const auth = {
 export type FollowedCard = components["schemas"]["FollowedCard"];
 export type FollowTarget = Pick<FollowedCard, "kind" | "tmdb_id">;
 
-export type WatchlistSort = NonNullable<NonNullable<paths["/api/v1/users/me/watchlist-page"]["get"]["parameters"]["query"]>["sort"]>;
+export type WatchlistSort = NonNullable<
+    NonNullable<paths["/api/v1/users/me/watchlist-page"]["get"]["parameters"]["query"]>["sort"]
+>;
 export type SavedCard = components["schemas"]["SavedCard"];
 
 export const watchlist = {
@@ -409,7 +411,16 @@ export type CatalogueGroup = components["schemas"]["CatalogueGroup"];
 export type CatalogueRule = components["schemas"]["CatalogueRule"];
 export type CatalogueFilters = { advanced?: CatalogueGroup } & Pick<
     paths["/api/v1/items/alphabet"]["get"]["parameters"]["query"],
-    "available_titles" | "row_id" | "genres" | "year_from" | "year_to" | "watched" | "min_score" | "preset" | "actor" | "director"
+    | "available_titles"
+    | "row_id"
+    | "genres"
+    | "year_from"
+    | "year_to"
+    | "watched"
+    | "min_score"
+    | "preset"
+    | "actor"
+    | "director"
 >;
 
 type FilterQuery = paths["/api/v1/items/filter-values"]["get"]["parameters"]["query"];
@@ -637,7 +648,7 @@ export const metadata = {
         q: string,
         kind: "movie" | "series" | "collection",
         locale: string,
-        provider: "tmdb" | "anidb",
+        provider: "tmdb",
         signal?: AbortSignal,
         year?: number,
     ) {
@@ -657,7 +668,7 @@ export const metadata = {
     },
     async preview(
         kind: "movie" | "series" | "collection",
-        provider: "tmdb" | "anidb" | "imdb",
+        provider: "tmdb" | "imdb",
         providerId: string,
         locale: string,
         signal: AbortSignal,
@@ -681,7 +692,7 @@ export const metadata = {
             });
         return data;
     },
-    async identify(itemId: number, expectedRevision: number, provider: "tmdb" | "anidb", providerId: string) {
+    async identify(itemId: number, expectedRevision: number, provider: "tmdb", providerId: string) {
         const { data, error, response } = await client.POST("/api/v1/dashboard/metadata/items/{item_id}/identify", {
             signal: AbortSignal.timeout(30000),
             params: { path: { item_id: itemId } },
@@ -1054,6 +1065,11 @@ export const libraries = {
         return data;
     },
 
+    async reorder(ids: number[]): Promise<void> {
+        const { response } = await client.PUT("/api/v1/dashboard/library-order", { body: ids });
+        if (!response.ok) throw new Error("Failed to save library order");
+    },
+
     /**
      * Get all libraries (admin only - for management)
      */
@@ -1069,9 +1085,9 @@ export const libraries = {
      * Create a new library
      */
     async createLibrary(body: LibraryCreate): Promise<Library> {
-        const { data, error } = await client.POST("/api/v1/dashboard/libraries", { body });
+        const { data, error, response } = await client.POST("/api/v1/dashboard/libraries", { body });
         if (error || !data) {
-            throw new Error("Failed to create library");
+            throw Object.assign(new Error("Failed to create library"), { status: response.status });
         }
         return data;
     },
@@ -1080,12 +1096,12 @@ export const libraries = {
      * Update a library
      */
     async updateLibrary(id: number, libraryData: LibraryUpdate): Promise<Library> {
-        const { data, error } = await client.PATCH("/api/v1/dashboard/libraries/{library_id}", {
+        const { data, error, response } = await client.PATCH("/api/v1/dashboard/libraries/{library_id}", {
             params: { path: { library_id: id } },
             body: libraryData,
         });
         if (error || !data) {
-            throw new Error("Failed to update library");
+            throw Object.assign(new Error("Failed to update library"), { status: response.status });
         }
         return data;
     },
@@ -1240,35 +1256,9 @@ export const serverLogs = {
         return data;
     },
 
-    async getLogs(options?: {
-        maxLines?: number;
-        allLines?: boolean;
-        levels?: string[];
-        channels?: string[];
-    }): Promise<LogsResponse> {
-        const { data, error } = await client.GET("/api/v1/dashboard/logs", {
-            params: {
-                query: {
-                    max_lines: options?.maxLines ?? 1000,
-                    all_lines: options?.allLines ?? false,
-                    levels: options?.levels,
-                    channels: options?.channels,
-                },
-            },
-        });
-        if (error || !data) {
-            throw new Error("Failed to get server logs");
-        }
-        return data;
-    },
-
-    async tail(offset: number, options?: { levels?: string[]; channels?: string[] }): Promise<LogsResponse> {
-        const { data, error } = await client.GET("/api/v1/dashboard/logs/tail", {
-            params: { query: { offset, levels: options?.levels, channels: options?.channels } },
-        });
-        if (error || !data) {
-            throw new Error("Failed to tail server logs");
-        }
+    async getLogs(body: components["schemas"]["LogWindowQuery"], signal?: AbortSignal): Promise<LogsResponse> {
+        const { data, error } = await client.POST("/api/v1/dashboard/logs/window", { body, signal });
+        if (error || !data) throw new Error("Failed to get server logs");
         return data;
     },
 };
@@ -1380,6 +1370,7 @@ export const playbackSessions = {
             playbackGeneration: number;
             durationSeconds?: number | null;
             isPaused: boolean;
+            isBuffering?: boolean;
             playMethod?: string | null;
             transcodingType?: string | null;
             transcodingJobId?: string | null;
@@ -1396,6 +1387,7 @@ export const playbackSessions = {
                 playback_generation: payload.playbackGeneration,
                 duration_seconds: payload.durationSeconds,
                 is_paused: payload.isPaused,
+                is_buffering: payload.isBuffering ?? false,
                 play_method: payload.playMethod,
                 transcoding_type: payload.transcodingType,
                 transcoding_job_id: payload.transcodingJobId,
@@ -1485,6 +1477,22 @@ export const settings = {
 
 // Export recommendation row-related functions
 export const recommendationRows = {
+    async reorder(libraryId: number, ids: number[]) {
+        const { error } = await client.PUT("/api/v1/dashboard/libraries/{library_id}/row-order", {
+            params: { path: { library_id: libraryId } },
+            body: ids,
+        });
+        if (error) throw error;
+    },
+    async preview(libraryId: number, criteria: components["schemas"]["CatalogueRow-Input"], signal: AbortSignal) {
+        const { data, error, response } = await client.POST("/api/v1/dashboard/libraries/{library_id}/row-preview", {
+            params: { path: { library_id: libraryId } },
+            body: criteria,
+            signal,
+        });
+        if (error || !data) throw Object.assign(new Error("Preview unavailable"), { status: response.status });
+        return data;
+    },
     /**
      * Get all recommendation rows (admin only)
      */

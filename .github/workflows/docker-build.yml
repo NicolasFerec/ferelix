@@ -69,6 +69,10 @@ jobs:
           context: .
           file: ./docker/Dockerfile
           platforms: ${{ inputs.platforms || (startsWith(github.ref, 'refs/tags/v') && 'linux/amd64,linux/arm64' || 'linux/amd64') }}
+          build-args: |
+            FERELIX_REVISION=${{ github.sha }}
+            FERELIX_REF=${{ github.ref }}
+            FERELIX_REPOSITORY=${{ github.repository }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

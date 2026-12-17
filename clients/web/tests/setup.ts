@@ -10,6 +10,13 @@ import fr from "@/i18n/locales/fr.json";
 // checks only, after vue-i18n has resolved and compiled the actual messages.
 const translatedKeys = new Set([
     "settings.libraryScanner.autoWorkers",
+    "jobs.inTime",
+    "jobs.dailyAt",
+    "jobs.everyMinute",
+    "jobs.everyHour",
+    "jobs.everyDay",
+    "jobs.everyMinutes",
+    "jobs.everyInterval",
     "items.tmdbVotes",
     "library.memberCount",
     "discovery.resultsFor",
@@ -29,7 +36,9 @@ const i18n = createI18n({
     fallbackLocale: "en",
     messages: { en, fr },
     postTranslation: (message, key) =>
-        translatedKeys.has(key) || key.startsWith("mediaDetail.duration.") || /^(common|auth|nav|reader)\./.test(key) ? message : key,
+        translatedKeys.has(key) || key.startsWith("mediaDetail.duration.") || /^(common|auth|nav|reader)\./.test(key)
+            ? message
+            : key,
 });
 
 // Configure global plugins for Vue Test Utils

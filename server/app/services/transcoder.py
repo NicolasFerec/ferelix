@@ -8,6 +8,7 @@ import shlex
 import signal
 from collections import deque
 from datetime import UTC, datetime, timedelta
+from functools import cached_property
 from pathlib import Path
 from time import monotonic
 from typing import Any
@@ -26,6 +27,7 @@ from app.services.transcoding.commands import HlsCommandBuilder, HlsCommandOptio
 from app.services.transcoding.files import read_process_messages, remove_output_path, terminate_process
 from app.services.transcoding.handoff import Splice
 from app.services.transcoding.hardware import HardwareAcceleration, HardwareAccelerationStatus
+from app.services.transcoding.pressure import resource_pressure
 from app.services.transcoding.profiles import probe_profiles
 from app.services.transcoding.scheduling import Choice, Lease, Scheduler
 from app.services.transcoding.subtitles import extract_subtitle_to_webvtt
@@ -110,7 +112,7 @@ class FFmpegTranscoder:
         hls_segment_type = (
             self._copy_hls_segment_type(media_file, video_stream_index) if video_codec == "copy" else "mpegts"
         )
-        job_dir, playlist_path, segment_pattern = self._prepare_job_paths(job_id, hls_segment_type)
+        job_dir, playlist_path, segment_pattern = await self._prepare_job_paths(job_id, hls_segment_type)
         burn_subtitle, is_image_subtitle = self._subtitle_burn_options(media_file, subtitle_stream_index)
         selected_video = select_video_track(media_file, video_stream_index)
         options = HlsCommandOptions(
@@ -202,7 +204,7 @@ class FFmpegTranscoder:
         start_time: float | None = None,
     ) -> str:
         hls_segment_type = self._copy_hls_segment_type(media_file, video_stream_index)
-        job_dir, playlist_path, segment_pattern = self._prepare_job_paths(job_id, hls_segment_type)
+        job_dir, playlist_path, segment_pattern = await self._prepare_job_paths(job_id, hls_segment_type)
         cmd = self.commands.build_remux(
             input_path=media_file.file_path,
             playlist_path=str(playlist_path),
@@ -550,7 +552,42 @@ class FFmpegTranscoder:
                 process.kill()
             await process.wait()
 
+    _next_pressure_cleanup: float = 0
+
+    @cached_property
+    def _cleanup_lock(self) -> asyncio.Lock:
+        return asyncio.Lock()
+
+    async def cleanup_if_needed(self) -> int:
+        """Share the same cleanup and viewer lease between startup, monitoring and scheduled runs."""
+        if monotonic() < self._next_pressure_cleanup:
+            return 0
+        try:
+            reason = await asyncio.to_thread(resource_pressure, self.temp_dir)
+            if not reason:
+                return 0
+            async with self._cleanup_lock:
+                if monotonic() < self._next_pressure_cleanup:
+                    return 0
+                count = await self._sweep()
+                if count:
+                    logger.info("Low %s triggered cleanup of %d transcodes", reason, count)
+                return count
+        except Exception:
+            logger.exception("Could not check or relieve transcode resource pressure")
+            return 0
+
     async def cleanup_transcode_files(self) -> int:
+        async with self._cleanup_lock:
+            return await self._sweep()
+
+    async def _sweep(self) -> int:
+        try:
+            return await self._cleanup_expired_jobs()
+        finally:
+            self._next_pressure_cleanup = monotonic() + 60
+
+    async def _cleanup_expired_jobs(self) -> int:
         """Atomically claim expired jobs before stopping them outside a transaction."""
         cleanup_count = 0
         cutoff = datetime.now(UTC) - STALE_RUNNING_JOB_AFTER
@@ -645,7 +682,8 @@ class FFmpegTranscoder:
             output_path,
         )
 
-    def _prepare_job_paths(self, job_id: str, hls_segment_type: str = "mpegts") -> tuple[Path, Path, str]:
+    async def _prepare_job_paths(self, job_id: str, hls_segment_type: str = "mpegts") -> tuple[Path, Path, str]:
+        await self.cleanup_if_needed()
         job_dir = self.temp_dir / job_id
         job_dir.mkdir(parents=True, exist_ok=True, mode=0o755)
         job_dir.chmod(0o755)
@@ -1117,3 +1155,10 @@ def get_transcoder() -> FFmpegTranscoder:
     if _transcoder is None:
         _transcoder = FFmpegTranscoder()
     return _transcoder
+
+
+async def monitor_transcode_resources() -> None:
+    while True:
+        await asyncio.sleep(30)
+        if _transcoder is not None:
+            await _transcoder.cleanup_if_needed()

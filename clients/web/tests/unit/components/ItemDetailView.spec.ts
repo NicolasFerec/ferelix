@@ -583,3 +583,27 @@ it("blocks a collection on a missing movie without offering the next available o
     expect(view.find('a[href^="/player/"]').exists()).toBe(false);
     expect(media.getMediaFile).not.toHaveBeenCalled();
 });
+
+it("lists absolute episodes directly under the series without season tabs", async () => {
+    vi.mocked(items.get).mockResolvedValue({ ...series, episode_layout: "direct" } as never);
+    vi.mocked(items.list).mockImplementation(async ({ kind, parent_id }) =>
+        kind === "episode" && parent_id === 1
+            ? ([{ id: 8, kind, episode_number: 8, title: "Absolute eight", availability: "available" }] as never)
+            : [],
+    );
+    const { view } = await open();
+    expect(view.text()).toContain("Absolute eight");
+    expect(view.find('a[href*="season="]').exists()).toBe(false);
+});
+
+it("keeps direct episodes reachable alongside explicitly numbered seasons", async () => {
+    vi.mocked(items.get).mockResolvedValue({ ...series, episode_layout: "mixed" } as never);
+    const { view } = await open();
+    expect(view.text()).toContain("Season one");
+    await view.get('a[href*="season=direct"]').trigger("click");
+    await flushPromises();
+    expect(items.list).toHaveBeenLastCalledWith(
+        { parent_id: 1, kind: "episode", skip: 0, limit: 49 },
+        expect.any(AbortSignal),
+    );
+});

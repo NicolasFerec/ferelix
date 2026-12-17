@@ -6,6 +6,7 @@ import logging
 import os
 import subprocess
 import uuid
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from itertools import batched
 from pathlib import Path
@@ -17,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import async_session_maker
 from app.models import AudioTrack, Library, MediaFile, SubtitleTrack, VideoTrack
 from app.services import activity
+from app.services.item_discovery import recover_absolute_numbers
 from app.services.jobs import is_cancellation_requested, mark_job_cancelled, update_job_progress
 from app.services.library_paths import library_file_filter
 from app.services.local_trailers import trailer_targets
@@ -106,6 +108,10 @@ def _parse_bit_depth(pix_fmt: str | None) -> int | None:
     else:
         # Default to 8-bit for most common formats
         return 8
+
+
+def file_identity(info: os.stat_result) -> str | None:
+    return f"{info.st_dev}:{info.st_ino}" if info.st_ino else None
 
 
 def _file_modified_at(file_stat: os.stat_result) -> datetime:
@@ -398,11 +404,34 @@ async def _persist_batch(session: AsyncSession, rows: list[tuple[MediaFile, dict
     rows.clear()
 
 
+def _collect_roots(library: Library, job_id: str | None):
+    roots: list[str] = []
+    entries: list[tuple[Path, str, str]] = []
+    trailers: dict[Path, str] = {}
+    for folder in library.paths:
+        path = Path(folder)
+        try:
+            if not path.is_dir():
+                logger.warning("Unavailable library folder: %s", path)
+                continue
+            files = _collect_video_files(path, job_id)
+        except OSError:
+            if len(library.paths) == 1:
+                raise
+            logger.exception("Skipping unreadable library folder: %s", path)
+            continue
+        if files is None:
+            return None
+        roots.append(folder)
+        entries.extend(files)
+        trailers.update(trailer_targets([p for p, _, _ in files], path, library.library_type in {"show", "tv_show"}))
+    return roots, entries, trailers
+
+
 async def scan_library_path(
     session: AsyncSession, library_path: Library, job_id: str | None = None
 ) -> dict[str, int | bool]:
     """Only the coordinator touches the ORM. Never hold a write lock over disk I/O or probes."""
-    path = Path(library_path.path)
     stats: dict[str, int | bool] = {
         "new": 0,
         "updated": 0,
@@ -411,22 +440,19 @@ async def scan_library_path(
         "cancelled": False,
         "failed": 0,
     }
-    if not await asyncio.to_thread(path.is_dir):
-        logger.warning("Unavailable library: %s", path)
-        return stats
     unmatched = await unmatched_before_scan(session, library_path)
-    entries = await asyncio.to_thread(_collect_video_files, path, job_id)
-    if entries is None:
+    collected = await asyncio.to_thread(_collect_roots, library_path, job_id)
+    if collected is None:
         if job_id:
             mark_job_cancelled(job_id)
         stats["cancelled"] = True
         return stats
+    roots, entries, trailers = collected
+    if not roots:
+        return stats
     if job_id:
         update_job_progress(job_id, files_total=len(entries), files_processed=0)
     seen = {str(p) for p, _, _ in entries}
-    trailers = await asyncio.to_thread(
-        trailer_targets, [p for p, _, _ in entries], path, library_path.library_type in {"show", "tv_show"}
-    )
     for batch in batched(entries, 500):
         if job_id and is_cancellation_requested(job_id):
             break
@@ -440,9 +466,7 @@ async def scan_library_path(
     # Incomplete directory/stat reads must not turn into mass deletions.
     if not stats.pop("io_error", False):
         records = await session.execute(
-            select(MediaFile.id, MediaFile.file_path).where(
-                library_file_filter(str(path)), MediaFile.deleted_at.is_(None)
-            )
+            select(MediaFile.id, MediaFile.file_path).where(library_file_filter(roots), MediaFile.deleted_at.is_(None))
         )
         missing = [row.id for row in records if row.file_path not in seen]
         for ids in batched(missing, 500):
@@ -451,8 +475,9 @@ async def scan_library_path(
         library_path.last_scan_at = datetime.now(UTC).replace(tzinfo=None)
         session.add(library_path)
         queued = await enqueue_scan_retries(session, library_path, unmatched)
+        recovered = await recover_absolute_numbers(session, library_path)
         await session.commit()
-        if missing or queued:
+        if missing or queued or recovered:
             activity.catalogue_changed()
     if job_id:
         update_job_progress(job_id, files_processed=len(entries), current_file=None)
@@ -490,6 +515,7 @@ def _apply_probe(
         if not new and _has_file_changed(row, info, _file_modified_at(info)):
             row.thumbnail_path = None
             row.thumbnail_retry_at = None
+        row.file_identity = file_identity(info)
         _update_media_file_metadata(row, result, info, _file_modified_at(info))
         row.scan_error = None
         row.scanned_at = attempted_at
@@ -520,7 +546,13 @@ async def _scan_batch(
         if row is None or row.scan_error or _has_file_changed(row, info, modified) or not _has_scanned_metadata(row):
             probes.append(path)
             continue
-        if row.deleted_at is not None or row.file_modified_at is None or row.trailer_for != trailers.get(path):
+        if (
+            row.deleted_at is not None
+            or row.file_modified_at is None
+            or row.trailer_for != trailers.get(path)
+            or row.file_identity != file_identity(info)
+        ):
+            row.file_identity = file_identity(info)
             row.trailer_for = trailers.get(path)
             if row.deleted_at is not None:
                 stats["restored"] += 1
@@ -624,6 +656,33 @@ async def scan_all_libraries(
             return total_stats
 
 
+@asynccontextmanager
+async def scan_root(root: Path | set[Path], job_id: str | None = None):
+    """Serialize overlapping paths, including incremental scans."""
+    roots = {root} if isinstance(root, Path) else root
+    acquired = False
+    async with _roots_changed:
+        while any(
+            path.is_relative_to(active) or active.is_relative_to(path) for active in _active_roots for path in roots
+        ):
+            if job_id and is_cancellation_requested(job_id):
+                break
+            try:
+                await asyncio.wait_for(_roots_changed.wait(), 1)
+            except TimeoutError:
+                continue
+        else:
+            _active_roots.update(roots)
+            acquired = True
+    try:
+        yield acquired
+    finally:
+        if acquired:
+            async with _roots_changed:
+                _active_roots.difference_update(roots)
+                _roots_changed.notify_all()
+
+
 async def scan_library_job(
     library_id: int, library_name: str | None = None, job_id: str | None = None
 ) -> dict[str, int | bool]:
@@ -651,32 +710,29 @@ async def scan_library_job(
             if not library:
                 raise ValueError(f"Library {library_id} not found")
 
-            root = await asyncio.to_thread(Path(library.path).resolve)
-            await session.commit()
-            # Nested libraries share unique file paths. Don't let both insert the same batch.
-            async with _roots_changed:
-                while any(root.is_relative_to(active) or active.is_relative_to(root) for active in _active_roots):
-                    if job_id and is_cancellation_requested(job_id):
-                        mark_job_cancelled(job_id)
-                        return {"cancelled": True}
-                    try:
-                        await asyncio.wait_for(_roots_changed.wait(), 1)
-                    except TimeoutError:
-                        continue
-                _active_roots.add(root)
-            try:
-                await session.refresh(library)
-                if await asyncio.to_thread(Path(library.path).resolve) != root:
-                    return {"skipped": True}
+            while True:
+                folders = library.paths
+                roots = await asyncio.to_thread(lambda folders=folders: {Path(folder).resolve() for folder in folders})
                 await session.commit()
-                logger.info("Starting scan job for library %s: %s", library_id, library.path)
-                stats = await scan_library_path(session, library, job_id)
-                logger.info("Library scan job completed: %s", stats)
-                return stats
-            finally:
-                async with _roots_changed:
-                    _active_roots.remove(root)
-                    _roots_changed.notify_all()
+                async with scan_root(roots, job_id) as acquired:
+                    if not acquired:
+                        if job_id:
+                            mark_job_cancelled(job_id)
+                        return {"cancelled": True}
+                    await session.refresh(library)
+                    if library.paths != folders:
+                        continue
+                    await session.commit()
+                    logger.info("Starting scan job for library %s: %s", library_id, folders)
+                    stats = await scan_library_path(session, library, job_id)
+                    if stats.get("cancelled"):
+                        return stats
+                    # A path edit during a running scan reuses this job. Pick up
+                    # newly configured folders before releasing that job ID.
+                    await session.refresh(library)
+                    if library.paths == folders:
+                        logger.info("Library scan job completed: %s", stats)
+                        return stats
     finally:
         _RUNNING_LIBRARY_SCANS.pop(library_id, None)
 

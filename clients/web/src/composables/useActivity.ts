@@ -2,6 +2,9 @@ import { computed, onScopeDispose, type Ref, reactive, shallowRef, watch } from 
 import { activity, type ServerActivity, type User } from "@/api/client";
 
 const current = shallowRef<ServerActivity>();
+export const serverBuild = computed(() => current.value?.server_build);
+export const streamRevision = computed(() => current.value?.stream_revision);
+export const streamCount = computed(() => current.value?.stream_count ?? 0);
 export const runningTasks = computed(() => current.value?.tasks ?? []);
 const items = computed(() => new Set(current.value?.item_ids));
 const files = computed(() => new Set(current.value?.file_ids));
@@ -62,7 +65,7 @@ export function useActivityConnection(user: Ref<User | null>) {
                     if (!controller.signal.aborted) current.value = state;
                 } catch {
                     if (!disposed && request === controller && current.value) {
-                        current.value = { ...current.value, tasks: [], file_ids: [], item_ids: [] };
+                        current.value = { ...current.value, stream_count: 0, tasks: [], file_ids: [], item_ids: [] };
                     }
                 } finally {
                     clearTimeout(timeout);

@@ -2,7 +2,7 @@
 import DropdownChevron from "./DropdownChevron.vue";
 import TrackFlag from "./TrackFlag.vue";
 import TranscodeWarning from "./TranscodeWarning.vue";
-import { computed } from "vue";
+import { computed, nextTick, watch } from "vue";
 import { useFloatingDropdown } from "@/composables/useFloatingDropdown";
 
 type DropdownValue = string | number | null;
@@ -19,6 +19,7 @@ const props = defineProps<{
   modelValue: DropdownValue;
   options: DropdownOption[];
   disabled?: boolean;
+  field?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -32,6 +33,43 @@ const canOpen = computed(() => !props.disabled && props.options.length > 1);
 const { isOpen, triggerRef, menuRef, menuStyle, toggle, close, onTriggerKeydown } = useFloatingDropdown({
   canOpen: () => canOpen.value,
 });
+
+// A native modal makes everything outside it inert, including body-level menus.
+watch(isOpen, async open => {
+  if (!open || !props.field) return;
+  await nextTick();
+  // Wait for the floating menu height to be applied before scrolling to the selection.
+  await nextTick();
+  const current = menuRef.value?.querySelector<HTMLElement>('[aria-selected="true"]');
+  current?.focus({ preventScroll: true });
+  if (current && menuRef.value) {
+    menuRef.value.scrollTop = current.offsetTop - (menuRef.value.clientHeight - current.offsetHeight) / 2;
+  }
+});
+
+function navigate(event: KeyboardEvent) {
+  if (!props.field || !menuRef.value) return;
+  if (event.key === "Tab") {
+    close();
+    triggerRef.value?.focus();
+    return;
+  }
+  const options = Array.from(menuRef.value.querySelectorAll<HTMLElement>('[role="option"]'));
+  const index = options.indexOf(event.target as HTMLElement);
+  let next = index;
+  if (event.key === "ArrowDown") next++;
+  else if (event.key === "ArrowUp") next--;
+  else if (event.key === "Home") next = 0;
+  else if (event.key === "End") next = options.length - 1;
+  else if (event.key.length === 1 && event.key !== " ") {
+    const key = event.key.toLocaleLowerCase();
+    next = options.findIndex((_, i) => options[(index + i + 1) % options.length].textContent?.trim().toLocaleLowerCase().startsWith(key));
+    if (next < 0) return;
+    next = (index + next + 1) % options.length;
+  } else return;
+  event.preventDefault();
+  options[next]?.focus();
+}
 
 function selectOption(value: DropdownValue): void {
   emit("update:modelValue", value);
@@ -47,30 +85,33 @@ function selectOption(value: DropdownValue): void {
     :aria-expanded="isOpen"
     aria-haspopup="listbox"
     type="button"
-    class="dropdown-trigger max-w-[min(42rem,100%)]"
+    :class="field ? 'field-input flex items-center gap-1 text-left' : 'dropdown-trigger max-w-[min(42rem,100%)]'"
     :disabled="!canOpen"
     :title="selectedLabel"
     @click="toggle"
     @keydown="onTriggerKeydown"
   >
     <TrackFlag v-if="selected?.flag" :region="selected.flag" class="mr-1" />
-    <span class="min-w-0 truncate">{{ selectedLabel }}</span>
+    <span class="min-w-0 truncate" :class="{ 'flex-1': field }">{{ selectedLabel }}</span>
     <TranscodeWarning v-if="selected?.requiresTranscode" />
     <DropdownChevron v-if="canOpen" :open="isOpen" />
   </button>
 
-  <Teleport to="body">
+  <Teleport :to="triggerRef?.closest('dialog') ?? 'body'">
     <div
       v-if="isOpen"
       ref="menuRef"
       role="listbox"
       class="dropdown-select__menu"
+      :class="{ 'text-sm': field }"
       :style="menuStyle"
-      @keydown.esc.stop.prevent="close"
+      @keydown="navigate"
+      @keydown.esc.stop.prevent="close(); triggerRef?.focus()"
     >
       <button
         v-for="option in options"
         role="option"
+        :tabindex="field ? -1 : undefined"
         :aria-selected="option.value === modelValue"
         :key="`${option.value}`"
         type="button"

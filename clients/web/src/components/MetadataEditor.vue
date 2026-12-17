@@ -44,19 +44,18 @@ const currentMatch = computed(() => {
   const ids = item?.provider_ids ?? {};
   const preferred = item?.provider_data?.identification_source;
   const key = typeof preferred === "string" && ids[preferred] ? preferred :
-    ["tmdb", "anidb", "imdb", ...Object.keys(ids)].find((name) => ids[name]);
+    ["tmdb", "imdb", ...Object.keys(ids)].find((name) => ids[name]);
   return key ? { provider: key, id: ids[key] } : null;
 });
 const matches = ref<Awaited<ReturnType<typeof metadata.search>>>([]);
 const searchLoading = ref(false);
 const searched = ref(false);
-const provider = ref<"tmdb" | "anidb">("tmdb");
 const providerError = ref("");
 const providerStatus = ref<Awaited<ReturnType<typeof metadata.providers>> | null>(null);
 const lifetime = new AbortController();
 let searchRequest: AbortController | undefined;
-const supportsYear = computed(() => provider.value === "tmdb" && value.value?.kind !== "collection");
-watch([searchQuery, searchYear, provider], () => {
+const supportsYear = computed(() => value.value?.kind !== "collection");
+watch([searchQuery, searchYear], () => {
   searchRequest?.abort();
   searchLoading.value = false;
   searched.value = false;
@@ -92,8 +91,7 @@ const searchKind = computed(() => {
   const kind = value.value?.kind;
   return kind === "movie" || kind === "series" || kind === "collection" ? kind : null;
 });
-const supportsAniDB = computed(() => value.value?.kind !== "collection" && providerStatus.value?.anidb_configured);
-const hasProvider = computed(() => providerStatus.value?.tmdb_configured || supportsAniDB.value);
+const hasProvider = computed(() => providerStatus.value?.tmdb_configured);
 const tabs = {
   general: "M4 6h16M4 12h16M4 18h10",
   tags: "M3 3h9l9 9-9 9-9-9z M8 8h.1",
@@ -218,9 +216,6 @@ async function load(): Promise<boolean> {
     const result = await metadata.get(props.itemId, lifetime.signal);
     lifetime.signal.throwIfAborted();
     adopt(result);
-    if (result.kind === "collection") provider.value = "tmdb";
-    else if (supportsAniDB.value && (result.anime_profile || result.provider_ids?.anidb))
-      provider.value = "anidb";
     const discovery = result.provider_data?.discovery as { title?: string; year?: number } | undefined;
     searchQuery.value = result.search_title || discovery?.title || result.title;
     searchYear.value = result.search_year ?? discovery?.year ?? "";
@@ -309,7 +304,7 @@ async function search() {
       searchQuery.value.trim(),
       kind,
       value.value.metadata_locale,
-      provider.value,
+      "tmdb",
       controller.signal,
       year,
     );
@@ -326,7 +321,7 @@ async function identify(candidate: Awaited<ReturnType<typeof metadata.search>>[n
   if (!value.value) return;
   const revision = value.value.revision;
   await mutate(
-    () => metadata.identify(props.itemId, revision, candidate.provider as "tmdb" | "anidb", candidate.provider_id),
+    () => metadata.identify(props.itemId, revision, "tmdb", candidate.provider_id),
   );
 }
 async function loadProviders() {
@@ -335,11 +330,6 @@ async function loadProviders() {
     const result = await metadata.providers(lifetime.signal);
     lifetime.signal.throwIfAborted();
     providerStatus.value = result;
-    if (
-      supportsAniDB.value &&
-      (!result.tmdb_configured || value.value?.anime_profile || value.value?.provider_ids?.anidb)
-    )
-      provider.value = "anidb";
   } catch {
     if (!lifetime.signal.aborted) providerError.value = t("metadata.providersFailed");
   }
@@ -605,13 +595,6 @@ onUnmounted(() => {
           <p v-if="providerStatus && !hasProvider" class="text-sm text-muted">
             {{ $t(value.kind === "collection" ? "metadata.collectionProviderUnavailable" : "metadata.providerUnavailable") }}
           </p>
-          <label v-if="providerStatus?.tmdb_configured && supportsAniDB" class="block space-y-2"
-            ><span class="field-label">{{ $t("metadata.provider") }}</span
-            ><select v-model="provider" class="field-input">
-              <option value="tmdb">TMDB</option>
-              <option value="anidb">AniDB</option>
-            </select></label
-          >
           <form class="flex flex-wrap items-end gap-3" @submit.prevent="search">
             <label class="min-w-36 flex-1 space-y-2">
               <span class="field-label">{{ $t("metadata.fields.title") }}</span>

@@ -19,6 +19,7 @@ class MediaFile(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     file_path: Mapped[str] = mapped_column(String, index=True, unique=True)
+    file_identity: Mapped[str | None] = mapped_column(String)
     trailer_for: Mapped[str | None] = mapped_column(String)
     __table_args__ = (Index("ix_mediafile_trailer_for", trailer_for, sqlite_where=trailer_for.is_not(None)),)
     file_name: Mapped[str] = mapped_column(String)

@@ -99,7 +99,7 @@ onUnmounted(() => lifetime.abort());
 
 <template>
   <template v-if="open">
-    <button v-if="!item.association_detached && (item.kind !== 'collection' || item.provider_ids?.tmdb)" type="button" class="block w-full rounded-sm px-3 py-2.5 text-left text-sm hover:bg-white/5 focus-visible:bg-white/5 disabled:opacity-50" :disabled="unresolvedEpisode" @click="refresh">{{ $t('metadata.refresh') }}</button>
+    <button v-if="!item.association_detached && (item.kind !== 'collection' || item.provider_ids?.tmdb)" type="button" class="block w-full rounded-sm px-3 py-2.5 text-left text-sm hover:bg-white/5 focus-visible:bg-white/5 disabled:opacity-50" :disabled="unresolvedEpisode && item.episode_number == null" @click="refresh">{{ $t('metadata.refresh') }}</button>
     <button v-if="canAssociate" type="button" class="block w-full rounded-sm px-3 py-2.5 text-left text-sm hover:bg-white/5 focus-visible:bg-white/5" @click="openAssociation">{{ $t(associationLabel(item)) }}</button>
     <button v-if="canDetach" type="button" class="block w-full rounded-sm px-3 py-2.5 text-left text-sm text-red-300 hover:bg-white/5 focus-visible:bg-white/5" @click="startDetach">{{ $t('metadata.detach') }}</button>
   </template>

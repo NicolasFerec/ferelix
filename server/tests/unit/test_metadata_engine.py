@@ -1,6 +1,5 @@
 """Regression checks for editorial locks, provider ambiguity, and durable metadata jobs."""
 
-import gzip
 import io
 from datetime import date, timedelta
 from unittest.mock import AsyncMock
@@ -18,16 +17,14 @@ from app.services.metadata import (
     enqueue_metadata,
     enrichment,
     process_metadata_jobs,
-    providers,
     queue_nfo_export,
     refresh_metadata,
     restore_metadata_fields,
 )
-from app.services.metadata import http as metadata_http
 from app.services.metadata.files import export_nfo, parse_xml, read_nfo, store_artwork
 from app.services.metadata.http import CachedHTTP, utcnow, validate_url
 from app.services.metadata.merge import merge_proposal
-from app.services.metadata.providers import TMDB, AniBridge, select_match, tmdb_proposal
+from app.services.metadata.providers import TMDB, select_match, tmdb_proposal
 from app.services.metadata.types import (
     IdentificationRequired,
     MatchCandidate,
@@ -224,23 +221,6 @@ def test_translation_fallback_records_actual_language():
     assert proposal.provenance["overview"]["locale"] == "en-US"
 
 
-@pytest.mark.parametrize("source,target", [("1-12", "1-6|2"), ("1-12", "1-6,8-13"), ("1-12", "1-6")])
-def test_complex_anime_mapping_is_not_guessed(source, target):
-    with pytest.raises(IdentificationRequired):
-        AniBridge.map_episode({source: target}, 3)
-
-
-def test_explicit_anime_mapping_and_unknown_episode():
-    assert AniBridge.map_episode({"1-12": "13-24"}, 2) == 14
-    assert AniBridge.map_episode({"1-12": "13-24"}, 25) is None
-    assert AniBridge.map_episode({"14-": "13-"}, 14) == 13
-    assert AniBridge.map_episode({"14-": "13-"}, 120) == 119
-    assert AniBridge.map_episode({"1-": "1-"}, 123) == 123
-    assert AniBridge.map_episode({"5": "6"}, 5) == 6
-    assert AniBridge.map_episode({"5": "6"}, 6) is None
-    assert AniBridge.map_episode({"1-12": None, "14-": "13-"}, 3) is None
-
-
 def test_nfo_roundtrip_preserves_manual_empty_and_lock(tmp_path):
     item = MediaItem(
         kind="movie",
@@ -377,7 +357,7 @@ async def test_invalid_explicit_imdb_never_falls_back_to_title(db_session, monke
     request = AsyncMock(side_effect=AssertionError("Invalid identifiers must not make a provider request"))
     monkeypatch.setattr(TMDB, "get", request)
     with pytest.raises(IdentificationRequired):
-        await enrichment._fetch_remote(item, None, dict(item.provider_ids), CachedHTTP(), [])
+        await enrichment._fetch_remote(item, dict(item.provider_ids), CachedHTTP(), [])
     request.assert_not_awaited()
 
 
@@ -395,7 +375,7 @@ async def test_imdb_resolution_rejects_conflicting_detail_identity(db_session, m
         ),
     )
     with pytest.raises(IdentificationRequired, match="contradicts"):
-        await enrichment._fetch_remote(item, None, dict(item.provider_ids), CachedHTTP(), [])
+        await enrichment._fetch_remote(item, dict(item.provider_ids), CachedHTTP(), [])
 
 
 @pytest.mark.asyncio
@@ -506,7 +486,12 @@ async def test_collection_import_keeps_existing_movie_and_creates_missing_parts(
 async def test_absolute_placeholder_preserves_identity_and_file_link(db_session, monkeypatch):
     root = await make_item(db_session, kind="series")
     local = await make_item(
-        db_session, kind="episode", parent_id=root.id, series_id=root.id, provider_data={"absolute_number": 2}
+        db_session,
+        kind="episode",
+        parent_id=root.id,
+        series_id=root.id,
+        episode_number=2,
+        provider_data={"absolute_number": 2},
     )
     file = MediaFile(file_path="/test/Anime - 002.mkv", file_name="Anime - 002.mkv", file_size=1, file_extension=".mkv")
     db_session.add(file)
@@ -516,56 +501,18 @@ async def test_absolute_placeholder_preserves_identity_and_file_link(db_session,
     await db_session.commit()
     episode = MetadataProposal(
         "episode",
-        {"title": "Episode two", "season_number": 3, "episode_number": 2, "provider_ids": {"tmdb": "55"}},
+        {"title": "Episode two", "season_number": None, "episode_number": 2, "provider_ids": {"tmdb": "55"}},
         order_confirmed=True,
     )
-    season = MetadataProposal("season", {"title": "Season three", "season_number": 3}, children=[episode])
-    proposal = MetadataProposal("series", {"title": "Anime"}, children=[season], absolute_placements={2: (3, 2)})
+    proposal = MetadataProposal("series", {"title": "Anime"}, children=[episode])
     monkeypatch.setattr(engine, "_fetch", AsyncMock(return_value=proposal))
     factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
     assert await process_metadata_jobs(session_factory=factory) == 1
     await db_session.refresh(local)
-    assert local.season_number == 3 and local.episode_number == 2
+    assert local.season_number is None and local.episode_number == 2
     assert local.title == "Episode two" and local.order_confirmed
     assert await db_session.get(MediaItemFile, (local.id, file.id)) is not None
     assert len(list(await db_session.scalars(select(MediaItem).where(MediaItem.kind == "episode")))) == 1
-
-
-@pytest.mark.asyncio
-async def test_anidb_ban_survives_new_client_without_second_request(db_session, monkeypatch):
-    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
-    calls = []
-
-    def request(*args):
-        calls.append(args)
-        return b'<error code="500">banned</error>'
-
-    monkeypatch.setattr(metadata_http, "download", request)
-    monkeypatch.setattr(metadata_http, "_next_anidb_request", 0)
-    with pytest.raises(ProviderUnavailable):
-        await CachedHTTP(factory).anidb("http://api.anidb.net:9001/httpapi?aid=1", "1")
-    with pytest.raises(ProviderUnavailable):
-        await CachedHTTP(factory).anidb("http://api.anidb.net:9001/httpapi?aid=2", "2")
-    assert len(calls) == 1
-
-
-@pytest.mark.asyncio
-async def test_anidb_title_index_downloaded_once_then_searched_locally(db_session, monkeypatch):
-    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
-    payload = gzip.compress(
-        b'<animetitles><anime aid="1"><title xml:lang="en" type="official">My Anime</title></anime></animetitles>'
-    )
-    calls = []
-
-    def request(*args):
-        calls.append(args)
-        return payload
-
-    monkeypatch.setattr(providers, "download", request)
-    client = providers.AniDB(CachedHTTP(factory))
-    assert (await client.search("My Anime", "series", "fr-FR"))[0].provider_id == "1"
-    assert (await client.search("Anime", "series", "fr-FR"))[0].title == "My Anime"
-    assert len(calls) == 1
 
 
 @pytest.mark.asyncio
@@ -756,18 +703,6 @@ async def test_nfo_exports_series_season_and_episode(db_session, test_library, t
     assert sidecar.read_text() == "Existing sidecar"
 
 
-async def test_anidb_seasons_are_complete_before_order_is_confirmed(monkeypatch):
-    monkeypatch.setenv("FERELIX_ANIDB_CLIENT", "ferelix")
-    http = AsyncMock()
-    http.anidb.return_value = """<anime id="1"><type>TV Series</type>
-      <titles><title xml:lang="en" type="main">Show</title></titles>
-      <episodes><episode id="1"><epno type="1">1</epno></episode>
-      <episode id="2"><epno type="2">S1</epno></episode></episodes></anime>"""
-    proposal = await providers.AniDB(http).fetch("1", "series", "en-US")
-    assert len(proposal.children) == 2
-    assert all(season.hierarchy_complete and not season.order_confirmed for season in proposal.children)
-
-
 @pytest.mark.asyncio
 async def test_generated_nfo_does_not_freeze_automatic_metadata(db_session, tmp_path, monkeypatch):
     item = await make_item(db_session, provider_ids={"tmdb": "123"})
@@ -895,7 +830,6 @@ async def test_absolute_mapping_does_not_replace_target_with_user_history(db_ses
         "series",
         {"title": "Anime"},
         children=[MetadataProposal("season", {"season_number": 1}, children=[episode])],
-        absolute_placements={1: (1, 1)},
     )
     monkeypatch.setattr(engine, "_fetch", AsyncMock(return_value=proposal))
     factory = async_sessionmaker(db_session.bind, expire_on_commit=False)

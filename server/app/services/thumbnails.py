@@ -13,7 +13,7 @@ from itertools import batched
 from pathlib import Path
 
 from PIL import Image, ImageOps
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database import async_session_maker
@@ -267,7 +267,7 @@ async def _capture_and_save(factory: async_sessionmaker[AsyncSession], media_id:
             return None
         await session.commit()
         file, portrait = row
-        with activity.track("thumbnail", file_id=media_id):
+        with activity.track("thumbnail", file_id=media_id, queue="thumbnail"):
             generated = await _capture(file, portrait)
             # A rescan may have replaced the file during extraction.
             saved = await session.scalar(
@@ -297,14 +297,13 @@ async def fill_thumbnails() -> int:
     # Keyset pagination prevents rescanning the entire covered prefix on each capture.
     global _cursor
     async with async_session_maker() as session:
-        ids = list(
-            await session.scalars(
-                select(MediaFile.id)
-                .where(MediaFile.id > _cursor, MediaFile.thumbnail_path.is_(None), _eligible())
-                .order_by(MediaFile.id)
-                .limit(64)
-            )
-        )
+        query = select(MediaFile.id).where(MediaFile.id > _cursor, MediaFile.thumbnail_path.is_(None), _eligible())
+        ids = list(await session.scalars(query.order_by(MediaFile.id).limit(64)))
+        progress = activity.queues["thumbnail"]
+        if len(ids) < 64:
+            progress.observe(len(ids))
+        elif progress.needs_sample(len(ids), 10):
+            progress.observe(await session.scalar(query.with_only_columns(func.count(MediaFile.id))) or 0)
 
     async def fill(media_id: int) -> None:
         async with async_session_maker() as session:

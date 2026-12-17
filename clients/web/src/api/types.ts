@@ -1233,6 +1233,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/logs/window": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get Log Window
+         * @description Search retained logs without exposing search terms in access log URLs.
+         */
+        post: operations["get_log_window_api_v1_dashboard_logs_window_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/logs": {
         parameters: {
             query?: never;
@@ -1504,6 +1524,40 @@ export interface paths {
         patch: operations["update_recommendation_row_api_v1_dashboard_recommendation_rows__row_id__patch"];
         trace?: never;
     };
+    "/api/v1/dashboard/libraries/{library_id}/row-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Order Rows */
+        put: operations["order_rows_api_v1_dashboard_libraries__library_id__row_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/libraries/{library_id}/row-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Row */
+        post: operations["preview_row_api_v1_dashboard_libraries__library_id__row_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/libraries/{library_id}/recommendation-rows": {
         parameters: {
             query?: never;
@@ -1685,6 +1739,26 @@ export interface paths {
          *         HTTPException: If validation fails
          */
         patch: operations["update_settings_api_v1_dashboard_settings_patch"];
+        trace?: never;
+    };
+    "/api/v1/dashboard/library-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order Libraries
+         * @description Save the complete navigation order, including disabled libraries.
+         */
+        put: operations["order_libraries_api_v1_dashboard_library_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/profile/ratings/{item_id}": {
@@ -2478,6 +2552,23 @@ export interface components {
             transcoding_type?: string | null;
             /** Status */
             status: string;
+            /**
+             * Is Buffering
+             * @default false
+             */
+            is_buffering: boolean;
+            /** Title */
+            title?: string | null;
+            /** Series Title */
+            series_title?: string | null;
+            /** Year */
+            year?: number | null;
+            /** Season Number */
+            season_number?: number | null;
+            /** Episode Number */
+            episode_number?: number | null;
+            /** Poster Url */
+            poster_url?: string | null;
             /** Is Paused */
             is_paused: boolean;
             /** Position Seconds */
@@ -2523,6 +2614,7 @@ export interface components {
         };
         /** ActivitySnapshot */
         ActivitySnapshot: {
+            server_build?: components["schemas"]["ServerBuild"] | null;
             /** Tasks */
             tasks: components["schemas"]["RunningTask"][];
             /** Item Ids */
@@ -2536,6 +2628,16 @@ export interface components {
              * @default 0
              */
             manual_revision: number;
+            /**
+             * Stream Count
+             * @default 0
+             */
+            stream_count: number;
+            /**
+             * Stream Revision
+             * @default 0
+             */
+            stream_revision: number;
         };
         /**
          * AdminSetupRequest
@@ -2666,7 +2768,33 @@ export interface components {
             applied: boolean;
         };
         /** CatalogueFilters */
-        CatalogueFilters: {
+        "CatalogueFilters-Input": {
+            /**
+             * Available Titles
+             * @default false
+             */
+            available_titles: boolean;
+            /** Advanced */
+            advanced?: string | components["schemas"]["CatalogueGroup"] | null;
+            /** Genres */
+            genres?: string[];
+            /** Year From */
+            year_from?: number | null;
+            /** Year To */
+            year_to?: number | null;
+            /** Watched */
+            watched?: boolean | null;
+            /** Preset */
+            preset?: ("duplicates" | "unmatched") | null;
+            /** Director */
+            director?: string | null;
+            /** Actor */
+            actor?: string | null;
+            /** Min Score */
+            min_score?: number | null;
+        };
+        /** CatalogueFilters */
+        "CatalogueFilters-Output": {
             /**
              * Available Titles
              * @default false
@@ -2702,8 +2830,23 @@ export interface components {
             rules: components["schemas"]["CatalogueRule"][];
         };
         /** CatalogueRow */
-        CatalogueRow: {
-            catalogue: components["schemas"]["CatalogueFilters"];
+        "CatalogueRow-Input": {
+            catalogue: components["schemas"]["CatalogueFilters-Input"];
+            /**
+             * Sort
+             * @default title
+             * @enum {string}
+             */
+            sort: "random" | "title" | "title_desc" | "added" | "added_asc" | "release" | "release_asc" | "bitrate" | "bitrate_asc" | "resolution" | "resolution_asc" | "duration" | "duration_asc" | "score" | "score_asc";
+            /**
+             * Limit
+             * @default 24
+             */
+            limit: number;
+        };
+        /** CatalogueRow */
+        "CatalogueRow-Output": {
+            catalogue: components["schemas"]["CatalogueFilters-Output"];
             /**
              * Sort
              * @default title
@@ -2781,6 +2924,8 @@ export interface components {
             name: string;
             /** Path */
             path: string;
+            /** Paths */
+            paths: string[];
             /**
              * Library Type
              * @default movie
@@ -2792,15 +2937,15 @@ export interface components {
              */
             enabled: boolean;
             /**
+             * Watch Enabled
+             * @default true
+             */
+            watch_enabled: boolean;
+            /**
              * Metadata Locale
              * @default fr-FR
              */
             metadata_locale: string;
-            /**
-             * Metadata Profile
-             * @default standard
-             */
-            metadata_profile: string;
             /**
              * Metadata Refresh Days
              * @default 0
@@ -2824,6 +2969,11 @@ export interface components {
              * @default 0
              */
             suspected_episodes: number;
+            /**
+             * Title Count
+             * @default 0
+             */
+            title_count: number;
         };
         /** Decision */
         Decision: {
@@ -3143,7 +3293,7 @@ export interface components {
             display_name: string;
             /** Items */
             items: (components["schemas"]["MediaCardSchema"] | components["schemas"]["ItemCardSchema"])[];
-            browse?: components["schemas"]["CatalogueRow"] | null;
+            browse?: components["schemas"]["CatalogueRow-Output"] | null;
             /** Shuffle Seed */
             shuffle_seed?: number | null;
         };
@@ -3153,9 +3303,9 @@ export interface components {
             expected_revision: number;
             /**
              * Provider
-             * @enum {string}
+             * @constant
              */
-            provider: "tmdb" | "anidb";
+            provider: "tmdb";
             /** Provider Id */
             provider_id: string;
         };
@@ -3358,6 +3508,12 @@ export interface components {
              * @default pending
              */
             metadata_status: string;
+            /**
+             * Episode Layout
+             * @default seasons
+             * @enum {string}
+             */
+            episode_layout: "seasons" | "direct" | "mixed";
             /** Followed Tmdb Id */
             followed_tmdb_id?: number | null;
             /** My Rating */
@@ -3469,6 +3625,10 @@ export interface components {
             last_run_time: string | null;
             /** Next Run Time */
             next_run_time: string | null;
+            /** Interval Seconds */
+            interval_seconds?: number | null;
+            /** Daily Run Time */
+            daily_run_time?: string | null;
             /** Running Since */
             running_since: string | null;
             /** Status */
@@ -3494,7 +3654,9 @@ export interface components {
             /** Name */
             name: string;
             /** Path */
-            path: string;
+            path?: string | null;
+            /** Paths */
+            paths?: string[] | null;
             /**
              * Library Type
              * @default movie
@@ -3506,15 +3668,15 @@ export interface components {
              */
             enabled: boolean;
             /**
+             * Watch Enabled
+             * @default true
+             */
+            watch_enabled: boolean;
+            /**
              * Metadata Locale
              * @default fr-FR
              */
             metadata_locale: string;
-            /**
-             * Metadata Profile
-             * @default standard
-             */
-            metadata_profile: string;
             /**
              * Metadata Refresh Days
              * @default 0
@@ -3538,6 +3700,8 @@ export interface components {
             name: string;
             /** Path */
             path: string;
+            /** Paths */
+            paths: string[];
             /**
              * Library Type
              * @default movie
@@ -3549,15 +3713,15 @@ export interface components {
              */
             enabled: boolean;
             /**
+             * Watch Enabled
+             * @default true
+             */
+            watch_enabled: boolean;
+            /**
              * Metadata Locale
              * @default fr-FR
              */
             metadata_locale: string;
-            /**
-             * Metadata Profile
-             * @default standard
-             */
-            metadata_profile: string;
             /**
              * Metadata Refresh Days
              * @default 0
@@ -3586,14 +3750,16 @@ export interface components {
             name?: string | null;
             /** Path */
             path?: string | null;
+            /** Paths */
+            paths?: string[] | null;
             /** Library Type */
             library_type?: string | null;
             /** Enabled */
             enabled?: boolean | null;
+            /** Watch Enabled */
+            watch_enabled?: boolean | null;
             /** Metadata Locale */
             metadata_locale?: string | null;
-            /** Metadata Profile */
-            metadata_profile?: string | null;
             /** Metadata Refresh Days */
             metadata_refresh_days?: (-1 | 0 | 1 | 7 | 30 | 90) | null;
             /** Metadata Export Nfo */
@@ -3623,6 +3789,46 @@ export interface components {
             level?: string | null;
             /** Timestamp */
             timestamp?: string | null;
+        };
+        /** LogWindow */
+        LogWindow: {
+            /** Lines */
+            lines: components["schemas"]["WindowLine"][];
+            /** More */
+            more: boolean;
+            /** End */
+            end: string | null;
+            /** Path */
+            path: string;
+            /**
+             * Expired
+             * @default false
+             */
+            expired: boolean;
+        };
+        /** LogWindowQuery */
+        LogWindowQuery: {
+            /** Cursor */
+            cursor?: string | null;
+            /**
+             * Forward
+             * @default false
+             */
+            forward: boolean;
+            /**
+             * Search
+             * @default
+             */
+            search: string;
+            /** Levels */
+            levels?: string[] | null;
+            /** Channels */
+            channels?: string[] | null;
+            /**
+             * Limit
+             * @default 250
+             */
+            limit: number;
         };
         /**
          * LoginRequest
@@ -3922,11 +4128,6 @@ export interface components {
             id: number;
             /** Metadata Library Id */
             metadata_library_id: number | null;
-            /**
-             * Anime Profile
-             * @default false
-             */
-            anime_profile: boolean;
             /** Search Title */
             search_title?: string | null;
             /** Search Year */
@@ -4190,6 +4391,11 @@ export interface components {
             /** Duration Seconds */
             duration_seconds?: number | null;
             /**
+             * Is Buffering
+             * @default false
+             */
+            is_buffering: boolean;
+            /**
              * Is Paused
              * @default false
              */
@@ -4259,6 +4465,11 @@ export interface components {
             position_seconds: number;
             /** Duration Seconds */
             duration_seconds?: number | null;
+            /**
+             * Is Buffering
+             * @default false
+             */
+            is_buffering: boolean;
             /** Is Paused */
             is_paused: boolean;
             /** Video Stream Index */
@@ -4294,8 +4505,6 @@ export interface components {
         ProviderStatus: {
             /** Tmdb Configured */
             tmdb_configured: boolean;
-            /** Anidb Configured */
-            anidb_configured: boolean;
             /** Metadata Dir */
             metadata_dir: string;
         };
@@ -4572,6 +4781,15 @@ export interface components {
         };
         /** @enum {string} */
         SeriesStatus: "returning" | "airing" | "planned" | "production" | "ended" | "canceled" | "pilot";
+        /** ServerBuild */
+        ServerBuild: {
+            /** Revision */
+            revision: string;
+            /** Ref */
+            ref: string;
+            /** Repository */
+            repository: string;
+        };
         /**
          * SettingsSchema
          * @description Schema for Settings API responses.
@@ -4586,6 +4804,11 @@ export interface components {
             scan_workers: number;
             /** Automatic Scan Workers */
             automatic_scan_workers?: number;
+            /**
+             * Library Watch Enabled
+             * @default true
+             */
+            library_watch_enabled: boolean;
             /** Library Scan Interval Minutes */
             library_scan_interval_minutes: number;
             /** Cleanup Schedule Hour */
@@ -4615,6 +4838,8 @@ export interface components {
         SettingsUpdate: {
             /** Scan Workers */
             scan_workers?: number | null;
+            /** Library Watch Enabled */
+            library_watch_enabled?: boolean | null;
             /** Library Scan Interval Minutes */
             library_scan_interval_minutes?: number | null;
             /** Cleanup Schedule Hour */
@@ -5250,6 +5475,27 @@ export interface components {
             media_file_id: number;
             /** In Watchlist */
             in_watchlist: boolean;
+        };
+        /** WindowLine */
+        WindowLine: {
+            /** Number */
+            number: number;
+            /** Text */
+            text: string;
+            /** Message */
+            message: string;
+            /** Channel */
+            channel?: string | null;
+            /** Logger */
+            logger?: string | null;
+            /** Level */
+            level?: string | null;
+            /** Timestamp */
+            timestamp?: string | null;
+            /** Before */
+            before: string;
+            /** After */
+            after: string;
         };
         /** Work */
         Work: {
@@ -7187,6 +7433,41 @@ export interface operations {
             };
         };
     };
+    get_log_window_api_v1_dashboard_logs_window_post: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogWindowQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogWindow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_server_logs_api_v1_dashboard_logs_get: {
         parameters: {
             query?: {
@@ -7695,6 +7976,78 @@ export interface operations {
             };
         };
     };
+    order_rows_api_v1_dashboard_libraries__library_id__row_order_put: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                library_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": number[];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_row_api_v1_dashboard_libraries__library_id__row_preview_post: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                library_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueRow-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemCardSchema"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_library_recommendation_rows_api_v1_dashboard_libraries__library_id__recommendation_rows_get: {
         parameters: {
             query?: {
@@ -7984,6 +8337,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SettingsSchema"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    order_libraries_api_v1_dashboard_library_order_put: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": number[];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -9055,7 +9441,7 @@ export interface operations {
                 year?: number | null;
                 kind?: "movie" | "series" | "collection";
                 locale?: string;
-                provider?: "tmdb" | "anidb";
+                provider?: "tmdb";
                 api_key?: string | null;
             };
             header?: never;
@@ -9088,7 +9474,7 @@ export interface operations {
         parameters: {
             query: {
                 kind: "movie" | "series" | "collection";
-                provider: "tmdb" | "anidb" | "imdb";
+                provider: "tmdb" | "imdb";
                 provider_id: string;
                 locale?: string;
                 api_key?: string | null;

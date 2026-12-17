@@ -167,7 +167,9 @@ it("keeps pending titles clickable and acknowledges arrivals only when opened", 
     expect(grids[0].text()).not.toContain("Waiting");
     expect(grids[1].text()).toContain("Waiting");
     expect(grids[1].text()).not.toContain("Local title");
-    expect(wrapper.get('a[href^="/discovery/series/42"]').text()).toContain("Waiting");
+    const waiting = wrapper.get('a[href^="/discovery/series/42"]');
+    expect(waiting.attributes("aria-label")).toBe("Waiting");
+    expect(waiting.find("svg[aria-hidden=true]").exists()).toBe(true);
     expect(wrapper.findAll(".item-card")).toHaveLength(1);
     expect(wrapper.get(".item-card h3").text()).toBe("Local title");
     expect(wrapper.get('.item-card a[href^="/player/55"]').attributes("href")).toContain("position=30");

@@ -52,7 +52,8 @@ afterEach(() => {
 it("shows only active cards, scan progress and indeterminate work until completion", async () => {
     vi.useFakeTimers();
     const { wrapper, send, refresh } = setup();
-    expect(wrapper.find("button").exists()).toBe(false);
+    expect(wrapper.find("button").exists()).toBe(true);
+    expect(wrapper.find("circle").exists()).toBe(false);
     await send(scan);
     expect(wrapper.findAll('[role="status"]')).toHaveLength(2);
     await wrapper.get("button").trigger("click");
@@ -62,7 +63,8 @@ it("shows only active cards, scan progress and indeterminate work until completi
     expect(bars[1].attributes("aria-valuenow")).toBeUndefined();
     await send({ ...scan, revision: 2 });
     await send({ revision: 3, tasks: [], file_ids: [], item_ids: [] });
-    expect(wrapper.find("button,section,[role=status]").exists()).toBe(false);
+    expect(wrapper.get("section").text()).toContain("activity.empty");
+    expect(wrapper.find("circle").exists()).toBe(false);
     await vi.advanceTimersByTimeAsync(300);
     expect(refresh).toHaveBeenCalledTimes(1);
     wrapper.unmount();
@@ -77,7 +79,8 @@ it("falls back to HTTP and discards late updates after logout", async () => {
     user.value = null;
     await nextTick();
     await send(scan);
-    expect(wrapper.find("button").exists()).toBe(false);
+    expect(wrapper.find("button").exists()).toBe(true);
+    expect(wrapper.find("circle").exists()).toBe(false);
     wrapper.unmount();
 });
 
@@ -94,5 +97,33 @@ it("prioritizes manual updates over an already scheduled catalogue refresh", asy
     expect(refresh).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(5000);
     expect(refresh).toHaveBeenCalledTimes(2);
+    wrapper.unmount();
+});
+
+it("keeps the menu open across idle, queued work and completion, weighting units across groups", async () => {
+    const { wrapper, send } = setup();
+    await wrapper.get("button").trigger("click");
+    expect(wrapper.get("section").text()).toContain("activity.empty");
+    const thumbnails = { ...scan.tasks[1], processed: 2, total: 4 };
+    await send({ ...scan, tasks: [thumbnails] });
+    expect(wrapper.text()).toContain("2/4 · 50 %");
+    expect(wrapper.get("[stroke-dasharray]").attributes("stroke-dasharray")).toBe("50 100");
+    await send({ ...scan, tasks: [scan.tasks[0], thumbnails] });
+    expect(wrapper.get("header").text()).toContain("35 %");
+    await send({ ...scan, tasks: [scan.tasks[0]] });
+    expect(wrapper.get("header").text()).toContain("50 %");
+    await send({ ...scan, tasks: [] });
+    expect(wrapper.get("section").text()).toContain("activity.empty");
+    await send(scan);
+    expect(wrapper.get("header").text()).toContain("25 %");
+    wrapper.unmount();
+});
+
+it("keeps the session count visible during background work and clears it after playback", async () => {
+    const { wrapper, send } = setup();
+    await send({ ...scan, stream_count: 2 });
+    expect(wrapper.get("button").text()).toBe("2");
+    await send({ ...scan, revision: 2, stream_count: 0 });
+    expect(wrapper.get("button").text()).toBe("");
     wrapper.unmount();
 });

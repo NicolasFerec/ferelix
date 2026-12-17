@@ -11,7 +11,19 @@ from httpx import AsyncClient
 from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AudioTrack, Library, MediaFile, MediaView, PlaybackSession, RefreshToken, TranscodingJob, User
+from app.models import (
+    Artwork,
+    AudioTrack,
+    Library,
+    MediaFile,
+    MediaItem,
+    MediaView,
+    PlaybackSession,
+    RecommendationRow,
+    RefreshToken,
+    TranscodingJob,
+    User,
+)
 from app.models.playback_session import PlaybackSessionStatus
 from app.models.transcoding import TranscodingJobStatus, TranscodingJobType
 from app.services import jobs, profile_images
@@ -133,6 +145,14 @@ class TestLibraryManagement:
         assert data["path"] == "/media/movies"
         assert data["library_type"] == "movie"
         assert data["enabled"] is True
+        assert data["watch_enabled"] is True
+        result = await client.patch(
+            f"/api/v1/dashboard/libraries/{data['id']}", headers=admin_auth_headers, json={"watch_enabled": False}
+        )
+        assert result.json()["watch_enabled"] is False
+        listing = await client.get("/api/v1/dashboard/libraries", headers=admin_auth_headers)
+        assert listing.json()[0]["watch_enabled"] is False
+        assert listing.json()[0]["enabled"] is True
 
     @pytest.mark.asyncio
     async def test_create_library_duplicate_path(
@@ -604,6 +624,19 @@ class TestSettingsManagement:
         assert (await client.get(live, headers=admin_auth_headers)).json()["jobs"] == []
         assert (await client.get(live)).status_code in (401, 403)
 
+    async def test_global_watch_setting(self, client, admin_auth_headers, test_library):
+        url = "/api/v1/dashboard/settings"
+        original = (await client.get(url, headers=admin_auth_headers)).json()
+        assert original["library_watch_enabled"] is True
+        for enabled in (False, True):
+            response = await client.patch(url, headers=admin_auth_headers, json={"library_watch_enabled": enabled})
+            assert response.status_code == 200
+            current = (await client.get(url, headers=admin_auth_headers)).json()
+            assert current["library_watch_enabled"] is enabled
+            assert current["library_scan_interval_minutes"] == original["library_scan_interval_minutes"]
+            listing = await client.get("/api/v1/dashboard/libraries", headers=admin_auth_headers)
+            assert listing.json()[0]["watch_enabled"] is True
+
     async def test_scan_worker_limits(self, client, admin_auth_headers, monkeypatch):
         from app.services.scan_workers import video_budget
 
@@ -871,3 +904,85 @@ class TestJobsManagement:
         assert [row["execution_id"] for row in second.json()] == [runs[4].execution_id, runs[3].execution_id]
         for params in ({"limit": 0}, {"limit": 101}, {"before": -1}):
             assert (await client.get(url, params=params, headers=admin_auth_headers)).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_live_playback_status(
+    auth_headers: dict[str, str],
+    client: AsyncClient,
+    admin_auth_headers: dict[str, str],
+    admin_user: User,
+    db_session: AsyncSession,
+) -> None:
+    file = MediaFile(
+        file_path="/test/live.mkv", file_name="live.mkv", file_extension=".mkv", file_size=10, duration=120
+    )
+    show = MediaItem(kind="series", title="Test")
+    db_session.add_all([file, show])
+    await db_session.flush()
+    episode = MediaItem(kind="episode", title="Pilot", series_id=show.id, season_number=1, episode_number=2)
+    db_session.add_all([episode, Artwork(item_id=show.id, role="poster", path="test", sha256="aaa", source="test")])
+    await db_session.flush()
+    db_session.add(PlaybackSession(id="live", user_id=admin_user.id, media_file_id=file.id, item_id=episode.id))
+    await db_session.commit()
+    revision = (await client.get("/api/v1/activity", headers=admin_auth_headers)).json()["stream_revision"]
+    for payload, expected in [
+        ({"is_buffering": True}, True),
+        ({"is_buffering": True, "is_paused": True}, False),
+        ({}, False),
+    ]:
+        result = await client.post("/api/v1/playback-sessions/live/heartbeat", headers=admin_auth_headers, json=payload)
+        assert result.status_code == 200, result.text
+        stream = (await client.get("/api/v1/dashboard/streams", headers=admin_auth_headers)).json()[0]
+        assert stream["is_buffering"] is expected
+        assert stream["is_paused"] == payload.get("is_paused", False)
+        assert stream["series_title"] == "Test" and stream["title"] == "Pilot"
+        assert stream["poster_url"].endswith("/images/poster?v=aaa")
+        state = (await client.get("/api/v1/activity", headers=admin_auth_headers)).json()
+        assert state["stream_count"] == 1
+        assert state["stream_revision"] > revision
+        revision = state["stream_revision"]
+    viewer = (await client.get("/api/v1/activity", headers=auth_headers)).json()
+    assert viewer["stream_count"] == viewer["stream_revision"] == 0
+
+
+@pytest.mark.asyncio
+async def test_row_order_and_preview(
+    client: AsyncClient, admin_auth_headers: dict[str, str], db_session: AsyncSession
+) -> None:
+    library = Library(name="Order", path="/order")
+    db_session.add(library)
+    await db_session.flush()
+    criteria = {"catalogue": {}, "sort": "added", "limit": 24}
+    rows = [RecommendationRow(library_id=library.id, name=name, filter_criteria=criteria) for name in ["B", "A"]]
+    db_session.add_all(rows)
+    await db_session.commit()
+    url = f"/api/v1/dashboard/libraries/{library.id}"
+    ids = [row.id for row in rows]
+    assert (await client.put(url + "/row-order", headers=admin_auth_headers, json=ids)).status_code == 204
+    assert (await client.put(url + "/row-order", headers=admin_auth_headers, json=[ids[0]] * 2)).status_code == 409
+    assert [r["id"] for r in (await client.get(url + "/recommendation-rows", headers=admin_auth_headers)).json()] == ids
+    preview = await client.post(url + "/row-preview", headers=admin_auth_headers, json=criteria)
+    assert preview.json() == []
+
+
+@pytest.mark.asyncio
+async def test_library_navigation_order(
+    client: AsyncClient, admin_auth_headers: dict[str, str], auth_headers: dict[str, str], db_session: AsyncSession
+) -> None:
+    libraries = [Library(name=name, path=f"/{name}", enabled=name != "Hidden") for name in ("Films", "Hidden", "Shows")]
+    db_session.add_all(libraries)
+    await db_session.commit()
+    ids = [library.id for library in reversed(libraries)]
+    url = "/api/v1/dashboard/library-order"
+    assert (await client.put(url, headers=auth_headers, json=ids)).status_code == 403
+    assert (await client.put(url, headers=admin_auth_headers, json=ids)).status_code == 204
+    for invalid in [ids[:-1], [ids[0]] * 3, [*ids, 9999]]:
+        assert (await client.put(url, headers=admin_auth_headers, json=invalid)).status_code == 409
+    new = Library(name="Anime", path="/anime")
+    db_session.add(new)
+    await db_session.commit()
+    admin = await client.get("/api/v1/dashboard/libraries", headers=admin_auth_headers)
+    assert [lib["id"] for lib in admin.json()] == [*ids, new.id]
+    menu = await client.get("/api/v1/libraries", headers=auth_headers)
+    assert [lib["id"] for lib in menu.json()] == [ids[0], ids[2], new.id]

@@ -33,10 +33,10 @@ it("only shows the Watchlist row once a followed title is available", async () =
 it("links the recently added heading to the source library with its availability filter", async () => {
     vi.mocked(libraries.getHomepageRows).mockResolvedValueOnce([{
         playlist_id: 1, library_id: 4, library_name: "Films", name: "Recently Added", display_name: "Recently Added",
-        items: [], browse: { catalogue: { available_titles: true }, sort: "added", limit: 20 },
+        items: [{ id: 5, title: "Test" } as never], browse: { catalogue: { available_titles: true }, sort: "added", limit: 20 },
     }]);
     vi.mocked(watchlist.followed).mockResolvedValueOnce({ titles: [], arrivals: 0, has_more: false });
-    const view = mount(HomeView, { global: { stubs: { MenuBar: true, RouterLink: true } } });
+    const view = mount(HomeView, { global: { stubs: { MenuBar: true, RouterLink: true, MediaRow: true } } });
     await flushPromises();
     expect(view.getComponent({ name: "MediaRow" }).props("titleTo")).toMatchObject({
         path: "/library/4", query: { tab: "library", available: "true", sort: "added" },
@@ -49,7 +49,7 @@ it("keeps the home shuffle until a new visit and opens the returned row order", 
     rows.mockClear();
     rows.mockResolvedValue([{
         playlist_id: 7, library_id: 4, library_name: "Films", name: "Mix", display_name: "Mix",
-        items: [], browse: { catalogue: { available_titles: true }, sort: "random", limit: 20 }, shuffle_seed: 123,
+        items: [{ id: 5, title: "Test" } as never], browse: { catalogue: { available_titles: true }, sort: "random", limit: 20 }, shuffle_seed: 123,
     }]);
     vi.mocked(watchlist.followed).mockResolvedValue({ titles: [], arrivals: 0, has_more: false });
     const visit = () => mount(HomeView, { global: { stubs: { MenuBar: true, MediaRow: true } } });
@@ -68,4 +68,21 @@ it("keeps the home shuffle until a new visit and opens the returned row order", 
     expect(rows.mock.calls[2][1]).not.toBe(seed);
     next.unmount();
     rows.mockResolvedValue([]);
+});
+
+it("hides empty home rows and removes the last row when it becomes empty", async () => {
+    const empty = { playlist_id: 1, library_id: 4, library_name: "Films", name: "Empty", display_name: "Empty", items: [] };
+    vi.mocked(libraries.getHomepageRows)
+        .mockResolvedValueOnce([empty, { ...empty, playlist_id: 2, name: "Mix", display_name: "Mix", items: [{ id: 5 }] }] as never)
+        .mockResolvedValueOnce([empty] as never);
+    vi.mocked(watchlist.followed).mockResolvedValue({ titles: [], arrivals: 0, has_more: false });
+    const view = mount(HomeView, { global: { stubs: { MenuBar: true, MediaRow: true } } });
+    await flushPromises();
+    expect(view.findAllComponents({ name: "MediaRow" })).toHaveLength(1);
+    const row = view.getComponent({ name: "MediaRow" });
+    expect(row.props("displayName")).toBe("Mix");
+    row.vm.$emit("changed");
+    await flushPromises();
+    expect(view.findComponent({ name: "MediaRow" }).exists()).toBe(false);
+    view.unmount();
 });

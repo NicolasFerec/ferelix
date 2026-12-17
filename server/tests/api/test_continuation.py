@@ -463,19 +463,12 @@ async def test_next_up_fills_missing_prefix_and_respects_new_releases(db_session
     assert [c.item_id for c in await next_up_choices(db_session, test_user.id, 2, now)] == [movies[97].id, movies[0].id]
 
 
-@pytest.mark.parametrize("anime", [False, True])
-async def test_virtual_gap_blocks_autoplay_and_preserves_resume(
-    client, db_session, auth_headers, test_user, series, anime
-):
+async def test_virtual_gap_blocks_autoplay_and_preserves_resume(client, db_session, auth_headers, test_user, series):
     from app.services.metadata.merge import _save_children
     from app.services.metadata.types import MetadataProposal
 
     root, season, episodes, files = series
     episodes[2].episode_number = 4
-    if anime:
-        episodes[2].parent_id = root.id
-        episodes[2].season_number = episodes[2].episode_number = None
-        episodes[2].provider_data = {"absolute_number": 16}
     await db_session.flush()
     children = [
         MetadataProposal(
@@ -484,7 +477,7 @@ async def test_virtual_gap_blocks_autoplay_and_preserves_resume(
                 "episode_number": n,
                 "season_number": 1,
                 "title": f"Part {n}",
-                "provider_ids": {"anidb": "1", "anidb_episode": str(n)} if anime else {"tmdb": str(n)},
+                "provider_ids": {"tmdb": str(n)},
             },
         )
         for n in range(1, 5)
@@ -494,8 +487,6 @@ async def test_virtual_gap_blocks_autoplay_and_preserves_resume(
         season,
         MetadataProposal("season", children=children),
         root.id,
-        placeholders=[episodes[2]] if anime else [],
-        placements={16: (1, 4)} if anime else {},
     )
     db_session.add(
         UserItemState(user_id=test_user.id, item_id=episodes[0].id, watched=True, last_activity_at=datetime.now())

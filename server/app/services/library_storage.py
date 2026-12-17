@@ -80,12 +80,7 @@ async def maintain_storage(grace_period_days: int, session_factory: Any = async_
     now = utcnow()
     cutoff = now - timedelta(days=max(7, grace_period_days))
     async with session_factory() as session:
-        # Keep AniDB's persistent refusal/backoff state and stale offline responses.
-        await session.execute(
-            delete(MetadataCache).where(
-                MetadataCache.provider.in_(("tmdb", "artwork", "anibridge")), MetadataCache.expires_at < now
-            )
-        )
+        await session.execute(delete(MetadataCache).where(MetadataCache.expires_at < now))
         latest = select(func.max(MetadataJob.id)).group_by(MetadataJob.item_id)
         await session.execute(
             delete(MetadataJob).where(
@@ -110,7 +105,7 @@ async def maintain_storage(grace_period_days: int, session_factory: Any = async_
         )
         live.update(str(art.parent / path) for path in cached if path)
         known = dict((await session.execute(select(ManagedImage.path, ManagedImage.unused_since))).tuples().all())
-        libraries = [cwd / p for p in await session.scalars(select(Library.path))]
+        libraries = [cwd / p for library in await session.scalars(select(Library)) for p in library.paths]
         await session.commit()
         for page in batched(live - known.keys(), 500):
             await session.execute(insert(ManagedImage), [{"path": p} for p in page])

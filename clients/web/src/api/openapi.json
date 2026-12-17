@@ -4136,6 +4136,71 @@
         }
       }
     },
+    "/api/v1/dashboard/logs/window": {
+      "post": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Get Log Window",
+        "description": "Search retained logs without exposing search terms in access log URLs.",
+        "operationId": "get_log_window_api_v1_dashboard_logs_window_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogWindowQuery"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogWindow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard/logs": {
       "get": {
         "tags": [
@@ -5212,6 +5277,153 @@
         }
       }
     },
+    "/api/v1/dashboard/libraries/{library_id}/row-order": {
+      "put": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Order Rows",
+        "operationId": "order_rows_api_v1_dashboard_libraries__library_id__row_order_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "library_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Library Id"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "title": "Row Ids"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/libraries/{library_id}/row-preview": {
+      "post": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Preview Row",
+        "operationId": "preview_row_api_v1_dashboard_libraries__library_id__row_preview_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "library_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Library Id"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogueRow-Input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemCardSchema"
+                  },
+                  "title": "Response Preview Row Api V1 Dashboard Libraries  Library Id  Row Preview Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard/libraries/{library_id}/recommendation-rows": {
       "get": {
         "tags": [
@@ -5778,6 +5990,68 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/library-order": {
+      "put": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Order Libraries",
+        "description": "Save the complete navigation order, including disabled libraries.",
+        "operationId": "order_libraries_api_v1_dashboard_library_order_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "title": "Library Ids"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -8715,10 +8989,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "tmdb",
-                "anidb"
-              ],
+              "const": "tmdb",
               "type": "string",
               "default": "tmdb",
               "title": "Provider"
@@ -8803,7 +9074,6 @@
             "schema": {
               "enum": [
                 "tmdb",
-                "anidb",
                 "imdb"
               ],
               "type": "string",
@@ -10021,6 +10291,77 @@
             "type": "string",
             "title": "Status"
           },
+          "is_buffering": {
+            "type": "boolean",
+            "title": "Is Buffering",
+            "default": false
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "series_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Title"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "season_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Number"
+          },
+          "episode_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Episode Number"
+          },
+          "poster_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Url"
+          },
           "is_paused": {
             "type": "boolean",
             "title": "Is Paused"
@@ -10276,6 +10617,16 @@
       },
       "ActivitySnapshot": {
         "properties": {
+          "server_build": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ServerBuild"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "tasks": {
             "items": {
               "$ref": "#/components/schemas/RunningTask"
@@ -10304,6 +10655,16 @@
           "manual_revision": {
             "type": "integer",
             "title": "Manual Revision",
+            "default": 0
+          },
+          "stream_count": {
+            "type": "integer",
+            "title": "Stream Count",
+            "default": 0
+          },
+          "stream_revision": {
+            "type": "integer",
+            "title": "Stream Revision",
             "default": 0
           }
         },
@@ -10677,7 +11038,138 @@
         ],
         "title": "BulkWatchStateResponse"
       },
-      "CatalogueFilters": {
+      "CatalogueFilters-Input": {
+        "properties": {
+          "available_titles": {
+            "type": "boolean",
+            "title": "Available Titles",
+            "default": false
+          },
+          "advanced": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/json",
+                "contentSchema": {
+                  "$ref": "#/components/schemas/CatalogueGroup"
+                }
+              },
+              {
+                "$ref": "#/components/schemas/CatalogueGroup"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advanced"
+          },
+          "genres": {
+            "items": {
+              "type": "string",
+              "maxLength": 150,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Genres"
+          },
+          "year_from": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9999.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year From"
+          },
+          "year_to": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9999.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year To"
+          },
+          "watched": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watched"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "duplicates",
+                  "unmatched"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
+          },
+          "director": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 250,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Director"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 250,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          },
+          "min_score": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Score"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CatalogueFilters"
+      },
+      "CatalogueFilters-Output": {
         "properties": {
           "available_titles": {
             "type": "boolean",
@@ -10829,10 +11321,52 @@
         ],
         "title": "CatalogueGroup"
       },
-      "CatalogueRow": {
+      "CatalogueRow-Input": {
         "properties": {
           "catalogue": {
-            "$ref": "#/components/schemas/CatalogueFilters"
+            "$ref": "#/components/schemas/CatalogueFilters-Input"
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "random",
+              "title",
+              "title_desc",
+              "added",
+              "added_asc",
+              "release",
+              "release_asc",
+              "bitrate",
+              "bitrate_asc",
+              "resolution",
+              "resolution_asc",
+              "duration",
+              "duration_asc",
+              "score",
+              "score_asc"
+            ],
+            "title": "Sort",
+            "default": "title"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 24
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "catalogue"
+        ],
+        "title": "CatalogueRow"
+      },
+      "CatalogueRow-Output": {
+        "properties": {
+          "catalogue": {
+            "$ref": "#/components/schemas/CatalogueFilters-Output"
           },
           "sort": {
             "type": "string",
@@ -11100,6 +11634,13 @@
             "type": "string",
             "title": "Path"
           },
+          "paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Paths"
+          },
           "library_type": {
             "type": "string",
             "title": "Library Type",
@@ -11110,15 +11651,15 @@
             "title": "Enabled",
             "default": true
           },
+          "watch_enabled": {
+            "type": "boolean",
+            "title": "Watch Enabled",
+            "default": true
+          },
           "metadata_locale": {
             "type": "string",
             "title": "Metadata Locale",
             "default": "fr-FR"
-          },
-          "metadata_profile": {
-            "type": "string",
-            "title": "Metadata Profile",
-            "default": "standard"
           },
           "metadata_refresh_days": {
             "type": "integer",
@@ -11159,12 +11700,18 @@
             "type": "integer",
             "title": "Suspected Episodes",
             "default": 0
+          },
+          "title_count": {
+            "type": "integer",
+            "title": "Title Count",
+            "default": 0
           }
         },
         "type": "object",
         "required": [
           "name",
           "path",
+          "paths",
           "created_at"
         ],
         "title": "DashboardLibrary"
@@ -11915,7 +12462,7 @@
           "browse": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/CatalogueRow"
+                "$ref": "#/components/schemas/CatalogueRow-Output"
               },
               {
                 "type": "null"
@@ -11955,10 +12502,7 @@
           },
           "provider": {
             "type": "string",
-            "enum": [
-              "tmdb",
-              "anidb"
-            ],
+            "const": "tmdb",
             "title": "Provider"
           },
           "provider_id": {
@@ -12557,6 +13101,16 @@
             "title": "Metadata Status",
             "default": "pending"
           },
+          "episode_layout": {
+            "type": "string",
+            "enum": [
+              "seasons",
+              "direct",
+              "mixed"
+            ],
+            "title": "Episode Layout",
+            "default": "seasons"
+          },
           "followed_tmdb_id": {
             "anyOf": [
               {
@@ -12895,6 +13449,29 @@
             ],
             "title": "Next Run Time"
           },
+          "interval_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval Seconds"
+          },
+          "daily_run_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Run Time"
+          },
           "running_since": {
             "anyOf": [
               {
@@ -12962,8 +13539,30 @@
             "title": "Name"
           },
           "path": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Path"
+          },
+          "paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paths"
           },
           "library_type": {
             "type": "string",
@@ -12975,17 +13574,16 @@
             "title": "Enabled",
             "default": true
           },
+          "watch_enabled": {
+            "type": "boolean",
+            "title": "Watch Enabled",
+            "default": true
+          },
           "metadata_locale": {
             "type": "string",
             "pattern": "^[a-z]{2,3}(?:-[A-Z]{2})?$",
             "title": "Metadata Locale",
             "default": "fr-FR"
-          },
-          "metadata_profile": {
-            "type": "string",
-            "pattern": "^(standard|anime)$",
-            "title": "Metadata Profile",
-            "default": "standard"
           },
           "metadata_refresh_days": {
             "type": "integer",
@@ -13008,8 +13606,7 @@
         },
         "type": "object",
         "required": [
-          "name",
-          "path"
+          "name"
         ],
         "title": "LibraryCreate",
         "description": "Schema for creating a library."
@@ -13035,6 +13632,13 @@
             "type": "string",
             "title": "Path"
           },
+          "paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Paths"
+          },
           "library_type": {
             "type": "string",
             "title": "Library Type",
@@ -13045,15 +13649,15 @@
             "title": "Enabled",
             "default": true
           },
+          "watch_enabled": {
+            "type": "boolean",
+            "title": "Watch Enabled",
+            "default": true
+          },
           "metadata_locale": {
             "type": "string",
             "title": "Metadata Locale",
             "default": "fr-FR"
-          },
-          "metadata_profile": {
-            "type": "string",
-            "title": "Metadata Profile",
-            "default": "standard"
           },
           "metadata_refresh_days": {
             "type": "integer",
@@ -13095,6 +13699,7 @@
         "required": [
           "name",
           "path",
+          "paths",
           "created_at"
         ],
         "title": "LibrarySchema",
@@ -13124,6 +13729,21 @@
             ],
             "title": "Path"
           },
+          "paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paths"
+          },
           "library_type": {
             "anyOf": [
               {
@@ -13146,6 +13766,17 @@
             ],
             "title": "Enabled"
           },
+          "watch_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watch Enabled"
+          },
           "metadata_locale": {
             "anyOf": [
               {
@@ -13157,18 +13788,6 @@
               }
             ],
             "title": "Metadata Locale"
-          },
-          "metadata_profile": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^(standard|anime)$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Metadata Profile"
           },
           "metadata_refresh_days": {
             "anyOf": [
@@ -13285,6 +13904,115 @@
         ],
         "title": "LogLineSchema",
         "description": "One server log line exposed to admins."
+      },
+      "LogWindow": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/WindowLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "more": {
+            "type": "boolean",
+            "title": "More"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "expired": {
+            "type": "boolean",
+            "title": "Expired",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "lines",
+          "more",
+          "end",
+          "path"
+        ],
+        "title": "LogWindow"
+      },
+      "LogWindowQuery": {
+        "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,24}:[0-9]{1,18}:[0-9]{1,18}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor"
+          },
+          "forward": {
+            "type": "boolean",
+            "title": "Forward",
+            "default": false
+          },
+          "search": {
+            "type": "string",
+            "maxLength": 256,
+            "title": "Search",
+            "default": ""
+          },
+          "levels": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Levels"
+          },
+          "channels": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channels"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 250
+          }
+        },
+        "type": "object",
+        "title": "LogWindowQuery"
       },
       "LoginRequest": {
         "properties": {
@@ -14130,11 +14858,6 @@
             ],
             "title": "Metadata Library Id"
           },
-          "anime_profile": {
-            "type": "boolean",
-            "title": "Anime Profile",
-            "default": false
-          },
           "search_title": {
             "anyOf": [
               {
@@ -14915,6 +15638,11 @@
             ],
             "title": "Duration Seconds"
           },
+          "is_buffering": {
+            "type": "boolean",
+            "title": "Is Buffering",
+            "default": false
+          },
           "is_paused": {
             "type": "boolean",
             "title": "Is Paused",
@@ -15122,6 +15850,11 @@
             ],
             "title": "Duration Seconds"
           },
+          "is_buffering": {
+            "type": "boolean",
+            "title": "Is Buffering",
+            "default": false
+          },
           "is_paused": {
             "type": "boolean",
             "title": "Is Paused"
@@ -15235,10 +15968,6 @@
             "type": "boolean",
             "title": "Tmdb Configured"
           },
-          "anidb_configured": {
-            "type": "boolean",
-            "title": "Anidb Configured"
-          },
           "metadata_dir": {
             "type": "string",
             "title": "Metadata Dir"
@@ -15247,7 +15976,6 @@
         "type": "object",
         "required": [
           "tmdb_configured",
-          "anidb_configured",
           "metadata_dir"
         ],
         "title": "ProviderStatus"
@@ -16047,6 +16775,29 @@
           "pilot"
         ]
       },
+      "ServerBuild": {
+        "properties": {
+          "revision": {
+            "type": "string",
+            "title": "Revision"
+          },
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "repository": {
+            "type": "string",
+            "title": "Repository"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision",
+          "ref",
+          "repository"
+        ],
+        "title": "ServerBuild"
+      },
       "SettingsSchema": {
         "properties": {
           "id": {
@@ -16061,6 +16812,11 @@
           "automatic_scan_workers": {
             "type": "integer",
             "title": "Automatic Scan Workers"
+          },
+          "library_watch_enabled": {
+            "type": "boolean",
+            "title": "Library Watch Enabled",
+            "default": true
           },
           "library_scan_interval_minutes": {
             "type": "integer",
@@ -16122,6 +16878,17 @@
               }
             ],
             "title": "Scan Workers"
+          },
+          "library_watch_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library Watch Enabled"
           },
           "library_scan_interval_minutes": {
             "anyOf": [
@@ -18087,6 +18854,83 @@
           "in_watchlist"
         ],
         "title": "WatchlistState"
+      },
+      "WindowLine": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "logger": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logger"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "timestamp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timestamp"
+          },
+          "before": {
+            "type": "string",
+            "title": "Before"
+          },
+          "after": {
+            "type": "string",
+            "title": "After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "text",
+          "message",
+          "before",
+          "after"
+        ],
+        "title": "WindowLine"
       },
       "Work": {
         "properties": {

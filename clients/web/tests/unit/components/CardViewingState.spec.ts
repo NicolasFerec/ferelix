@@ -151,7 +151,8 @@ it("keeps unavailable artwork linked to details without a play affordance", () =
         global,
     });
     expect(view.findComponent(global.stubs.RouterLink).props("to")).toMatchObject({ name: "item-detail" });
-    expect(view.find("svg").exists()).toBe(false);
+    expect(view.findComponent({ name: "PosterOverlay" }).exists()).toBe(false);
+    expect(view.find("svg[aria-hidden=true]").exists()).toBe(true);
     expect(view.get(".poster-banner").text()).toBe("Unavailable");
     expect(view.get(".poster-banner").classes()).toContain("text-orange-300");
     view.unmount();

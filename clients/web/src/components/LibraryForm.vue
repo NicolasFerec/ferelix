@@ -1,153 +1,269 @@
 <script setup lang="ts">
-import { ref, watch, useId } from "vue";
+import { computed, nextTick, onMounted, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { type Library, type LibraryCreate, libraries as libraryApi } from "@/api/client";
+import { type Library, type LibraryCreate, libraries as libraryApi, settings } from "@/api/client";
+import AdminIcon from "./AdminIcon.vue";
+import DropdownSelect from "./DropdownSelect.vue";
 import DirectoryBrowser from "./DirectoryBrowser.vue";
 import ModalDialog from "./ModalDialog.vue";
 
+const props = defineProps<{ library?: Library | null }>();
+const emit = defineEmits<{ close: []; saved: [library: Library] }>();
+const { t, locale } = useI18n();
 const modalFormId = useId();
+const monitoringAvailable = ref(false);
+const loading = ref(false);
+const error = ref("");
+const browsing = ref<number | null>(null);
+const paths = ref<string[]>([]);
+const expanded = ref(false);
+const customLocale = ref(false);
+const metadataPanel = ref<HTMLElement>();
+const errorBox = ref<HTMLElement>();
+const types = ["movie", "tv_show"] as const;
+const regions = "fr-FR fr-CA fr-BE fr-CH en-US en-GB en-CA en-AU de-DE es-ES es-MX it-IT nl-NL pt-BR pt-PT ja-JP ko-KR zh-CN zh-TW pl-PL ru-RU sv-SE da-DK fi-FI hi-IN tr-TR".split(" ");
+const schedules = [0, 1, 7, 30, 90, -1] as const;
 
-const props=defineProps<{library?:Library|null}>();
-const emit=defineEmits<{close:[];saved:[library: Library]}>();
-const {t}=useI18n();
-const defaults=():LibraryCreate=>({name:"",path:"",library_type:"movie",enabled:true,metadata_locale:"fr-FR",metadata_profile:"standard",metadata_refresh_days:0,metadata_export_nfo:false});
-const form=ref<LibraryCreate>(defaults());
-const loading=ref(false);
-const error=ref("");
-const showBrowser=ref(false);
-watch(()=>props.library,library=>{
-  form.value=library ? {name:library.name,path:library.path,library_type:library.library_type,enabled:library.enabled,metadata_locale:library.metadata_locale,metadata_profile:library.metadata_profile,metadata_refresh_days:library.metadata_refresh_days ?? 0,metadata_export_nfo:library.metadata_export_nfo} : defaults();
-  error.value="";
-},{immediate:true});
-async function handleSubmit(){
-  if(loading.value) return;
-  if(!form.value.name.trim()){error.value=t("libraries.nameRequired");return;}
-  if(!form.value.path.trim()){error.value=t("libraries.pathRequired");return;}
-  loading.value=true;error.value="";
-  try{
-    const payload={...form.value,name:form.value.name.trim(),path:form.value.path.trim()};
-    const saved = props.library?.id
-      ? await libraryApi.updateLibrary(props.library.id,payload)
-      : await libraryApi.createLibrary(payload);
-    emit("saved", saved);
-  }catch{error.value=t(props.library ? "libraries.updateFailed" : "libraries.createFailed");}
-  finally{loading.value=false;}
+function initialForm(library?: Library | null): LibraryCreate {
+    return {
+        name: library?.name ?? "",
+        library_type: library?.library_type === "show" ? "tv_show" : library?.library_type ?? "movie",
+        enabled: library?.enabled ?? true,
+        watch_enabled: library?.watch_enabled ?? true,
+        metadata_locale: library?.metadata_locale ?? "fr-FR",
+        metadata_refresh_days: library?.metadata_refresh_days ?? 0,
+        metadata_export_nfo: library?.metadata_export_nfo ?? false,
+    };
 }
-function handlePathSelect(path:string){form.value.path=path;showBrowser.value=false;}
+const form = ref(initialForm());
+watch(() => props.library, library => {
+    form.value = initialForm(library);
+    paths.value = library ? [...(library.paths ?? [library.path])] : [];
+    expanded.value = false;
+    customLocale.value = false;
+    browsing.value = null;
+    error.value = "";
+}, { immediate: true });
+
+onMounted(async () => {
+    try {
+        monitoringAvailable.value = (await settings.getSettings()).library_watch_enabled;
+    } catch {
+        // Never overwrite the library preference if the server setting is unavailable.
+        monitoringAvailable.value = false;
+    }
+});
+
+const languages = computed(() => {
+    const names = new Intl.DisplayNames(locale.value, { type: "language", languageDisplay: "standard" });
+    const codes = new Set([...regions, props.library?.metadata_locale || "fr-FR"]);
+    return [...codes].map(code => {
+        let name = code;
+        try { name = names.of(code) || code; } catch { /* Preserve legacy codes. */ }
+        return { code, name: name.charAt(0).toLocaleUpperCase(locale.value) + name.slice(1) };
+    }).sort((a,b) => a.name.localeCompare(b.name, locale.value));
+});
+const localeOptions = computed(() => [
+    ...languages.value.map(({ code, name }) => ({ value: code, label: name, flag: code.split("-")[1] })),
+    { value: "", label: t("libraries.otherLocale") },
+]);
+const selectedLocale = computed({
+    get: () => customLocale.value ? "" : form.value.metadata_locale,
+    set: (code: string) => {
+        customLocale.value = !code;
+        if (code) form.value.metadata_locale = code;
+    },
+});
+function frequency(days: number) {
+    if (days === 0) return t("metadata.adaptive");
+    if (days === -1) return t("metadata.manualOnly");
+    return t("metadata.intervalDays", days);
+}
+const summary = computed(() => [
+    languages.value.find(entry => entry.code === form.value.metadata_locale)?.name ?? form.value.metadata_locale,
+    form.value.metadata_refresh_days === 0 ? t("libraries.automaticRefresh") : frequency(form.value.metadata_refresh_days),
+    ...(form.value.metadata_export_nfo ? ["NFO"] : []),
+].join(" · "));
+
+async function toggleMetadata() {
+    if (expanded.value && customLocale.value) {
+        const input = metadataPanel.value?.querySelector<HTMLInputElement>("#locale-code");
+        if (input && !input.reportValidity()) return;
+    }
+    expanded.value = !expanded.value;
+    await nextTick();
+    if (expanded.value) metadataPanel.value?.scrollIntoView?.({ block: "nearest" });
+}
+function fail(message: string) {
+    error.value = t(message);
+    nextTick(() => errorBox.value?.scrollIntoView?.({ block: "nearest" }));
+}
+function handlePathSelect(value: string) {
+    const index = browsing.value;
+    browsing.value = null;
+    if (index === null) return;
+    const path = value.trim();
+    if (!path) return fail("libraries.pathRequired");
+    const prefix = (folder: string) => folder.replace(/\/+$/, "") + "/";
+    if (paths.value.some((other, i) => i !== index &&
+        (prefix(other).startsWith(prefix(path)) || prefix(path).startsWith(prefix(other))))) {
+        return fail("libraries.pathOverlap");
+    }
+    paths.value[index] = path;
+    error.value = "";
+}
+async function handleSubmit() {
+    if (loading.value) return;
+    if (!form.value.name.trim()) return fail("libraries.nameRequired");
+    if (!paths.value.length) return fail("libraries.pathRequired");
+    loading.value = true;
+    error.value = "";
+    try {
+        const payload = { ...form.value, name: form.value.name.trim(), path: paths.value[0], paths: [...paths.value] };
+        const saved = props.library?.id
+            ? await libraryApi.updateLibrary(props.library.id, {
+                ...payload, watch_enabled: monitoringAvailable.value ? payload.watch_enabled : undefined,
+            })
+            : await libraryApi.createLibrary(payload);
+        emit("saved", saved);
+    } catch (reason) {
+        const status = reason instanceof Error && "status" in reason ? reason.status : null;
+        fail(status === 409 ? "libraries.pathTaken" : status === 422 ? "libraries.pathOverlap" :
+            props.library ? "libraries.updateFailed" : "libraries.createFailed");
+    } finally {
+        loading.value = false;
+    }
+}
 </script>
 
 <template>
-  <ModalDialog :label="library ? $t('libraries.edit') : $t('libraries.add')" width="sm" :busy="loading" @close="$emit('close')">
-    <form :id="modalFormId" @submit.prevent="handleSubmit">
-      <div class="space-y-4">
-        <!-- Name -->
-        <div>
-          <label for="library-name" class="field-label mb-2">
-            {{ $t('libraries.name') }}
-          </label>
-          <input
-            id="library-name" v-model="form.name"
-            type="text"
-            required
-            class="field-input"
-            :placeholder="$t('libraries.namePlaceholder')"
-          />
-        </div>
+    <ModalDialog :label="t(library ? 'libraries.edit' : 'libraries.newTitle')" width="md" :busy="loading" @close="emit('close')">
+        <form :id="modalFormId" class="library-editor text-sm" @submit.prevent="handleSubmit">
+            <fieldset :disabled="loading" class="min-w-0">
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <label class="field-label">
+                        {{ t("libraries.libraryName") }}
+                        <input id="library-name" v-model="form.name" required class="field-input" :placeholder="t('libraries.namePlaceholder')" />
+                    </label>
+                    <fieldset class="min-w-0">
+                        <legend class="field-label">{{ t("libraries.contentType") }}</legend>
+                        <div class="mt-2 grid h-[42px] grid-cols-2 gap-1 rounded-lg border border-outline bg-background p-[3px]">
+                            <label v-for="type in types" :key="type" class="relative">
+                                <input v-model="form.library_type" type="radio" name="library-type" :value="type" class="peer sr-only" />
+                                <span class="flex h-full cursor-pointer items-center justify-center gap-2 rounded-md text-muted hover:text-white peer-checked:bg-primary-500/20 peer-checked:text-primary-300 peer-checked:ring-1 peer-checked:ring-inset peer-checked:ring-primary-400/40 peer-focus-visible:outline-2 peer-focus-visible:outline-primary-400">
+                                    <AdminIcon :name="type" class="size-[18px]" />{{ t('libraries.type.' + type) }}
+                                </span>
+                            </label>
+                        </div>
+                    </fieldset>
+                </div>
 
-        <!-- Path -->
-        <div>
-          <label for="library-path" class="field-label mb-2">
-            {{ $t('libraries.path') }}
-          </label>
-          <div class="flex space-x-2">
-            <input
-              id="library-path" v-model="form.path"
-              type="text"
-              required
-              class="field-input min-w-0 flex-1"
-              :placeholder="$t('libraries.pathPlaceholder')"
-            />
-            <button
-              type="button"
-              @click="showBrowser = true"
-              class="px-4 py-2 bg-surface-raised hover:bg-gray-600 text-white rounded-md transition-colors text-sm font-medium"
-              :title="$t('libraries.browse')"
-            >
-              {{ $t('libraries.browse') }}
+                <div class="mt-5 mb-2 flex items-center justify-between">
+                    <h3 class="field-label">{{ t("libraries.folders") }}</h3>
+                    <button v-if="paths.length" type="button" class="flex items-center gap-1.5 py-1 font-medium text-primary-400 hover:text-primary-300" @click="browsing = paths.length">
+                        <AdminIcon name="plus" class="size-4" />{{ t("libraries.addFolder") }}
+                    </button>
+                </div>
+                <button v-if="!paths.length" type="button" class="flex min-h-14 w-full items-center justify-center gap-2 rounded-lg border border-dashed border-outline bg-background/60 text-muted hover:border-primary-400 hover:text-white" @click="browsing = 0">
+                    <AdminIcon name="folder" class="size-5" />{{ t("libraries.chooseFolder") }}
+                </button>
+                <ul v-else class="space-y-2">
+                    <li v-for="(path, index) in paths" :key="path" class="flex min-h-[50px] items-center gap-1 rounded-lg border border-outline bg-background/70 pr-2 pl-3 text-muted">
+                        <AdminIcon name="folder" class="mr-2 size-[18px]" />
+                        <span dir="rtl" class="min-w-0 flex-1 truncate text-left text-foreground" :title="path"><bdi dir="ltr">{{ path }}</bdi></span>
+                        <button type="button" class="folder-action" :aria-label="t('libraries.editFolder', { number: index + 1 })" :title="t('libraries.editFolder', { number: index + 1 })" @click="browsing = index">
+                            <AdminIcon name="edit" class="size-4" />
+                        </button>
+                        <button type="button" class="folder-action hover:text-red-400" :aria-label="t('libraries.removeFolder', { number: index + 1 })" :title="t('libraries.removeFolder', { number: index + 1 })" @click="paths.splice(index, 1); error = ''">
+                            <AdminIcon name="plus" class="size-[18px] rotate-45" />
+                        </button>
+                    </li>
+                </ul>
+
+                <label v-if="monitoringAvailable" class="mt-1 flex cursor-pointer items-center gap-3 py-5">
+                    <AdminIcon name="activity" class="hidden size-5 text-muted sm:block" />
+                    <span class="flex-1 font-medium">{{ t("libraries.monitoring") }}
+                        <span id="watch-hint" class="mt-1 block text-xs font-normal text-muted">{{ t("libraries.monitoringHint") }}</span>
+                    </span>
+                    <input id="watch-enabled" v-model="form.watch_enabled" type="checkbox" role="switch" class="admin-switch" aria-describedby="watch-hint" />
+                </label>
+
+                <section ref="metadataPanel" class="scroll-mb-5 border-t border-outline" :class="{ 'mt-5': !monitoringAvailable }">
+                    <button type="button" class="flex w-full items-center gap-3 pt-5 text-left hover:text-primary-300" :aria-expanded="expanded" aria-controls="library-metadata" @click="toggleMetadata">
+                        <AdminIcon name="settings" class="hidden size-5 text-muted sm:block" />
+                        <span class="min-w-0 flex-1 font-medium">{{ t("libraries.metadataTitle") }}
+                            <span v-if="!expanded" class="mt-1 block text-xs font-normal text-muted">{{ summary }}</span>
+                        </span>
+                        <AdminIcon :name="expanded ? 'up' : 'down'" class="size-4 text-muted" />
+                    </button>
+                    <div v-show="expanded" id="library-metadata" class="mt-4 grid gap-4 sm:grid-cols-2">
+                        <div class="min-w-0">
+                            <label for="metadata-locale" class="field-label" :title="t('metadata.localeHelp')">{{ t("libraries.languageRegion") }}</label>
+                            <DropdownSelect id="metadata-locale" field :options="localeOptions" :model-value="selectedLocale"
+                                :disabled="loading" @update:model-value="selectedLocale = String($event)" />
+                        </div>
+                        <label v-if="customLocale" class="field-label">{{ t("metadata.locale") }}
+                            <input id="locale-code" v-model="form.metadata_locale" class="field-input" required pattern="[a-z]{2,3}(-[A-Z]{2})?" placeholder="fr-FR" />
+                            <span class="mt-1 block text-xs text-muted">{{ t("metadata.localeHelp") }}</span>
+                        </label>
+                        <label class="field-label">{{ t("metadata.refreshSchedule") }}
+                            <select id="metadata-refresh" v-model.number="form.metadata_refresh_days" class="field-input" :title="t(form.metadata_refresh_days === 0 ? 'metadata.adaptiveHelp' : 'metadata.refreshHelp')">
+                                <option v-for="days in schedules" :key="days" :value="days">{{ frequency(days) }}</option>
+                            </select>
+                        </label>
+                        <label class="flex items-center gap-2.5 sm:col-span-2">
+                            <input id="export-nfo" v-model="form.metadata_export_nfo" type="checkbox" class="size-4 shrink-0 accent-primary-500" />
+                            {{ t("metadata.exportNfo") }}
+                        </label>
+                    </div>
+                </section>
+                <p v-if="error" ref="errorBox" role="alert" class="form-error mt-4">{{ error }}</p>
+            </fieldset>
+        </form>
+        <template #footer>
+            <label class="mr-auto flex cursor-pointer items-center gap-2 text-sm font-medium">
+                <input id="enabled" v-model="form.enabled" type="checkbox" role="switch" class="admin-switch" :disabled="loading" />
+                {{ t("libraries.enabled") }}
+            </label>
+            <button type="button" class="px-1 text-sm font-medium hover:text-white sm:px-3" :disabled="loading" @click="emit('close')">{{ t("common.cancel") }}</button>
+            <button type="submit" :form="modalFormId" :disabled="loading" class="button-primary min-h-10 px-3 py-2 sm:px-4">
+                {{ t(loading ? 'common.loading' : library ? 'common.save' : 'libraries.createButton') }}
             </button>
-          </div>
-        </div>
-
-        <!-- Library Type -->
-        <div>
-          <label for="library-type" class="field-label mb-2">
-            {{ $t('libraries.typeLabel') }}
-          </label>
-          <select
-            id="library-type" v-model="form.library_type"
-            class="field-input"
-          >
-            <option value="movie">{{ $t('libraries.type.movie') }}</option>
-            <option value="tv_show">{{ $t('libraries.type.tv_show') }}</option>
-          </select>
-        </div>
-
-        <div class="space-y-2"><label for="metadata-locale" class="field-label">{{ $t('metadata.locale') }}</label><input id="metadata-locale" v-model="form.metadata_locale" class="field-input" required pattern="[a-z]{2,3}(-[A-Z]{2})?" placeholder="fr-FR" /><p class="text-xs text-muted">{{ $t('metadata.localeHelp') }}</p></div>
-        <div class="space-y-2"><label for="metadata-profile" class="field-label">{{ $t('metadata.profile') }}</label><select id="metadata-profile" v-model="form.metadata_profile" class="field-input"><option value="standard">{{ $t('metadata.standard') }}</option><option value="anime">{{ $t('metadata.anime') }}</option></select></div>
-        <div class="space-y-2">
-          <label for="metadata-refresh" class="field-label">{{ t("metadata.refreshSchedule") }}</label>
-          <select id="metadata-refresh" v-model.number="form.metadata_refresh_days" class="field-input" aria-describedby="refresh-hint">
-            <option :value="0">{{ t("metadata.adaptive") }}</option>
-            <option v-for="days in [1, 7, 30, 90]" :key="days" :value="days">{{ t("metadata.intervalDays", days) }}</option>
-            <option :value="-1">{{ t("metadata.manualOnly") }}</option>
-          </select>
-          <p id="refresh-hint" class="text-xs text-muted">{{ t(form.metadata_refresh_days === 0 ? "metadata.adaptiveHelp" : "metadata.refreshHelp") }}</p>
-        </div>
-        <label class="flex items-start gap-3 text-sm leading-5"><input v-model="form.metadata_export_nfo" type="checkbox" class="mt-1 size-4 accent-primary-500" /><span>{{ $t('metadata.exportNfo') }}</span></label>
-
-        <!-- Enabled -->
-        <div class="flex items-center">
-          <input
-            v-model="form.enabled"
-            type="checkbox"
-            id="enabled"
-            class="w-4 h-4 text-primary-600 bg-surface-raised border-gray-600 rounded-sm focus:ring-primary-500"
-          />
-          <label for="enabled" class="ml-2 text-sm font-medium text-gray-300">
-            {{ $t('libraries.enabled') }}
-          </label>
-        </div>
-      </div>
-
-      <!-- Error message -->
-      <div v-if="error" role="alert" class="form-error mt-4">
-        {{ error }}
-      </div>
-
-    </form>
-    <template #footer>
-      <button
-        type="button"
-        @click="$emit('close')"
-        class="button-secondary"
-      >
-        {{ $t('common.cancel') }}
-      </button>
-      <button
-        type="submit"
-        :form="modalFormId"
-        :disabled="loading"
-        class="button-primary"
-      >
-        {{ loading ? $t('common.loading') : $t('common.save') }}
-      </button>
-    </template>
-  </ModalDialog>
-  <!-- Directory Browser -->
-  <DirectoryBrowser
-    v-if="showBrowser"
-    :initial-path="form.path"
-    @close="showBrowser = false"
-    @select="handlePathSelect"
-  />
+        </template>
+    </ModalDialog>
+    <DirectoryBrowser v-if="browsing !== null" :initial-path="paths[browsing] ?? ''" @close="browsing = null" @select="handlePathSelect" />
 </template>
+
+<style scoped>
+.library-editor :deep(.field-input) {
+    display: block;
+    margin-top: 8px;
+    height: 42px;
+    font-size: 14px;
+    padding: 8px 12px;
+}
+.library-editor :deep(button.field-input) {
+    display: flex;
+}
+.library-editor select.field-input {
+    appearance: none;
+    padding-right: 36px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23abb7c9' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right 12px center;
+    background-repeat: no-repeat;
+    background-size: 16px;
+}
+.folder-action {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+}
+.folder-action:hover {
+    background: rgb(255 255 255 / 6%);
+}
+.folder-action:first-of-type:hover {
+    color: white;
+}
+</style>

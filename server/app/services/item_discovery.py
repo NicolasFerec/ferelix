@@ -12,7 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import async_session_maker
 from app.models import Library, MediaFile, MediaItem, MediaItemFile, MediaView, MetadataJob, UserItemState
 from app.services import activity
-from app.services.media_names import EPISODES, absolute_episode, anime_name, movie_name, parse_name
+from app.services.library_paths import library_file_filter
+from app.services.media_names import EPISODES, absolute_episode, clean_release_name, movie_name, parse_name
 from app.services.metadata import enqueue_metadata
 
 _discovery_lock = asyncio.Lock()
@@ -33,7 +34,7 @@ class _DiscoveryBatch:
             names = {
                 parse_name(name)[0].lower()
                 for f in self.files
-                for name in (Path(f.file_path).stem, anime_name(Path(f.file_path).stem))
+                for name in (Path(f.file_path).stem, clean_release_name(Path(f.file_path).stem))
             }
             fields = (
                 func.lower(MediaItem.title),
@@ -162,10 +163,15 @@ async def attach_file(  # ruff: ignore[complex-structure]
     )
     if existing_ids:
         return list(await session.scalars(select(MediaItem).where(MediaItem.id.in_(existing_ids))))
-    owners = [library for library in libraries if file.file_path.startswith(library.path.rstrip("/") + "/")]
+    owners = [
+        (library, Path(root))
+        for library in libraries
+        for root in library.paths
+        if file.file_path.startswith(root.rstrip("/") + "/")
+    ]
     if not owners:
         return []
-    library = max(owners, key=lambda entry: len(entry.path.rstrip("/")))
+    library, root = max(owners, key=lambda entry: len(entry[1].parts))
     path = Path(file.file_path)
     match = EPISODES.search(path.stem)
     if match and match[3] and not 0 <= int(match[3]) - int(match[2]) <= 20:
@@ -186,14 +192,12 @@ async def attach_file(  # ruff: ignore[complex-structure]
         return result, created
 
     if is_tv_library and match:
-        relative = path.relative_to(Path(library.path))
+        relative = path.relative_to(root)
         series_name = relative.parts[0] if len(relative.parts) > 1 else path.stem[: match.start()]
-        title, year, identifiers = parse_name(
-            anime_name(series_name) if library.metadata_profile == "anime" else series_name
-        )
+        title, year, identifiers = parse_name(clean_release_name(series_name))
         series, new = await find_series(title, year, identifiers)
         if new:
-            directory = Path(library.path) / relative.parts[0] if len(relative.parts) > 1 else Path(library.path)
+            directory = root / relative.parts[0] if len(relative.parts) > 1 else root
             series.provider_data = {**series.provider_data, "directory": str(directory)}
         if new:
             await enqueue_metadata(session, series)
@@ -226,35 +230,48 @@ async def attach_file(  # ruff: ignore[complex-structure]
                 await enqueue_metadata(session, series, force=True)
             items.append(item)
     elif is_tv_library:
-        relative = path.relative_to(Path(library.path))
+        relative = path.relative_to(root)
         name = relative.parts[0] if len(relative.parts) > 1 else library.name
-        absolute = None
-        if library.metadata_profile == "anime":
-            prefix, absolute = absolute_episode(path.stem)
-            name = prefix if len(relative.parts) == 1 and prefix and absolute else anime_name(name)
+        prefix, absolute = absolute_episode(path.stem)
+        name = prefix if len(relative.parts) == 1 and prefix and absolute else clean_release_name(name)
         title, year, identifiers = parse_name(name)
         series, new = await find_series(title, year, identifiers)
         if new:
-            directory = Path(library.path) / relative.parts[0] if len(relative.parts) > 1 else Path(library.path)
+            directory = root / relative.parts[0] if len(relative.parts) > 1 else root
             series.provider_data = {**series.provider_data, "directory": str(directory)}
-        item = MediaItem(
-            kind="episode",
-            parent_id=series.id,
-            series_id=series.id,
-            title=path.stem,
-            first_available_at=available,
-            metadata_library_id=library.id,
-            metadata_locale=library.metadata_locale,
-            metadata_status="needs_identification",
-            provider_data={"absolute_number": absolute},
-        )
-        session.add(item)
-        await session.flush()
+        if absolute:
+            item, created = await _local_item(
+                session,
+                library,
+                "episode",
+                path.stem,
+                batch=batch,
+                parent=series,
+                series=series,
+                episode=absolute,
+                available=available,
+            )
+            if created:
+                item.order_confirmed = True
+                item.metadata_status = "ready"
+        else:
+            item = MediaItem(
+                kind="episode",
+                parent_id=series.id,
+                series_id=series.id,
+                title=path.stem,
+                first_available_at=available,
+                metadata_library_id=library.id,
+                metadata_locale=library.metadata_locale,
+                metadata_status="needs_identification",
+            )
+            session.add(item)
+            await session.flush()
         if new or (series.metadata_status != "pending" and not series.provider_data.get("detached")):
             await enqueue_metadata(session, series, force=not new)
         items.append(item)
     else:
-        title, year, identifiers = movie_name(path, Path(library.path), anime=library.metadata_profile == "anime")
+        title, year, identifiers = movie_name(path, root)
         item, new = await _local_item(
             session, library, "movie", title, batch=batch, year=year, provider_ids=identifiers, available=available
         )
@@ -299,35 +316,72 @@ async def discover_items(limit: int = 100, session_factory=async_session_maker) 
     """Physical rows form a durable discovery backlog, including after restart."""
     async with _discovery_lock, session_factory() as session:
         libraries = list(await session.scalars(select(Library)))
-        files = list(
-            await session.scalars(
-                select(MediaFile)
-                .where(
-                    MediaFile.deleted_at.is_(None),
-                    MediaFile.trailer_for.is_(None),
-                    select(Library.id)
-                    .where(
-                        func.substr(MediaFile.file_path, 1, func.length(func.rtrim(Library.path, "/")) + 1)
-                        == func.rtrim(Library.path, "/").concat("/")
-                    )
-                    .exists(),
-                    ~select(MediaItemFile.item_id).where(MediaItemFile.media_file_id == MediaFile.id).exists(),
-                )
-                .order_by(MediaFile.id)
-                .limit(limit)
-            )
+        if not libraries:
+            return 0
+        query = select(MediaFile).where(
+            MediaFile.deleted_at.is_(None),
+            MediaFile.trailer_for.is_(None),
+            library_file_filter([path for library in libraries for path in library.paths]),
+            ~select(MediaItemFile.item_id).where(MediaItemFile.media_file_id == MediaFile.id).exists(),
         )
+        files = list(await session.scalars(query.order_by(MediaFile.id).limit(limit)))
+        progress = activity.queues["discovery"]
+        if len(files) < limit:
+            progress.observe(len(files))
+        elif progress.needs_sample(len(files), 10):
+            progress.observe(await session.scalar(query.with_only_columns(func.count(MediaFile.id))) or 0)
         if not files:
             return 0
-        with activity.track("discovery"):
+        with activity.track("discovery", queue="discovery"):
             batch = _DiscoveryBatch(files)
             for view in await session.scalars(
                 select(MediaView).where(MediaView.media_file_id.in_([f.id for f in files]))
             ):
                 if view.media_file_id is not None:
                     batch.views[view.media_file_id].append(view)
-            for file in files:
+            for index, file in enumerate(files):
+                if index:
+                    progress.finish()
                 await attach_file(session, file, libraries, batch=batch)
             await session.commit()
         activity.catalogue_changed()
         return len(files)
+
+
+async def recover_absolute_numbers(session: AsyncSession, library: Library) -> bool:
+    """Revisit unresolved direct children without replacing file links or user state."""
+    if library.library_type not in {"show", "tv_show"} or not library.enabled:
+        return False
+    rows = await session.execute(
+        select(MediaItem, MediaFile.file_path)
+        .join(MediaItemFile, MediaItemFile.item_id == MediaItem.id)
+        .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
+        .where(
+            MediaItem.metadata_library_id == library.id,
+            MediaItem.kind == "episode",
+            MediaItem.metadata_status == "needs_identification",
+            MediaItem.parent_id == MediaItem.series_id,
+            MediaItem.season_number.is_(None),
+            MediaItem.episode_number.is_(None),
+            MediaItem.locked.is_(False),
+            MediaFile.deleted_at.is_(None),
+            library_file_filter(library.paths),
+        )
+    )
+    candidates: dict[MediaItem, set[int | None]] = defaultdict(set)
+    for item, path in rows:
+        candidates[item].add(absolute_episode(Path(path).stem)[1])
+    roots = set()
+    for item, numbers in candidates.items():
+        if len(numbers) != 1 or None in numbers or {"episode_number", "season_number"} & set(item.locked_fields):
+            continue
+        item.episode_number = numbers.pop()
+        item.order_confirmed = True
+        item.metadata_status = "ready"
+        item.revision += 1
+        roots.add(item.series_id)
+    if roots:
+        for series in await session.scalars(select(MediaItem).where(MediaItem.id.in_(roots))):
+            if series.metadata_status != "pending" and not series.locked and not series.provider_data.get("detached"):
+                await enqueue_metadata(session, series, force=True)
+    return bool(roots)

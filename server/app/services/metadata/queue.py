@@ -110,7 +110,7 @@ async def enqueue_scan_retries(session: AsyncSession, library: Library, unmatche
             or_(linked.id == MediaItem.id, linked.series_id == MediaItem.id),
             MediaFile.deleted_at.is_(None),
             MediaFile.trailer_for.is_(None),
-            library_file_filter(library.path),
+            library_file_filter(library.paths),
         )
         .exists()
     )

@@ -183,7 +183,7 @@ async def test_manual_anime_mapping_adopts_remote_slot_without_losing_resume(
                     {
                         "title": "Special",
                         "episode_number": 14,
-                        "provider_ids": {"anidb": "100", "anidb_episode": "101"},
+                        "provider_ids": {"tmdb": "101"},
                     },
                 )
             )
@@ -208,7 +208,7 @@ async def test_manual_anime_mapping_adopts_remote_slot_without_losing_resume(
     await db_session.refresh(playback)
     await db_session.refresh(season)
     assert source.episode_number == 14 and source.parent_id == season.id
-    assert source.provider_ids["anidb_episode"] == "101"
+    assert source.provider_ids["tmdb"] == "101"
     assert not season.provider_data["remote_members"]
     assert playback.item_id == source.id
     assert view.media_file_id == file.id and view.position_seconds == 420 and view.resume_active

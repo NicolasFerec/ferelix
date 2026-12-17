@@ -32,6 +32,7 @@ it("opens the remote title without offering playback or local actions", async ()
     });
     await flushPromises();
     expect(load).toHaveBeenCalledWith("movie", 42, expect.any(String), expect.any(AbortSignal));
+    expect(view.get(".aspect-2\\/3").find("[aria-hidden=true] svg").exists()).toBe(true);
     expect(view.get("h1").text()).toBe("Test");
     expect(view.get("a").attributes("href")).toBe("/people/13");
     expect(view.get("button").element.disabled).toBe(true);
@@ -65,6 +66,11 @@ it("uses the status from the remote series detail on its poster", async () => {
     });
     await flushPromises();
     expect(view.get('img[src="/poster.jpg"]').element.parentElement?.textContent).toContain("items.seriesStatus.ended");
+    await view.get('img[src="/poster.jpg"]').trigger("error");
+    const poster = view.get(".aspect-2\\/3");
+    expect(poster.find("img").exists()).toBe(false);
+    expect(poster.find("[aria-hidden=true] svg").exists()).toBe(true);
+    expect(poster.text()).toContain("items.seriesStatus.ended");
     view.unmount();
     load.mockRestore();
 });

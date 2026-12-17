@@ -4,12 +4,12 @@ import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import async_session_maker, get_session
 from app.dependencies import get_current_active_user, get_current_user
-from app.models import MediaFile, MediaItem, MediaItemFile, User
+from app.models import MediaFile, MediaItem, MediaItemFile, PlaybackSession, User
 from app.services.activity import ActivitySnapshot, snapshot
 from app.services.catalogue import visible_media_filter
 from app.services.item_catalogue import visible_item_filter
@@ -17,7 +17,11 @@ from app.services.item_catalogue import visible_item_filter
 router = APIRouter(prefix="/api/v1/activity", tags=["activity"])
 
 
-async def _visible(data: ActivitySnapshot, session: AsyncSession) -> ActivitySnapshot:
+async def _visible(data: ActivitySnapshot, session: AsyncSession, admin: bool) -> ActivitySnapshot:
+    if admin:
+        data.stream_count = (
+            await session.scalar(select(func.count(PlaybackSession.id)).where(PlaybackSession.active_filter())) or 0
+        )
     if data.file_ids:
         data.file_ids = list(
             await session.scalars(select(MediaFile.id).where(MediaFile.id.in_(data.file_ids), visible_media_filter()))
@@ -50,7 +54,7 @@ async def _visible(data: ActivitySnapshot, session: AsyncSession) -> ActivitySna
 async def get_activity(
     user: Annotated[User, Depends(get_current_active_user)], session: Annotated[AsyncSession, Depends(get_session)]
 ) -> ActivitySnapshot:
-    return await _visible(snapshot(user.is_admin), session)
+    return await _visible(snapshot(user.is_admin), session, user.is_admin)
 
 
 @router.websocket("/live")
@@ -77,7 +81,7 @@ async def live_activity(socket: WebSocket) -> None:
                     if admin != user.is_admin:
                         admin = user.is_admin
                         data = snapshot(admin)
-                    visible = await _visible(data.model_copy(deep=True), session)
+                    visible = await _visible(data.model_copy(deep=True), session, admin)
                 check_at = clock.time() + 15
                 previous = data
                 async with asyncio.timeout(5):

@@ -9,9 +9,11 @@ from pathlib import Path
 from app.services.scan_workers import BACKGROUND_PREFIX
 
 EPISODES = re.compile(r"(?i)(?<![a-z0-9])S(\d{1,3})[ ._-]*E(\d{1,4})(?:[ ._-]*(?:E|-E?)(\d{1,4}))?")
-_ABSOLUTE = re.compile(r"(?:^|\s-\s|\bep(?:isode)?[ ._-]*)(\d{1,4})(?:v\d+)?(?=$|\s|\[)", re.IGNORECASE)
+_ABSOLUTE = re.compile(
+    r"(?:^|\s+-\s+|\bep(?:isode)?[ ._-]*|[ ._]+(?=\d{3,4}(?:v\d+)?$))(\d{1,4})(?:v\d+)?(?=$|\s|\[)", re.IGNORECASE
+)
 _YEAR = re.compile(r"(?:^|[ ._(\[])((?:19|20)\d{2})(?=$|[ ._)\]])")
-_PROVIDER_ID = re.compile(r"(?i)[\[{](tmdb|imdb|anidb)(?:id)?[=:-]([a-z0-9]+)[\]}]")
+_PROVIDER_ID = re.compile(r"(?i)[\[{](tmdb|imdb)(?:id)?[=:-]([a-z0-9]+)[\]}]")
 _RELEASE_LANGUAGE = re.compile(r"(?i)^[ ._-]+(?:multi|vff|vfq|vostfr|truefrench|french|dual[ ._-]audio)\b")
 _RELEASE_SUFFIX = re.compile(
     r"(?i)(?:^|[ ._-])(?:2160p|1080p|720p|480p|bluray|bdrip|webrip|web-dl|hdtv|x26[45]|h26[45]|hevc)\b.*$"
@@ -35,28 +37,33 @@ def parse_name(value: str) -> tuple[str, int | None, dict[str, str]]:
     return title or value, int(year[1]) if year else None, provider_ids
 
 
-def anime_name(value: str) -> str:
+def clean_release_name(value: str) -> str:
     # Preserve bracketed provider IDs and release years.
-    value = re.sub(r"^\[(?!\d{4}\]|(?:aniDB|tmdb|imdb))[^\]]+\]\s*(?=\S)", "", value, flags=re.IGNORECASE)
+    value = re.sub(r"^\[(?!\d{4}\]|(?:tmdb|imdb))[^\]]+\]\s*(?=\S)", "", value, flags=re.IGNORECASE)
     return re.sub(
         r"\s*\[(?:[0-9a-f]{8}|[^\]]*(?:\d{3,4}p|x26[45]|HEVC|BluRay)[^\]]*)\]", "", value, flags=re.IGNORECASE
     ).strip()
 
 
 def absolute_episode(value: str) -> tuple[str, int | None]:
-    clean = anime_name(value)
+    clean = clean_release_name(value)
+    if EPISODES.search(clean):
+        return clean, None
+    clean = _RELEASE_SUFFIX.sub("", clean).rstrip(" ._-")
     match = _ABSOLUTE.search(clean)
-    if not match or not int(match[1]) or 1900 <= int(match[1]) <= date.today().year + 2:
+    if not match or not int(match[1]) or 1900 <= int(match[1]) <= 2099:
+        return clean, None
+    if re.match(r"\s*-\s*\d+(?:\s|$)", clean[match.end() :]):
         return clean, None
     if re.search(r"(?i)\b(?:OVA|OAD|SP|Special|NCOP|NCED|OP|ED)[ ._-]*$", clean[: match.start()]):
         return clean, None
     return clean[: match.start()].strip(" ._-"), int(match[1])
 
 
-def movie_name(path: Path, root: Path, *, anime: bool = False) -> tuple[str, int | None, dict[str, str]]:
-    title, year, ids = parse_name(anime_name(path.stem) if anime else path.stem)
+def movie_name(path: Path, root: Path) -> tuple[str, int | None, dict[str, str]]:
+    title, year, ids = parse_name(clean_release_name(path.stem))
     if path.parent != root and path.is_relative_to(root):
-        folder, folder_year, folder_ids = parse_name(anime_name(path.parent.name) if anime else path.parent.name)
+        folder, folder_year, folder_ids = parse_name(clean_release_name(path.parent.name))
         if folder.casefold() == title.casefold():
             year = year or folder_year
             if year == folder_year or not folder_year:

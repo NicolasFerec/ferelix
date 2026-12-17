@@ -122,3 +122,18 @@ def test_newer_manual_refresh_survives_old_job_cleanup(monkeypatch):
     assert activity.snapshot(False).item_ids == [3]
     activity.manual_cancelled(3, 11)
     assert activity.snapshot(False).item_ids == []
+
+
+def test_server_build_visible_only_to_admins(monkeypatch):
+    from app.services.server_build import server_build
+
+    monkeypatch.setenv("FERELIX_REVISION", "a" * 40)
+    monkeypatch.setenv("FERELIX_REF", "refs/heads/main")
+    monkeypatch.setenv("FERELIX_REPOSITORY", "owner/server")
+    monkeypatch.setattr(activity, "SERVER_BUILD", server_build())
+    assert activity.snapshot(True).model_dump()["server_build"] == {
+        "revision": "a" * 40,
+        "ref": "refs/heads/main",
+        "repository": "owner/server",
+    }
+    assert activity.snapshot(False).server_build is None

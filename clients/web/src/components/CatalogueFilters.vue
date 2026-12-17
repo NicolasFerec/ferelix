@@ -4,11 +4,16 @@ import type { CatalogueFilters } from "@/api/client";
 import { asGroup, newRule, validRule } from "@/services/catalogueRules";
 import CatalogueRuleInput from "./CatalogueRuleInput.vue";
 
-const props = defineProps<{ libraryId: number; kind: "movie" | "series"; live?: boolean }>();
+const props = defineProps<{ libraryId: number; kind: "movie" | "series"; live?: boolean; initialRule?: boolean }>();
 const filters = defineModel<CatalogueFilters>({ required: true });
 const group = ref(asGroup(filters.value));
 const legacyGenres = ref(filters.value.genres?.length > 1 ? filters.value.genres : []);
-if (props.live && !group.value.rules.length && !legacyGenres.value.length) group.value.rules.push(newRule());
+if ((props.live || props.initialRule) && !group.value.rules.length && !legacyGenres.value.length) group.value.rules.push(newRule());
+
+// The initial title field can be left blank for an unfiltered recommendation.
+function optionalTitle(index: number) {
+  return props.initialRule && index === 0 && group.value.rules[index]?.field === "title";
+}
 
 let submitted = JSON.stringify(filters.value);
 watch(filters, next => {
@@ -20,7 +25,7 @@ watch(filters, next => {
 watch([group, legacyGenres], (_, __, cleanup) => {
   const {mode} = group.value;
   const rules = group.value.rules.filter(validRule);
-  if (!props.live && rules.length !== group.value.rules.length) return;
+  if (!props.live && group.value.rules.some((rule, index) => !optionalTitle(index) && !validRule(rule))) return;
   const next: CatalogueFilters = {};
   if (filters.value.available_titles) next.available_titles = true;
   if (filters.value.row_id) next.row_id = filters.value.row_id;
@@ -57,7 +62,7 @@ watch([group, legacyGenres], (_, __, cleanup) => {
     </div>
     <div v-for="(_,index) in group.rules" :key="index" class="flex items-center gap-2">
       <div class="grid min-w-0 flex-1 grid-cols-2 gap-2 @2xl:grid-cols-[1fr_1fr_1.7fr]">
-        <CatalogueRuleInput v-model="group.rules[index]" :library-id="libraryId" :kind="kind" />
+        <CatalogueRuleInput :optional="optionalTitle(index)" v-model="group.rules[index]" :library-id="libraryId" :kind="kind" />
       </div>
       <button type="button" class="button-icon" :aria-label="$t('rules.remove')" :title="$t('rules.remove')" @click="group.rules.splice(index,1)">
         <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18"/></svg>

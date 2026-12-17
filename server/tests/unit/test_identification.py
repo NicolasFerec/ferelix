@@ -1,7 +1,6 @@
 """Automatic identification must leave contradictory evidence for manual review."""
 
 import subprocess
-from datetime import date
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -10,7 +9,7 @@ import pytest
 from app.models import MediaItem
 from app.services.media_names import absolute_episode, movie_name, parse_name, tag_year
 from app.services.metadata.enrichment import _fetch
-from app.services.metadata.providers import TMDB, AniDB, AnimeTypeMismatch
+from app.services.metadata.providers import TMDB
 from app.services.metadata.types import IdentificationRequired, MatchCandidate, MetadataProposal
 
 
@@ -119,50 +118,6 @@ def test_anime_absolute():
     assert absolute_episode("Series OVA - 02")[1] is None
 
 
-async def test_anime_alias_type_and_year(monkeypatch):
-    http = AsyncMock()
-    http.cached.return_value = {
-        "titles": [
-            {
-                "id": str(i),
-                "titles": [
-                    {"title": "星", "language": "ja"},
-                    {"title": "Hoshi", "language": "x-jat"},
-                    {"title": "Étoile", "language": "fr"},
-                ],
-            }
-            for i in range(1, 4)
-        ]
-    }
-    client = AniDB(http)
-    assert (await client.search("星", "series", "fr-FR"))[0].title == "Étoile"
-    monkeypatch.setattr(
-        client,
-        "fetch",
-        AsyncMock(
-            side_effect=[
-                AnimeTypeMismatch(),
-                MetadataProposal("series", {"release_date": date(2001, 1, 1)}),
-                MetadataProposal("series", {"release_date": date(2020, 1, 1)}),
-            ]
-        ),
-    )
-    assert await client.identify("Hoshi", "series", "fr-FR", 2020) == "3"
-    with pytest.raises(IdentificationRequired):
-        await client.identify("Hoshi", "series", "fr-FR", None)
-
-
-async def test_anime_short_alias_is_manual_only():
-    http = AsyncMock()
-    http.cached.return_value = {
-        "titles": [{"id": "1", "titles": [{"title": "ABC", "type": "short", "language": "en"}]}]
-    }
-    client = AniDB(http)
-    assert (await client.search("ABC", "series", "en-US"))[0].provider_id == "1"
-    with pytest.raises(IdentificationRequired):
-        await client.identify("ABC", "series", "en-US", None)
-
-
 async def test_local_homonym_does_not_hide_english_release(monkeypatch):
     tmdb = TMDB(AsyncMock())
     search = AsyncMock(side_effect=[[film(1)], [film(1), film(2)]])
@@ -197,3 +152,48 @@ async def test_undated_series_needs_two_matching_coordinates_and_unique_identity
     with pytest.raises(IdentificationRequired):
         await tmdb.identify_by_episodes("Happy!", "fr-FR", files)
     tmdb.get.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("013", 13),
+        ("Echo.013.1080p", 13),
+        ("Echo Ep 13", 13),
+        ("Echo 013", 13),
+        ("Echo S01E02 - 013", None),
+        ("Echo - 013 - 014", None),
+        ("Echo 1080p", None),
+        ("Echo - 2027", None),
+        ("Echo - 0", None),
+    ],
+)
+def test_absolute_filenames(name, expected):
+    assert absolute_episode(name)[1] == expected
+
+
+async def test_tmdb_absolute_group_uses_ids_and_order_not_season_sizes(monkeypatch):
+    client = TMDB(AsyncMock())
+    seasons = [
+        MetadataProposal(
+            "season",
+            {"season_number": n},
+            children=[
+                MetadataProposal("episode", {"season_number": n, "episode_number": 1, "provider_ids": {"tmdb": str(n)}})
+            ],
+        )
+        for n in (1, 2)
+    ]
+    get = AsyncMock(
+        side_effect=[
+            {"results": []},
+            {"results": [{"type": 2, "id": "a"}, {"type": 2, "id": "b"}]},
+            {"results": [{"type": 2, "id": "a"}]},
+            {"groups": [{"episodes": [{"id": 1, "order": 1}, {"id": 2, "order": 0}]}]},
+        ]
+    )
+    monkeypatch.setattr(client, "get", get)
+    assert await client.absolute_episodes("42", seasons, {1}) == []
+    assert await client.absolute_episodes("42", seasons, {1}) == []
+    (episode,) = await client.absolute_episodes("42", seasons, {1})
+    assert episode.fields == {"season_number": None, "episode_number": 1, "provider_ids": {"tmdb": "2"}}

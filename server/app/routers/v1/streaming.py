@@ -28,6 +28,7 @@ from app.models import (
     User,
 )
 from app.models.transcoding import TranscodingJobStatus, TranscodingJobType
+from app.services.activity import playback_changed
 from app.services.catalogue import available_file_filter
 from app.services.continuation import resolve_continuation
 from app.services.media_access import get_playback_media_session, issue_media_token, require_owned_playback_session
@@ -165,6 +166,7 @@ async def create_playback_session(
     if media_file.trailer_for is None:
         await record_playback_started(session, playback_session, payload.item_id)
     await session.commit()
+    playback_changed()
     await session.refresh(playback_session)
     return PlaybackSessionSchema.model_validate(playback_session).model_copy(update={"media_access_token": token})
 
@@ -203,6 +205,13 @@ async def heartbeat_playback_session(
         if job.playback_generation != payload.playback_generation:
             raise HTTPException(status_code=409, detail="Heartbeat belongs to a superseded playback timeline")
 
+    buffering = payload.is_buffering and not payload.is_paused
+    changed = (
+        playback_session.is_paused != payload.is_paused
+        or playback_session.is_buffering != buffering
+        or playback_session.transcoding_job_id != payload.transcoding_job_id
+        or (payload.play_method is not None and playback_session.play_method != payload.play_method)
+    )
     updated = await session.scalar(
         update(PlaybackSession)
         .where(
@@ -214,6 +223,7 @@ async def heartbeat_playback_session(
             position_seconds=payload.position_seconds,
             duration_seconds=payload.duration_seconds,
             is_paused=payload.is_paused,
+            is_buffering=buffering,
             play_method=payload.play_method or playback_session.play_method,
             transcoding_type=payload.transcoding_type,
             transcoding_job_id=payload.transcoding_job_id,
@@ -249,6 +259,8 @@ async def heartbeat_playback_session(
     await record_playback_progress(session, playback_session)
 
     await session.commit()
+    if changed:
+        playback_changed()
     await session.refresh(playback_session)
     if payload.transcoding_job_id:
         get_transcoder().update_playback_position(
@@ -270,6 +282,7 @@ async def end_playback_session(
         playback_session.ended_at = datetime.now(UTC).replace(tzinfo=None)
         await record_playback_progress(session, playback_session)
         await session.commit()
+        playback_changed()
 
     # Stop every timeline belonging to this viewer, including a job whose start
     # response was lost before the client could send its first heartbeat.

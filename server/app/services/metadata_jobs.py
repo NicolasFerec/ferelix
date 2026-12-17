@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from itertools import batched
 
 from sqlalchemy import and_, case, func, select
 
@@ -32,56 +33,68 @@ def misplaced_episode():
     )
 
 
-async def enqueue_due_metadata(limit: int = 20) -> int:
+def _due_items(now: datetime, ids: tuple[int, ...] | None = None):
+    latest = select(MetadataJob.item_id, func.max(MetadataJob.updated_at).label("last_attempt"))
+    if ids is not None:
+        latest = latest.where(MetadataJob.item_id.in_(ids))
+    latest = latest.group_by(MetadataJob.item_id).subquery()
+    active = (
+        select(MetadataJob.id)
+        .where(MetadataJob.item_id == MediaItem.id, MetadataJob.status.in_(("pending", "running")))
+        .exists()
+    )
+    # Ordered SQL cutoffs avoid repeatedly loading the first page of non-due items.
+    cutoff = case(
+        *((Library.metadata_refresh_days == days, now - timedelta(days=days)) for days in (1, 7, 30, 90)),
+        (MediaItem.metadata_status.in_(("error", "partial")), now - timedelta(days=1)),
+        (
+            MediaItem.kind == "series",
+            case(
+                (MediaItem.provider_data["series_ended"].as_boolean().is_(True), now - timedelta(days=30)),
+                else_=now - timedelta(days=1),
+            ),
+        ),
+        (
+            (MediaItem.kind == "movie") & (MediaItem.release_date < now.date() - timedelta(days=365)),
+            now - timedelta(days=90),
+        ),
+        else_=now - timedelta(days=7),
+    )
+    statement = (
+        select(MediaItem)
+        .join(Library, Library.id == MediaItem.metadata_library_id)
+        .outerjoin(latest, latest.c.item_id == MediaItem.id)
+        .where(
+            Library.enabled.is_(True),
+            Library.metadata_refresh_days != -1,
+            MediaItem.kind.in_(("movie", "series", "collection")),
+            MediaItem.locked.is_(False),
+            MediaItem.provider_data["detached"].as_boolean().is_not(True),
+            ~active,
+            MediaItem.metadata_status != "needs_identification",
+            func.coalesce(latest.c.last_attempt, MediaItem.updated_at) < cutoff,
+        )
+        .order_by(latest.c.last_attempt.asc().nullsfirst(), MediaItem.id)
+    )
+    return statement if ids is None else statement.where(MediaItem.id.in_(ids))
+
+
+async def enqueue_due_metadata() -> int:
     now = datetime.now(UTC).replace(tzinfo=None)
+    # Snapshot only IDs once, so each short transaction need not scan the full catalogue.
     async with async_session_maker() as session:
-        latest = select(MetadataJob.item_id, func.max(MetadataJob.updated_at).label("last_attempt"))
-        latest = latest.group_by(MetadataJob.item_id).subquery()
-        active = (
-            select(MetadataJob.id)
-            .where(MetadataJob.item_id == MediaItem.id, MetadataJob.status.in_(("pending", "running")))
-            .exists()
-        )
-        # Ordered SQL cutoffs avoid repeatedly loading the first page of non-due items.
-        cutoff = case(
-            *((Library.metadata_refresh_days == days, now - timedelta(days=days)) for days in (1, 7, 30, 90)),
-            (MediaItem.metadata_status.in_(("error", "partial")), now - timedelta(days=1)),
-            (
-                MediaItem.kind == "series",
-                case(
-                    (MediaItem.provider_data["series_ended"].as_boolean().is_(True), now - timedelta(days=30)),
-                    else_=now - timedelta(days=1),
-                ),
-            ),
-            (
-                (MediaItem.kind == "movie") & (MediaItem.release_date < now.date() - timedelta(days=365)),
-                now - timedelta(days=90),
-            ),
-            else_=now - timedelta(days=7),
-        )
-        items = list(
-            await session.scalars(
-                select(MediaItem)
-                .join(Library, Library.id == MediaItem.metadata_library_id)
-                .outerjoin(latest, latest.c.item_id == MediaItem.id)
-                .where(
-                    Library.enabled.is_(True),
-                    Library.metadata_refresh_days != -1,
-                    MediaItem.kind.in_(("movie", "series", "collection")),
-                    MediaItem.locked.is_(False),
-                    MediaItem.provider_data["detached"].as_boolean().is_not(True),
-                    ~active,
-                    MediaItem.metadata_status != "needs_identification",
-                    func.coalesce(latest.c.last_attempt, MediaItem.updated_at) < cutoff,
-                )
-                .order_by(latest.c.last_attempt.asc().nullsfirst(), MediaItem.id)
-                .limit(limit)
-            )
-        )
-        for item in items:
-            await enqueue_metadata(session, item, force=True)
-        await session.commit()
-        return len(items)
+        ids = (await session.scalars(_due_items(now).with_only_columns(MediaItem.id))).all()
+
+    queued = 0
+    for batch in batched(ids, 20):
+        async with async_session_maker() as session:
+            # Locks, policies or manual refreshes may have changed since the snapshot.
+            items = (await session.scalars(_due_items(now, batch))).all()
+            for item in items:
+                await enqueue_metadata(session, item, force=True)
+            await session.commit()
+            queued += len(items)
+    return queued
 
 
 async def check_playback() -> int:

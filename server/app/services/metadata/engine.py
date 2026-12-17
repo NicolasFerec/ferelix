@@ -22,7 +22,7 @@ from .enrichment import _fetch
 from .files import artwork_path, export_managed_nfo, metadata_directory, store_artwork
 from .http import CachedHTTP, download, paced_download, utcnow
 from .merge import _save_artwork, _save_children, _save_collection, _save_proposal
-from .providers import TMDB, AniDB
+from .providers import TMDB
 from .types import (
     IdentificationRequired,
     MatchCandidate,
@@ -58,8 +58,6 @@ async def search_metadata(
 ) -> list[MatchCandidate]:
     if kind not in {"movie", "series", "collection"} or not query.strip() or len(query) > 200:
         raise ValueError("Search requires a movie, series or collection title of at most 200 characters")
-    if provider == "anidb" and kind != "collection":
-        return await AniDB(CachedHTTP()).search(query, kind, locale)
     if provider != "tmdb":
         raise ValueError("Unsupported metadata provider")
     tmdb = TMDB(CachedHTTP())
@@ -186,6 +184,19 @@ async def _claim(session_factory: Any) -> ClaimedMetadata | None:
             head = head.where(MetadataJob.item_id.not_in(busy))
         candidates = [head.where(condition).scalar_subquery() for condition in (pending, expired)]
         job = await session.scalar(select(MetadataJob).where(MetadataJob.id.in_(candidates)).order_by(*order).limit(1))
+        # Sample once per queue, not per worker or connected dashboard.
+        if job is None and not _active:
+            for key in ("metadata", "export"):
+                activity.queues[key].observe(0)
+        elif job is not None and activity.queues["export" if job.mode == "export" else "metadata"].needs_sample(1):
+            rows = await session.execute(
+                select(MetadataJob.mode, func.count())
+                .where(or_(pending, MetadataJob.status == "running"))
+                .group_by(MetadataJob.mode)
+            )
+            totals = Counter(dict(rows.all()))
+            activity.queues["export"].observe(totals["export"])
+            activity.queues["metadata"].observe(totals.total() - totals["export"])
         if job is None:
             await session.commit()
             return None
@@ -237,8 +248,8 @@ async def _claim(session_factory: Any) -> ClaimedMetadata | None:
             for child, file_path in rows:
                 if child.season_number is not None and child.episode_number is not None:
                     child_files[child.season_number, child.episode_number] = Path(file_path)
-                elif isinstance((child.provider_data or {}).get("absolute_number"), int):
-                    absolute_numbers.append(child.provider_data["absolute_number"])
+                elif child.parent_id == source.id and child.episode_number is not None and child.order_confirmed:
+                    absolute_numbers.append(child.episode_number)
         await session.commit()
         return ClaimedMetadata(
             job.id,
@@ -273,6 +284,7 @@ async def process_metadata_jobs(
         try:
             with activity.track(
                 "export" if claimed.mode == "export" else "metadata",
+                queue="export" if claimed.mode == "export" else "metadata",
                 item_id=claimed.item.id,
                 manual_job=claimed.id if claimed.manual and claimed.mode != "export" else None,
             ):
@@ -372,15 +384,20 @@ async def _fetch_claimed(claimed: ClaimedMetadata, http: CachedHTTP, session_fac
         source, claimed.library, claimed.path, http, claimed.child_files, claimed.absolute_numbers, claimed.duration
     )
     if item.id != source.id:
-        seasons = [child for child in proposal.children if child.fields.get("season_number") == item.season_number]
+        seasons = (
+            [proposal]
+            if item.kind == "episode" and item.season_number is None
+            else [child for child in proposal.children if child.fields.get("season_number") == item.season_number]
+        )
         if len(seasons) != 1:
             raise IdentificationRequired("Provider did not return this season")
         if item.kind == "season":
-            seasons[0].absolute_placements = proposal.absolute_placements
             proposal = seasons[0]
         else:
             episodes = [
-                child for child in seasons[0].children if child.fields.get("episode_number") == item.episode_number
+                child
+                for child in seasons[0].children
+                if child.kind == "episode" and child.fields.get("episode_number") == item.episode_number
             ]
             if len(episodes) != 1:
                 raise IdentificationRequired("Provider did not return this episode")
@@ -429,23 +446,12 @@ async def _apply_downloaded(
             if current.kind == "collection":
                 await _save_collection(session, current, proposal, mode, refresh_members=bool(job and job.recursive))
             else:
-                placeholders = list(
-                    await session.scalars(
-                        select(MediaItem).where(
-                            MediaItem.series_id == (current.series_id or current.id),
-                            MediaItem.season_number.is_(None),
-                            MediaItem.kind == "episode",
-                        )
-                    )
-                )
                 await _save_children(
                     session,
                     current,
                     proposal,
                     current.series_id or current.id,
                     mode,
-                    placeholders,
-                    proposal.absolute_placements,
                     manual=manual,
                 )
         if "collections" not in current.locked_fields and proposal.collection:
@@ -696,8 +702,26 @@ async def process_episode_images(session_factory: Any = async_session_maker) -> 
             )
         )
 
+        if len(jobs) < 3 or any(
+            activity.queues["episode_export" if job.mode == "export" else "artwork"].needs_sample(1) for job in jobs
+        ):
+            counts = Counter(job.mode for job in jobs)
+            if len(jobs) == 3:
+                rows = await session.execute(
+                    select(EpisodeArtworkJob.mode, func.count())
+                    .where(EpisodeArtworkJob.next_attempt_at <= utcnow())
+                    .group_by(EpisodeArtworkJob.mode)
+                )
+                counts = Counter(dict(rows.all()))
+            activity.queues["episode_export"].observe(counts["export"])
+            activity.queues["artwork"].observe(counts.total() - counts["export"])
+
     async def download_still(job: EpisodeArtworkJob) -> None:
-        with activity.track("export" if job.mode == "export" else "artwork", item_id=job.item_id):
+        with activity.track(
+            "export" if job.mode == "export" else "artwork",
+            item_id=job.item_id,
+            queue="episode_export" if job.mode == "export" else "artwork",
+        ):
             await _episode_image(job, session_factory)
 
     async with asyncio.TaskGroup() as group:

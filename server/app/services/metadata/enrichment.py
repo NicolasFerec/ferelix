@@ -9,7 +9,7 @@ from app.services.scan_workers import video_budget
 
 from .files import find_nfo, metadata_directory, read_nfo
 from .http import CachedHTTP
-from .providers import TMDB, AniBridge, AniDB
+from .providers import TMDB
 from .types import IdentificationRequired, MetadataProposal, ProviderPaused, ProviderUnavailable
 
 
@@ -45,7 +45,7 @@ async def _fetch(
     data = item.provider_data or {}
     year = (data.get("discovery") or {}).get("year") or data.get("year")
     if not ids and not year and path and library and item.kind == "movie":
-        _, year, _ = movie_name(path, Path(library.path), anime=library.metadata_profile == "anime")
+        _, year, _ = movie_name(path, library.root_for(path))
     if not year and local:
         year = local.release_year
     if not year and item.release_date:
@@ -55,7 +55,6 @@ async def _fetch(
     try:
         remote = await _fetch_remote(
             item,
-            library,
             ids,
             http,
             absolute_numbers or [],
@@ -91,7 +90,6 @@ async def _fetch(
 
 async def _fetch_remote(
     item: MediaItem,
-    library: Library | None,
     ids: dict[str, str],
     http: CachedHTTP,
     absolute_numbers: list[int],
@@ -101,19 +99,7 @@ async def _fetch_remote(
     child_files: dict[tuple[int, int], Path] | None = None,
     include_collection: bool = True,
 ) -> MetadataProposal:
-    anime_profile = library is not None and library.metadata_profile == "anime" and item.kind != "collection"
-    preferred = (item.provider_data or {}).get("identification_source")
     year = year or (item.release_date.year if item.release_date else (item.provider_data or {}).get("year"))
-    if not ids and anime_profile:
-        ids["anidb"] = await AniDB(http).identify(item.title, item.kind, item.metadata_locale, year)
-    if "anidb" in ids and (preferred == "anidb" or "tmdb" not in ids):
-        remote = await AniDB(http).fetch(ids["anidb"], item.kind, item.metadata_locale)
-        released = remote.fields.get("release_date")
-        if not item.provider_ids and year and released and year != released.year:
-            raise IdentificationRequired("The anime release year conflicts with the filename")
-        if absolute_numbers:
-            _confirm_anidb_entry_order(remote, absolute_numbers)
-        return remote
     tmdb = TMDB(http)
     imdb_lookup = ids.get("imdb") if "tmdb" not in ids else None
     if "tmdb" not in ids:
@@ -135,43 +121,9 @@ async def _fetch_remote(
             "source": "tmdb/find",
             "provenance": (item.provenance or {}).get("provider_ids", {}),
         }
-    if anime_profile:
-        await _enrich_anime(item, ids, remote, http, absolute_numbers)
+    if absolute_numbers and not child_files:
+        remote.children = await tmdb.absolute_episodes(ids["tmdb"], remote.children, set(absolute_numbers))
     return remote
-
-
-def _confirm_anidb_entry_order(remote: MetadataProposal, absolute_numbers: list[int]) -> None:
-    known = {
-        child.fields["episode_number"]
-        for season in remote.children
-        if season.fields.get("season_number") == 1
-        for child in season.children
-    }
-    remote.absolute_placements = {number: (1, number) for number in absolute_numbers if number in known}
-    remote.order_confirmed = True
-    for season in remote.children:
-        season.order_confirmed = True
-        for episode in season.children:
-            episode.order_confirmed = True
-
-
-async def _enrich_anime(
-    item: MediaItem, ids: dict[str, str], remote: MetadataProposal, http: CachedHTTP, absolute_numbers: list[int]
-) -> None:
-    anime_ids = [ids["anidb"]] if "anidb" in ids else await AniBridge(http).anime_ids(ids["tmdb"], item.kind)
-    if len(anime_ids) > 1:
-        raise IdentificationRequired("Several AniDB entries match; select the anime mapping")
-    if not anime_ids:
-        return
-    anime = await AniDB(http).fetch(anime_ids[0], item.kind, item.metadata_locale)
-    for key in ("keywords", "aliases"):
-        remote.fields[key] = anime.fields.get(key, remote.fields.get(key, []))
-        remote.provenance[key] = anime.provenance.get(key, {})
-    remote.fields["provider_ids"]["anidb"] = anime_ids[0]
-    for number in absolute_numbers:
-        placement = await AniBridge(http).map_absolute_episode(anime_ids[0], number, ids["tmdb"])
-        if placement:
-            remote.absolute_placements[number] = placement
 
 
 def _overlay_child_nfos(proposal: MetadataProposal, files: dict[tuple[int, int], Path], locale: str) -> None:

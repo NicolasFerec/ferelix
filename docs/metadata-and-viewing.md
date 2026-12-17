@@ -2,9 +2,9 @@
 
 ## Configuration
 
-Chaque bibliothèque définit **une seule langue de métadonnées** (`fr-FR` initialement), un profil standard ou animé, et l'activation éventuelle de l'export NFO. Les préférences audio/sous-titres du lecteur restent indépendantes. Un changement de langue relance l'enrichissement sans enlever les verrous administrateur.
+Chaque bibliothèque définit **une seule langue de métadonnées** (`fr-FR` initialement) et l'activation éventuelle de l'export NFO. Les préférences audio/sous-titres du lecteur restent indépendantes. Un changement de langue relance l'enrichissement sans enlever les verrous administrateur.
 
-TMDB fonctionne dès l’installation avec le jeton de lecture fourni par Ferelix. Aucune clé n’est à saisir. Pour remplacer cet identifiant partagé ou activer AniDB, configurer l’environnement du serveur puis redémarrer. Une valeur vide de `FERELIX_TMDB_TOKEN` conserve le jeton intégré.
+TMDB fonctionne dès l’installation avec le jeton de lecture fourni par Ferelix. Aucune clé n’est à saisir. Pour remplacer cet identifiant partagé, configurer l’environnement du serveur puis redémarrer. Une valeur vide de `FERELIX_TMDB_TOKEN` conserve le jeton intégré.
 
 Le jeton intégré est public dans les distributions et dépend du compte TMDB qui l’a enregistré. Son enregistrement doit correspondre à Ferelix avant publication. Les conditions TMDB imposent une attribution et un accord adapté en cas d’usage commercial (https://developer.themoviedb.org/docs/faq).
 
@@ -12,14 +12,12 @@ Surcharges facultatives :
 
 ```dotenv
 FERELIX_TMDB_TOKEN=<API Read Access Token ou clé API v3 TMDB>
-FERELIX_ANIDB_CLIENT=<nom de client enregistré auprès d'AniDB>
-FERELIX_ANIDB_CLIENT_VERSION=1
 FERELIX_METADATA_DIR=/config/metadata
 ```
 
 En développement, le répertoire par défaut est `server/metadata`. Dans Docker, `/config/metadata` doit être conservé avec le volume `/config`. Sauvegarder **la base SQLite et ce répertoire**. Les secrets fournisseurs ne sont jamais renvoyés au navigateur. Le tableau de bord indique quels fournisseurs sont configurés et expose les tâches en attente, terminées, en erreur ou à identifier.
 
-TMDB fournit les films, séries, saisons, épisodes et collections explicites. AniDB complète les animés ; AniBridge traduit les numérotations lorsque la correspondance est univoque. Une correspondance ambiguë ne déclenche pas d'association automatique. L'éditeur permet de choisir une identité fournisseur ou d'associer un fichier d'épisode non identifié à un épisode existant du catalogue.
+TMDB fournit les films, séries, saisons, épisodes et collections explicites. Le scan donne priorité au format S02E03 et reconnaît aussi les numéros absolus comme « Série - 013 ». Ces épisodes restent directement sous la série. Ferelix utilise une saison régulière unique ou un groupe absolu TMDB non ambigu pour enrichir les épisodes. Un numéro manquant interrompt la lecture automatique. Une correspondance ambiguë ne déclenche pas d'association automatique. L'éditeur permet de choisir une identité fournisseur ou d'associer un fichier d'épisode non identifié à un épisode existant du catalogue.
 
 Les IDs IMDb explicites dans les noms/NFO sont résolus par identifiant via TMDB. Une absence de correspondance ou une contradiction exige une identification manuelle, sans repli silencieux vers un titre ressemblant.
 
@@ -45,7 +43,7 @@ Les fournisseurs produisent des propositions, puis un service de fusion applique
 
 Modifier un champ verrouille ce champ, y compris une valeur vide. Les illustrations ont leurs propres verrous. Le verrou global d'une série/collection protège ses champs et images ; l'inventaire des enfants peut toujours s'enrichir. Le verrou explicite `order` suspend les changements structurels.
 
-Les tâches sont persistantes, dédupliquées par œuvre/génération, avec bail et reprise après erreur. Les réponses TMDB sont réutilisées pendant un jour, jusqu’à 30 jours pour les anciennes saisons. Les actualisations manuelles interrogent directement TMDB. Les réponses AniDB et les correspondances sont également persistantes. AniDB est espacé et ses refus déclenchent un délai persistant. Les exports admin utilisent des tâches sans appels fournisseurs. Quatre tâches peuvent récupérer des œuvres indépendantes en parallèle. Les fusions sont sérialisées. Voir [le fonctionnement du catalogue](catalogue-performance.md). Une illustration inaccessible conserve les textes reçus, indique un résultat partiel et sera réessayée.
+Les tâches sont persistantes, dédupliquées par œuvre/génération, avec bail et reprise après erreur. Les réponses TMDB sont réutilisées pendant un jour, jusqu’à 30 jours pour les anciennes saisons. Les actualisations manuelles interrogent directement TMDB. Les exports admin utilisent des tâches sans appels fournisseurs. Quatre tâches peuvent récupérer des œuvres indépendantes en parallèle. Les fusions sont sérialisées. Voir [le fonctionnement du catalogue](catalogue-performance.md). Une illustration inaccessible conserve les textes reçus, indique un résultat partiel et sera réessayée.
 
 Les racines sont rafraîchies périodiquement pour découvrir de nouvelles saisons ou de nouveaux films d'une collection. Le service fonctionne avec **un seul worker API**, comme le scanner et le transcodeur existants.
 

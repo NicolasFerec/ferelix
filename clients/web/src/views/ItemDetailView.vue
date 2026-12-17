@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PosterImage from "@/components/PosterImage.vue";
 import { isPlaybackContainer, playbackLabel } from "@/services/posterPlayback";
 import { useDelayedLoading } from "@/composables/useDelayedLoading";
 import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
@@ -103,11 +104,16 @@ const hasChildren=computed(()=>isPlaybackContainer(item.value));
 async function selectSeasonFromQuery(signal:AbortSignal){
   const selection=++seasonSelectionRevision;
   const parent=item.value?.id;
+  if (item.value?.episode_layout === "direct" || (item.value?.episode_layout === "mixed" && route.query.season === "direct")) {
+    selectedSeason.value = item.value.id;
+    deepSeason.value = null;
+    return;
+  }
   const episode = continuation.value?.item?.kind === "episode" ? continuation.value.item : null;
   const candidates = new Set([Number(route.query.season), episode?.parent_id]);
   let chosen: ItemCard | undefined;
   for (const id of candidates) {
-    if (!id || !Number.isInteger(id) || id < 1) continue;
+    if (!id || id === parent || !Number.isInteger(id) || id < 1) continue;
     chosen = seasons.value.find(season => season.id === id);
     if (chosen) break;
     const result = await items.get(id, signal).catch(() => null);
@@ -157,7 +163,12 @@ watch([()=>route.params.id,revision,liveRevision,()=>route.params.number],async(
       ? await items.seasonEpisode(Number(route.params.id), Number(route.params.number), controller.signal)
       : await items.get(Number(route.params.id),controller.signal);
     controller.signal.throwIfAborted();item.value=result;
-    const seasonsRequest = result.kind === "series" ? loadSeasons() : null;
+    const seasonsRequest = result.kind === "series" && result.episode_layout !== "direct" ? loadSeasons() : null;
+    if (result.kind === "series" && result.episode_layout === "direct") {
+      seasons.value = [];
+      deepSeason.value = null;
+      selectedSeason.value = result.id;
+    }
     if(isPlaybackContainer(result)) {
       try{const next=await items.continuation(result.id,"continue",controller.signal);controller.signal.throwIfAborted();continuation.value=next;}
       catch{if(!background && !controller.signal.aborted) continuationError.value=t(result.kind === "collection" ? "items.collectionContinuation.failed" : "items.continuationFailed");}
@@ -211,8 +222,8 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
             <div class="flex flex-col gap-8 md:flex-row">
               <div class="w-40 shrink-0 sm:w-48 md:w-56">
                 <div class="group/poster relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
-                  <img v-if="poster" :src="poster" :alt="item.title" width="480" height="720" class="size-full object-cover" />
-                  <div v-else-if="covers.length" class="grid size-full gap-0.5" :class="covers.length>=4?'grid-cols-2 grid-rows-2':'grid-cols-1'">
+                  <PosterImage eager v-if="!covers.length" :src="poster" :alt="item.title" />
+                  <div v-else class="grid size-full gap-0.5" :class="covers.length>=4?'grid-cols-2 grid-rows-2':'grid-cols-1'">
                     <img v-for="(cover,index) in covers" :key="index" :src="cover" alt="" class="size-full min-h-0 object-cover" />
                   </div>
                   <PosterOverlay full-poster v-if="playable" :to="playLocation" :label="playLabel" />
@@ -222,7 +233,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                 </div>
               </div>
               <div class="min-w-0 flex-1 space-y-5">
-                <p v-if="item.kind === 'season' || item.kind === 'episode'" class="text-xs uppercase tracking-widest text-muted">{{ $t(`items.kind.${item.kind}`) }}<span v-if="item.kind==='episode'"> · {{ $t('items.episodeNumber',{season:item.season_number ?? '?',episode:item.episode_number ?? '?'}) }}</span></p>
+                <p v-if="item.kind === 'season' || item.kind === 'episode'" class="text-xs uppercase tracking-widest text-muted">{{ $t(`items.kind.${item.kind}`) }}<span v-if="item.kind==='episode'"> · {{ $t(item.season_number == null ? 'items.episodeLabel' : 'items.episodeNumber',{season:item.season_number ?? '?',episode:item.episode_number ?? '?'}) }}</span></p>
                 <ItemHeading :item="item">
                   <template v-if="!item.remote && item.kind !== 'collection'" #default>
                     <StarRating :key="item.id" :item-id="item.id" :title="item.title" :stars="item.my_rating" @saved="item.my_rating=$event" />
@@ -248,7 +259,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                   <RouterLink v-if="playable && playable.id !== item.id"
                     :to="{ name: 'item-detail', params: { id: playable.id }, query: { returnTo: route.fullPath } }"
                     class="mb-2 inline-block text-sm font-medium hover:underline">
-                    <span v-if="playable.season_number != null && playable.episode_number != null">{{ $t('items.episodeNumber', { season: playable.season_number, episode: playable.episode_number }) }} · </span>{{ playable.title }}
+                    <span v-if="playable.episode_number != null">{{ $t(playable.season_number == null ? 'items.episodeLabel' : 'items.episodeNumber', { season: playable.season_number, episode: playable.episode_number }) }} · </span>{{ playable.title }}
                   </RouterLink>
                   <PlaybackTrackOptions v-if="trackFile" v-model="tracks" :file="trackFile" />
                   <p v-else-if="tracksError" role="alert" class="text-sm text-red-200">
@@ -268,8 +279,9 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
         </div>
         <section v-if="hasChildren" class="page-shell pt-0">
           <h2 class="mb-5 text-xl font-semibold">{{ $t(item.kind==='collection' ? 'items.collectionTitles' : 'items.episodes') }}</h2>
-          <nav v-if="item.kind==='series'" class="mb-6 flex flex-wrap items-center gap-2" :aria-label="$t('items.seasons')">
+          <nav v-if="item.kind==='series' && displaySeasons.length" class="mb-6 flex flex-wrap items-center gap-2" :aria-label="$t('items.seasons')">
             <RouterLink v-for="season in displaySeasons" :key="season.id" :to="{query:{...route.query,season:String(season.id),page:undefined}}" class="rounded-sm px-4 py-2 text-sm" :class="selectedSeason===season.id ? 'bg-white/10 text-white' : 'text-muted hover:text-white'" :aria-current="selectedSeason===season.id ? 'page' : undefined">{{ season.title || $t('items.seasonNumber',{number:season.season_number}) }}</RouterLink>
+            <RouterLink v-if="item.episode_layout === 'mixed'" :to="{query:{...route.query,season:'direct',page:undefined}}" class="rounded-sm px-4 py-2 text-sm" :class="selectedSeason===item.id ? 'bg-white/10 text-white' : 'text-muted hover:text-white'" :aria-current="selectedSeason===item.id ? 'page' : undefined">{{ $t('items.directEpisodes') }}</RouterLink>
             <button v-if="seasonsMore" type="button" :disabled="seasonsLoading" class="button-secondary" @click="loadSeasons(true)">{{ $t('items.moreSeasons') }}</button>
           </nav>
           <p v-if="seasonsError || childrenError" role="alert" class="form-error">{{ seasonsError || childrenError }}<button type="button" class="ml-3 underline" @click="revision++">{{ $t('common.retry') }}</button></p>

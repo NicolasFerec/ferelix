@@ -1,14 +1,14 @@
 """Credit data and viewer-triggered portrait caching."""
 
 import io
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import Mock
 
 from PIL import Image
 
 from app.models import MediaItem
 from app.services.metadata import engine
 from app.services.metadata.files import export_nfo, read_nfo
-from app.services.metadata.providers import AniDB, tmdb_proposal
+from app.services.metadata.providers import tmdb_proposal
 
 
 def cast():
@@ -82,19 +82,6 @@ def test_nfo_portraits_only_trusted_hosts(tmp_path):
     assert read_nfo(path, "movie", "fr").fields["credits"][0]["portrait"] == cast()[0]["portrait"]
     path.write_text("<movie><actor><name>A</name><thumb>https://untrusted.invalid/a.jpg</thumb></actor></movie>")
     assert read_nfo(path, "movie", "fr").fields["credits"][0]["portrait"] is None
-
-
-async def test_anime_uses_voice_actor_picture(monkeypatch):
-    monkeypatch.setenv("FERELIX_ANIDB_CLIENT", "ferelix")
-    http = AsyncMock()
-    http.anidb.return_value = """<anime id="7"><type>Movie</type><titles><title xml:lang="en" type="main">Film</title></titles>
-    <characters><character><name>Fox</name><seiyuu id="2" picture="person.jpg">Aya</seiyuu></character></characters>
-    <creators><name type="Direction">A</name><name type="Music">B</name></creators></anime>"""
-    result = await AniDB(http).fetch("7", "movie", "fr-FR")
-    actor = result.fields["credits"][0]
-    assert actor["portrait"] == "https://cdn.anidb.net/images/main/person.jpg"
-    assert actor["role"] == "Fox"
-    assert [row["role"] for row in result.fields["credits"]] == ["Fox", "Director"]
 
 
 def test_directors_survive_crew_limit():

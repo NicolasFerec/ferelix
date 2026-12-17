@@ -20,6 +20,7 @@ from app.models import (
 )
 from app.models.metadata import ItemCardSchema
 from app.services.catalogue_filters import CatalogueFilters, CatalogueRow, catalogue_order
+from app.services.library_paths import library_roots
 from app.services.recommendation_row import apply_filter_criteria, recommendation_ordering
 
 
@@ -33,13 +34,14 @@ def watchlist_membership(user_id: int) -> ColumnElement[bool]:
 
 def available_file_filter(library_id: int | None = None) -> ColumnElement[bool]:
     """Match an enabled library by a literal directory prefix, never a LIKE pattern."""
-    prefix = func.rtrim(Library.path, "/").concat("/")
-    library = select(Library.id).where(
-        Library.enabled.is_(True),
+    roots = library_roots()
+    prefix = func.rtrim(roots.c.path, "/").concat("/")
+    library = select(roots.c.id).where(
+        roots.c.enabled.is_(True),
         func.substr(MediaFile.file_path, 1, func.length(prefix)) == prefix,
     )
     if library_id is not None:
-        library = library.where(Library.id == library_id)
+        library = library.where(roots.c.id == library_id)
     return and_(MediaFile.deleted_at.is_(None), library.exists())
 
 
@@ -89,7 +91,7 @@ def legacy_titles(row: RecommendationRow, library: Library):
         apply_filter_criteria(
             select(MediaFile.id, func.row_number().over(order_by=recommendation_ordering(criteria)).label("position")),
             criteria,
-            library.path,
+            library.paths,
         )
         .order_by(None)
         .subquery()
@@ -203,7 +205,7 @@ async def _file_cards(
         ranked = apply_filter_criteria(
             select(MediaFile.id, func.row_number().over(order_by=recommendation_ordering(criteria)).label("position")),
             criteria,
-            library.path,
+            library.paths,
         ).subquery()
         selections.append(select(literal(row.id).label("row_id"), ranked.c.id, ranked.c.position))
     candidates = union_all(*selections).subquery()

@@ -37,7 +37,7 @@ def _validate_changes(changes: dict[str, Any]) -> dict[str, Any]:  # ruff: ignor
                 not isinstance(key, str) or not isinstance(identifier, str) for key, identifier in value.items()
             ):
                 raise ValueError("Provider identifiers must map names to strings")
-            for provider in ("tmdb", "anidb", "tvdb"):
+            for provider in ("tmdb", "tvdb"):
                 if provider in value:
                     positive_id(value[provider])
         elif name == "release_date":
@@ -109,13 +109,11 @@ async def apply_metadata_patch(
 async def identify_metadata(
     session: AsyncSession, item_id: int, expected_revision: int, provider: str, provider_id: str
 ) -> MetadataJob:
-    if provider not in {"tmdb", "anidb"}:
+    if provider != "tmdb":
         raise ValueError("Unsupported identification provider")
     current = await session.get(MediaItem, item_id)
     if current is None or current.kind not in {"movie", "series", "collection"}:
         raise ValueError("Identify the containing series rather than an individual season or episode")
-    if current.kind == "collection" and provider != "tmdb":
-        raise ValueError("Collections can only be identified with TMDB")
     identity_changed = current.provider_ids.get(provider) != positive_id(provider_id)
     item = await apply_metadata_patch(
         session, item_id, expected_revision, {"provider_ids": {provider: positive_id(provider_id)}}
@@ -183,7 +181,7 @@ async def refresh_metadata(
         raise ValueError("Refresh mode must be missing or unlocked")
     item = await apply_metadata_patch(session, item_id, expected_revision, {})
     if item.kind in {"season", "episode"} and (
-        item.series_id is None or item.season_number is None or (item.kind == "episode" and item.episode_number is None)
+        item.series_id is None or (item.season_number if item.kind == "season" else item.episode_number) is None
     ):
         raise ValueError("Associate the episode or season before refreshing its metadata")
     job = await enqueue_metadata(session, item, manual=True)

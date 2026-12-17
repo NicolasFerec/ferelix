@@ -25,6 +25,7 @@ from app.models.watchlist import FollowedTitle
 from app.services.catalogue import visible_media_filter, watchlist_membership
 from app.services.catalogue_filters import edition_order, tmdb_score
 from app.services.collections import manual_leaves, memberships
+from app.services.library_paths import library_roots
 from app.services.local_trailers import local_trailer_ids
 from app.services.metadata.portraits import detail_credits
 from app.services.metadata.trailers import item_trailers
@@ -73,19 +74,19 @@ def collection_sizes():
 
 def _base_visible(library_id: int | None = None) -> ColumnElement[bool]:
     """Metadata ownership never changes the existing nested-directory visibility rules."""
-    owner, visible = aliased(Library), aliased(Library)
-    prefix = func.rtrim(visible.path, "/").concat("/")
+    owner, visible = library_roots(), library_roots()
+    prefix = func.rtrim(visible.c.path, "/").concat("/")
     libraries = (
-        select(visible.id)
+        select(visible.c.id)
         .select_from(visible)
-        .join(owner, owner.id == MediaItem.metadata_library_id)
+        .join(owner, owner.c.id == MediaItem.metadata_library_id)
         .where(
-            visible.enabled.is_(True),
-            or_(visible.id == owner.id, func.substr(owner.path, 1, func.length(prefix)) == prefix),
+            visible.c.enabled.is_(True),
+            or_(visible.c.id == owner.c.id, func.substr(owner.c.path, 1, func.length(prefix)) == prefix),
         )
     )
     if library_id is not None:
-        libraries = libraries.where(visible.id == library_id)
+        libraries = libraries.where(visible.c.id == library_id)
     # An explicitly removed owner must not destroy the metadata of a still-visible physical file.
     linked = aliased(MediaItem)
     group = or_(
@@ -501,7 +502,20 @@ async def get_item_detail(session: AsyncSession, user_id: int, item_id: int) -> 
     followed = None
     if item.kind in ("movie", "series") and tmdb.isdecimal() and len(tmdb) <= 18:
         followed = await session.get(FollowedTitle, (user_id, item.kind, int(tmdb)))
+    layout = "seasons"
+    if item.kind == "series":
+        direct = MediaItem.parent_id == item.id
+        kinds = set(
+            await session.scalars(
+                select(direct)
+                .distinct()
+                .where(MediaItem.series_id == item.id, MediaItem.kind == "episode", visible_item_filter())
+            )
+        )
+        if True in kinds:
+            layout = "mixed" if False in kinds else "direct"
     return ItemDetailSchema(
+        episode_layout=layout,
         followed_tmdb_id=followed.tmdb_id if followed else None,
         my_rating=rating.stars if rating else None,
         association_detached=bool((item.provider_data or {}).get("detached")),

@@ -5,15 +5,11 @@ import re
 from typing import Any
 
 _TMDB = re.compile(r"https://image\.tmdb\.org/t/p/(?:w\d+|h\d+|original)/([a-zA-Z0-9_-]+\.(?:jpg|jpeg|png|webp))")
-_ANIDB = re.compile(r"https://cdn\.anidb\.net/images/main/[a-zA-Z0-9_-]+\.(?:jpg|jpeg|png|webp)")
 
 
 def portrait_source(value: Any) -> str | None:
-    if isinstance(value, str):
-        if match := _TMDB.fullmatch(value):
-            return f"https://image.tmdb.org/t/p/w185/{match[1]}"
-        if _ANIDB.fullmatch(value):
-            return value
+    if isinstance(value, str) and (match := _TMDB.fullmatch(value)):
+        return f"https://image.tmdb.org/t/p/w185/{match[1]}"
     return None
 
 

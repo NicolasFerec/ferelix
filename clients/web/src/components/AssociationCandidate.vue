@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PosterImage from "@/components/PosterImage.vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { metadata } from "@/api/client";
 
@@ -19,20 +20,18 @@ const summary = computed(() => {
 });
 const loading = ref(false);
 const failed = ref(false);
-const brokenPoster = ref(false);
 const lifetime = new AbortController();
-const supported = computed(() => ["tmdb", "anidb", "imdb"].includes(props.provider));
-const providerName = computed(() => ({ tmdb: "TMDB", anidb: "AniDB", imdb: "IMDb", tvdb: "TVDB" }[props.provider] ?? props.provider));
+const supported = computed(() => ["tmdb", "imdb"].includes(props.provider));
+const providerName = computed(() => ({ tmdb: "TMDB", imdb: "IMDb", tvdb: "TVDB" }[props.provider] ?? props.provider));
 
 async function preview() {
   const { provider, identifier, kind, locale } = props;
-  if (loading.value || (provider !== "tmdb" && provider !== "anidb" && provider !== "imdb")) return;
+  if (loading.value || (provider !== "tmdb" && provider !== "imdb")) return;
   loading.value = true;
   failed.value = false;
   try {
     details.value = await metadata.preview(kind, provider, identifier, locale, lifetime.signal);
     expanded.value = !!props.candidate;
-    brokenPoster.value = false;
   } catch {
     if (!lifetime.signal.aborted) failed.value = true;
   } finally {
@@ -48,11 +47,7 @@ onUnmounted(() => lifetime.abort());
 <template>
   <article class="flex items-start gap-4 rounded-sm border border-outline bg-black/15 p-3 sm:p-4">
     <div class="grid aspect-[2/3] w-20 shrink-0 place-items-center overflow-hidden rounded-sm bg-black/40 sm:w-24">
-      <img v-if="entry?.poster_url && !brokenPoster" :src="entry.poster_url" alt="" loading="lazy"
-        referrerpolicy="no-referrer" class="size-full object-cover" @error="brokenPoster=true" />
-      <svg v-else aria-hidden="true" class="size-8 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-        <rect x="3" y="3" width="18" height="18" rx="2"/><path d="m3 17 6-6 4 4 3-3 5 5"/><circle cx="15" cy="8" r="2"/>
-      </svg>
+      <PosterImage :src="entry?.poster_url" />
     </div>
     <div class="min-w-0 flex-1 space-y-2">
       <div class="flex flex-wrap items-center justify-between gap-2">
