@@ -2,7 +2,7 @@ import type Hls from "hls.js";
 import { computed, nextTick, onMounted, onUnmounted, type Ref, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { type MediaAccess, type MediaFile, media, mediaSessionUrl, playbackSessions } from "@/api/client";
-import { useDeviceProfile } from "@/composables/useDeviceProfile";
+import { buildPlaybackProfile } from "@/services/deviceProfile";
 import {
     createPlaybackOperations,
     defaultAudioStreamIndex,
@@ -54,7 +54,6 @@ export function usePlayerPlayback(
     lifecycle: { onSuspend: () => void; onRestore: (state: PlaybackRestoreState) => void },
 ) {
     const { t, locale } = useI18n();
-    const { profile, buildProfile } = useDeviceProfile();
 
     const hlsInstance = shallowRef<Hls | null>(null);
 
@@ -78,6 +77,7 @@ export function usePlayerPlayback(
             props.mediaFile.video_tracks?.[0],
     );
 
+    const playbackProfile = computed(() => buildPlaybackProfile(selectedVideoTrack.value, props.mediaFile.bitrate));
     const playbackAbort = new AbortController();
 
     const playbackOperations = createPlaybackOperations(playbackAbort.signal);
@@ -235,6 +235,13 @@ export function usePlayerPlayback(
             return selectedResolution.value.label.split(" ")[0];
         }
         return availableResolutions.value.length > 1 ? t("player.select") : t("player.auto");
+    });
+
+    const isHdrVideo = computed(() => {
+        // Full/video transcodes are tone-mapped to SDR by the server.
+        if (playMethod.value === "Transcode" && currentSource.value?.TranscodingType !== "audio-only") return false;
+        const transfer = selectedVideoTrack.value?.color_transfer?.toLowerCase();
+        return transfer === "smpte2084" || transfer === "arib-std-b67" || transfer === "hlg";
     });
 
     const playbackInfo = computed(() => {
@@ -535,7 +542,7 @@ export function usePlayerPlayback(
     async function requestPlaybackSource(signal: AbortSignal, resolution = requestedResolution(), forceHls = false) {
         await ensurePlaybackSession(signal);
         signal.throwIfAborted();
-        const deviceProfile = profile.value || (await buildProfile());
+        const { profile: deviceProfile, allowVideoStreamCopy } = await playbackProfile.value;
         signal.throwIfAborted();
         const video = videoElement.value;
         const canSelectNativeAudio = !!video && "audioTracks" in video && video.audioTracks != null;
@@ -543,7 +550,7 @@ export function usePlayerPlayback(
             props.mediaFile.id,
             deviceProfile as unknown as Parameters<typeof media.getPlaybackInfo>[1],
             {
-                allowVideoStreamCopy: !decoderFailed,
+                allowVideoStreamCopy: allowVideoStreamCopy && !decoderFailed,
                 enableDirectPlay:
                     !decoderFailed &&
                     !resolution &&
@@ -1326,6 +1333,7 @@ export function usePlayerPlayback(
         bufferedPercentages,
         selectedResolutionLabel,
         playbackInfo,
+        isHdrVideo,
         mediaInfo,
         codecInfo,
         transcodeReasons,

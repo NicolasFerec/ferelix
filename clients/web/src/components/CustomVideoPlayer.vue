@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
+import { usePlayerGamma } from "@/composables/usePlayerGamma";
 import { type PlaybackRestoreState, type PlayerProps, usePlayerPlayback } from "@/composables/usePlayerPlayback";
 import PlayerInfoPanel from "./PlayerInfoPanel.vue";
 import PlayerControls from "./player/PlayerControls.vue";
@@ -12,7 +13,9 @@ const { t } = useI18n();
 const videoElement = ref<HTMLVideoElement | null>(null);
 const volume = ref(props.restoreState?.volume ?? 1);
 const isMuted = ref(props.restoreState?.muted ?? false);
-const { togglePlay, canRetry, videoSrc, currentJobId, isPlaying, currentTime, duration, isLoading, loadingMessage, errorMessage, audioTracks, subtitleTracks, progressPercent, displayCurrentTime, bufferedPercentages, selectedResolutionLabel, playbackInfo, mediaInfo, codecInfo, transcodeReasons, selectedAudioTrack, selectedSubtitleTrack, selectedResolution, availableResolutions, isHlsPlayback, initializePlayback, applyInitialTrackSelection, selectAudioTrack, selectSubtitleTrack, selectResolution, seek, absolutePosition, onLoadedMetadata, onTimeUpdate, onProgress, onPlay, onEnded, onPause, onError, onCanPlay, onWaiting, onPlaying } = usePlayerPlayback(props, videoElement, volume, isMuted, showControls, { onSuspend: suspendControls, onRestore: state => emit("restore", state) });
+const { togglePlay, canRetry, videoSrc, currentJobId, isPlaying, currentTime, duration, isLoading, loadingMessage, errorMessage, audioTracks, subtitleTracks, progressPercent, displayCurrentTime, bufferedPercentages, selectedResolutionLabel, isHdrVideo, playbackInfo, mediaInfo, codecInfo, transcodeReasons, selectedAudioTrack, selectedSubtitleTrack, selectedResolution, availableResolutions, isHlsPlayback, initializePlayback, applyInitialTrackSelection, selectAudioTrack, selectSubtitleTrack, selectResolution, seek, absolutePosition, onLoadedMetadata, onTimeUpdate, onProgress, onPlay, onEnded, onPause, onError, onCanPlay, onWaiting, onPlaying } = usePlayerPlayback(props, videoElement, volume, isMuted, showControls, { onSuspend: suspendControls, onRestore: state => emit("restore", state) });
+const { gamma, gammaProfile, setGamma } = usePlayerGamma(isHdrVideo);
+const filterId = useId();
 const controlsVisible = ref(true);
 
 const controlsTimeout = ref<ReturnType<typeof setTimeout> | null>(null);
@@ -21,11 +24,8 @@ const isFullscreen = ref(false);
 
 const hoverTime = ref<number | null>(null);
 
-const showAudioMenu = ref(false);
-
-const showSubtitleMenu = ref(false);
-
-const showResolutionMenu = ref(false);
+type PlayerMenu = "audio" | "subtitle" | "resolution" | "image";
+const activeMenu = ref<PlayerMenu | null>(null);
 
 const showInfoPanel = ref(false);
 
@@ -77,9 +77,14 @@ onUnmounted(() => {
 });
 
 function closeAllMenus() {
-  showAudioMenu.value = false;
-  showSubtitleMenu.value = false;
-  showResolutionMenu.value = false;
+  if (!activeMenu.value) return;
+  activeMenu.value = null;
+  showControls();
+}
+
+function toggleMenu(menu: PlayerMenu) {
+  activeMenu.value = activeMenu.value === menu ? null : menu;
+  showControls();
 }
 
 function showControls() {
@@ -90,7 +95,7 @@ function showControls() {
   // Don't auto-hide controls during loading or when not playing
   if (!isLoading.value && isPlaying.value) {
     controlsTimeout.value = setTimeout(() => {
-      if (!isPlaying.value || isLoading.value || showAudioMenu.value || showSubtitleMenu.value || showResolutionMenu.value) return;
+      if (!isPlaying.value || isLoading.value || activeMenu.value) return;
       controlsVisible.value = false;
     }, 3000);
   }
@@ -101,7 +106,7 @@ function hideControls() {
     clearTimeout(controlsTimeout.value);
   }
   // Don't hide controls during loading or if any menus are open
-  if (isPlaying.value && !isLoading.value && !showAudioMenu.value && !showSubtitleMenu.value && !showResolutionMenu.value) {
+  if (isPlaying.value && !isLoading.value && !activeMenu.value) {
     controlsVisible.value = false;
   }
 }
@@ -157,7 +162,7 @@ function setupKeyboardShortcuts() {
 
 function suspendControls() {
   if (controlsTimeout.value) clearTimeout(controlsTimeout.value);
-  closeAllMenus();
+  activeMenu.value = null;
   playbackActivity();
 }
 let activityRevision = 0;
@@ -215,24 +220,6 @@ function onVolumeChange() {
   }
 }
 
-function toggleAudioMenu() {
-  showSubtitleMenu.value = false;
-  showResolutionMenu.value = false;
-  showAudioMenu.value = !showAudioMenu.value;
-}
-
-function toggleSubtitleMenu() {
-  showAudioMenu.value = false;
-  showResolutionMenu.value = false;
-  showSubtitleMenu.value = !showSubtitleMenu.value;
-}
-
-function toggleResolutionMenu() {
-  showAudioMenu.value = false;
-  showSubtitleMenu.value = false;
-  showResolutionMenu.value = !showResolutionMenu.value;
-}
-
 function toggleInfoPanel() {
   showInfoPanel.value = !showInfoPanel.value;
   localStorage.setItem("playerInfoPanelVisible", showInfoPanel.value.toString());
@@ -247,7 +234,19 @@ function toggleInfoPanel() {
     @mouseleave="hideControls"
     @focusin="showControls"
   >
+    <svg v-if="gamma !== 1" aria-hidden="true" width="0" height="0" class="absolute pointer-events-none">
+      <defs>
+        <filter :id="filterId" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
+          <feComponentTransfer>
+            <feFuncR type="gamma" :exponent="gamma" />
+            <feFuncG type="gamma" :exponent="gamma" />
+            <feFuncB type="gamma" :exponent="gamma" />
+          </feComponentTransfer>
+        </filter>
+      </defs>
+    </svg>
     <video
+      :style="gamma === 1 ? undefined : { filter: `url(#${filterId})` }"
       ref="videoElement"
       :src="videoSrc || undefined"
       class="w-full h-full object-contain"
@@ -296,21 +295,26 @@ function toggleInfoPanel() {
       :selected-subtitle-track="selectedSubtitleTrack"
       :selected-resolution="selectedResolution"
       :selected-resolution-label="selectedResolutionLabel"
-      :show-audio-menu="showAudioMenu"
-      :show-subtitle-menu="showSubtitleMenu"
-      :show-resolution-menu="showResolutionMenu"
+      :show-audio-menu="activeMenu === 'audio'"
+      :show-subtitle-menu="activeMenu === 'subtitle'"
+      :show-resolution-menu="activeMenu === 'resolution'"
+      :show-image-menu="activeMenu === 'image'"
+      :gamma="gamma"
+      :gamma-profile="gammaProfile"
+      @toggle-image-menu="toggleMenu('image')"
+      @set-gamma="setGamma"
       @toggle-play="playbackActivity(); togglePlay()"
       @seek="playbackActivity(); seek($event)"
       @progress-hover="hoverTime = $event"
       @clear-hover="hoverTime = null"
       @set-volume="setVolume"
       @toggle-mute="toggleMute"
-      @toggle-audio-menu="toggleAudioMenu"
-      @select-audio-track="playbackActivity(); showAudioMenu = false; selectAudioTrack($event)"
-      @toggle-subtitle-menu="toggleSubtitleMenu"
-      @select-subtitle-track="playbackActivity(); showSubtitleMenu = false; selectSubtitleTrack($event)"
-      @toggle-resolution-menu="toggleResolutionMenu"
-      @select-resolution="playbackActivity(); showResolutionMenu = false; selectResolution($event)"
+      @toggle-audio-menu="toggleMenu('audio')"
+      @select-audio-track="playbackActivity(); closeAllMenus(); selectAudioTrack($event)"
+      @toggle-subtitle-menu="toggleMenu('subtitle')"
+      @select-subtitle-track="playbackActivity(); closeAllMenus(); selectSubtitleTrack($event)"
+      @toggle-resolution-menu="toggleMenu('resolution')"
+      @select-resolution="playbackActivity(); closeAllMenus(); selectResolution($event)"
       @toggle-info-panel="toggleInfoPanel"
       @toggle-fullscreen="toggleFullscreen"
       @close="$emit('close')"

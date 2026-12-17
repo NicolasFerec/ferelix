@@ -688,6 +688,18 @@
         "volume": "Volume",
         "mute": "Muet",
         "unmute": "Activer le son",
+        "picture": {
+            "title": "Image",
+            "gamma": "Gamma",
+            "sdr": "Vidéo SDR",
+            "hdrOnSdr": "Vidéo HDR sur écran SDR",
+            "hdrOnHdr": "Vidéo HDR sur écran HDR",
+            "lighter": "Plus clair",
+            "darker": "Plus sombre",
+            "native": "Rendu natif",
+            "custom": "Personnalisé",
+            "reset": "Réinitialiser"
+        },
         "quality": "Qualité",
         "select": "Sélectionner",
         "auto": "Auto",

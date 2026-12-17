@@ -1,9 +1,11 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getAccessToken, media, playbackSessions } from "@/api/client";
 import CustomVideoPlayer from "@/components/CustomVideoPlayer.vue";
 import PlayerControls from "@/components/player/PlayerControls.vue";
 import PlayerStatusOverlays from "@/components/player/PlayerStatusOverlays.vue";
+
+import { buildPlaybackProfile } from "@/services/deviceProfile";
 
 const hlsPlayers = vi.hoisted(
     () =>
@@ -46,8 +48,8 @@ vi.mock("hls.js", () => ({
         }
     },
 }));
-vi.mock("@/composables/useDeviceProfile", () => ({
-    useDeviceProfile: () => ({ profile: { value: {} }, buildProfile: vi.fn() }),
+vi.mock("@/services/deviceProfile", () => ({
+    buildPlaybackProfile: vi.fn(async () => ({ profile: {}, allowVideoStreamCopy: true })),
 }));
 vi.mock("@/api/client", () => ({
     getAccessToken: vi.fn(() => "token"),
@@ -137,6 +139,7 @@ async function openPlayer(
     realOverlays = false,
     initialVideoStreamIndex?: number,
     initialSubtitleStreamIndex?: number,
+    realControls = false,
 ) {
     wrapper = mount(CustomVideoPlayer, {
         props: {
@@ -145,7 +148,9 @@ async function openPlayer(
             initialVideoStreamIndex,
             initialSubtitleStreamIndex,
         },
-        global: { stubs: { PlayerControls: true, PlayerInfoPanel: true, PlayerStatusOverlays: !realOverlays } },
+        global: {
+            stubs: { PlayerControls: !realControls, PlayerInfoPanel: true, PlayerStatusOverlays: !realOverlays },
+        },
     });
     await flushPromises();
     return wrapper;
@@ -461,6 +466,16 @@ it("allows closing the player from a fatal error overlay", async () => {
     expect(player.emitted("close")).toHaveLength(1);
 });
 
+it("disables copying a source the decoder rejected while retaining the HLS fallback", async () => {
+    vi.mocked(buildPlaybackProfile).mockResolvedValueOnce({ profile: {} as never, allowVideoStreamCopy: false });
+    await openPlayer();
+    expect(media.getPlaybackInfo).toHaveBeenCalledWith(
+        1,
+        expect.anything(),
+        expect.objectContaining({ allowVideoStreamCopy: false }),
+    );
+});
+
 it("propagates the selected video and monotone generation through negotiation, start and heartbeat", async () => {
     const player = await openPlayer(
         { video_tracks: [{ stream_index: 0, is_default: true }, { stream_index: 5 }] },
@@ -468,6 +483,7 @@ it("propagates the selected video and monotone generation through negotiation, s
         false,
         5,
     );
+    expect(buildPlaybackProfile).toHaveBeenCalledWith(expect.objectContaining({ stream_index: 5 }), undefined);
     expect(playbackSessions.create).toHaveBeenCalledWith(
         expect.objectContaining({ videoStreamIndex: 5 }),
         expect.any(AbortSignal),
@@ -890,8 +906,8 @@ it("falls back once after a native decode error and preserves the position", asy
         .mockResolvedValueOnce({
             MediaSources: [{ PlayMethod: "Transcode", TranscodingType: "full", TranscodingUrl: "/start" }],
         } as never);
-    await openPlayer();
-    const video = wrapper!.get("video");
+    const player = await openPlayer();
+    const video = player.get("video");
     video.element.currentTime = 47;
     await video.trigger("timeupdate");
     Object.defineProperty(video.element, "error", { value: { code: 3, MEDIA_ERR_DECODE: 3 } });
@@ -899,4 +915,126 @@ it("falls back once after a native decode error and preserves the position", asy
     await flushPromises();
     expect(media.startTranscode).toHaveBeenCalledWith(1, expect.objectContaining({ startTime: 47 }));
     expect(media.startTranscode).toHaveBeenCalledOnce();
+});
+
+describe("local picture settings", () => {
+    const hdr = { video_tracks: [{ stream_index: 0, color_transfer: "smpte2084" }] };
+    const slider = 'input[aria-describedby$="-profile"]';
+    const keys = ["sdr", "hdrOnSdr", "hdrOnHdr"].map((name) => `ferelix.player.gamma.${name}`);
+    beforeEach(() => {
+        const storage = new Map<string, string>();
+        vi.spyOn(localStorage, "getItem").mockImplementation((key) => storage.get(key) ?? null);
+        vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+            storage.set(key, value);
+        });
+        vi.spyOn(localStorage, "removeItem").mockImplementation((key) => {
+            storage.delete(key);
+        });
+    });
+
+    it("previews gamma on the video only and resets to unfiltered playback without restarting the stream", async () => {
+        const player = await openPlayer(hdr, undefined, false, undefined, undefined, true);
+        const video = player.get("video").element;
+        const button = player.findAll("button").find((b) => b.text().includes("player.picture.title"));
+        if (!button) throw new Error("Missing picture button");
+        expect(video.style.filter).toBe("");
+        expect(player.find("filter").exists()).toBe(false);
+        await button.trigger("click");
+        expect(player.text()).toContain("player.picture.hdrOnSdr");
+        await player.get(slider).setValue("0.72");
+        const filter = player.get("filter");
+        expect(video.style.filter).toContain(`#${filter.attributes("id")}`);
+        expect(filter.findAll("feComponentTransfer > *").map((c) => c.attributes("exponent"))).toEqual([
+            "0.72",
+            "0.72",
+            "0.72",
+        ]);
+        expect(localStorage.getItem(keys[1])).toBe("0.72");
+        await player.get("fieldset button").trigger("click");
+        expect(video.style.filter).toBe("");
+        expect(player.find("filter").exists()).toBe(false);
+        expect(localStorage.getItem(keys[1])).toBeNull();
+        await player.get(slider).trigger("keydown", { key: "Escape" });
+        expect(player.find(slider).exists()).toBe(false);
+        expect(media.getPlaybackInfo).toHaveBeenCalledTimes(1);
+        expect(media.startRemux).toHaveBeenCalledTimes(1);
+    });
+
+    it("switches independent preferences on display changes and when the server tone maps", async () => {
+        let change: ((event: { matches: boolean }) => void) | undefined;
+        const remove = vi.fn();
+        vi.spyOn(window, "matchMedia").mockReturnValue({
+            matches: false,
+            addEventListener: (_type: string, handler: typeof change) => {
+                change = handler;
+            },
+            removeEventListener: remove,
+        } as unknown as MediaQueryList);
+        localStorage.setItem(keys[0], "1.2");
+        localStorage.setItem(keys[1], "0.8");
+        localStorage.setItem(keys[2], "0.95");
+        vi.mocked(media.getPlaybackInfo).mockResolvedValueOnce({
+            MediaSources: [
+                { ...remuxSource, PlayMethod: "Transcode", TranscodingType: "audio-only", IsRemuxOnly: false },
+            ],
+        } as never);
+        const player = await openPlayer(hdr);
+        const controls = player.getComponent(PlayerControls);
+        expect(controls.props()).toMatchObject({ gamma: 0.8, gammaProfile: "hdrOnSdr" });
+        change?.({ matches: true });
+        await flushPromises();
+        expect(controls.props()).toMatchObject({ gamma: 0.95, gammaProfile: "hdrOnHdr" });
+        controls.vm.$emit("set-gamma", 1.14);
+        change?.({ matches: false });
+        await flushPromises();
+        expect(controls.props("gamma")).toBe(0.8);
+        controls.vm.$emit("select-subtitle-track", imageSubtitle);
+        await flushPromises();
+        expect(controls.props()).toMatchObject({ gamma: 1.2, gammaProfile: "sdr" });
+        controls.vm.$emit("set-gamma", 1);
+        expect(keys.map((key) => localStorage.getItem(key))).toEqual([null, "0.8", "1.14"]);
+        player.unmount();
+        wrapper = undefined;
+        expect(remove).toHaveBeenCalledWith("change", change);
+    });
+
+    it("uses the selected track, ignores invalid values and remembers HLG gamma after remount", async () => {
+        const file = {
+            video_tracks: [
+                { stream_index: 0, is_default: true, color_transfer: "bt709" },
+                { stream_index: 2, color_transfer: "arib-std-b67" },
+            ],
+        };
+        localStorage.setItem(keys[1], "1.8");
+        const player = await openPlayer(file, undefined, false, 2);
+        const controls = player.getComponent(PlayerControls);
+        expect(controls.props()).toMatchObject({ gamma: 1, gammaProfile: "hdrOnSdr" });
+        controls.vm.$emit("set-gamma", Number.NaN);
+        expect(localStorage.getItem(keys[1])).toBe("1.8");
+        controls.vm.$emit("set-gamma", 0.76);
+        player.unmount();
+        wrapper = undefined;
+        await flushPromises();
+        const next = await openPlayer(file, undefined, false, 2);
+        expect(next.getComponent(PlayerControls).props("gamma")).toBe(0.76);
+    });
+
+    it("keeps image controls open during playback and closes other menus", async () => {
+        vi.useFakeTimers();
+        const player = await openPlayer();
+        const controls = player.getComponent(PlayerControls);
+        await player.get("video").trigger("play");
+        controls.vm.$emit("toggle-audio-menu");
+        controls.vm.$emit("toggle-image-menu");
+        await vi.advanceTimersByTimeAsync(3100);
+        expect(controls.props()).toMatchObject({
+            visible: true,
+            showImageMenu: true,
+            showAudioMenu: false,
+            gammaProfile: "sdr",
+        });
+        controls.vm.$emit("toggle-resolution-menu");
+        await player.vm.$nextTick();
+        expect(controls.props()).toMatchObject({ showImageMenu: false, showResolutionMenu: true });
+    });
 });

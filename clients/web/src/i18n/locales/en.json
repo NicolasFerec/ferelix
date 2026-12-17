@@ -667,6 +667,18 @@
         "volume": "Volume",
         "mute": "Mute",
         "unmute": "Unmute",
+        "picture": {
+            "title": "Picture",
+            "gamma": "Gamma",
+            "sdr": "SDR video",
+            "hdrOnSdr": "HDR video on an SDR display",
+            "hdrOnHdr": "HDR video on an HDR display",
+            "lighter": "Lighter",
+            "darker": "Darker",
+            "native": "Original",
+            "custom": "Custom",
+            "reset": "Reset"
+        },
         "quality": "Quality",
         "select": "Select",
         "auto": "Auto",

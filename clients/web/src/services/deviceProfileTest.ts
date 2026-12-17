@@ -58,7 +58,6 @@ export async function testDeviceProfile(): Promise<DeviceProfile> {
         console.log("\n📺 Display Info:");
         const display = profile._DebugInfo.displayCaps;
         console.log(`  Screen: ${display.maxWidth}×${display.maxHeight}`);
-        console.log(`  Estimated Max: ${display.estimatedMaxWidth}×${display.estimatedMaxHeight}`);
         console.log(`  Device Pixel Ratio: ${display.devicePixelRatio}`);
 
         // Browser info
