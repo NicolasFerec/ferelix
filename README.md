@@ -45,7 +45,7 @@ The server will be available at `http://localhost:8005` and the web client at `h
 
 ### Transcoding Configuration
 
-Ferelix defaults to the `ffmpeg` binary on `PATH`. To run a packaged build such as `jellyfin-ffmpeg`, point the server at it without changing code:
+The Docker image ships Jellyfin-FFmpeg 7.1.4 and its matching `ffprobe` on `PATH`. No separate Jellyfin service is required. Outside Docker, Ferelix uses the local FFmpeg installation by default. These optional overrides select an alternative FFmpeg binary and output directories.
 
 ```bash
 export FERELIX_FFMPEG_PATH=/usr/lib/jellyfin-ffmpeg/ffmpeg
@@ -81,7 +81,7 @@ Hardware transcoding is detected automatically from the devices visible to the F
 -e NVIDIA_DRIVER_CAPABILITIES=all
 ```
 
-Ferelix tests the visible FFmpeg encoders at runtime and uses `auto` by default. Admins can pin a specific detected device, or force software encoding, from Dashboard > Settings > Hardware Transcoding. The optional `FERELIX_HW_ACCEL_DEVICE` environment variable accepts the same values (`auto`, `software`, or a detected device id such as `vaapi:/dev/dri/renderD128`).
+Ferelix uses `auto` by default. At startup and on hardware refresh, it tests visible devices with short video samples. The server logs the selected HDR paths per device, codec and transfer function. For each transcode it prefers a tested path that keeps frames on the GPU, then a path with memory transfers, then CPU tone mapping with hardware decoding and encoding. The server can still encode in software if no GPU is available. These probes test compatibility. Throughput depends on the movie and the hardware. Admins can pin a specific detected device, or force software encoding, from Dashboard > Settings > Hardware Transcoding. The optional `FERELIX_HW_ACCEL_DEVICE` environment variable accepts the same values (`auto`, `software`, or a detected device id such as `vaapi:/dev/dri/renderD128`).
 
 ### Available Commands
 
@@ -138,7 +138,7 @@ The web client checks HEVC Main and Main 10 support on its HLS playback path usi
 
 Automatic NVIDIA encoding uses VBR with CQ 19 and high-quality tuning instead of NVENC's default 2 Mb/s. Software H.264 uses CRF 18. Explicit bitrate requests take precedence. Automatic quality uses a variable bitrate and can require more bandwidth than the HEVC source when converting to H.264.
 
-When HDR10 or HLG video is re-encoded to 8-bit output, FFmpeg converts it to SDR BT.709 with `zscale` and `tonemap`. This color conversion currently runs on the CPU, including software decode; hardware encoding remains available. Copied video retains the original HDR signal. Old wide-gamut scans with missing transfer metadata are repaired before transcoding.
+Copied video retains its original HDR signal. For 10-bit 4:2:0 HEVC, AV1 and VP9 transcoded to H.264, Ferelix probes HDR10 and HLG separately. NVIDIA uses CUDA with Reinhard when available. Integrated and discrete GPUs can use VA-API with video processing, Vulkan/libplacebo or OpenCL. Intel Quick Sync is also probed. The Vulkan path uses the same DRM render node for decoding, tone mapping and encoding. NVIDIA can fall back to OpenCL. Missing filters, unsupported formats or subtitle burn-in can require software filtering with `zscale` and `tonemap`. Hardware encoding remains available in that case.
 
 ### Dependency compatibility
 

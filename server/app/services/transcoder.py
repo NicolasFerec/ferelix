@@ -106,6 +106,7 @@ class FFmpegTranscoder:
                 playlist_path=str(playlist_path),
                 segment_pattern=segment_pattern,
                 source_video_codec=self._source_video_codec(media_file, video_stream_index),
+                source_pixel_format=selected_video.pixel_format if selected_video else None,
                 source_color_transfer=selected_video.color_transfer if selected_video else None,
                 video_codec=video_codec,
                 audio_codec=audio_codec,

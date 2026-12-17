@@ -12,6 +12,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.services.transcoding.hdr import HDR_SAMPLES, HdrPipeline, probe_hdr
+
 logger = logging.getLogger(__name__)
 
 CodecName = str
@@ -46,22 +48,25 @@ HARDWARE_DECODERS: dict[str, dict[str, str]] = {
     "nvidia": {
         "h264": "h264_cuvid",
         "hevc": "hevc_cuvid",
+        "vp9": "vp9_cuvid",
         "av1": "av1_cuvid",
     },
     "qsv": {
         "h264": "h264_qsv",
         "hevc": "hevc_qsv",
+        "vp9": "vp9_qsv",
         "av1": "av1_qsv",
     },
 }
 
-NVIDIA_DECODE_SAMPLE_ENCODERS: dict[str, tuple[str, ...]] = {
+GPU_DECODE_SAMPLE_ENCODERS: dict[str, tuple[str, ...]] = {
     "h264": ("libx264",),
     "hevc": ("libx265",),
+    "vp9": ("libvpx-vp9",),
     "av1": ("libaom-av1", "libsvtav1", "librav1e"),
 }
 
-NVIDIA_DECODE_SAMPLE_SIZE = "256x256"
+GPU_DECODE_SAMPLE_SIZE = "256x256"
 
 CODEC_ALIASES = {
     "h265": "hevc",
@@ -121,6 +126,7 @@ class HardwareDevice:
     encoders: dict[CodecName, str] = field(default_factory=dict)
     decoders: set[CodecName] = field(default_factory=set)
     warnings: list[str] = field(default_factory=list)
+    hdr: dict[tuple[str, str], HdrPipeline] = field(default_factory=dict)
 
     @property
     def available(self) -> bool:
@@ -201,11 +207,31 @@ class HardwareAcceleration:
         devices = self._detect_nvidia_devices(encoders_output, decoders_output)
         devices.extend(self._detect_qsv_devices(encoders_output, decoders_output, hwaccels_output))
         devices.extend(self._detect_vaapi_devices(encoders_output, hwaccels_output))
+        for device in devices:
+            if "h264" in device.encoders:
+                self._probe_hdr_paths(device, encoders_output)
         self.devices = devices
         self.warnings = []
 
         if not any(device.available for device in self.devices):
             logger.info("No hardware acceleration available, using software encoding")
+
+    def _probe_hdr_paths(self, device: HardwareDevice, encoders_output: str) -> None:
+        for source, (sample_encoder, *_) in HDR_SAMPLES.items():
+            if source not in device.decoders or sample_encoder not in encoders_output:
+                continue
+            paths = probe_hdr(
+                self.ffmpeg_path,
+                device.type,
+                device.path,
+                device.index,
+                device.encoders["h264"],
+                self._encoder_args(device),
+                source=source,
+            )
+            for transfer, pipeline in paths.items():
+                device.hdr[source, transfer] = pipeline
+        logger.info("HDR paths for %s: %s", device.id, {key: graph.name for key, graph in device.hdr.items()})
 
     def refresh(self) -> HardwareAccelerationStatus:
         """Force a fresh hardware detection pass and return the resulting status."""
@@ -252,14 +278,27 @@ class HardwareAcceleration:
         _, encoder, args = self.select_encoder(codec)
         return encoder, args
 
-    def select_encoder(self, codec: str) -> tuple[HardwareDevice | None, str, list[str]]:
+    def select_encoder(
+        self, codec: str, *, source: str = "", hdr_transfer: str | None = None
+    ) -> tuple[HardwareDevice | None, str, list[str]]:
         """Choose the device and command together, including on mixed GPU hosts."""
         if codec == "copy":
             return None, "copy", []
         normalized_codec = normalize_video_codec(codec)
         device = self.get_active_device()
         if self.selected_device == AUTO_DEVICE_ID:
-            device = next((candidate for candidate in self.devices if normalized_codec in candidate.encoders), None)
+
+            def preference(candidate: HardwareDevice) -> int:
+                if hdr_transfer:
+                    pipeline = candidate.hdr.get((source, hdr_transfer))
+                    return pipeline.priority if pipeline else 0
+                return int(source in candidate.decoders)
+
+            device = max(
+                (candidate for candidate in self.devices if normalized_codec in candidate.encoders),
+                key=preference,
+                default=None,
+            )
         if device and normalized_codec in device.encoders:
             return device, device.encoders[normalized_codec], self._encoder_args(device)
         encoder, args = SOFTWARE_ENCODERS.get(normalized_codec, (codec, []))
@@ -314,12 +353,14 @@ class HardwareAcceleration:
             if self._has_ffmpeg_component(encoders_output, encoder) and self._test_encoder(encoder):
                 device.encoders[codec] = encoder
 
-        for codec, decoder in HARDWARE_DECODERS["qsv"].items():
-            if self._has_ffmpeg_component(decoders_output, decoder):
-                device.decoders.add(codec)
-
         if not device.available:
             return []
+
+        for codec, decoder in HARDWARE_DECODERS["qsv"].items():
+            if self._has_ffmpeg_component(decoders_output, decoder) and self._test_gpu_decoder(
+                codec, decoder, encoders_output, backend="qsv"
+            ):
+                device.decoders.add(codec)
 
         return [device]
 
@@ -338,8 +379,11 @@ class HardwareAcceleration:
             ):
                 device.encoders[codec] = encoder
 
+        if not device.available:
+            return
+
         for codec, decoder in HARDWARE_DECODERS["nvidia"].items():
-            if self._has_ffmpeg_component(decoders_output, decoder) and self._test_nvidia_decoder(
+            if self._has_ffmpeg_component(decoders_output, decoder) and self._test_gpu_decoder(
                 codec,
                 decoder,
                 encoders_output,
@@ -366,7 +410,10 @@ class HardwareAcceleration:
                 ):
                     device.encoders[codec] = encoder
 
-            device.decoders.update(self._vainfo_decoders(render_device))
+            # A failed FFmpeg probe takes precedence over a driver's advertised profile.
+            advertised = self._vainfo_decoders(render_device)
+            tested = {codec for codec, (enc, _, _) in VAAPI_DECODE_SAMPLE_ENCODERS.items() if enc in encoders_output}
+            device.decoders.update(advertised - tested)
             device.decoders.update(self._ffmpeg_vaapi_decoders(render_device, encoders_output, hwaccels_output))
             if not device.available:
                 if self._vaapi_vendor_id(render_device) == "0x10de":
@@ -527,6 +574,7 @@ class HardwareAcceleration:
             "h264": ("VAProfileH264",),
             "hevc": ("VAProfileHEVC",),
             "av1": ("VAProfileAV1",),
+            "vp9": ("VAProfileVP9",),
         }.items():
             if any(
                 any(profile in line and "VAEntrypointVLD" in line for line in output.splitlines())
@@ -655,20 +703,22 @@ class HardwareAcceleration:
             logger.debug("Hardware probe _test_encoder failed", exc_info=True)
             return False
 
-    def _test_nvidia_decoder(
+    def _test_gpu_decoder(
         self,
         codec: str,
         decoder: str,
         encoders_output: str,
         index: int | None = None,
+        *,
+        backend: str = "cuda",
     ) -> bool:
-        sample_encoders = NVIDIA_DECODE_SAMPLE_ENCODERS.get(codec, ())
+        sample_encoders = GPU_DECODE_SAMPLE_ENCODERS.get(codec, ())
         sample_encoder = next(
             (encoder for encoder in sample_encoders if self._has_ffmpeg_component(encoders_output, encoder)),
             None,
         )
         if not sample_encoder:
-            logger.debug("Skipping NVIDIA %s decode probe because no sample encoder is available", codec)
+            logger.debug("Skipping GPU %s decode probe because no sample encoder is available", codec)
             return False
 
         try:
@@ -683,7 +733,7 @@ class HardwareAcceleration:
                         "-f",
                         "lavfi",
                         "-i",
-                        f"color=black:s={NVIDIA_DECODE_SAMPLE_SIZE}:d=0.2",
+                        f"color=black:s={GPU_DECODE_SAMPLE_SIZE}:d=0.2",
                         "-frames:v",
                         "3",
                         "-pix_fmt",
@@ -698,7 +748,7 @@ class HardwareAcceleration:
                 )
                 if encode_sample.returncode != 0 or not sample_path.exists():
                     logger.debug(
-                        "Failed to create NVIDIA %s decode probe sample with %s: %s",
+                        "Failed to create GPU %s decode probe sample with %s: %s",
                         codec,
                         sample_encoder,
                         encode_sample.stderr.decode("utf-8", errors="ignore").strip(),
@@ -711,9 +761,9 @@ class HardwareAcceleration:
                     "-loglevel",
                     "error",
                     "-hwaccel",
-                    "cuda",
+                    backend,
                     "-hwaccel_output_format",
-                    "cuda",
+                    backend,
                 ]
                 if index is not None:
                     decode_cmd.extend(["-hwaccel_device", str(index)])
@@ -722,6 +772,8 @@ class HardwareAcceleration:
                     decoder,
                     "-i",
                     str(sample_path),
+                    "-vf",
+                    f"scale_{backend}=w=160:h=160:format={'nv12' if backend == 'qsv' else 'yuv420p'}",
                     "-f",
                     "null",
                     "-",
@@ -734,7 +786,7 @@ class HardwareAcceleration:
                 )
                 if decode_sample.returncode != 0:
                     logger.debug(
-                        "NVIDIA %s decode probe failed with %s: %s",
+                        "GPU %s decode probe failed with %s: %s",
                         codec,
                         decoder,
                         decode_sample.stderr.decode("utf-8", errors="ignore").strip(),
@@ -742,7 +794,7 @@ class HardwareAcceleration:
                     return False
                 return True
         except Exception as exc:
-            logger.debug("NVIDIA %s decode probe raised an exception: %s", codec, exc, exc_info=True)
+            logger.debug("GPU %s decode probe raised an exception: %s", codec, exc, exc_info=True)
             return False
 
     def _test_vaapi_encoder(self, device: str, encoder: str) -> bool:

@@ -1,11 +1,7 @@
 <script setup lang="ts">
-import { audioFlag, subtitleFlag } from "@/services/trackFlags";
-import { requiresSubtitleTranscode } from "@/services/subtitles";
-import TrackFlag from "../TrackFlag.vue";
-import TranscodeWarning from "../TranscodeWarning.vue";
-import TrackIcon from "./TrackIcon.vue";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import type { GammaProfile } from "@/composables/usePlayerGamma";
 import {
   type AudioTrackOption,
   type BufferedPercentage,
@@ -15,6 +11,12 @@ import {
   type ResolutionOption,
   type SubtitleTrackOption,
 } from "@/services/playerUi";
+import { requiresSubtitleTranscode } from "@/services/subtitles";
+import { audioFlag, subtitleFlag } from "@/services/trackFlags";
+import TrackFlag from "../TrackFlag.vue";
+import TranscodeWarning from "../TranscodeWarning.vue";
+import PlayerImageMenu from "./PlayerImageMenu.vue";
+import TrackIcon from "./TrackIcon.vue";
 
 const props = withDefaults(defineProps<{
   visible: boolean;
@@ -40,6 +42,9 @@ const props = withDefaults(defineProps<{
   showAudioMenu?: boolean;
   showSubtitleMenu?: boolean;
   showResolutionMenu?: boolean;
+  showImageMenu?: boolean;
+  gamma?: number;
+  gammaProfile?: GammaProfile;
 }>(), {
   audioTracks: () => [],
   subtitleTracks: () => [],
@@ -76,6 +81,8 @@ const emit = defineEmits<{
   "select-subtitle-track": [track: SubtitleTrackOption | null];
   "toggle-resolution-menu": [];
   "select-resolution": [resolution: ResolutionOption];
+  "toggle-image-menu": [];
+  "set-gamma": [value: number];
   "toggle-info-panel": [];
   "toggle-fullscreen": [];
   close: [];
@@ -169,7 +176,7 @@ function onProgressHover(event: MouseEvent) {
       </div>
     </div>
 
-    <div class="control-bar flex flex-wrap items-center gap-3 px-4 pb-4 sm:gap-4">
+    <div class="control-bar relative flex flex-wrap items-center gap-3 px-4 pb-4 sm:gap-4">
       <button type="button"
         class="text-white hover:text-primary-400 transition-colors"
         :aria-label="isPlaying ? $t('player.pause') : $t('player.play')"
@@ -301,6 +308,10 @@ function onProgressHover(event: MouseEvent) {
           </button>
         </fieldset>
       </div>
+
+      <PlayerImageMenu v-if="gamma !== undefined && gammaProfile"
+        :open="!!showImageMenu" :gamma="gamma" :profile="gammaProfile"
+        @toggle="$emit('toggle-image-menu')" @change="$emit('set-gamma', $event)" />
 
       <button type="button"
         class="text-white hover:text-primary-400 transition-colors px-2 py-1"

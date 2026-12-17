@@ -1,3 +1,5 @@
+import type { MediaFile } from "@/api/client";
+
 /**
  * Device Profile Builder
  *
@@ -24,8 +26,6 @@ interface DisplayCapabilities {
     maxWidth: number;
     maxHeight: number;
     devicePixelRatio: number;
-    estimatedMaxWidth: number;
-    estimatedMaxHeight: number;
 }
 
 export interface DirectPlayProfile {
@@ -207,20 +207,24 @@ function probeCodecSupport(): CodecSupport {
     return support;
 }
 
-/**
- * Detect HDR and high bit-depth support
- */
-export async function probeHDRSupport(main10: boolean): Promise<HDRSupport> {
-    const hdrDisplay = window.matchMedia("(dynamic-range: high)").matches;
+type Track = NonNullable<MediaFile["video_tracks"]>[number];
+type DecoderInput = Pick<Track, "width" | "height" | "bitrate" | "fps" | "level">;
+
+function hevcType(main10: boolean, input: DecoderInput) {
+    const level = Number(input.level) || ((input.width ?? 3840) > 1920 || (input.height ?? 2160) > 1080 ? 150 : 120);
+    return `video/mp4; codecs="hvc1.${main10 ? "2.4" : "1.6"}.L${level}.${main10 ? "B0" : "90"}"`;
+}
+
+// HDR input support is distinct from the output display's dynamic range.
+export async function probeHDRSupport(main10: boolean, input: DecoderInput = {}): Promise<HDRSupport> {
     const wideColorGamut =
         window.matchMedia("(color-gamut: p3)").matches || window.matchMedia("(color-gamut: rec2020)").matches;
-    const [hdr10, hlg] =
-        main10 && hdrDisplay
-            ? await Promise.all([
-                  probeVideoDecoder('video/mp4; codecs="hvc1.2.4.L150.B0"', "pq"),
-                  probeVideoDecoder('video/mp4; codecs="hvc1.2.4.L150.B0"', "hlg"),
-              ])
-            : [false, false];
+    const [hdr10, hlg] = main10
+        ? await Promise.all([
+              probeVideoDecoder(hevcType(true, input), input, "pq"),
+              probeVideoDecoder(hevcType(true, input), input, "hlg"),
+          ])
+        : [false, false];
     return {
         hdr10,
         hlg,
@@ -234,9 +238,8 @@ export async function probeHDRSupport(main10: boolean): Promise<HDRSupport> {
 
 async function probeVideoDecoder(
     contentType: string,
+    input: DecoderInput = {},
     transferFunction?: "pq" | "hlg",
-    width = 3840,
-    height = 2160,
 ): Promise<boolean> {
     const video = document.createElement("video");
     const mse = typeof MediaSource !== "undefined" && MediaSource.isTypeSupported(contentType);
@@ -249,10 +252,10 @@ async function probeVideoDecoder(
                 type: mse ? "media-source" : "file",
                 video: {
                     contentType,
-                    width,
-                    height,
-                    bitrate: 20000000,
-                    framerate: 24,
+                    width: input.width || 3840,
+                    height: input.height || 2160,
+                    bitrate: input.bitrate || 20000000,
+                    framerate: input.fps || 24,
                     ...(transferFunction ? { transferFunction, colorGamut: "rec2020" } : {}),
                 },
             }),
@@ -269,7 +272,7 @@ async function probeVideoDecoder(
 }
 
 /**
- * Get maximum supported resolution and refresh rate
+ * Display information for diagnostics only
  */
 function probeDisplayCapabilities(): DisplayCapabilities {
     const screen: Screen = window.screen || ({} as Screen);
@@ -278,15 +281,6 @@ function probeDisplayCapabilities(): DisplayCapabilities {
         maxWidth: screen.width || 1920,
         maxHeight: screen.height || 1080,
         devicePixelRatio: window.devicePixelRatio || 1,
-        // Estimate max supported resolution (4K if high DPR or large screen)
-        estimatedMaxWidth:
-            (screen.width && screen.width > 2560) || (window.devicePixelRatio && window.devicePixelRatio > 2)
-                ? 3840
-                : 1920,
-        estimatedMaxHeight:
-            (screen.height && screen.height > 1440) || (window.devicePixelRatio && window.devicePixelRatio > 2)
-                ? 2160
-                : 1080,
     };
 }
 
@@ -328,67 +322,26 @@ function buildDirectPlayProfiles(codecSupport: CodecSupport): DirectPlayProfile[
 /**
  * Build CodecProfiles - constraints and limitations for specific codecs
  */
-function buildCodecProfiles(hdrSupport: HDRSupport, displayCaps: DisplayCapabilities): CodecProfile[] {
-    const profiles: CodecProfile[] = [];
-
-    // H.264 constraints
-    const h264Conditions: ProfileCondition[] = [
-        {
-            Condition: "LessThanEqual",
-            Property: "VideoLevel",
-            Value: "52", // Max H.264 level 5.2
-            IsRequired: false,
-        },
-        {
-            Condition: "LessThanEqual",
-            Property: "Width",
-            Value: displayCaps.estimatedMaxWidth.toString(),
-            IsRequired: false,
-        },
-        {
-            Condition: "LessThanEqual",
-            Property: "Height",
-            Value: displayCaps.estimatedMaxHeight.toString(),
-            IsRequired: false,
-        },
-    ];
-
-    // Add bitrate constraint (estimate based on resolution capability)
-    const maxBitrate = displayCaps.estimatedMaxWidth >= 3840 ? 80000000 : 20000000; // 80Mbps for 4K, 20Mbps for 1080p
-    h264Conditions.push({
+function videoLimits(level: number, input: DecoderInput, supported: boolean): ProfileCondition[] {
+    const limits = {
+        VideoLevel: supported ? Math.max(level, Number(input.level) || 0) : level,
+        Width: supported ? input.width || 3840 : 1920,
+        Height: supported ? input.height || 2160 : 1080,
+    };
+    return Object.entries(limits).map(([Property, limit]) => ({
         Condition: "LessThanEqual",
-        Property: "VideoBitrate",
-        Value: maxBitrate.toString(),
+        Property,
+        Value: String(limit),
         IsRequired: false,
-    });
+    }));
+}
 
-    profiles.push({
-        Type: "Video",
-        Codec: "h264",
-        Conditions: h264Conditions,
-    });
-
-    // HEVC constraints (more restrictive on some browsers)
-    const hevcConditions: ProfileCondition[] = [
-        {
-            Condition: "LessThanEqual",
-            Property: "VideoLevel",
-            Value: "153", // HEVC level 5.1
-            IsRequired: false,
-        },
-        {
-            Condition: "LessThanEqual",
-            Property: "Width",
-            Value: displayCaps.estimatedMaxWidth.toString(),
-            IsRequired: false,
-        },
-        {
-            Condition: "LessThanEqual",
-            Property: "Height",
-            Value: displayCaps.estimatedMaxHeight.toString(),
-            IsRequired: false,
-        },
-    ];
+function buildCodecProfiles(
+    hdrSupport: HDRSupport,
+    h264: ProfileCondition[],
+    hevcConditions: ProfileCondition[],
+): CodecProfile[] {
+    const profiles: CodecProfile[] = [{ Type: "Video", Codec: "h264", Conditions: h264 }];
 
     // Safari HEVC quirks - only specific codec tags
     const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
@@ -470,11 +423,32 @@ function buildTranscodingProfiles(): TranscodingProfile[] {
  * Build complete device profile
  */
 export async function buildDeviceProfile(): Promise<DeviceProfile> {
+    return (await buildPlaybackProfile()).profile;
+}
+
+// A failed source probe must not remove H.264/AAC as an HLS fallback target.
+export async function buildPlaybackProfile(track?: Track, fileBitrate?: number | null) {
+    const input: DecoderInput = {
+        width: track?.width,
+        height: track?.height,
+        fps: track?.fps,
+        bitrate: track?.bitrate || fileBitrate,
+        level: track?.level,
+    };
+    const codec = track?.codec?.toLowerCase();
+    const isHevc = codec === "hevc" || codec === "h265";
+    const hevcInput = isHevc ? input : {};
+    const h264Input = codec === "h264" ? input : {};
+    const avcLevel = Number(h264Input.level) || ((h264Input.width ?? 3840) > 1920 ? 51 : 40);
+    const avcProfile = codec === "h264" ? (track?.profile?.toLowerCase() ?? "") : "";
+    const avcPrefix = avcProfile.includes("baseline") ? "42e0" : avcProfile === "main" ? "4d00" : "6400";
+    const avcType = `video/mp4; codecs="avc1.${avcPrefix}${avcLevel.toString(16).padStart(2, "0")}"`;
     const codecSupport = probeCodecSupport();
-    const [hevc, vp9Main10, av1Main10] = await Promise.all([
-        probeHevcPlayback(),
-        probeVideoDecoder('video/mp4; codecs="vp09.02.50.10"'),
-        probeVideoDecoder('video/mp4; codecs="av01.0.12M.10"'),
+    const [hevc, vp9Main10, av1Main10, avcSupported] = await Promise.all([
+        probeHevcPlayback(hevcInput),
+        probeVideoDecoder('video/mp4; codecs="vp09.02.50.10"', codec === "vp9" ? input : {}),
+        probeVideoDecoder('video/mp4; codecs="av01.0.12M.10"', codec === "av1" ? input : {}),
+        probeVideoDecoder(avcType, h264Input),
     ]);
     // HLS.js appends MP4 to MediaSource, even for TS input. A native file
     // declaration is insufficient here, and vice versa.
@@ -504,7 +478,11 @@ export async function buildDeviceProfile(): Promise<DeviceProfile> {
     const hlsProfiles = buildDirectPlayProfiles({ video: { mp4: hlsVideo }, audio: { mp4: hlsAudio } }).filter(
         (profile) => profile.Type === "Video",
     );
-    const hdrSupport = await probeHDRSupport(hevc.main10);
+    const hdrSupport = await probeHDRSupport(hevc.main10, hevcInput);
+    const hevcSupported =
+        isHevc && (track?.bit_depth === 10 || track?.profile?.includes("10")) ? hevc.main10 : hevc.main;
+    const hasProbe = !!navigator.mediaCapabilities?.decodingInfo;
+    const rejectCopy = hasProbe && ((isHevc && !hevcSupported) || (codec === "h264" && !avcSupported));
     const displayCaps = probeDisplayCapabilities();
 
     const profile: DeviceProfile = {
@@ -523,7 +501,11 @@ export async function buildDeviceProfile(): Promise<DeviceProfile> {
         // Core capability arrays
         DirectPlayProfiles: buildDirectPlayProfiles(codecSupport),
         HlsProfiles: hlsProfiles,
-        CodecProfiles: buildCodecProfiles(hdrSupport, displayCaps),
+        CodecProfiles: buildCodecProfiles(
+            hdrSupport,
+            videoLimits(52, h264Input, avcSupported),
+            videoLimits(153, hevcInput, hasProbe && hevcSupported),
+        ),
         TranscodingProfiles: buildTranscodingProfiles(),
 
         // Subtitle profiles
@@ -566,24 +548,23 @@ export async function buildDeviceProfile(): Promise<DeviceProfile> {
             ],
         });
     }
-    return profile;
+    return { profile, allowVideoStreamCopy: !rejectCopy };
 }
 
 /** Verify HEVC profiles on the actual browser HLS playback path. */
-export async function probeHevcPlayback(): Promise<{ main: boolean; main10: boolean }> {
-    const video = document.createElement("video");
-    const nativeHls = !!video.canPlayType("application/vnd.apple.mpegurl");
-    async function supported(profile: string, width: number, height: number): Promise<boolean> {
+export async function probeHevcPlayback(input: DecoderInput = {}): Promise<{ main: boolean; main10: boolean }> {
+    async function supported(main10: boolean) {
         // The server explicitly tags copied HEVC as hvc1, never hev1.
-        const contentType = `video/mp4; codecs="hvc1.${profile}"`;
-        const mse = typeof MediaSource !== "undefined" && MediaSource.isTypeSupported(contentType);
-        if (!mse && !(nativeHls && video.canPlayType(contentType))) return false;
-        if (!navigator.mediaCapabilities?.decodingInfo) return true;
-        return probeVideoDecoder(contentType, undefined, width, height);
+        const contentType = hevcType(main10, input);
+        if (!navigator.mediaCapabilities?.decodingInfo) {
+            const video = document.createElement("video");
+            return (
+                (typeof MediaSource !== "undefined" && MediaSource.isTypeSupported(contentType)) ||
+                !!(video.canPlayType("application/vnd.apple.mpegurl") && video.canPlayType(contentType))
+            );
+        }
+        return probeVideoDecoder(contentType, input);
     }
-    const [main, main10] = await Promise.all([
-        supported("1.6.L120.90", 1920, 1080),
-        supported("2.4.L150.B0", 3840, 2160),
-    ]);
+    const [main, main10] = await Promise.all([supported(false), supported(true)]);
     return { main, main10 };
 }

@@ -168,12 +168,12 @@ export function useDeviceProfile(): DeviceProfileReturn {
 
     // Get maximum supported resolution
     const maxResolution = computed((): { width: number; height: number } => {
-        const displayCaps = profile.value?._DebugInfo?.displayCaps;
-        if (!displayCaps) return { width: 1920, height: 1080 };
+        const conditions = profile.value?.CodecProfiles.flatMap((p) => p.Conditions);
+        if (!conditions) return { width: 1920, height: 1080 };
 
         return {
-            width: displayCaps.estimatedMaxWidth,
-            height: displayCaps.estimatedMaxHeight,
+            width: Math.max(1920, ...conditions.filter((c) => c.Property === "Width").map((c) => Number(c.Value))),
+            height: Math.max(1080, ...conditions.filter((c) => c.Property === "Height").map((c) => Number(c.Value))),
         };
     });
 
