@@ -111,6 +111,7 @@ ENV FERELIX_REVISION=${FERELIX_REVISION} FERELIX_REF=${FERELIX_REF} FERELIX_REPO
 
 # Set default environment variables
 ENV DATABASE_URL=sqlite+aiosqlite:////config/ferelix.db \
+    FERELIX_GPU_CACHE=/config/gpu.json \
     FERELIX_THUMBNAIL_DIR=/config/thumbnails \
     FERELIX_METADATA_DIR=/config/metadata \
     PUID=1000 \

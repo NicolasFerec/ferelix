@@ -22,6 +22,7 @@ async def test_legacy_wide_gamut_metadata_is_repaired_once(db_session, test_user
     await db_session.commit()
     transcoder = MagicMock()
     transcoder.stop_job = AsyncMock(return_value=True)
+    transcoder.wait_for_hardware = AsyncMock()
     transcoder.start_hls_transcode = AsyncMock()
     monkeypatch.setattr("app.services.playback_session.get_transcoder", lambda: transcoder)
     probe = MagicMock(return_value={"video_tracks": [{"stream_index": 0, "color_transfer": "smpte2084"}]})

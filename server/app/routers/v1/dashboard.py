@@ -1808,7 +1808,8 @@ async def get_hardware_transcoding_status(
     settings = await session.get(Settings, 1)
     transcoder = get_transcoder()
     transcoder.set_hardware_device(settings.hardware_transcoding_device if settings else "auto")
-    return await asyncio.to_thread(transcoder.refresh_hardware_status) if refresh else transcoder.hardware_status()
+    await session.commit()
+    return await transcoder.hardware_status(refresh=refresh)
 
 
 @router.get("/hardware-transcoding/live")

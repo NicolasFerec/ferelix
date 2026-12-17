@@ -33,7 +33,7 @@ from app.services.logging_config import configure_logging, protect_access_logs
 from app.services.metadata_jobs import start_consumers
 from app.services.settings import cleanup_stalled_jobs_job, get_or_create_settings, initialize_scheduler_jobs
 from app.services.setup import router as setup_router
-from app.services.transcoder import monitor_transcode_resources
+from app.services.transcoder import get_transcoder, monitor_transcode_resources
 
 # Configure logging
 configure_logging()
@@ -76,6 +76,7 @@ async def lifespan(app: FastAPI):
             logger.exception("Failed to cleanup stalled jobs at startup")
 
         consumers = start_consumers()
+        consumers.append(get_transcoder().start_detection())
         consumers.append(asyncio.create_task(monitor_libraries()))
         consumers.append(asyncio.create_task(monitor_transcode_resources()))
         try:

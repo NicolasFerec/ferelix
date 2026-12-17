@@ -705,7 +705,8 @@ class TestSettingsManagement:
             def set_hardware_device(self, device_id: str | None) -> None:
                 assert device_id == "auto"
 
-            def hardware_status(self) -> HardwareAccelerationStatus:
+            async def hardware_status(self, *, refresh: bool) -> HardwareAccelerationStatus:
+                assert not refresh
                 return status
 
         monkeypatch.setattr("app.routers.v1.dashboard.get_transcoder", FakeTranscoder)
