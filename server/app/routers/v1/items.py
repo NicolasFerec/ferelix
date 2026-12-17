@@ -41,6 +41,7 @@ from app.services.metadata import ProviderUnavailable, artwork_path
 from app.services.metadata.engine import load_portrait
 from app.services.metadata.portraits import portrait_key, portrait_source
 from app.services.remote_members import member_card
+from app.services.titles import display_title_sql, sort_title_sql
 
 router = APIRouter(prefix="/api/v1/items", tags=["items"])
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -185,18 +186,18 @@ async def list_items(
             return []
         query = query.where(
             or_(
-                MediaItem.title.icontains(term, autoescape=True),
+                display_title_sql.icontains(term, autoescape=True),
                 MediaItem.original_title.icontains(term, autoescape=True),
                 cast(MediaItem.aliases, String).icontains(term, autoescape=True),
             )
         )
         query = query.order_by(
             case(
-                (func.lower(MediaItem.title) == term.lower(), 0),
-                (MediaItem.title.istartswith(term, autoescape=True), 1),
+                (func.lower(display_title_sql) == term.lower(), 0),
+                (display_title_sql.istartswith(term, autoescape=True), 1),
                 else_=2,
             ),
-            func.length(MediaItem.title),
+            func.length(display_title_sql),
         )
     elif kind is None and parent_id is None and collection_id is None:
         query = query.where(MediaItem.kind.in_(("movie", "series")))
@@ -216,7 +217,7 @@ async def list_items(
         query = query.order_by(
             MediaItem.season_number.asc().nullslast(),
             MediaItem.episode_number.asc().nullslast(),
-            func.coalesce(MediaItem.sort_title, MediaItem.title),
+            sort_title_sql,
         )
         query = query.order_by(MediaItem.id)
     elif _is_library_sort(sort):

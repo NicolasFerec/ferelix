@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import DropdownSelect from "@/components/DropdownSelect.vue";
 import PlaybackTrackOptions from "@/components/PlaybackTrackOptions.vue";
 import PlayerControls from "@/components/player/PlayerControls.vue";
+import TrackIcon from "@/components/player/TrackIcon.vue";
 import { getSubtitleTrackLabel } from "@/services/playerUi";
 
 const forced = {
@@ -62,7 +63,9 @@ it("uses the same labels and transcode warning in both menus", async () => {
     const buttons = player.findAll("fieldset button").slice(1);
     expect(buttons.map((b) => b.text())).toEqual(options.map((o) => o.label));
     expect(buttons[0].get("img").attributes("src")).toContain("/ca.svg");
-    expect(player.get("button[aria-expanded=true] img").attributes("src")).toContain("/ca.svg");
+    const trigger = player.get("button[aria-expanded=true]");
+    expect(trigger.find("img").exists()).toBe(false);
+    expect(trigger.getComponent(TrackIcon).props("kind")).toBe("subtitle");
     expect(player.find("fieldset button img").exists()).toBe(true);
     expect(player.findAll("fieldset button")[0].find("img").exists()).toBe(false);
     expect(buttons[0].find('[role="img"]').exists()).toBe(false);

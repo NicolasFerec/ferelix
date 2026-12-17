@@ -17,6 +17,7 @@ from app.services.catalogue import visible_media_filter
 from app.services.collections import member_filter
 from app.services.item_catalogue import require_item, visible_item_filter
 from app.services.remote_members import missing_slots
+from app.services.titles import sort_title_sql
 
 ContinuationStatus = Literal["ready", "missing", "upcoming", "unknown_order", "complete"]
 _ORDER_FIELDS = (
@@ -328,7 +329,7 @@ async def _collection_start(
             MediaItem.release_date.asc().nullslast(),
             MediaItem.season_number.asc().nullslast(),
             MediaItem.episode_number.asc().nullslast(),
-            func.coalesce(MediaItem.sort_title, MediaItem.title),
+            sort_title_sql,
             MediaItem.id,
         )
     )
