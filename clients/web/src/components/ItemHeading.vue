@@ -51,7 +51,7 @@ const genres = computed(() => item.value?.genres
     <div v-if="item.tmdb_score || $slots.default" class="flex flex-wrap items-center gap-x-4 gap-y-1">
       <span v-if="item.tmdb_score" :aria-describedby="votesLabel ? votesId : undefined" :tabindex="votesLabel ? 0 : undefined"
         :class="{ 'after:absolute after:-right-2 after:size-0.5 after:translate-x-1/2 after:rounded-full after:bg-muted': $slots.default }" class="group/score relative inline-flex items-center gap-1.5 whitespace-nowrap rounded-sm font-semibold text-white focus-visible:outline-primary-400">
-        <img src="/tmdb-compact.svg" alt="TMDB" width="32" height="14" class="h-auto w-8" />
+        <img src="/assets/brand/tmdb-compact.svg" alt="TMDB" width="32" height="14" class="h-auto w-8" />
         <span>{{ (item.tmdb_score / 10).toLocaleString(locale, { style: "percent", maximumFractionDigits: 0 }) }}</span>
         <span v-if="votesLabel" :id="votesId" role="tooltip"
           class="pointer-events-none invisible absolute bottom-full left-0 z-20 mb-2 rounded-sm border border-outline bg-surface px-2.5 py-1.5 text-xs font-medium text-foreground opacity-0 shadow-lg transition-opacity group-hover/score:visible group-hover/score:opacity-100 group-focus/score:visible group-focus/score:opacity-100">{{ votesLabel }}</span>

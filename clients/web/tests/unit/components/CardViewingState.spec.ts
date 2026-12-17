@@ -36,6 +36,7 @@ it("uses server segment progress independently from physical file position", () 
     const menu = view.get("watch-state-menu-stub").element.parentElement;
     expect(Array.from(menu?.classList ?? [])).toEqual(expect.arrayContaining(["absolute", "bottom-1", "left-1", "right-1"]));
     expect(menu?.parentElement?.classList.contains("group/poster")).toBe(true);
+    expect(view.get('img[alt="TMDB"]').attributes("src")).toMatch(/^data:image\/svg\+xml,/);
     expect(view.get('img[alt="TMDB"]').element.parentElement?.textContent).toContain("83%");
     expect(view.findAll("a")[0].find('img[alt="TMDB"]').exists()).toBe(false);
     expect(view.get("p").text()).toContain("83%");

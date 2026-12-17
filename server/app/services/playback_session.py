@@ -88,6 +88,12 @@ class PlaybackSessionService:
         """Claim a monotone playback intent, then replace its encoder under a local lock."""
         media_file = await self.get_media_file(media_id)
         await self._claim_playback_intent(media_id, options.playback_session_id, options.playback_generation)
+        # Wait outside the session lock so a newer direct play or seek can supersede this request.
+        if options.job_type != TranscodingJobType.REMUX and options.video_codec != "copy":
+            await self._sync_hardware_device()
+            await self.session.commit()
+            if self.transcoder.hw_accel.selected_device != "software":
+                await self.transcoder.wait_for_hardware()
         lock = _session_locks.setdefault(options.playback_session_id, asyncio.Lock())
         async with lock:
             await self._require_current_intent(options.playback_session_id, options.playback_generation)
@@ -188,9 +194,6 @@ class PlaybackSessionService:
         await self.session.refresh(job)
 
         try:
-            if options.job_type != TranscodingJobType.REMUX:
-                await self._sync_hardware_device()
-
             if options.job_type == TranscodingJobType.REMUX:
                 await self.transcoder.start_remux_hls(
                     job_id=job_id,

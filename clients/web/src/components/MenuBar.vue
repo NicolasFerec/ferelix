@@ -97,7 +97,7 @@ watch(() => route.fullPath, () => closeMenus());
     <ModalDialog v-if="aboutOpen" width="sm" :label="$t('settings.aboutFerelix')" @close="aboutOpen=false">
       <div class="text-sm text-muted">
         <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" aria-label="The Movie Database">
-          <img src="/tmdb.svg" alt="TMDB" width="120" height="16" class="mb-3 h-auto w-30" />
+          <img src="/assets/brand/tmdb.svg" alt="TMDB" width="120" height="16" class="mb-3 h-auto w-30" />
         </a>
         <p>{{ $t('settings.tmdbAttribution') }}</p>
       </div>

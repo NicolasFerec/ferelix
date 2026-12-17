@@ -28,7 +28,7 @@ from app.services.transcoding.files import read_process_messages, remove_output_
 from app.services.transcoding.handoff import Splice
 from app.services.transcoding.hardware import HardwareAcceleration, HardwareAccelerationStatus
 from app.services.transcoding.pressure import resource_pressure
-from app.services.transcoding.profiles import probe_profiles
+from app.services.transcoding.probe_cache import load_or_probe
 from app.services.transcoding.scheduling import Choice, Lease, Scheduler
 from app.services.transcoding.subtitles import extract_subtitle_to_webvtt
 from app.services.transcoding.throttling import PlaybackBuffer, resume_before_stop
@@ -60,9 +60,9 @@ class FFmpegTranscoder:
         self._playback_buffers: dict[str, PlaybackBuffer] = {}
 
         self.hw_accel = HardwareAcceleration(self.ffmpeg_path)
-        self.hw_accel.detect()
+        self._probe: asyncio.Task[None] | None = None
+        self._refreshing = False
         self.scheduler = Scheduler(self.hw_accel)
-        probe_profiles(self.scheduler)
         self.commands = HlsCommandBuilder(self.ffmpeg_path, self.hw_accel)
 
         self.progress_patterns = {
@@ -79,15 +79,37 @@ class FFmpegTranscoder:
     def set_policy(self, data: dict[str, Any]) -> None:
         self.scheduler.policy = GpuPolicy.model_validate(data)
 
-    def hardware_status(self) -> HardwareAccelerationStatus:
-        """Return cached hardware acceleration detection status."""
-        return self.hw_accel.status()
+    def start_detection(self, *, refresh: bool = False) -> asyncio.Task[None]:
+        """Share one in-flight probe across requests, including concurrent refreshes."""
+        if self._probe is None or self._probe.done():
+            self._refreshing = refresh
+            self._probe = asyncio.create_task(self._detect(refresh))
+        return self._probe
 
-    def refresh_hardware_status(self) -> HardwareAccelerationStatus:
-        """Refresh hardware acceleration detection status."""
-        status = self.hw_accel.refresh()
-        probe_profiles(self.scheduler)
-        return status
+    async def _detect(self, refresh: bool) -> None:
+        try:
+            results = await asyncio.to_thread(load_or_probe, self.ffmpeg_path, refresh)
+            if not results.warnings or not self.hw_accel.devices:
+                results.apply(self.scheduler)
+            else:
+                self.hw_accel.warnings = results.warnings
+        except Exception:
+            logger.exception("GPU detection failed")
+            self.hw_accel.warnings = ["GPU detection failed"]
+            self.hw_accel._detected = True
+
+    async def wait_for_hardware(self) -> None:
+        if not self.hw_accel._detected:
+            await asyncio.shield(self.start_detection())
+
+    async def hardware_status(self, *, refresh: bool = False) -> HardwareAccelerationStatus:
+        if refresh:
+            if self._probe and not self._probe.done() and not self._refreshing:
+                await asyncio.shield(self._probe)
+            await asyncio.shield(self.start_detection(refresh=True))
+        else:
+            await self.wait_for_hardware()
+        return self.hw_accel.status()
 
     async def start_hls_transcode(
         self,
