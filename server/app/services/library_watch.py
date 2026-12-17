@@ -106,6 +106,7 @@ async def _reconcile(
         )
     for path, info in present.items():
         incoming[scanner.file_identity(info)].append(path)
+    renamed: dict[str, str] = {}
     outgoing = defaultdict(list)
     for row in missing:
         outgoing[row.file_identity].append(row)
@@ -119,11 +120,20 @@ async def _reconcile(
                 and row.file_size == info.st_size
                 and row.file_modified_at == scanner._file_modified_at(info)
             ):
+                if row.trailer_for is None and library.library_type == "movie":
+                    renamed[row.file_path] = str(target)
                 row.file_path = str(target)
                 row.file_name = target.name
                 row.file_extension = target.suffix.lower()
                 continue
         row.deleted_at = datetime.now(UTC)
+    # Unchanged trailers receive no filesystem event. Move their references
+    # in the same transaction as the identified movie, using the trailer index.
+    for group in batched(renamed, 500):
+        linked = await session.scalars(select(MediaFile).where(MediaFile.trailer_for.in_(group)))
+        for trailer in linked:
+            if trailer.trailer_for in renamed:
+                trailer.trailer_for = renamed[trailer.trailer_for]
     await session.commit()
     if missing:
         activity.catalogue_changed()

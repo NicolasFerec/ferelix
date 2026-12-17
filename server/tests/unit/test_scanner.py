@@ -12,6 +12,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AudioTrack, Library, MediaFile, MediaItem, MediaItemFile, MetadataJob, VideoTrack
+from app.services import library_watch, scanner
+from app.services.local_trailers import local_trailer_ids
 from app.services.scanner import MetadataExtractionError, extract_video_metadata, scan_library_path
 
 
@@ -419,3 +421,28 @@ async def test_scan_respects_a_detach_during_discovery_and_incomplete_walk(db_se
     with patch("app.services.scanner._scan_batch", side_effect=detach):
         await scan_library_path(db_session, library)
     assert await db_session.scalar(select(MetadataJob.id)) is None
+
+
+@pytest.mark.asyncio
+async def test_watch_movie_rename_keeps_local_trailers(db_session: AsyncSession, tmp_path: Path) -> None:
+    library = await _create_library(db_session, tmp_path)
+    folder = tmp_path / "Film"
+    (folder / "Trailers").mkdir(parents=True)
+    source = folder / "Movie.mkv"
+    _write_media_file(source)
+    info = source.stat()
+    movie = await _create_media_file(
+        db_session, source, file_identity=scanner.file_identity(info), file_modified_at=scanner._file_modified_at(info)
+    )
+    trailers = []
+    for path in (folder / "trailer.mp4", folder / "Trailers" / "Preview.mkv"):
+        _write_media_file(path)
+        trailer = await _create_media_file(db_session, path, trailer_for=str(source))
+        trailers.append(trailer.id)
+
+    target = source.rename(folder / "Movie (2026).mkv")
+    await library_watch._reconcile(db_session, library, {source: None, target: target.stat()}, tmp_path)
+
+    await db_session.refresh(movie)
+    assert movie.file_path == str(target)
+    assert set(await local_trailer_ids(db_session, MediaItem(kind="movie"), [movie.id])) == set(trailers)
