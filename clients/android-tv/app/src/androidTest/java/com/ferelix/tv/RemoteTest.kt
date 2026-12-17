@@ -1,7 +1,9 @@
 package com.ferelix.tv
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -40,6 +42,7 @@ class RemoteTest {
                 TrackButtons(file, audio, -1, { audio = it }, {})
             }
         }
+        rule.waitUntil(5000) { rule.onNodeWithText("A").isDisplayed() }
         rule.onNodeWithText("A").assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
         rule.onNodeWithText("B").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
         rule.onNodeWithText("AAC", substring = true).assertIsFocused().performKeyInput {
@@ -65,5 +68,32 @@ class RemoteTest {
             .onAllNodesWithText("AC3", substring = true)
             .filterToOne(hasAnyAncestor(isPopup()))
             .assertIsFocused()
+    }
+
+    @Test
+    fun infoScrollsAndReturnsFocusToOpener() {
+        rule.setContent {
+            var visible by remember { mutableStateOf(false) }
+            Box(Modifier.fillMaxSize()) {
+                Action("Info", Modifier.initialFocus()) { visible = true }
+                if (visible)
+                    InfoWindow({ visible = false }) {
+                        repeat(24) { androidx.compose.material3.Text("Row $it") }
+                    }
+            }
+        }
+        rule.waitUntil(5000) { rule.onNodeWithText("Info").isDisplayed() }
+        rule.onNodeWithText("Info").performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitUntil(5000) { rule.onNodeWithText("Row 0").isDisplayed() }
+        rule.onNodeWithText("Row 23").assertIsNotDisplayed()
+        rule.onNode(isFocused() and hasAnyAncestor(isPopup())).performKeyInput {
+            repeat(10) { pressKey(Key.DirectionDown) }
+        }
+        rule.onNodeWithText("Row 23").assertIsDisplayed()
+        rule.onNode(isFocused() and hasAnyAncestor(isPopup())).performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
+        rule.onNodeWithText("Row 23").assertDoesNotExist()
+        rule.onNodeWithText("Info").assertIsFocused()
     }
 }

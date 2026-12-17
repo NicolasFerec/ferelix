@@ -18,10 +18,11 @@ class PlaybackTest {
     fun transcodeOutputIncludesTheTestedDecoderRate() {
         for (fps in listOf(120.0, 23.976)) {
             val caps = transcodeCaps(fps, 0) { w, _, rate -> w <= 1920 && rate <= 60 }
-            val limits = caps.single().jsonObject["Conditions"]!!.jsonArray.associate {
-                assertTrue(it.jsonObject["IsRequired"]!!.jsonPrimitive.boolean)
-                it.jsonObject.str("Property") to it.jsonObject.str("Value").toDouble()
-            }
+            val limits =
+                caps.single().jsonObject["Conditions"]!!.jsonArray.associate {
+                    assertTrue(it.jsonObject["IsRequired"]!!.jsonPrimitive.boolean)
+                    it.jsonObject.str("Property") to it.jsonObject.str("Value").toDouble()
+                }
             assertEquals(1920.0, limits["Width"]!!, 0.0)
             assertEquals(minOf(60.0, fps), limits["VideoFramerate"]!!, 0.0)
         }
@@ -29,7 +30,10 @@ class PlaybackTest {
 
     @Test
     fun directPlayKeepsIdleTimeoutWithoutLimitingFilmDuration() {
-        val api = okhttp3.OkHttpClient.Builder().callTimeout(45, java.util.concurrent.TimeUnit.SECONDS).build()
+        val api =
+            okhttp3.OkHttpClient.Builder()
+                .callTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
         val media = api.forPlayback()
         assertEquals(0, media.callTimeoutMillis)
         assertEquals(api.readTimeoutMillis, media.readTimeoutMillis)
@@ -76,5 +80,21 @@ class PlaybackTest {
         assertThrows(IllegalArgumentException::class.java) {
             normalizeServer("https://user:pass@media.example.org")
         }
+    }
+
+    @Test
+    fun playbackInfoMatchesWebLabels() {
+        for ((type, label) in
+            listOf("audio-only" to "audio", "video-only" to "video", "full" to "full")) {
+            assertEquals(
+                "Transcode ($label)",
+                json("PlayMethod" to "Transcode", "TranscodingType" to type).displayMethod(),
+            )
+        }
+        assertEquals("DirectStream (remux)", json("PlayMethod" to "DirectStream").displayMethod())
+        assertEquals("DirectPlay", json("PlayMethod" to "DirectPlay").displayMethod())
+        assertEquals("26.0 Mbps", formatBitrate(26000000.0))
+        assertEquals("768 Kbps", formatBitrate(768000.0))
+        assertEquals("1:40:50", clock(6050000))
     }
 }

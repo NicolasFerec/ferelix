@@ -73,7 +73,8 @@ class Playback(
     private var session = ""
     private var token = ""
     private var generation = 0
-    private var jobId: String? = null
+    var jobId by mutableStateOf<String?>(null)
+        private set
     private var offset = 0L
     private var stage = 0
     private var epoch = 0

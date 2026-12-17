@@ -335,45 +335,7 @@ fun PlayerScreen(
             }
         }
         if (info && !session.ended && session.failure.isEmpty()) {
-            val video = session.file?.track("video")
-            val format = player.videoFormat
-            val plan = session.plan
-            val fps = format?.frameRate?.takeIf { it > 0 } ?: video?.num("fps")?.takeIf { it > 0 }
-            val kbps =
-                session.file?.num("bitrate")?.takeIf { it > 0 }?.let { "${(it/1000).toInt()} kbps" }
-            val report =
-                listOfNotNull(
-                    plan?.str("PlayMethod") +
-                        " · " +
-                        plan?.str("TranscodingType") +
-                        " · " +
-                        plan?.str("Container"),
-                    session.reason
-                        .ifBlank {
-                            plan?.get("TranscodeReasons")?.toString().orEmpty().trim('[', ']')
-                        }
-                        .takeIf { it.isNotBlank() }
-                        ?.let { tr(R.string.reason) + "  " + it },
-                    "${video?.str("codec")} ${video?.str("profile")} · ${video?.str("color_transfer")?.takeUnless{it=="unknown"}?:"—"} · ${kbps?:"—"}",
-                    format?.let {
-                        "${it.width} × ${it.height} · ${fps?:"—"} fps · ${it.sampleMimeType.orEmpty()}"
-                    },
-                    session.decoder,
-                    player.videoDecoderCounters
-                        ?.let { tr(R.string.dropped) + "  " + session.dropped }
-                        .orEmpty(),
-                    player.audioFormat?.let {
-                        "${it.sampleMimeType.orEmpty()} · ${it.channelCount} ch · ${session.output} · ${plan?.str("SubtitleDeliveryMethod").orEmpty()}"
-                    },
-                )
-            Text(
-                report.joinToString("\n"),
-                Modifier.padding(25.dp)
-                    .background(Night.copy(alpha = .92f), Corners)
-                    .padding(18.dp),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-            )
+            PlaybackInfoPanel(session) { info = false }
         }
     }
 }
