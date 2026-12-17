@@ -387,3 +387,61 @@ async def test_secondary_images_resume_without_episode_compression(scan_database
     assert await engine.process_episode_images(scan_database) == 1
     async with scan_database() as session:
         assert await session.scalar(select(Artwork.role)) == "poster"
+
+
+async def test_bulk_series_retries_after_episode_probes(scan_database, tmp_path):
+    folder = tmp_path / "Ghosts (US) (2021)"
+    folder.mkdir()
+    path = folder / "Ghosts S01E01.mkv"
+    path.touch()
+    async with scan_database() as session:
+        library = Library(name="Shows", path=str(tmp_path), library_type="tv_show")
+        session.add(library)
+        await session.commit()
+        await scanner._scan_batch(
+            session, [(path, "", "")], dict.fromkeys(("new", "restored", "updated", "failed"), 0), None, {}, bulk=True
+        )
+    job = await engine._claim(scan_database)
+    assert job and job.pending_episodes and job.source.title == "Ghosts (US)"
+    await engine._record_failure(
+        scan_database, job.id, job.item, engine.IdentificationRequired("ambiguous"), pending_episodes=True
+    )
+    assert await engine._claim(scan_database) is None
+    with patch.object(scanner, "extract_video_metadata", return_value={"duration": 1200}):
+        assert await probe_queue.process_probes(scan_database) == 1
+    retry = await engine._claim(scan_database)
+    assert retry and retry.id == job.id and retry.episode_durations == {(1, 1): 1200}
+
+
+async def test_country_suffix_keeps_editions_separate_after_localization(scan_database, tmp_path):
+    async with scan_database() as session:
+        library = Library(name="Shows", path=str(tmp_path), library_type="tv_show")
+        session.add(library)
+        await session.flush()
+        legacy = MediaItem(
+            kind="series",
+            metadata_library_id=library.id,
+            title="Ghosts",
+            provider_data={"discovery": {"title": "Ghosts (US", "year": 2021}},
+        )
+        session.add(legacy)
+        await session.commit()
+        paths = []
+        for country in ("US", "FR"):
+            folder = tmp_path / f"Ghosts ({country}) (2021)"
+            folder.mkdir()
+            path = folder / "Ghosts S01E01.mkv"
+            path.touch()
+            paths.append((path, "", ""))
+        await scanner._scan_batch(
+            session, paths, dict.fromkeys(("new", "restored", "updated", "failed"), 0), None, {}, bulk=True
+        )
+        series = list(await session.scalars(select(MediaItem).where(MediaItem.kind == "series").order_by(MediaItem.id)))
+        assert [s.title for s in series] == ["Ghosts", "Ghosts (FR)"]
+        linked = await session.execute(
+            select(MediaFile.file_path, MediaItem.series_id)
+            .select_from(MediaItemFile)
+            .join(MediaItem, MediaItem.id == MediaItemFile.item_id)
+            .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
+        )
+        assert dict(linked.all()) == {str(paths[0][0]): legacy.id, str(paths[1][0]): series[1].id}

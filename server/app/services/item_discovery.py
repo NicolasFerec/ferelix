@@ -25,7 +25,15 @@ from app.models import (
 from app.services import activity
 from app.services.library_paths import library_file_filter
 from app.services.media_access import MEDIA_ACCESS_IDLE_TIMEOUT
-from app.services.media_names import EPISODES, absolute_episode, clean_release_name, movie_name, parse_name
+from app.services.media_names import (
+    EPISODES,
+    absolute_episode,
+    clean_release_name,
+    movie_name,
+    parse_name,
+    parse_series_name,
+    split_series_country,
+)
 from app.services.metadata import enqueue_metadata
 
 _discovery_lock = asyncio.Lock()
@@ -78,6 +86,25 @@ class _DiscoveryBatch:
         return self.children[key]
 
 
+def _title_match(kind: str, title: str):
+    original = func.lower(MediaItem.provider_data["discovery"]["title"].as_string())
+    if kind == "series":
+        base, country = split_series_country(title)
+        if country:
+            # Regional editions may have exactly the same translated title. Prefer
+            # their stable discovery identity, including pre-upgrade bracket loss.
+            codes = (country, "UK") if country == "GB" else (country,)
+            legacy = [f"{base} {opening}{code}".lower() for code in codes for opening in ("(", "[")]
+            return original.in_([title.lower(), *legacy]) | (
+                original.is_(None) & (func.lower(MediaItem.title) == title.lower())
+            )
+    return (
+        (func.lower(MediaItem.title) == title.lower())
+        | (func.lower(MediaItem.original_title) == title.lower())
+        | (original == title.lower())
+    )
+
+
 async def _local_item(
     session: AsyncSession,
     library: Library,
@@ -107,11 +134,7 @@ async def _local_item(
             MediaItem.episode_number == episode,
         )
     else:
-        title_match = (
-            (func.lower(MediaItem.title) == title.lower())
-            | (func.lower(MediaItem.original_title) == title.lower())
-            | (func.lower(MediaItem.provider_data["discovery"]["title"].as_string()) == title.lower())
-        )
+        title_match = _title_match(kind, title)
         if year:
             title_match = and_(
                 title_match,
@@ -212,7 +235,7 @@ async def attach_file(  # ruff: ignore[complex-structure]
     if is_tv_library and match:
         relative = path.relative_to(root)
         series_name = relative.parts[0] if len(relative.parts) > 1 else path.stem[: match.start()]
-        title, year, identifiers = parse_name(clean_release_name(series_name))
+        title, year, identifiers = parse_series_name(clean_release_name(series_name))
         series, new = await find_series(title, year, identifiers)
         if new:
             directory = root / relative.parts[0] if len(relative.parts) > 1 else root
@@ -252,7 +275,7 @@ async def attach_file(  # ruff: ignore[complex-structure]
         name = relative.parts[0] if len(relative.parts) > 1 else library.name
         prefix, absolute = absolute_episode(path.stem)
         name = prefix if len(relative.parts) == 1 and prefix and absolute else clean_release_name(name)
-        title, year, identifiers = parse_name(name)
+        title, year, identifiers = parse_series_name(name)
         series, new = await find_series(title, year, identifiers)
         if new:
             directory = root / relative.parts[0] if len(relative.parts) > 1 else root

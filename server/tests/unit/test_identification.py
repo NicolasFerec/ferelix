@@ -10,6 +10,7 @@ from app.models import MediaItem
 from app.services.media_names import absolute_episode, movie_name, parse_name, tag_year
 from app.services.metadata.enrichment import _fetch
 from app.services.metadata.providers import TMDB
+from app.services.metadata.series_matching import identify_series, series_query
 from app.services.metadata.types import IdentificationRequired, MatchCandidate, MetadataProposal
 
 
@@ -132,26 +133,21 @@ async def test_undated_series_needs_two_matching_coordinates_and_unique_identity
         (1, 1): Path("Happy! - S01E01 - Saint Nick.mkv"),
         (1, 2): Path("Happy! - S01E02 - What Smiles Are For.mkv"),
     }
-    tmdb = TMDB(AsyncMock())
-    first = MatchCandidate("tmdb", "1", "series", "HAPPY!", year=2017)
-    tmdb.search = AsyncMock(return_value=[first])
-    tmdb.get = AsyncMock(
-        return_value={
-            "episodes": [
-                {"episode_number": 1, "name": "Saint Nick"},
-                {"episode_number": 2, "name": "What Smiles Are For"},
-            ]
-        }
-    )
-    assert await tmdb.identify_by_episodes("Happy!", "fr-FR", files) == "1"
-    tmdb.get.return_value["episodes"][1]["episode_number"] = 3
+    candidates = [{"id": 1, "name": "HAPPY!"}]
+    episodes = [
+        {"episode_number": 1, "name": "Saint Nick"},
+        {"episode_number": 2, "name": "What Smiles Are For"},
+    ]
+
+    tmdb = series_provider(candidates, {1: {}, 2: {}}, {1: episodes, 2: episodes})
+    assert await identify_series(tmdb, "Happy!", "fr-FR", None, files, {}) == "1"
+    episodes[1]["episode_number"] = 3
     with pytest.raises(IdentificationRequired):
-        await tmdb.identify_by_episodes("Happy!", "fr-FR", files)
-    tmdb.get.reset_mock()
-    tmdb.search.return_value.append(MatchCandidate("tmdb", "2", "series", "Happy", year=2020))
+        await identify_series(tmdb, "Happy!", "fr-FR", None, files, {})
+    episodes[1]["episode_number"] = 2
+    candidates.append({"id": 2, "name": "Happy", "vote_count": 100000})
     with pytest.raises(IdentificationRequired):
-        await tmdb.identify_by_episodes("Happy!", "fr-FR", files)
-    tmdb.get.assert_not_awaited()
+        await identify_series(tmdb, "Happy!", "fr-FR", None, files, {})
 
 
 @pytest.mark.parametrize(
@@ -197,3 +193,108 @@ async def test_tmdb_absolute_group_uses_ids_and_order_not_season_sizes(monkeypat
     assert await client.absolute_episodes("42", seasons, {1}) == []
     (episode,) = await client.absolute_episodes("42", seasons, {1})
     assert episode.fields == {"season_number": None, "episode_number": 1, "provider_ids": {"tmdb": "2"}}
+
+
+@pytest.mark.parametrize(
+    ("title", "directory", "expected"),
+    [
+        ("Ghosts (US", "Ghosts (US) (2021)", ("Ghosts", "US", None)),
+        ("Ghosts [FR", "Ghosts [FR] (2021)", ("Ghosts", "FR", None)),
+        ("Ghosts (UK)", "Ghosts (UK)", ("Ghosts", "GB", None)),
+        ("This Is Us", "This Is Us", ("This Is Us", None, None)),
+        ("Paris Police", "Paris Police 1900", ("Paris Police", None, "Paris Police 1900")),
+    ],
+)
+def test_series_folder_origin(title, directory, expected):
+    assert series_query(title, 1900 if title == "Paris Police" else 2021, directory) == expected
+
+
+def series_provider(rows, details, episodes=None):
+    tmdb = TMDB(AsyncMock())
+
+    def get(path, **params):
+        if path == "search/tv":
+            return {"results": rows}
+        identifier = int(path.split("/")[1])
+        if "/season/" in path:
+            return {"episodes": (episodes or {}).get(identifier, [])}
+        return {"id": identifier, **details[identifier]}
+
+    tmdb.get = AsyncMock(side_effect=get)
+    return tmdb
+
+
+async def test_country_blocks_even_a_popular_homonym_and_recovers_old_scan(tmp_path):
+    rows = [{"id": 1, "name": "Ghosts", "origin_country": ["GB"], "vote_count": 10000}, {"id": 2, "name": "Ghosts"}]
+    tmdb = series_provider(rows, {2: {"origin_country": ["US"], "first_air_date": "2021-10-07"}})
+    assert await identify_series(tmdb, "Ghosts (US", "fr-FR", 2021, {}, {}, str(tmp_path / "Ghosts (US) (2021)")) == "2"
+    assert isinstance(tmdb.get, AsyncMock)
+    assert tmdb.get.call_args_list[0].kwargs["query"] == "Ghosts"
+    assert not any(c.args[0] == "tv/1" for c in tmdb.get.call_args_list)
+
+
+@pytest.mark.parametrize("countries", [[], ["GB"]])
+async def test_no_country_fallback_even_with_matching_year(countries):
+    tmdb = series_provider(
+        [{"id": 1, "name": "Ghosts", "first_air_date": "2021-01-01"}], {1: {"origin_country": countries}}
+    )
+    with pytest.raises(IdentificationRequired):
+        await identify_series(tmdb, "Ghosts", "fr-FR", 2021, {}, {}, "/shows/Ghosts (US) (2021)")
+
+
+async def test_generic_titles_rely_on_runtime_and_season_structure():
+    rows = [{"id": 1, "name": "The Boys", "vote_count": 10000}, {"id": 2, "name": "The Boys"}]
+    seasons = [{"season_number": 1, "episode_count": 8}]
+    files = {(1, i): Path(f"The Boys - S01E0{i} - Episode {i}.mkv") for i in range(1, 5)}
+    episodes = {
+        key: [{"episode_number": i, "name": f"Episode {i}", "runtime": runtime} for i in range(1, 5)]
+        for key, runtime in [(1, 22), (2, 60)]
+    }
+    tmdb = series_provider(rows, {1: {"seasons": seasons}, 2: {"seasons": seasons}}, episodes)
+    assert await identify_series(tmdb, "The Boys", "en-US", None, files, dict.fromkeys(files, 3550.0)) == "2"
+    with pytest.raises(IdentificationRequired):
+        await identify_series(tmdb, "The Boys", "en-US", None, files, {})
+
+
+async def test_translation_and_legacy_directory_hint(monkeypatch):
+    item = MediaItem(
+        kind="series",
+        title="Other",
+        metadata_locale="fr-FR",
+        provider_data={"directory": "/shows/Other (FR) (2021)", "discovery": {"year": 2021}},
+    )
+    tmdb = series_provider(
+        [{"id": 1, "name": "Autre", "origin_country": ["FR"], "first_air_date": "2021-01-01"}],
+        {1: {"translations": {"translations": [{"data": {"name": "Other"}}]}}},
+    )
+    monkeypatch.setattr(TMDB, "get", tmdb.get)
+    fetch = AsyncMock(return_value=MetadataProposal("series"))
+    monkeypatch.setattr(TMDB, "fetch", fetch)
+    await _fetch(item, None, None, AsyncMock())
+    assert fetch.call_args.args[0] == "1"
+
+
+async def test_numeric_title_retried_without_year():
+    tmdb = series_provider(
+        [],
+        {1: {"seasons": [{"season_number": 1, "episode_count": 3}]}},
+        {1: [{"episode_number": i, "runtime": 50} for i in range(1, 4)]},
+    )
+    assert isinstance(tmdb.get, AsyncMock)
+    get = tmdb.get.side_effect
+    assert callable(get)
+
+    def search(path, **params):
+        if path == "search/tv" and params["query"] == "Paris Police 1900":
+            assert "first_air_date_year" not in params
+            return {"results": [{"id": 1, "name": "Paris Police 1900", "first_air_date": "2021-02-08"}]}
+        return get(path, **params)
+
+    tmdb.get = AsyncMock(side_effect=search)
+    files = {(1, i): Path(f"S01E0{i}.mkv") for i in range(1, 4)}
+    assert (
+        await identify_series(
+            tmdb, "Paris Police", "en-US", 1900, files, dict.fromkeys(files, 3000.0), "/shows/Paris Police 1900"
+        )
+        == "1"
+    )

@@ -10,6 +10,7 @@ from app.services.scan_workers import video_budget
 from .files import find_nfo, metadata_directory, read_nfo
 from .http import CachedHTTP
 from .providers import TMDB
+from .series_matching import Durations, identify_series
 from .types import IdentificationRequired, MetadataProposal, ProviderPaused, ProviderUnavailable
 
 
@@ -21,6 +22,7 @@ async def _fetch(
     child_files: dict[tuple[int, int], Path] | None = None,
     absolute_numbers: list[int] | None = None,
     duration: float | None = None,
+    episode_durations: Durations | None = None,
     *,
     include_collection: bool = True,
 ) -> MetadataProposal:
@@ -61,6 +63,7 @@ async def _fetch(
             duration,
             year,
             child_files=child_files,
+            episode_durations=episode_durations,
             include_collection=include_collection,
         )
     except ProviderPaused:
@@ -96,6 +99,7 @@ async def _fetch_remote(
     duration: float | None = None,
     year: int | None = None,
     *,
+    episode_durations: Durations | None = None,
     child_files: dict[tuple[int, int], Path] | None = None,
     include_collection: bool = True,
 ) -> MetadataProposal:
@@ -105,8 +109,17 @@ async def _fetch_remote(
     if "tmdb" not in ids:
         if imdb_lookup is not None:
             ids["tmdb"] = await tmdb.find_imdb(imdb_lookup, item.kind, item.metadata_locale)
-        elif item.kind == "series" and not year and child_files:
-            ids["tmdb"] = await tmdb.identify_by_episodes(item.title, item.metadata_locale, child_files)
+        elif item.kind == "series":
+            data = item.provider_data or {}
+            ids["tmdb"] = await identify_series(
+                tmdb,
+                item.title,
+                item.metadata_locale,
+                year,
+                child_files or {},
+                episode_durations or {},
+                data.get("directory"),
+            )
         else:
             ids["tmdb"] = await tmdb.identify(item.title, item.kind, item.metadata_locale, year, duration)
     remote = await tmdb.fetch(ids["tmdb"], item.kind, item.metadata_locale, include_collection=include_collection)

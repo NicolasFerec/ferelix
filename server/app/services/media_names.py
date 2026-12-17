@@ -45,6 +45,37 @@ def clean_release_name(value: str) -> str:
     ).strip()
 
 
+# Older discovery records have lost the closing bracket. Only interpret
+# explicit, delimited region tags, never the last word of e.g. "This Is Us".
+_SERIES_REGION = re.compile(r"(?i)\s*[(\[]([a-z]{2}|USA|GBR|FRA|United States|United Kingdom|France)[)\]]?\s*$")
+_COUNTRY_ALIASES = {
+    "UK": "GB",
+    "GBR": "GB",
+    "UNITED KINGDOM": "GB",
+    "USA": "US",
+    "UNITED STATES": "US",
+    "FRA": "FR",
+    "FRANCE": "FR",
+}
+
+
+def split_series_country(value: str) -> tuple[str, str | None]:
+    match = _SERIES_REGION.search(value)
+    if not match or not value[: match.start()].strip(" ._-"):
+        return value, None
+    code = match[1].upper()
+    return value[: match.start()].strip(" ._-"), _COUNTRY_ALIASES.get(code, code)
+
+
+def parse_series_name(value: str) -> tuple[str, int | None, dict[str, str]]:
+    # Keep the region in the local identity, including when it follows the year.
+    base, country = split_series_country(value)
+    title, year, ids = parse_name(base)
+    title, before_year = split_series_country(title)
+    country = country or before_year
+    return (f"{title} ({country})" if country else title), year, ids
+
+
 def absolute_episode(value: str) -> tuple[str, int | None]:
     clean = clean_release_name(value)
     if EPISODES.search(clean):

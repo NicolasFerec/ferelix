@@ -171,6 +171,11 @@ class ClaimedMetadata:
     recursive: bool | None
     manual: bool = False
     duration: float | None = None
+    episode_durations: dict[tuple[int, int], float] | None = None
+    pending_episodes: bool = False
+
+
+_WAIT_FOR_EPISODES = "Waiting for episode durations"
 
 
 async def _next_job(session, pending, expired) -> MetadataJob | None:
@@ -190,6 +195,19 @@ async def _next_job(session, pending, expired) -> MetadataJob | None:
         .exists()
     )
     head = head.where(or_(MetadataJob.manual, MetadataJob.mode == "export", ~waiting))
+    # First attempts can match immediately on the title and year. If that
+    # fails during a bulk import, wait for the remaining runtimes before retrying.
+    waiting_episodes = (
+        select(MediaItem.id)
+        .join(MediaItemFile, MediaItemFile.item_id == MediaItem.id)
+        .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
+        .where(
+            MediaItem.series_id == MetadataJob.item_id, MediaFile.pending_probe.is_not(None), available_file_filter()
+        )
+        .correlate(MetadataJob)
+        .exists()
+    )
+    head = head.where(or_(MetadataJob.error.is_(None), MetadataJob.error != _WAIT_FOR_EPISODES, ~waiting_episodes))
     priority = recent_items()
     if indexing:
         head = head.where(MetadataJob.manual | MetadataJob.item_id.in_(priority))
@@ -274,17 +292,29 @@ async def _claim(session_factory: Any) -> ClaimedMetadata | None:
             raw_path = (source.provider_data or {}).get("directory")
             path = Path(raw_path) if raw_path else None
         child_files = {}
+        episode_durations = {}
+        pending_episodes = False
         absolute_numbers = []
         if source.kind == "series":
             rows = await session.execute(
-                select(MediaItem, MediaFile.file_path)
+                select(
+                    MediaItem, MediaFile.file_path, MediaFile.duration, MediaFile.pending_probe, MediaFile.scan_error
+                )
                 .join(MediaItemFile, MediaItemFile.item_id == MediaItem.id)
                 .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
-                .where(MediaItem.series_id == source.id)
+                .where(
+                    MediaItem.series_id == source.id, MediaFile.deleted_at.is_(None), MediaFile.trailer_for.is_(None)
+                )
+                .order_by(MediaFile.id)
             )
-            for child, file_path in rows:
+            for child, file_path, seconds, pending_probe, scan_error in rows:
                 if child.season_number is not None and child.episode_number is not None:
-                    child_files[child.season_number, child.episode_number] = Path(file_path)
+                    coordinate = (child.season_number, child.episode_number)
+                    child_files[coordinate] = Path(file_path)
+                    pending_episodes |= pending_probe is not None
+                    episode_durations.pop(coordinate, None)
+                    if seconds and not pending_probe and not scan_error:
+                        episode_durations[coordinate] = seconds
                 elif child.parent_id == source.id and child.episode_number is not None and child.order_confirmed:
                     absolute_numbers.append(child.episode_number)
         await session.commit()
@@ -300,6 +330,8 @@ async def _claim(session_factory: Any) -> ClaimedMetadata | None:
             job.recursive,
             job.manual,
             file.duration if file else None,
+            episode_durations,
+            pending_episodes,
         )
 
 
@@ -372,7 +404,7 @@ async def _process_claim(claimed: ClaimedMetadata, session_factory: Any, http: C
         OSError,
         TimeoutError,
     ) as error:
-        await _record_failure(session_factory, job_id, item, error)
+        await _record_failure(session_factory, job_id, item, error, pending_episodes=claimed.pending_episodes)
     except Exception as error:
         logger.exception("Unexpected metadata processing failure for job %s", job_id)
         await _record_failure(session_factory, job_id, item, error)
@@ -423,7 +455,14 @@ async def _fetch_claimed(claimed: ClaimedMetadata, http: CachedHTTP, session_fac
     if item.locked and (item.kind not in {"series", "season", "collection"} or claimed.recursive is False):
         return MetadataProposal(item.kind)
     proposal = await _fetch(
-        source, claimed.library, claimed.path, http, claimed.child_files, claimed.absolute_numbers, claimed.duration
+        source,
+        claimed.library,
+        claimed.path,
+        http,
+        claimed.child_files,
+        claimed.absolute_numbers,
+        claimed.duration,
+        claimed.episode_durations,
     )
     if item.id != source.id:
         seasons = (
@@ -600,7 +639,9 @@ def _postpone(job: MetadataJob, pause: ProviderPaused) -> None:
     job.error = str(pause)
 
 
-async def _record_failure(session_factory: Any, job_id: int, snapshot: MediaItem, error: Exception) -> None:
+async def _record_failure(
+    session_factory: Any, job_id: int, snapshot: MediaItem, error: Exception, *, pending_episodes: bool = False
+) -> None:
     async with session_factory() as session:
         job = await session.get(MetadataJob, job_id)
         item = await session.get(MediaItem, snapshot.id)
@@ -626,6 +667,18 @@ async def _record_failure(session_factory: Any, job_id: int, snapshot: MediaItem
             await session.commit()
             return
         needs_match = isinstance(error, IdentificationRequired)
+        if (
+            needs_match
+            and pending_episodes
+            and not stale
+            and not job.manual
+            and snapshot.kind == "series"
+            and job.error != _WAIT_FOR_EPISODES
+        ):
+            job.status, job.error, job.next_attempt_at, job.lease_until = "pending", _WAIT_FOR_EPISODES, utcnow(), None
+            job.attempts = max(0, job.attempts - 1)
+            await session.commit()
+            return
         job.status = (
             "cancelled"
             if stale

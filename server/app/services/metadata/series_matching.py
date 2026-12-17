@@ -1,0 +1,208 @@
+"""Conservative series identification from local names and TMDB episode evidence."""
+
+import re
+import unicodedata
+from collections import Counter
+from dataclasses import dataclass, field
+from difflib import SequenceMatcher
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from app.services.media_names import EPISODES, clean_release_name, split_series_country
+
+from .types import IdentificationRequired, parse_date, positive_id
+
+if TYPE_CHECKING:
+    from .providers import TMDB
+
+type Coordinates = tuple[int, int]
+type Durations = dict[Coordinates, float]
+
+
+def series_query(title: str, year: int | None, directory: str | None) -> tuple[str, str | None, str | None]:
+    """Return the query, required origin and possible title with a literal trailing number."""
+    raw = clean_release_name(Path(directory).name) if directory else ""
+    raw = re.sub(r"[ ._-]*[(\[]\d{4}[)\]]$", "", raw)
+    _, folder_country = split_series_country(raw)
+    title, title_country = split_series_country(title)
+    if folder_country and title_country and folder_country != title_country:
+        raise IdentificationRequired("Conflicting series countries")
+    origin = folder_country or title_country
+    if origin and year:
+        title = re.sub(rf"[ ._-]*[(\[]{year}[)\]]?$", "", title)
+    literal = f"{title} {year}" if year and _key(raw) == _key(f"{title} {year}") else None
+    return title, origin, literal
+
+
+def _key(name: str) -> str:
+    folded = unicodedata.normalize("NFKD", name.casefold().replace("œ", "oe").replace("&", " and "))
+    return " ".join(re.findall(r"[^\W_]+", "".join(c for c in folded if not unicodedata.combining(c))))
+
+
+def _similarity(title: str, name: str) -> int:
+    left, right = _key(title), _key(name)
+    if not left or not right:
+        return 0
+    if left == right or left.replace(" ", "") == right.replace(" ", ""):
+        return 50
+    if re.search(r":|\s[-\u2013\u2014]\s", name) and _key(re.split(r":|\s[-\u2013\u2014]\s", name)[0]) == left:
+        return 40
+    if min(len(left), len(right)) >= 8 and SequenceMatcher(None, left, right).ratio() >= 0.9:
+        return 32
+    return 0
+
+
+@dataclass
+class Candidate:
+    identifier: str
+    names: set[str] = field(default_factory=set)
+    countries: set[str] = field(default_factory=set)
+    year: int | None = None
+    votes: int = 0
+
+    def add(self, data: dict[str, Any]) -> None:
+        self.names.update(filter(None, (data.get("name"), data.get("original_name"))))
+        self.countries.update(data.get("origin_country") or [])
+        if released := parse_date(data.get("first_air_date")):
+            self.year = released.year
+        self.votes = max(self.votes, data.get("vote_count") or 0)
+
+    def title_score(self, title: str) -> int:
+        return max((_similarity(title, name) for name in self.names), default=0)
+
+
+async def _search(tmdb: TMDB, title: str, locale: str, year: int | None) -> list[Candidate]:
+    found: dict[str, Candidate] = {}
+    filters: dict[str, Any] = {"first_air_date_year": year} if year else {}
+    for language in [locale] if locale.lower().startswith("en") else [locale, "en-US"]:
+        response = await tmdb.get(
+            "search/tv",
+            query=title,
+            language=language,
+            include_adult="false",
+            **filters,
+        )
+        for row in response.get("results", [])[:20]:
+            identifier = positive_id(str(row["id"]))
+            found.setdefault(identifier, Candidate(identifier)).add(row)
+    return list(found.values())
+
+
+def _episode_name(path: Path, coords: Coordinates) -> str:
+    match = EPISODES.search(path.stem)
+    if not match or match[3] or (int(match[1]), int(match[2])) != coords:
+        return ""
+    suffix = clean_release_name(path.stem[match.end() :])
+    return _key(re.split(r"(?i)\b(?:MULTI|VOSTFR|1080p|720p|2160p|WEB-DL|BluRay)\b", suffix)[0])
+
+
+async def _episode_score(
+    tmdb: TMDB, candidate: Candidate, details: dict, locale: str, files: dict[Coordinates, Path], durations: Durations
+) -> int:
+    names = {coord: _episode_name(path, coord) for coord, path in files.items() if coord[0] > 0}
+    if not names:
+        return 0
+    counts = {s["season_number"]: s.get("episode_count") for s in details.get("seasons", [])}
+    if counts and any(s not in counts or (counts[s] and n > counts[s]) for s, n in names):
+        return -25
+    matched: set[str] = set()
+    close = far = 0
+    # Sample up to two seasons. Never fetch the whole show for each homonym.
+    seasons = Counter(s for s, _ in sorted(names))
+    for season, _ in seasons.most_common(2):
+        season_data = await tmdb.get(
+            f"tv/{candidate.identifier}/season/{season}", language=locale, append_to_response="translations"
+        )
+        episodes = season_data.get("episodes", [])
+        if not locale.lower().startswith("en") and any(
+            names.get((season, ep["episode_number"])) and not ep.get("translations") for ep in episodes
+        ):
+            english = await tmdb.get(
+                f"tv/{candidate.identifier}/season/{season}", language="en-US", append_to_response="translations"
+            )
+            english_names = {ep["episode_number"]: ep.get("name") for ep in english.get("episodes", [])}
+        else:
+            english_names = {}
+        for ep in episodes:
+            coord = (season, ep["episode_number"])
+            if coord not in names:
+                continue
+            label = names[coord]
+            translations = ep.get("translations", {}).get("translations", [])
+            titles = [ep.get("name"), english_names.get(coord[1]), *(tr["data"].get("name") for tr in translations)]
+            if (
+                label
+                and not re.fullmatch(r"episode \d+|pilot|pilote|tba", label)
+                and any(label == _key(t) for t in titles if t)
+            ):
+                matched.add(label)
+            minutes = ep.get("runtime")
+            if minutes and (seconds := durations.get(coord)):
+                difference = abs(minutes * 60 - seconds)
+                close += difference <= max(90, minutes * 4)
+                far += difference > max(300, minutes * 12)
+        if len(matched) >= 2 or (close >= 3 and not far):
+            break
+    complete = sum(counts.get(s) == n and n >= 3 for s, n in seasons.items())
+    structure = 18 if complete >= 2 else 6 if counts and len(names) >= 3 else 0
+    runtime = 16 if close >= 3 and close > 2 * far else -16 if far >= 2 and far > close else 0
+    return 15 * min(2, len(matched)) + structure + runtime
+
+
+async def identify_series(
+    tmdb: TMDB,
+    title: str,
+    locale: str,
+    year: int | None,
+    files: dict[Coordinates, Path],
+    durations: Durations,
+    directory: str | None = None,
+) -> str:
+    title, origin, literal = series_query(title, year, directory)
+    if not _key(title):
+        raise IdentificationRequired("A series title is required")
+    candidates = await _search(tmdb, title, locale, year)
+    if literal and not any(c.title_score(title) == 50 and c.year == year for c in candidates):
+        title, year = literal, None
+        candidates = await _search(tmdb, title, locale, None)
+    if origin:
+        candidates = [c for c in candidates if not c.countries or origin in c.countries]
+    candidates = [c for c in candidates if not year or not c.year or c.year == year]
+    candidates.sort(key=lambda c: c.title_score(title), reverse=True)
+    if sum(c.title_score(title) == 50 for c in candidates) > 8:
+        raise IdentificationRequired("Too many series with the same title")
+    scores = []
+    for index, candidate in enumerate(candidates[:8]):
+        similarity = candidate.title_score(title)
+        if not similarity and (index >= 3 or (scores and scores[0][0] >= 68)):
+            break
+        details = await tmdb.series_evidence(candidate.identifier, locale)
+        candidate.add(details)
+        if origin and origin not in (details.get("origin_country") or candidate.countries):
+            continue
+        if year and candidate.year != year:
+            continue
+        candidate.names.update(
+            row["title"] for row in details.get("alternative_titles", {}).get("results", []) if row.get("title")
+        )
+        candidate.names.update(
+            tr["data"]["name"]
+            for tr in details.get("translations", {}).get("translations", [])
+            if tr.get("data", {}).get("name")
+        )
+        similarity = candidate.title_score(title)
+        if not similarity:
+            continue
+        score = similarity + (24 if year else 0) + (18 if origin else 0)
+        if files and (len(candidates) > 1 or score < 68):
+            score += await _episode_score(tmdb, candidate, details, locale, files, durations)
+        # Popularity cannot resolve a tie or turn an unsupported match into a winner alone.
+        scores.append((score, min(3, len(str(candidate.votes)) - 1), candidate.identifier))
+    scores.sort(reverse=True)
+    if not scores or scores[0][0] < 68:
+        raise IdentificationRequired(
+            "No confirmed series for this country" if origin and not scores else "Insufficient series evidence"
+        )
+    if len(scores) > 1 and scores[0][0] + scores[0][1] - scores[1][0] - scores[1][1] < 12:
+        raise IdentificationRequired("Multiple series match the available evidence")
+    return scores[0][2]
