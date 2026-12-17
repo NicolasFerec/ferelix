@@ -130,6 +130,16 @@ async function handleScan() {
                 </button>
             </AdminActions>
         </div>
+        <details v-if="library.scan_error_count" class="relative mt-2 text-xs">
+            <summary class="cursor-pointer text-amber-300">{{ t("admin.scanErrors", library.scan_error_count) }}</summary>
+            <p class="mt-2 text-muted">{{ t("admin.scanRetry") }}</p>
+            <ul class="mt-2 max-h-48 space-y-2 overflow-auto break-all">
+                <li v-for="issue in library.scan_issues" :key="issue.path">
+                    {{ issue.path }}
+                    <span class="block text-muted">{{ issue.error }}</span>
+                </li>
+            </ul>
+        </details>
         <p v-if="library.suspected_episodes" class="mt-1 max-w-sm whitespace-normal text-xs text-amber-300">
             {{ t("libraries.suspectedEpisodes", library.suspected_episodes) }}
             {{ t("libraries.episodeFolders") }}

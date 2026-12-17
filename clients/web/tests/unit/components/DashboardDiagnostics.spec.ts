@@ -18,6 +18,8 @@ it("warns about unmatched episodes and nested folders but ignores sibling prefix
             enabled: true,
             name: String(id),
             library_type: "movie",
+            scan_error_count: id ? 0 : 1,
+            scan_issues: [{ path: "/media/test/bad.mkv", error: "ffprobe timed out" }],
             suspected_episodes: id ? 0 : 25,
         })) as never,
     );
@@ -27,6 +29,9 @@ it("warns about unmatched episodes and nested folders but ignores sibling prefix
     const path = rows[0].get('[dir="rtl"]');
     expect(path.attributes("title")).toBe("/media/test/");
     expect(path.get('bdi[dir="ltr"]').text()).toBe("/media/test/");
+    expect(rows[0].get("details").text()).toContain("/media/test/bad.mkv");
+    expect(rows[0].get("details").text()).toContain("ffprobe timed out");
+    expect(rows[1].find("details").exists()).toBe(false);
     expect(rows[0].text()).toContain("libraries.suspectedEpisodes");
     expect(rows[0].text()).toContain("libraries.nested");
     expect(rows[1].text()).not.toContain("libraries.nested");

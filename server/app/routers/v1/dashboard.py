@@ -80,7 +80,14 @@ router = APIRouter(
 # ============================================================================
 
 
+class ScanIssue(BaseModel):
+    path: str
+    error: str
+
+
 class DashboardLibrary(LibrarySchema):
+    scan_error_count: int = 0
+    scan_issues: list[ScanIssue] = Field(default_factory=list)
     suspected_episodes: int = 0
     title_count: int = 0
 
@@ -142,9 +149,36 @@ async def get_libraries(
         .tuples()
         .all()
     )
+    # Failed files may not yet be linked to a catalogue item.
+    failures = (
+        select(
+            roots.c.id.label("library_id"),
+            MediaFile.file_path,
+            MediaFile.scan_error,
+            func.count().over(partition_by=roots.c.id).label("total"),
+            func
+            .row_number()
+            .over(partition_by=roots.c.id, order_by=MediaFile.last_scan_attempt_at.desc())
+            .label("rank"),
+        )
+        .select_from(roots)
+        .join(MediaFile, func.substr(MediaFile.file_path, 1, func.length(prefix)) == prefix)
+        .where(MediaFile.scan_error.is_not(None), MediaFile.deleted_at.is_(None))
+        .subquery()
+    )
+    issues: dict[int, list[ScanIssue]] = {}
+    totals = {}
+    for failure in await session.execute(select(failures).where(failures.c.rank <= 10).order_by(failures.c.rank)):
+        totals[failure.library_id] = failure.total
+        issues.setdefault(failure.library_id, []).append(ScanIssue(path=failure.file_path, error=failure.scan_error))
     return [
         DashboardLibrary.model_validate(row).model_copy(
-            update={"title_count": titles.get(row.id, 0), "suspected_episodes": counts.get(row.id, 0)}
+            update={
+                "scan_error_count": totals.get(row.id, 0),
+                "scan_issues": issues.get(row.id, []),
+                "title_count": titles.get(row.id, 0),
+                "suspected_episodes": counts.get(row.id, 0),
+            }
         )
         for row in await session.scalars(select(Library).order_by(Library.position.asc().nulls_last(), Library.id))
     ]
