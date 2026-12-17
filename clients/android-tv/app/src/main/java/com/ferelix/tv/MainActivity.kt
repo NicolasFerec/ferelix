@@ -78,10 +78,7 @@ fun Busy() =
 
 @Composable
 fun Logo() {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.icon), null, Modifier.size(37.dp))
-        Text("Ferelix", fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = (-0.7).sp)
-    }
+    Image(painterResource(R.drawable.wordmark), "Ferelix", Modifier.size(116.dp, 37.dp))
 }
 
 @Composable
