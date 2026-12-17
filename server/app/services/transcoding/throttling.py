@@ -4,7 +4,8 @@ import asyncio
 import contextlib
 import os
 import signal
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from time import monotonic
 
 
 @dataclass(slots=True)
@@ -19,6 +20,12 @@ class PlaybackBuffer:
     moving: bool = False
     high_water: float = 120.0
     low_water: float = 60.0
+    position_at: float = field(default_factory=monotonic)
+
+    def can_switch(self, boundary: float) -> bool:
+        # The last heartbeat can already be several seconds old. Leave at
+        # least four seconds of published media even as the viewer advances.
+        return boundary - self.position - (monotonic() - self.position_at) >= 4
 
     @property
     def ahead_seconds(self) -> float:

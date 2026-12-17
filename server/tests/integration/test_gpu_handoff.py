@@ -75,7 +75,7 @@ async def wait_for(check):
             await asyncio.sleep(0.05)
 
 
-@pytest.mark.parametrize("case", ["success", "generation", "bad_encoder", "startup_failure"])
+@pytest.mark.parametrize("case", ["success", "generation", "bad_encoder", "startup_failure", "rescue", "late"])
 async def test_handoff(encoder_db, monkeypatch, tmp_path, case, video):
     db_session = encoder_db
     media = MediaFile(
@@ -131,6 +131,30 @@ async def test_handoff(encoder_db, monkeypatch, tmp_path, case, video):
             return
         old = t._active_jobs["job"]
         prefix = await asyncio.to_thread(playlist.read_text)
+        validated = False
+        if case in {"rescue", "late"}:
+            buffer = t._playback_buffers["job"]
+            validate = t._validate_replacement
+            # Resume the original encoder with a short reserve. It must keep
+            # publishing while the second FFmpeg produces overlapping segments.
+            buffer.high_water = 20
+            t.update_playback_position(playback.id, buffer.encoded_duration - 13, 1)
+            assert not buffer.paused and buffer.ahead_seconds < 20
+
+            async def delay_validation(lease, splice, replacement):
+                nonlocal prefix, validated
+                assert not buffer.paused
+                await wait_for(lambda: buffer.paused)
+                advanced = await asyncio.to_thread(playlist.read_text)
+                assert advanced.startswith(prefix) and len(advanced) > len(prefix)
+                prefix = advanced
+                await validate(lease, splice, replacement)
+                assert splice.skipped > 0
+                validated = True
+                if case == "late":
+                    buffer.position = splice.boundary - 2
+
+            monkeypatch.setattr(t, "_validate_replacement", delay_validation)
         if case == "generation":
             playback.playback_generation = 2
             await db_session.commit()
@@ -147,14 +171,16 @@ async def test_handoff(encoder_db, monkeypatch, tmp_path, case, video):
         else:
             async with lease.lock:
                 moved = await t._replace("job", lease, choice, old, 96)
-        assert moved == (case == "success")
+        assert moved == (case in {"success", "rescue"})
         if not moved:
+            if case == "late":
+                assert validated
             assert old.returncode is None and t._active_jobs["job"] is old
             assert await asyncio.to_thread(playlist.read_text) == prefix
             assert t.scheduler.history[0].reason == "rollback"
             return
         await old.wait()
-        assert t._active_jobs["job"] is not old
+        assert t._active_jobs.get("job") is not old
         t.update_playback_position(playback.id, 95, 1)
         await wait_for(lambda: "job" not in t._active_jobs)
         await db_session.refresh(row)

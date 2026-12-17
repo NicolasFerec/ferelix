@@ -256,3 +256,43 @@ def test_default_order_prefers_integrated_then_lower_board_power(pool):
     pool.hardware.devices = [high, low, integrated]
     assert [d.id for d in pool.hardware.status().devices] == ["intel", "low", "nv"]
     assert pool.pick(AV1).id == "low"
+
+
+@pytest.mark.parametrize(
+    ("speeds", "reserves", "expected"),
+    [
+        ((1.2, 0.7, 0.4), (26, 25, 23), True),
+        ((0.75, 0.75, 0.75), (16, 15, 14), True),
+        ((1.2, 0.7, 0.4), (100, 99, 97), False),
+        ((1.2, 0.7, 0.4), (15, 16, 17), False),
+        ((0.9, 0.7, 1.3), (16, 15, 14), False),
+    ],
+)
+def test_forecast_requires_sustained_drain_and_no_recovery(pool, monkeypatch, speeds, reserves, expected):
+    lease = pool.reserve("movie", HD)
+    now = 100
+    monkeypatch.setattr("app.services.transcoding.scheduling.monotonic", lambda: now)
+    for i, (speed, reserve) in enumerate(zip(speeds, reserves, strict=True)):
+        now += 3
+        lease.speed = speed
+        lease.measured_at = now
+        pool.observe_buffer("movie", 3 * i, reserve, False)
+        if i < 2:
+            assert not lease.at_risk(now)
+    choice = pool.plan("movie", rescue_only=reserves[-1] < 20)
+    assert bool(choice) == expected
+    if choice:
+        assert choice.reason == "overload"
+        pool.readings[choice.key] = Reading(busy=80)
+        assert not pool.plan("movie", rescue_only=True)
+    pool.observe_buffer("movie", 200, 1, False)
+    assert not lease.at_risk(now)
+
+
+def test_short_buffer_never_triggers_discretionary_move(pool):
+    pool.policy.devices["B"].enabled = False
+    pool.reserve("1", HD)
+    pool.reserve("2", AV1)
+    pool.policy.devices["B"].enabled = True
+    assert pool.plan("1").reason == "scarcity"
+    assert pool.plan("1", rescue_only=True) is None

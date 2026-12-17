@@ -19,7 +19,7 @@ def inspect_segment(path: Path, probe: str) -> dict[str, Any]:
             "-v",
             "error",
             "-show_entries",
-            "stream=index,codec_type,codec_name,width,height,pix_fmt,sample_rate,channels,color_transfer:packet=stream_index,pts_time,duration_time,flags",
+            "stream=index,id,codec_type,codec_name,width,height,pix_fmt,sample_rate,channels,color_transfer:packet=stream_index,pts_time,duration_time,flags",
             "-of",
             "json",
             str(path),
@@ -45,6 +45,31 @@ def inspect_segment(path: Path, probe: str) -> dict[str, Any]:
     return result
 
 
+def mark_discontinuity(path: Path, streams: set[int]) -> None:
+    """Restore FFmpeg's initial_discontinuity flag when skipping staged segments.
+
+    A playlist discontinuity alone does not reset every MPEG-TS demuxer's
+    per-PID continuity counter. Only touch the unpublished staging file.
+    """
+    with path.open("r+b") as stream:
+        for _ in range(4096):
+            packet = stream.read(188)
+            if len(packet) != 188 or packet[0] != 0x47:
+                break
+            pid = ((packet[1] & 31) << 8) | packet[2]
+            if pid not in streams:
+                continue
+            if not (packet[1] & 0x40 and packet[3] & 0x20 and 1 <= packet[4] <= 183):
+                raise ValueError("No adaptation flags at stream boundary")
+            stream.seek(5 - 188, os.SEEK_CUR)
+            stream.write(bytes([packet[5] | 0x80]))
+            stream.seek(188 - 6, os.SEEK_CUR)
+            streams.remove(pid)
+            if not streams:
+                return
+    raise ValueError("Missing MPEG-TS stream boundary")
+
+
 def validate(before: dict[str, Any], first: Path, probe: str) -> None:
     after = inspect_segment(first, probe)
     if before.keys() != after.keys():
@@ -66,6 +91,8 @@ class Splice:
     number: int
     before: dict[str, Any]
     probe: str
+    overlap_duration: float = 0
+    skipped: int = 0
     published: int = 0
     last_stamp: tuple[int, int] | None = None
 
@@ -109,10 +136,40 @@ class Splice:
     def playlist(self) -> Path:
         return Path(self.options.playlist_path)
 
-    def verify(self) -> None:
-        validate(self.before, self.playlist.parent / f"segment_{self.number:03d}.ts", self.probe)
-        if self.public.read_text() != self.prefix:
-            raise ValueError("Original advanced")
+    @property
+    def boundary(self) -> float:
+        return (self.options.start_time or 0) + self.overlap_duration
+
+    def verify(self, *, reserve: int = 1) -> bool:
+        """Catch up with a still-running encoder without rewriting its published segments."""
+        current = self.public.read_text()
+        if not current.startswith(self.prefix) or "#EXT-X-ENDLIST" in current:
+            raise ValueError("Original playlist changed or ended")
+        overlap = current[len(self.prefix) :]
+        extra = re.findall(r"^segment_(\d+)\.ts$", overlap, re.MULTILINE)
+        durations = re.findall(r"^#EXTINF:([\d.]+)", overlap, re.MULTILINE)
+        first = self.number + self.skipped
+        if list(map(int, extra)) != list(range(first, first + len(durations))):
+            raise ValueError("Original sequence changed")
+        first += len(extra)
+        staged = self.playlist.read_text()
+        numbers = re.findall(r"^segment_(\d+)\.ts$", staged, re.MULTILINE)
+        if self.number + len(numbers) < first + reserve:
+            return False
+        before = self.before
+        if extra:
+            before = inspect_segment(self.public.parent / f"segment_{first - 1:03d}.ts", self.probe)
+        candidate = self.playlist.parent / f"segment_{first:03d}.ts"
+        if extra:
+            mark_discontinuity(candidate, {int(track[0]["id"], 0) for track in before.values()})
+        validate(before, candidate, self.probe)
+        if self.public.read_text() != current:
+            return False
+        self.before = before
+        self.prefix = current
+        self.skipped += len(extra)
+        self.overlap_duration += sum(map(float, durations))
+        return True
 
     def publish(self) -> None:
         stat = self.playlist.stat()
@@ -121,11 +178,13 @@ class Splice:
             return
         content = self.playlist.read_text()
         entries = content[content.index("#EXTINF:") :]
+        if self.skipped:
+            entries = "#EXTINF:" + entries.split("#EXTINF:", self.skipped + 1)[-1]
         segments = re.findall(r"^segment_(\d+)\.ts$", entries, re.MULTILINE)
         if len(segments) <= self.published and "#EXT-X-ENDLIST" not in entries:
             return
         for offset in range(self.published, len(segments)):
-            number = self.number + offset
+            number = self.number + self.skipped + offset
             if int(segments[offset]) != number:
                 raise ValueError("HLS sequence gap")
             name = f"segment_{number:03d}.ts"
