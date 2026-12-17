@@ -352,9 +352,8 @@ class FFmpegTranscoder:
                     or os.name != "posix"
                 ):
                     continue
-                if buffer.ahead_seconds < max(20, 3 * lease.options.segment_duration):
-                    continue
-                choice = scheduler.plan(job)
+                short = buffer.ahead_seconds < max(20, 3 * lease.options.segment_duration)
+                choice = scheduler.plan(job, rescue_only=short)
                 if not choice:
                     continue
                 if choice.reason == "consolidate" and (
@@ -410,13 +409,28 @@ class FFmpegTranscoder:
                     and (
                         old.returncode is not None
                         or self.hw_accel.selected_device != "auto"
-                        or (splice.options.start_time if splice and splice.options.start_time else 0) - buffer.position
-                        < 4
+                        or not splice
+                        or not buffer.can_switch(splice.boundary)
                     )
                 )
             ):
                 raise ValueError("Obsolete replacement")
             if splice:
+                if not retry:
+                    # Only freeze after probing, staging, validation and acquiring the DB write lock.
+                    buffer.moving = True
+                    if not buffer.paused:
+                        old.send_signal(signal.SIGSTOP)
+                        buffer.paused = True
+                        await asyncio.sleep(0.05)
+                    if (
+                        old.returncode is not None
+                        or lease.stopping
+                        or not buffer.can_switch(splice.boundary)
+                        or splice.public.read_text() != splice.prefix
+                        or replacement.returncode not in (None, 0)
+                    ):
+                        raise ValueError("Unsafe handoff boundary")
                 splice.publish()
             try:
                 await session.commit()
@@ -432,11 +446,15 @@ class FFmpegTranscoder:
         self, lease: Lease, splice: Splice, replacement: asyncio.subprocess.Process
     ) -> None:
         async with asyncio.timeout(12):
-            while not await is_playlist_ready(splice.playlist):
-                if lease.stopping or replacement.returncode is not None:
+            reserve = 2 if lease.target and lease.target.reason == "overload" else 1
+            while True:
+                if lease.stopping:
+                    raise ValueError("Playback stopped")
+                if await is_playlist_ready(splice.playlist) and await asyncio.to_thread(splice.verify, reserve=reserve):
+                    break
+                if replacement.returncode is not None:
                     raise ValueError("Replacement ended early")
                 await asyncio.sleep(0.1)
-            await asyncio.to_thread(splice.verify)
         if replacement.returncode not in (None, 0):
             raise ValueError("Replacement failed")
 
@@ -454,22 +472,17 @@ class FFmpegTranscoder:
         if not buffer or lease.stopping:
             return False
         lease.target = choice
-        buffer.moving = True
         replacement = None
         splice = None
         committed = False
         original = lease.choice
         public = Path(lease.options.playlist_path)
         try:
-            if not retry and not buffer.paused:
-                old.send_signal(signal.SIGSTOP)
-                buffer.paused = True
-                await asyncio.sleep(0.05)
             options = lease.options
             if await asyncio.to_thread(public.exists):
                 splice = await asyncio.to_thread(Splice.prepare, options, self.ffmpeg_path)
                 options = splice.options
-                if not retry and (options.start_time or 0) - buffer.position < 16:
+                if not retry and choice.reason != "overload" and splice.boundary - buffer.position < 16:
                     raise ValueError("Insufficient published buffer")
             elif not retry:
                 raise ValueError("No public playlist")
@@ -486,6 +499,7 @@ class FFmpegTranscoder:
             self.scheduler.released(original)
             lease.choice = choice
             lease.speed = lease.slow_since = None
+            lease.samples.clear()
             lease.measured_at = 0
             lease.since = monotonic()
             lease.cooldown = lease.since + 90
@@ -508,14 +522,16 @@ class FFmpegTranscoder:
             return True
         except Exception:
             logger.exception("Aborting FFmpeg replacement for %s", job)
-            self.scheduler.record(job, choice, "rollback", original.id)
+            if self.scheduler.jobs.get(job) is lease:
+                self.scheduler.record(job, choice, "rollback", original.id)
             lease.cooldown = monotonic() + 90
             return False
         finally:
             lease.target = None
+            frozen = buffer.moving
             buffer.moving = False
             if not committed:
-                if not retry and buffer.paused and old.returncode is None:
+                if frozen and not retry and buffer.paused and old.returncode is None:
                     resume_before_stop(old)
                     buffer.paused = False
                     buffer.reconcile(old)
@@ -992,6 +1008,11 @@ class FFmpegTranscoder:
         for job_id, buffer in getattr(self, "_playback_buffers", {}).items():
             if buffer.session_id == session_id and buffer.generation == generation:
                 buffer.position = max(position, 0.0)
+                buffer.position_at = monotonic()
+                if hasattr(self, "scheduler"):
+                    self.scheduler.observe_buffer(
+                        job_id, buffer.position, buffer.ahead_seconds, buffer.paused or buffer.moving
+                    )
                 if process := self._active_jobs.get(job_id):
                     buffer.reconcile(process)
 
