@@ -9,15 +9,14 @@ vi.mock("@/api/client", () => ({
     reader: { discover: vi.fn() },
     media: { getThumbnailUrl: () => "/thumbnail" },
     items: { list: vi.fn(), artworkUrl: () => null },
-    watchlist: { list: vi.fn(), followed: vi.fn(), acknowledge: vi.fn() },
+    watchlist: { page: vi.fn(), acknowledge: vi.fn() },
 }));
 let wrapper: VueWrapper | undefined;
 beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(reader.discover).mockResolvedValue({ results: [], has_more: false, offline: false });
     vi.mocked(items.list).mockResolvedValue([]);
-    vi.mocked(watchlist.list).mockResolvedValue([]);
-    vi.mocked(watchlist.followed).mockResolvedValue({ titles: [], arrivals: 0, has_more: false });
+    vi.mocked(watchlist.page).mockResolvedValue({ available: [], unavailable: [], has_more: false });
 });
 afterEach(() => {
     wrapper?.unmount();
@@ -141,24 +140,32 @@ it("offers retry after a search error", async () => {
 });
 it("loads a personal list page without searching the catalogue", async () => {
     const { wrapper } = await open("/watchlist?page=2");
-    expect(watchlist.list).toHaveBeenCalledWith(48, 49, expect.any(AbortSignal));
+    expect(watchlist.page).toHaveBeenCalledWith(48, 48, "added", expect.any(AbortSignal));
     expect(items.list).not.toHaveBeenCalled();
     expect(wrapper.text()).toContain("watchlist.empty");
 });
 
 it("keeps pending titles clickable and acknowledges arrivals only when opened", async () => {
-    vi.mocked(watchlist.followed).mockResolvedValue({
-        titles: [
+    vi.mocked(watchlist.page).mockResolvedValue({
+        available: [{ added_at: "2026-04-04T06:00:00", release_date: "2001-04-28", card:
             { kind: "movie", tmdb_id: 42, title: "Now here", poster: null, year: 2001, item_id: 15, new_arrival: true,
               item: { id: 15, kind: "movie", title: "Local title", playable_file_id: 55, availability: "available",
                 watched: false, watched_episode_count: 0, state_revision: 0, position_seconds: 30, progress_percent: 5,
-                resume_active: true, hierarchy_complete: true, metadata_status: "ready" } },
-            { kind: "series", tmdb_id: 42, title: "Waiting", poster: null, year: 2020, item_id: null, new_arrival: false },
-        ],
-        arrivals: 1, has_more: false,
+                resume_active: true, hierarchy_complete: true, metadata_status: "ready" } }
+        }],
+        unavailable: [{ added_at: "2026-04-12T06:00:00", release_date: "2020-05-01", card:
+            { kind: "series", tmdb_id: 42, title: "Waiting", poster: null, year: 2020, item_id: null, new_arrival: false }
+        }],
+        has_more: false,
     });
     const { wrapper } = await open("/watchlist");
     expect(wrapper.text()).not.toContain("watchlist.empty");
+    const grids = wrapper.findAll("section .poster-grid");
+    expect(grids).toHaveLength(2);
+    expect(grids[0].text()).toContain("Local title");
+    expect(grids[0].text()).not.toContain("Waiting");
+    expect(grids[1].text()).toContain("Waiting");
+    expect(grids[1].text()).not.toContain("Local title");
     expect(wrapper.get('a[href^="/discovery/series/42"]').text()).toContain("Waiting");
     expect(wrapper.findAll(".item-card")).toHaveLength(1);
     expect(wrapper.get(".item-card h3").text()).toBe("Local title");
@@ -275,4 +282,14 @@ it("searches directly from the header and clears the results without adding hist
     expect(router.currentRoute.value.fullPath).toBe("/search");
     expect(wrapper.get("h1").text()).not.toContain("Keanu");
     expect(reader.discover).toHaveBeenCalledTimes(2);
+});
+
+it("applies release sorting to both watchlist grids and resets the page when reversing", async () => {
+    const { wrapper, router } = await open("/watchlist?page=2&sort=release");
+    expect(watchlist.page).toHaveBeenCalledWith(48, 48, "release", expect.any(AbortSignal));
+    await wrapper.get('button[aria-haspopup="menu"]').trigger("click");
+    await wrapper.get('[role="menuitemradio"][aria-checked="true"]').trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({sort:"release_asc"});
+    expect(watchlist.page).toHaveBeenLastCalledWith(0, 48, "release_asc", expect.any(AbortSignal));
 });

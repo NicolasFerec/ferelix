@@ -34,7 +34,13 @@ async def follow(session: AsyncSession, user_id: int, kind: RemoteKind, tmdb_id:
     await session.execute(
         insert(FollowedTitle)
         .values(
-            user_id=user_id, kind=kind, tmdb_id=tmdb_id, title=detail.title, year=detail.year, poster=detail.poster_url
+            user_id=user_id,
+            kind=kind,
+            tmdb_id=tmdb_id,
+            title=detail.title,
+            year=detail.year,
+            release_date=detail.release_date,
+            poster=detail.poster_url,
         )
         .on_conflict_do_nothing()
     )
@@ -71,32 +77,7 @@ async def followed_page(
         check = check.where(saved.seen.is_(False))
     if await session.scalar(check.limit(1)) is None:
         return FollowedPage(titles=[], arrivals=0, has_more=False)
-    # Resolve TMDB keys before doing visibility or file checks on a large library.
-    candidates = (
-        select(MediaItem.id.label("id"), saved.kind, saved.tmdb_id)
-        .select_from(MediaItem)
-        .join(
-            saved,
-            and_(
-                saved.kind == MediaItem.kind,
-                saved.user_id == user_id,
-                saved.tmdb_id == MediaItem.provider_ids["tmdb"].as_string(),
-            ),
-        )
-        .where(MediaItem.kind.in_(("movie", "series")))
-    )
-    if not limit:
-        candidates = candidates.where(saved.seen.is_(False))
-    keys = candidates.cte("followed_matches").prefix_with("MATERIALIZED", dialect="sqlite")
-    # Group duplicate editions before pagination. A series needs at least one visible episode.
-    matches = (
-        select(keys.c.kind, keys.c.tmdb_id, func.min(MediaItem.id).label("item_id"))
-        .select_from(keys)
-        .join(MediaItem, MediaItem.id == keys.c.id)
-        .where(visible_item_filter(), playable_title_filter())
-        .group_by(keys.c.kind, keys.c.tmdb_id)
-        .subquery()
-    )
+    matches = followed_matches(user_id, unseen_only=not limit)
     if not limit:
         count = await session.scalar(select(func.count()).select_from(matches))
         return FollowedPage(titles=[], arrivals=count or 0, has_more=bool(count))
@@ -130,4 +111,34 @@ async def followed_page(
             )
             for row, item_id, _ in rows[:limit]
         ],
+    )
+
+
+def followed_matches(user_id: int, *, unseen_only: bool = False):
+    saved = FollowedTitle
+    # Resolve TMDB keys before doing visibility or file checks on a large library.
+    candidates = (
+        select(MediaItem.id.label("id"), saved.kind, saved.tmdb_id)
+        .select_from(MediaItem)
+        .join(
+            saved,
+            and_(
+                saved.kind == MediaItem.kind,
+                saved.user_id == user_id,
+                saved.tmdb_id == MediaItem.provider_ids["tmdb"].as_string(),
+            ),
+        )
+        .where(MediaItem.kind.in_(("movie", "series")))
+    )
+    if unseen_only:
+        candidates = candidates.where(saved.seen.is_(False))
+    keys = candidates.cte("followed_matches").prefix_with("MATERIALIZED", dialect="sqlite")
+    # Group duplicate editions before pagination. A series needs at least one visible episode.
+    return (
+        select(keys.c.kind, keys.c.tmdb_id, func.min(MediaItem.id).label("item_id"))
+        .select_from(keys)
+        .join(MediaItem, MediaItem.id == keys.c.id)
+        .where(visible_item_filter(), playable_title_filter())
+        .group_by(keys.c.kind, keys.c.tmdb_id)
+        .subquery()
     )

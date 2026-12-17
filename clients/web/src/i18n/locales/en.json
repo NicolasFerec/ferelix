@@ -755,6 +755,8 @@
         "noResults": "No results for “{query}” on this page."
     },
     "watchlist": {
+        "available": "Available",
+        "unavailable": "Unavailable",
         "title": "Watchlist",
         "description": "Save movies and series even before they’re on the server. A badge on your Watchlist will let you know when they arrive.",
         "arrivals": "{count} newly available title | {count} newly available titles",

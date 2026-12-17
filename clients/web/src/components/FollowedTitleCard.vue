@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { watchlist, type FollowedCard } from "@/api/client";
 import { notifyWatchlistChange } from "@/composables/useWatchlistArrivals";
+import { useSharedSeriesStatuses } from "@/composables/useSeriesStatuses";
+import SeriesStatusBanner from "./SeriesStatusBanner.vue";
+import PosterMenu from "./PosterMenu.vue";
 import ItemCard from "./ItemCard.vue";
 import CardDetails from "./CardDetails.vue";
 import WatchlistButton from "./WatchlistButton.vue";
@@ -9,6 +13,12 @@ import WatchlistButton from "./WatchlistButton.vue";
 const props = defineProps<{ title: FollowedCard }>();
 const emit = defineEmits<{ changed: [] }>();
 const route = useRoute();
+const { statusFor, vObserveSeries } = useSharedSeriesStatuses();
+const destination = computed(() => ({
+  name: "remote-detail",
+  params: { kind: props.title.kind, id: props.title.tmdb_id },
+  query: { returnTo: route.fullPath },
+}));
 
 async function opened() {
   if (!props.title.new_arrival) return;
@@ -23,24 +33,27 @@ async function opened() {
 
 <template>
   <ItemCard v-if="title.item" :item="title.item" :return-to="route.fullPath" @opened="opened" @changed="emit('changed')">
-    <template #poster>
-      <WatchlistButton class="absolute left-2 top-2 z-10 opacity-0 transition-opacity group-hover/poster:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100"
-        :target="title" in-watchlist @updated="emit('changed')" />
+    <template v-if="title.kind === 'series'" #poster>
+      <div v-observe-series="title" class="pointer-events-none absolute inset-0 overflow-hidden rounded-sm">
+        <SeriesStatusBanner :status="statusFor(title)" />
+      </div>
     </template>
   </ItemCard>
   <article v-else class="@container relative min-w-0">
-    <RouterLink class="group block rounded-sm"
-      :to="{name: 'remote-detail', params: {kind: title.kind, id: title.tmdb_id}, query: {returnTo: route.fullPath}}">
-      <div class="relative aspect-2/3 overflow-hidden rounded-sm bg-surface">
+    <div v-observe-series="title" class="group/poster relative">
+      <RouterLink class="relative block aspect-2/3 overflow-hidden rounded-sm bg-surface"
+        :to="destination" :aria-label="title.title">
         <img v-if="title.poster" :src="title.poster" referrerpolicy="no-referrer" alt="" loading="lazy" class="size-full object-cover" />
         <span v-else class="grid size-full place-items-center p-4 text-center text-sm text-muted">{{ title.title }}</span>
-        <span class="absolute inset-x-0 bottom-0 bg-black/80 py-1.5 text-center text-xs font-semibold text-gray-100">
-          {{ $t('reader.unavailable') }}
-        </span>
+        <SeriesStatusBanner :status="statusFor(title)" />
+      </RouterLink>
+      <div class="absolute bottom-1 right-1">
+        <PosterMenu v-slot="{ dismiss }" :label="$t('common.actions')">
+          <WatchlistButton menu :target="title" in-watchlist @updated="dismiss(); emit('changed')" />
+        </PosterMenu>
       </div>
-      <h3 class="mt-3 truncate pr-12 text-sm font-semibold group-hover:underline" :title="title.title">{{ title.title }}</h3>
-      <CardDetails class="pr-12"><span>{{ $t('items.kind.'+title.kind) }}</span><span v-if="title.year">{{ title.year }}</span></CardDetails>
-    </RouterLink>
-    <WatchlistButton class="absolute bottom-0 right-0" :target="title" in-watchlist @updated="emit('changed')" />
+    </div>
+    <RouterLink :to="destination" class="mt-3 block truncate text-sm font-semibold hover:underline" :title="title.title">{{ title.title }}</RouterLink>
+    <CardDetails><span>{{ $t('items.kind.'+title.kind) }}</span><span v-if="title.year">{{ title.year }}</span></CardDetails>
   </article>
 </template>

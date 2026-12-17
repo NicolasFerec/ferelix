@@ -1,6 +1,6 @@
 """A user's explicitly saved media, independent from watch progress."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel
 from sqlalchemy import DateTime, ForeignKey, UniqueConstraint, func
@@ -31,6 +31,7 @@ class FollowedTitle(Base):
     tmdb_id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str]
     year: Mapped[int | None]
+    release_date: Mapped[date | None]
     poster: Mapped[str | None]
     seen: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

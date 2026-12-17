@@ -776,6 +776,8 @@
         "noResults": "Aucun résultat pour « {query} » sur cette page."
     },
     "watchlist": {
+        "available": "Disponibles",
+        "unavailable": "Non disponibles",
         "title": "Watchlist",
         "description": "Ajoutez des films et des séries, même s’ils ne sont pas encore sur le serveur. Une pastille sur votre Watchlist vous avertira de leur arrivée.",
         "arrivals": "{count} nouveau titre disponible | {count} nouveaux titres disponibles",

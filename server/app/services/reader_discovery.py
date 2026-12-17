@@ -1,7 +1,7 @@
 """Public TMDB biographies and filmographies enriched with visible local titles."""
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, Literal
 
 from fastapi import HTTPException
@@ -377,6 +377,7 @@ type RemoteKind = Literal["movie", "series"]
 
 
 class RemoteDetail(BaseModel):
+    release_date: date | None = None
     series_status: SeriesStatus | None = None
     in_watchlist: bool = False
     kind: RemoteKind
@@ -414,6 +415,7 @@ async def remote_detail(kind: RemoteKind, tmdb_id: int, language: str) -> Remote
     date = fields.get("release_date")
     runtime = data.get("runtime") if kind == "movie" else None
     return RemoteDetail(
+        release_date=date,
         series_status=current_series_status(
             proposal.series_status, [day.isoformat() for day in proposal.episode_air_dates]
         ),

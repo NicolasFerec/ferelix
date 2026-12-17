@@ -1,8 +1,10 @@
+from datetime import date, datetime
 from unittest.mock import AsyncMock
 
 import pytest
 
 from app.models import Artwork, MediaFile, MediaItem, MediaItemFile, MediaView
+from app.models.watchlist import FollowedTitle, WatchlistEntry
 from app.services.metadata.providers import TMDB
 from app.services.metadata.types import ProviderUnavailable
 
@@ -490,3 +492,47 @@ async def test_series_status_batch(client, auth_headers, monkeypatch):
     result = await client.get(url, params={"ids": [1, 2, 2, 3]}, headers=auth_headers)
     assert result.json() == {"2": "airing"}
     assert get.await_count == 3
+
+
+async def test_watchlist_sort_before_paging(client, db_session, film, auth_headers, admin_auth_headers, test_user):
+    movie, file = film
+    movie.release_date = date(2027, 5, 1)
+    db_session.add(WatchlistEntry(user_id=test_user.id, media_file_id=file.id, created_at=datetime(2026, 1, 1)))
+    for key, title, month in [(42, "Available", 3), (43, "Bravo", 8), (44, "Alpha", 6), (45, "Unknown", None)]:
+        db_session.add(
+            FollowedTitle(
+                user_id=test_user.id,
+                kind="movie",
+                tmdb_id=key,
+                title=title,
+                created_at=datetime(2026, 1, key - 40),
+                release_date=date(2027, month, 1) if month else None,
+            )
+        )
+    await db_session.commit()
+    url = "/api/v1/users/me/watchlist-page"
+    assert (await client.get(url)).status_code == 401
+    assert (await client.get(url + "?sort=bad", headers=auth_headers)).status_code == 422
+    assert (await client.get(url, headers=admin_auth_headers)).json() == {
+        "available": [],
+        "unavailable": [],
+        "has_more": False,
+    }
+
+    async def page(**params):
+        response = await client.get(url, headers=auth_headers, params=params)
+        assert response.status_code == 200
+        return response.json()
+
+    first = await page(limit=1)
+    assert first["has_more"]
+    assert first["available"][0]["card"]["item"]["id"] == movie.id
+    assert first["unavailable"][0]["card"]["title"] == "Unknown"
+    second = await page(limit=1, skip=1)
+    assert second["available"][0]["card"]["id"] == file.id
+    assert second["unavailable"][0]["card"]["title"] == "Alpha"
+    by_date = await page(sort="release_asc")
+    assert [row["release_date"] for row in by_date["unavailable"]] == ["2027-06-01", "2027-08-01", None]
+    assert (await page(sort="release"))["unavailable"][-1]["release_date"] is None
+    assert (await page(sort="title_desc"))["unavailable"][0]["card"]["title"] == "Unknown"
+    assert (await page(sort="added_asc"))["available"][0]["card"]["id"] == file.id

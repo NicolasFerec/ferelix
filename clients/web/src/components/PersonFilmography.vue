@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import SeriesStatusBanner from "@/components/SeriesStatusBanner.vue";
-import { useFilmographyStatuses } from "@/composables/useFilmographyStatuses";
+import { useSeriesStatuses } from "@/composables/useSeriesStatuses";
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
@@ -13,7 +13,7 @@ const props = defineProps<{ person: PersonDetail }>();
 const emit = defineEmits<{ changed: [] }>();
 const { t, te } = useI18n();
 const route = useRoute();
-const { statusFor, vObserveSeries } = useFilmographyStatuses();
+const { statusFor, vObserveSeries } = useSeriesStatuses();
 const groups = ["cast", "crew"] as const;
 
 function roleLabel(group: string, roles: string[]) {
@@ -61,7 +61,7 @@ const sections = computed(() => {
   <HorizontalRow v-if="available.items.length" :display-name="$t('reader.available')" :count="available.items.length">
     <MediaList horizontal show-kind :items="available.items" @changed="emit('changed')">
       <template #poster="{ item }">
-        <div v-if="item.kind === 'series'" v-observe-series="available.works.get(item.id)" class="pointer-events-none absolute inset-0 overflow-hidden rounded-sm group-hover/poster:opacity-0 group-focus-within/poster:opacity-0" :class="{ 'mb-1.5': item.resume_active && item.progress_percent > 0 }">
+        <div v-if="item.kind === 'series'" v-observe-series="available.works.get(item.id)" class="pointer-events-none absolute inset-0 overflow-hidden rounded-sm">
           <SeriesStatusBanner :status="statusFor(available.works.get(item.id))" />
         </div>
       </template>
@@ -80,7 +80,7 @@ const sections = computed(() => {
           <img v-if="poster" :src="poster" referrerpolicy="no-referrer" loading="lazy" alt="" class="size-full object-cover" />
           <span v-else class="grid size-full place-items-center p-4 text-center text-sm text-muted">{{ work.title }}</span>
           <SeriesStatusBanner :status="statusFor(work)" />
-          <span v-if="work.item_id" :class="work.key.includes(':series:') ? 'top-0' : 'bottom-0'" class="absolute inset-x-0 bg-black/75 py-1 text-center text-xs font-semibold">{{ $t('reader.onServer') }}</span>
+          <span v-if="work.item_id" class="bottom-0 absolute inset-x-0 bg-black/75 py-1 text-center text-xs font-semibold">{{ $t('reader.onServer') }}</span>
         </div>
         <h3 class="mt-3 truncate text-sm font-semibold text-gray-100 underline-offset-4 group-hover/work:underline group-focus-visible/work:underline" :title="work.title">{{ work.title }}</h3>
         <CardDetails :score="work.tmdb_score">

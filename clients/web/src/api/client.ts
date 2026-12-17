@@ -340,7 +340,18 @@ export const auth = {
 export type FollowedCard = components["schemas"]["FollowedCard"];
 export type FollowTarget = Pick<FollowedCard, "kind" | "tmdb_id">;
 
+export type WatchlistSort = NonNullable<NonNullable<paths["/api/v1/users/me/watchlist-page"]["get"]["parameters"]["query"]>["sort"]>;
+export type SavedCard = components["schemas"]["SavedCard"];
+
 export const watchlist = {
+    async page(skip: number, limit: number, sort: WatchlistSort, signal: AbortSignal) {
+        const { data, error } = await client.GET("/api/v1/users/me/watchlist-page", {
+            params: { query: { skip, limit, sort } },
+            signal,
+        });
+        if (error || !data) throw new Error("Failed to load Watchlist");
+        return data;
+    },
     async followed(skip = 0, limit = 48, signal?: AbortSignal, options: { availableOnly?: boolean } = {}) {
         const { data, error } = await client.GET("/api/v1/users/me/followed", {
             params: { query: { skip, limit, available_only: options.availableOnly } },

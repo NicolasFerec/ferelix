@@ -15,6 +15,7 @@ it("shows only the confirmed list state and serializes repeat clicks", async () 
     const wrapper = mount(WatchlistButton, { props: { mediaId: 5, inWatchlist: false } });
     expect(wrapper.get("button").text()).toBe("");
     expect(wrapper.get("button").attributes("aria-label")).toBe("watchlist.add");
+    expect(wrapper.findAll("svg path").map((path) => path.attributes("d"))).toEqual(["M5 12h14", "M12 5v14"]);
     await wrapper.get("button").trigger("click");
     await wrapper.get("button").trigger("click");
     expect(watchlist.add).toHaveBeenCalledExactlyOnceWith(5);
@@ -24,6 +25,8 @@ it("shows only the confirmed list state and serializes repeat clicks", async () 
     await flushPromises();
     expect(wrapper.emitted("updated")).toEqual([[true]]);
     await wrapper.setProps({ inWatchlist: true });
+    expect(wrapper.get("button").attributes("title")).toBe("watchlist.remove");
+    expect(wrapper.findAll("svg path").map((path) => path.attributes("d"))).toEqual(["M5 12h14"]);
     vi.mocked(watchlist.remove).mockResolvedValue({ media_file_id: 5, in_watchlist: false });
     await wrapper.get("button").trigger("click");
     await flushPromises();

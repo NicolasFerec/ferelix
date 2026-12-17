@@ -1,9 +1,22 @@
-import { type ObjectDirective, onBeforeUnmount, reactive } from "vue";
-import { type PersonDetail, reader, type SeriesStatus } from "@/api/client";
+import { type InjectionKey, inject, type ObjectDirective, onBeforeUnmount, provide, reactive } from "vue";
+import { type FollowedCard, type PersonDetail, reader, type SeriesStatus } from "@/api/client";
 
-type Work = PersonDetail["works"][number];
+type Work = PersonDetail["works"][number] | FollowedCard;
+const statusKey: InjectionKey<ReturnType<typeof useSeriesStatuses>> = Symbol("seriesStatuses");
 
-export function useFilmographyStatuses() {
+export function provideSeriesStatuses() {
+    provide(statusKey, useSeriesStatuses());
+}
+
+export function useSharedSeriesStatuses() {
+    return inject(statusKey, useSeriesStatuses, true);
+}
+
+function knownStatus(work?: Work) {
+    return work && "series_status" in work ? work.series_status : undefined;
+}
+
+export function useSeriesStatuses() {
     const statuses = reactive(new Map<number, SeriesStatus>());
     const pending = new Set<number>();
     const requested = new Set<number>();
@@ -22,7 +35,7 @@ export function useFilmographyStatuses() {
                 for (const [id, status] of Object.entries(result)) statuses.set(Number(id), status);
             }
         } catch {
-            // Status is optional. Leave the filmography usable when discovery fails.
+            // Status is optional. Leave the posters usable when discovery fails.
         } finally {
             loading = false;
         }
@@ -47,13 +60,15 @@ export function useFilmographyStatuses() {
               );
 
     function remoteId(work?: Work) {
-        return work?.key.startsWith("tmdb:series:") ? Number(work.key.split(":")[2]) : undefined;
+        if (!work) return undefined;
+        if ("tmdb_id" in work) return work.kind === "series" ? work.tmdb_id : undefined;
+        return work.key.startsWith("tmdb:series:") ? Number(work.key.split(":")[2]) : undefined;
     }
 
     const vObserveSeries: ObjectDirective<HTMLElement, Work | undefined> = {
         mounted(el, { value }) {
             const id = remoteId(value);
-            if (!id || value?.series_status || requested.has(id)) return;
+            if (!id || knownStatus(value) || requested.has(id)) return;
             targets.set(el, id);
             observer?.observe(el);
         },
@@ -69,7 +84,7 @@ export function useFilmographyStatuses() {
     });
 
     function statusFor(work?: Work) {
-        return work?.series_status ?? statuses.get(remoteId(work) ?? 0);
+        return knownStatus(work) ?? statuses.get(remoteId(work) ?? 0);
     }
     return { statusFor, vObserveSeries };
 }

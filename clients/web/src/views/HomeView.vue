@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { provideSeriesStatuses } from "@/composables/useSeriesStatuses";
 import { newSeed, rowDestination } from "@/composables/useCatalogueFilters";
 import { useCatalogueRefresh } from "@/composables/useActivity";
 import { onMounted, onUnmounted, type Ref, ref } from "vue";
@@ -10,6 +11,7 @@ import MediaList from "@/components/MediaList.vue";
 import MediaRow from "../components/MediaRow.vue";
 import MenuBar from "../components/MenuBar.vue";
 
+provideSeriesStatuses();
 const { t } = useI18n();
 
 const recommendationSeed = newSeed();

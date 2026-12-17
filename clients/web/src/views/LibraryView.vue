@@ -190,9 +190,11 @@ watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCl
       <div v-if="activeTab !== 'recommended'" class="mb-5 flex flex-wrap items-center gap-3 text-sm text-muted">
         <LibraryFilters v-if="!collections && library" :key="library.id" v-model="filters" v-model:advanced="showFilters"
           :library-id="library.id" :kind="library.library_type === 'movie' ? 'movie' : 'series'" />
-        <CatalogueSort :options="sortOptions" :model-value="sort" @update:model-value="changeSort" @reshuffle="changeSort('random')" />
+        <div class="inline-flex items-center gap-2">
+          <CatalogueSort :options="sortOptions" :model-value="sort" @update:model-value="changeSort" @reshuffle="changeSort('random')" />
+          <span v-if="total != null" class="shrink-0 rounded-sm bg-white/10 px-2 py-1 text-xs font-medium tabular-nums text-gray-300" role="status">{{ $t(collections ? 'library.collectionCount' : 'library.titleCount', { count: total }, total) }}</span>
+        </div>
         <button v-if="!collections && hasFilters" type="button" class="text-primary-300 hover:text-white" @click="filters = {}">{{ $t('filters.reset') }}</button>
-        <span v-if="total != null" class="ml-auto" role="status">{{ $t(collections ? 'library.collectionCount' : 'library.titleCount', { count: total }, total) }}</span>
       </div>
       <section v-if="activeTab === 'library' && showFilters && library" class="surface-panel mb-6 space-y-4 p-4">
         <CatalogueFilters :key="library.id" v-model="filters" live :library-id="libraryId" :kind="library.library_type === 'movie' ? 'movie' : 'series'" />

@@ -70,7 +70,7 @@ async function continueSeries(router: Router) {
 </script>
 
 <template>
-  <article class="item-card relative min-w-0">
+  <article class="item-card group/card relative min-w-0">
     <div class="group/poster relative rounded-sm">
       <RouterLink :to="destination" @click="emit('opened')" :aria-label="detailLabel" class="relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
         <img v-if="poster" :src="poster" alt="" width="480" height="720" loading="lazy" decoding="async" class="size-full object-cover" @error="failed=true" />

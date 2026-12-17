@@ -16,7 +16,7 @@ function changed() {
 
 <template>
   <template v-if="isAdmin">
-    <button type="button" class="absolute right-2 top-2 grid size-8 place-items-center rounded-full bg-black/85 text-amber-300 shadow-md hover:bg-black focus-visible:ring-2"
+    <button type="button" class="absolute right-2 top-2 group-has-[.series-status]/card:top-10 grid size-8 place-items-center rounded-full bg-black/85 text-amber-300 shadow-md hover:bg-black focus-visible:ring-2"
       :aria-label="$t('metadata.associationProblem')" :title="$t('metadata.associationProblem')" aria-haspopup="dialog" @click="open = true">
       <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="currentColor">
         <path d="M10.3 3.8a2 2 0 0 1 3.4 0l9 15.2A2 2 0 0 1 21 22H3a2 2 0 0 1-1.7-3z"/>

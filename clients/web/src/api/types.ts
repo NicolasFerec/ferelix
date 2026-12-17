@@ -1859,6 +1859,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/watchlist-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Watchlist Page */
+        get: operations["get_watchlist_page_api_v1_users_me_watchlist_page_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/resume": {
         parameters: {
             query?: never;
@@ -4191,6 +4208,8 @@ export interface components {
         };
         /** RemoteDetail */
         RemoteDetail: {
+            /** Release Date */
+            release_date?: string | null;
             series_status?: components["schemas"]["SeriesStatus"] | null;
             /**
              * In Watchlist
@@ -4258,6 +4277,18 @@ export interface components {
             processed: number | null;
             /** Total */
             total: number | null;
+        };
+        /** SavedCard */
+        SavedCard: {
+            /**
+             * Added At
+             * Format: date-time
+             */
+            added_at: string;
+            /** Release Date */
+            release_date: string | null;
+            /** Card */
+            card: components["schemas"]["MediaCardSchema"] | components["schemas"]["FollowedCard"];
         };
         /** SearchPerson */
         SearchPerson: {
@@ -4977,6 +5008,15 @@ export interface components {
             watched: boolean;
             /** Expected Revision */
             expected_revision?: number | null;
+        };
+        /** WatchlistPage */
+        WatchlistPage: {
+            /** Available */
+            available: components["schemas"]["SavedCard"][];
+            /** Unavailable */
+            unavailable: components["schemas"]["SavedCard"][];
+            /** Has More */
+            has_more: boolean;
         };
         /** WatchlistState */
         WatchlistState: {
@@ -8133,6 +8173,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_watchlist_page_api_v1_users_me_watchlist_page_get: {
+        parameters: {
+            query?: {
+                sort?: "added" | "added_asc" | "release" | "release_asc" | "title" | "title_desc";
+                skip?: number;
+                limit?: number;
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistPage"];
                 };
             };
             /** @description Validation Error */

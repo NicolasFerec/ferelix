@@ -1,14 +1,19 @@
 <script setup lang="ts">
+import { provideSeriesStatuses } from "@/composables/useSeriesStatuses";
 import { useCatalogueRefresh } from "@/composables/useActivity";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
-import { type FollowedCard, type MediaCardInfo, watchlist } from "@/api/client";
+import { type FollowedCard, type MediaCardInfo, type ItemCard, type SavedCard, type WatchlistSort, watchlist } from "@/api/client";
+import CatalogueSort from "@/components/CatalogueSort.vue";
+import { sorts } from "@/composables/useCatalogueFilters";
+import { formatReleaseDate } from "@/services/mediaDisplay";
 import FollowedTitleCard from "@/components/FollowedTitleCard.vue";
 import SearchResults from "@/components/SearchResults.vue";
 import MediaList from "@/components/MediaList.vue";
 import MenuBar from "@/components/MenuBar.vue";
 
+provideSeriesStatuses();
 const route = useRoute();
 const router = useRouter();
 const { t, locale } = useI18n();
@@ -19,25 +24,50 @@ const heading = computed(() => {
   if (!isSearch.value) return t("watchlist.title");
   return query.value ? t("discovery.resultsFor", { query: query.value }) : t("discovery.title");
 });
-const followed = ref<FollowedCard[]>([]);
-const items = ref<MediaCardInfo[]>([]);
+const options = sorts.filter(option => ["added", "release", "title"].includes(option.forward));
+const sort = computed<WatchlistSort>(() => {
+  const value = route.query.sort;
+  return options.some(option => value === option.forward || value === option.reverse) ? value as WatchlistSort : "added";
+});
+function changeSort(value: string) {
+  void router.replace({ query: { sort: value } });
+}
+const available = ref<SavedCard[]>([]);
+const unavailable = ref<SavedCard[]>([]);
+const pendingTitles = computed(() => unavailable.value.flatMap(row =>
+  "tmdb_id" in row.card ? [{ row, title: row.card }] : []
+));
+type Playable = { row: SavedCard; item: MediaCardInfo | ItemCard; followed: FollowedCard | null };
+const playable = computed(() => available.value.flatMap<Playable>(row => {
+  const card = row.card;
+  if ("file_name" in card) return [{ row, item: card, followed: null }];
+  return card.item ? [{ row, item: card.item, followed: card }] : [];
+}));
+function caption(row: SavedCard) {
+  if (sort.value.startsWith("added")) {
+    return new Date(row.added_at + "Z").toLocaleDateString(locale.value, { dateStyle: "medium" });
+  }
+  if (sort.value.startsWith("release") && row.release_date) return formatReleaseDate(row.release_date, locale.value);
+  return "";
+}
 const fetching = ref(false);
 const requestBusy = ref(false);
 const error = ref("");
 const hasNext = ref(false);
 const revision = ref(0);
 function destination(targetPage: number) {
-  return { query: { page: String(targetPage) } };
+  return { query: { sort: sort.value, page: String(targetPage) } };
 }
 const live = ref(0);
 useCatalogueRefresh(() => { if (!isSearch.value && !error.value) live.value++; }, requestBusy);
-watch(() => [route.name, query.value, page.value, revision.value, live.value], async (next, previous, onCleanup) => {
-  const background = previous && next[4] !== previous[4] && next.slice(0,4).every((v,i)=>v===previous[i]);
+watch(() => [route.name, query.value, page.value, revision.value, sort.value, live.value], async (next, previous, onCleanup) => {
+  const background = previous && next[5] !== previous[5] && next.slice(0,5).every((v,i)=>v===previous[i]);
   const controller = new AbortController();
   onCleanup(() => controller.abort());
   error.value = "";
   if (isSearch.value) {
-    items.value = [];
+    available.value = [];
+    unavailable.value = [];
     requestBusy.value = false;
     fetching.value = false;
     hasNext.value = false;
@@ -48,14 +78,14 @@ watch(() => [route.name, query.value, page.value, revision.value, live.value], a
   fetching.value = !background;
   try {
     const skip = (page.value - 1) * 48;
-    const [cards, saved] = await Promise.all([watchlist.list(skip, 49, controller.signal), watchlist.followed(skip, 48, controller.signal)]);
+    const result = await watchlist.page(skip, 48, sort.value, controller.signal);
     controller.signal.throwIfAborted();
-    followed.value = saved?.titles ?? [];
-    hasNext.value = cards.length > 48 || !!saved?.has_more;
-    if (!isSearch.value && !cards.length && !followed.value.length && page.value > 1 && revision.value) {
+    available.value = result.available;
+    unavailable.value = result.unavailable;
+    hasNext.value = result.has_more;
+    if (!result.available.length && !result.unavailable.length && page.value > 1 && revision.value) {
       void router.replace(destination(page.value - 1));
     }
-    items.value = cards.slice(0, 48);
   } catch {
     if (!background && !controller.signal.aborted) error.value = t("watchlist.loadFailed");
   } finally {
@@ -69,20 +99,38 @@ watch(() => [route.name, query.value, page.value, revision.value, live.value], a
     <MenuBar />
     <main id="main-content" class="page-shell">
       <h1 class="page-heading wrap-anywhere" :class="isSearch ? 'mb-8' : 'mb-3'" aria-live="polite">{{ heading }}</h1>
-      <p v-if="!isSearch" class="mb-8 max-w-2xl text-sm leading-6 text-muted">{{ $t('watchlist.description') }}</p>
+      <div v-if="!isSearch" class="mb-8 flex flex-wrap items-center justify-between gap-4">
+        <p class="max-w-2xl text-sm leading-6 text-muted">{{ $t('watchlist.description') }}</p>
+        <CatalogueSort :options="options" :model-value="sort" @update:model-value="changeSort" />
+      </div>
       <SearchResults v-if="isSearch && query" :key="JSON.stringify([query, locale, page])" :query="query" :language="locale" :page="page" />
       <p v-if="fetching" role="status" class="empty-state">{{ $t('common.loading') }}</p>
       <div v-else-if="error" role="alert" class="empty-state"><p class="mb-5 text-red-200">{{ error }}</p><button type="button" class="button-secondary" @click="revision++">{{ $t('common.retry') }}</button></div>
       <div v-else-if="isSearch && !query" class="empty-state"><p>{{ $t('discovery.fullPlaceholder') }}</p></div>
       <template v-else-if="!isSearch">
-        <div v-if="followed.length" class="mb-9 grid poster-grid">
-          <FollowedTitleCard v-for="title in followed" :key="title.kind + title.tmdb_id" :title="title" @changed="revision++" />
-        </div>
-        <p v-if="items.length && !followed.length" role="status" class="mb-5 text-sm text-muted">{{ $t('library.pageInfo', {page, count:items.length}) }}</p>
-        <div v-if="items.length" class="grid poster-grid">
-          <MediaList :items="items" @changed="revision++" />
-        </div>
-        <div v-else-if="!followed.length" role="status" class="empty-state">
+        <section v-if="playable.length" aria-labelledby="watchlist-available" class="mb-9">
+          <h2 id="watchlist-available" class="mb-4 text-xl font-semibold tracking-tight">{{ $t('watchlist.available') }}</h2>
+          <div class="grid poster-grid">
+            <MediaList :items="playable.map(entry => entry.item)" @changed="revision++">
+              <template #editorial="{ index }">
+                <FollowedTitleCard v-if="playable[index].followed" :title="playable[index].followed!" @changed="revision++" />
+              </template>
+              <template #caption="{ index }">
+                <p v-if="caption(playable[index].row)" class="mt-1 text-xs text-muted">{{ caption(playable[index].row) }}</p>
+              </template>
+            </MediaList>
+          </div>
+        </section>
+        <section v-if="unavailable.length" aria-labelledby="watchlist-unavailable">
+          <h2 id="watchlist-unavailable" class="mb-4 text-xl font-semibold tracking-tight">{{ $t('watchlist.unavailable') }}</h2>
+          <div class="grid poster-grid">
+            <div v-for="{ row, title } in pendingTitles" :key="title.kind + title.tmdb_id" class="min-w-0">
+              <FollowedTitleCard :title="title" @changed="revision++" />
+              <p v-if="caption(row)" class="mt-1 text-xs text-muted">{{ caption(row) }}</p>
+            </div>
+          </div>
+        </section>
+        <div v-if="!available.length && !unavailable.length" role="status" class="empty-state">
           <p>{{ $t('watchlist.empty') }}</p>
           <RouterLink v-if="!isSearch" to="/" class="button-secondary mt-5">{{ $t('watchlist.browse') }}</RouterLink>
         </div>

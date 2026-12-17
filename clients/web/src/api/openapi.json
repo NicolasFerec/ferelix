@@ -6758,6 +6758,102 @@
         }
       }
     },
+    "/api/v1/users/me/watchlist-page": {
+      "get": {
+        "tags": [
+          "reader"
+        ],
+        "summary": "Get Watchlist Page",
+        "operationId": "get_watchlist_page_api_v1_users_me_watchlist_page_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "added",
+                "added_asc",
+                "release",
+                "release_asc",
+                "title",
+                "title_desc"
+              ],
+              "type": "string",
+              "default": "added",
+              "title": "Sort"
+            }
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 48000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Skip"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 48,
+              "minimum": 1,
+              "default": 48,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchlistPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/items/resume": {
       "get": {
         "tags": [
@@ -14848,6 +14944,18 @@
       },
       "RemoteDetail": {
         "properties": {
+          "release_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Date"
+          },
           "series_status": {
             "anyOf": [
               {
@@ -15116,6 +15224,45 @@
           "total"
         ],
         "title": "RunningTask"
+      },
+      "SavedCard": {
+        "properties": {
+          "added_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Added At"
+          },
+          "release_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Date"
+          },
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MediaCardSchema"
+              },
+              {
+                "$ref": "#/components/schemas/FollowedCard"
+              }
+            ],
+            "title": "Card"
+          }
+        },
+        "type": "object",
+        "required": [
+          "added_at",
+          "release_date",
+          "card"
+        ],
+        "title": "SavedCard"
       },
       "SearchPerson": {
         "properties": {
@@ -17284,6 +17431,35 @@
           "watched"
         ],
         "title": "WatchStateUpdate"
+      },
+      "WatchlistPage": {
+        "properties": {
+          "available": {
+            "items": {
+              "$ref": "#/components/schemas/SavedCard"
+            },
+            "type": "array",
+            "title": "Available"
+          },
+          "unavailable": {
+            "items": {
+              "$ref": "#/components/schemas/SavedCard"
+            },
+            "type": "array",
+            "title": "Unavailable"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "available",
+          "unavailable",
+          "has_more"
+        ],
+        "title": "WatchlistPage"
       },
       "WatchlistState": {
         "properties": {

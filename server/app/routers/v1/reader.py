@@ -31,6 +31,7 @@ from app.services.reader_discovery import (
     series_statuses,
 )
 from app.services.viewing import utcnow
+from app.services.watchlist_page import WatchlistPage, WatchlistSort, watchlist_page
 
 router = APIRouter(prefix="/api/v1", tags=["reader"])
 Viewer = Annotated[User, Depends(get_current_active_user)]
@@ -148,3 +149,14 @@ async def remove_followed(kind: RemoteKind, tmdb_id: int, user: Viewer, session:
 @router.put("/users/me/followed/{kind}/{tmdb_id}/seen")
 async def seen_followed(kind: RemoteKind, tmdb_id: int, user: Viewer, session: Session) -> None:
     await acknowledge(session, user.id, kind, tmdb_id)
+
+
+@router.get("/users/me/watchlist-page")
+async def get_watchlist_page(
+    user: Viewer,
+    session: Session,
+    sort: WatchlistSort = "added",
+    skip: Annotated[int, Query(ge=0, le=48000000)] = 0,
+    limit: Annotated[int, Query(ge=1, le=48)] = 48,
+) -> WatchlistPage:
+    return await watchlist_page(session, user.id, sort, skip, limit)
