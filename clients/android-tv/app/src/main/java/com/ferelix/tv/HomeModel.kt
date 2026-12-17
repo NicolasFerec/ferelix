@@ -34,7 +34,12 @@ class HomeModel : ViewModel() {
                     for (row in rows) add(
                         ShelfData(
                             "row:${row.int("playlist_id")}",
-                            row.str("display_name"),
+                            if (row.str("name").startsWith("Recently Added")) {
+                                val library = row.str("library_name")
+                                if (library.isNotBlank() && library in row.str("display_name"))
+                                    api.context.getString(R.string.added_in, library)
+                                else api.context.getString(R.string.added)
+                            } else row.str("display_name"),
                             row.list("items"),
                         )
                     )

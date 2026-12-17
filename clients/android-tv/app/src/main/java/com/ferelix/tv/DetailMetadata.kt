@@ -132,8 +132,8 @@ fun CastRow(api: Api, cast: List<Actor>) {
 // Match CardDetails.vue. The row clips the leading dot on each wrapped line.
 private val detailGap = 16.dp
 
-private fun Modifier.detailSeparator() = drawBehind {
-    val distance = detailGap.toPx() / 2
+internal fun Modifier.detailSeparator(gap: Dp = detailGap) = drawBehind {
+    val distance = gap.toPx() / 2
     val x = if (layoutDirection == LayoutDirection.Ltr) -distance else size.width + distance
     drawCircle(Muted, 1.dp.toPx(), Offset(x, size.height / 2))
 }
@@ -185,29 +185,19 @@ fun DetailHeading(d: Obj, file: Obj?, isFile: Boolean, rate: (Int) -> Unit) {
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-            val minutes =
-                ((if (isFile) file?.num("duration") ?: 0.0 else d.num("duration_seconds")) / 60)
-                    .roundToInt()
             val runtime =
-                when {
-                    minutes >= 60 ->
-                        stringResource(R.string.hours_minutes, minutes / 60, minutes % 60)
-                    minutes > 0 -> stringResource(R.string.minutes, minutes)
-                    else -> ""
-                }
+                runtimeLabel(
+                    if (isFile) file?.num("duration") ?: 0.0 else d.num("duration_seconds")
+                )
             val date =
                 if (d.str("kind") == "episode" && d.str("release_date").isNotEmpty())
-                    runCatching {
-                            java.time.LocalDate.parse(d.str("release_date"))
-                                .format(
-                                    java.time.format.DateTimeFormatter.ofLocalizedDate(
-                                        java.time.format.FormatStyle.MEDIUM
-                                    )
-                                )
-                        }
-                        .getOrDefault(d.str("year"))
+                    releaseDate(
+                        d.str("release_date"),
+                        androidx.compose.ui.platform.LocalConfiguration.current.locales[0],
+                    )
                 else d.str("year")
-            for (value in listOf(date, runtime, d.list("genres").joinToString(", ") { it.str("name") })) {
+            for (value in
+                listOf(date, runtime, d.list("genres").joinToString(", ") { it.str("name") })) {
                 if (value.isNotBlank())
                     Text(
                         value,
@@ -235,7 +225,10 @@ fun DetailHeading(d: Obj, file: Obj?, isFile: Boolean, rate: (Int) -> Unit) {
                     fontWeight = FontWeight.SemiBold,
                 )
                 if (!isFile && d.str("kind") != "collection")
-                    Spacer(Modifier.size(2.dp).background(Muted, androidx.compose.foundation.shape.CircleShape))
+                    Spacer(
+                        Modifier.size(2.dp)
+                            .background(Muted, androidx.compose.foundation.shape.CircleShape)
+                    )
             }
             if (!isFile && d.str("kind") != "collection")
                 Stars(d.num("my_rating").roundToInt(), rate)

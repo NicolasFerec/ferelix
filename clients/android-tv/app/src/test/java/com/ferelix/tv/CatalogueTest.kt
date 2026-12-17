@@ -6,6 +6,13 @@ import org.junit.Test
 
 class CatalogueTest {
     @Test
+    fun cardReleaseDateMatchesWebLocale() {
+        assertEquals("6 déc. 2017", releaseDate("2017-12-06", java.util.Locale.FRANCE))
+        assertEquals("Dec 6, 2017", releaseDate("2017-12-06", java.util.Locale.US))
+        assertEquals("", releaseDate("", java.util.Locale.FRANCE))
+    }
+
+    @Test
     fun resumeShowsSeriesArtworkAndNameWhileKeepingEpisodeIdentity() {
         val episode =
             json(
@@ -29,7 +36,7 @@ class CatalogueTest {
                 "episode_number" to 1,
                 "poster_url" to "/still",
             )
-        assertEquals(PosterInfo("E1 · Pilot", "/still", true), episode.posterInfo())
+        assertEquals(PosterInfo("Pilot", "/still", true), episode.posterInfo())
         val movie = json("kind" to "movie", "title" to "Matrix", "poster_url" to "/film")
         assertEquals(PosterInfo("Matrix", "/film", false), movie.posterInfo())
     }

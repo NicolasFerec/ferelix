@@ -161,7 +161,13 @@ fun ContainerGrid(
                         if (index == 0 && tabs != null) mod = mod.focusProperties { up = tabs }
                         if ((initial || pageChanged) && card.int("id") == focusId)
                             mod = mod.initialFocus(page)
-                        Poster(api, card, mod) {
+                        Poster(
+                            api,
+                            card,
+                            mod,
+                            context =
+                                if (collection) PosterContext.Collection else PosterContext.Season,
+                        ) {
                             selected = it.int("id")
                             open(it)
                         }

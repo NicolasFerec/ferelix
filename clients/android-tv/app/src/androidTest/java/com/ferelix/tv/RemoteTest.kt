@@ -21,6 +21,49 @@ class RemoteTest {
     @get:Rule val rule = createComposeRule()
 
     @Test
+    fun posterMetadataMatchesWebForResumeSeasonAndMovie() {
+        val context =
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val locale = context.resources.configuration.locales[0]
+        val episode =
+            json(
+                "kind" to "episode",
+                "season_number" to 1,
+                "episode_number" to 1,
+                "duration_seconds" to 2639,
+                "tmdb_score" to 7.6,
+                "release_date" to "2017-12-06",
+            )
+        rule.setContent {
+            Column {
+                PosterDetails(episode, PosterContext.Catalogue)
+                PosterDetails(episode, PosterContext.Season)
+                PosterDetails(
+                    json(
+                        "kind" to "movie",
+                        "year" to 1999,
+                        "duration_seconds" to 8199,
+                        "tmdb_score" to 8.3,
+                    ),
+                    PosterContext.Catalogue,
+                )
+            }
+        }
+        rule.onNodeWithText("S1 · E1").assertIsDisplayed()
+        rule
+            .onNodeWithText(context.getString(R.string.card_episode_number, "1"))
+            .assertIsDisplayed()
+        rule.onAllNodesWithText(context.getString(R.string.minutes, 43)).assertCountEquals(2)
+        rule.onAllNodesWithText(releaseDate("2017-12-06", locale)).assertCountEquals(2)
+        rule.onNodeWithText("1999").assertIsDisplayed()
+        rule.onNodeWithText("2h16").assertIsDisplayed()
+        rule.onAllNodesWithContentDescription("TMDB").assertCountEquals(2)
+        for (score in listOf(0.76, 0.83)) rule
+            .onNodeWithText(java.text.NumberFormat.getPercentInstance(locale).format(score))
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun openAndClosePreferencesFromAvatar() {
         val context =
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext

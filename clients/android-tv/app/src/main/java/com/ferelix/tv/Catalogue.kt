@@ -34,8 +34,7 @@ internal fun Obj.posterInfo(): PosterInfo {
     val series = if (episode) obj("series_preview") else null
     if (series != null && series.title.isNotBlank())
         return PosterInfo(series.title, series.poster, false)
-    val prefix = int("episode_number")?.let { "E$it · " }.orEmpty()
-    return PosterInfo(prefix + title, poster, episode)
+    return PosterInfo(title, poster, episode)
 }
 
 @Composable
@@ -63,6 +62,7 @@ fun Poster(
     item: Obj,
     modifier: Modifier = Modifier,
     info: PosterInfo = item.posterInfo(),
+    context: PosterContext = PosterContext.Catalogue,
     open: (Obj) -> Unit,
 ) {
     var focus by remember { mutableStateOf(false) }
@@ -100,13 +100,15 @@ fun Poster(
         }
         Text(
             info.title,
-            Modifier.padding(4.dp),
-            fontSize = 13.sp,
-            lineHeight = 16.sp,
+            Modifier.padding(top = 12.dp),
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             color = if (focus) Highlight else Color.White,
         )
+        PosterDetails(item, context)
     }
 }
 
@@ -129,7 +131,7 @@ fun Shelf(
     ) {
         items(items, key = { it.identity }) { card ->
             val info = card.posterInfo()
-            var mod = Modifier.width(if (info.landscape) 207.dp else 125.dp)
+            var mod = Modifier.width(if (info.landscape) 207.dp else 175.dp)
             if (
                 restore &&
                     (selected == card.identity ||
@@ -172,7 +174,7 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     state = state,
-                    contentPadding = PaddingValues(bottom = 32.dp),
+                    contentPadding = PaddingValues(top = 22.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(shelves, key = { it.key }) { row ->
