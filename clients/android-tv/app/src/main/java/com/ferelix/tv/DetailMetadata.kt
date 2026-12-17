@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.focus.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.*
@@ -128,6 +129,16 @@ fun CastRow(api: Api, cast: List<Actor>) {
     }
 }
 
+// Match CardDetails.vue. The row clips the leading dot on each wrapped line.
+private val detailGap = 16.dp
+
+private fun Modifier.detailSeparator() = drawBehind {
+    val distance = detailGap.toPx() / 2
+    val x = if (layoutDirection == LayoutDirection.Ltr) -distance else size.width + distance
+    drawCircle(Muted, 1.dp.toPx(), Offset(x, size.height / 2))
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DetailHeading(d: Obj, file: Obj?, isFile: Boolean, rate: (Int) -> Unit) {
     val directors = remember(d) { d.directors() }
@@ -158,9 +169,11 @@ fun DetailHeading(d: Obj, file: Obj?, isFile: Boolean, rate: (Int) -> Unit) {
             )
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        FlowRow(
+            modifier = Modifier.clipToBounds(),
+            horizontalArrangement = Arrangement.spacedBy(detailGap),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             val age = d.str("age_rating")
             if (age.isNotBlank())
@@ -194,15 +207,17 @@ fun DetailHeading(d: Obj, file: Obj?, isFile: Boolean, rate: (Int) -> Unit) {
                         }
                         .getOrDefault(d.str("year"))
                 else d.str("year")
-            Text(
-                listOf(date, runtime, d.list("genres").joinToString(", ") { it.str("name") })
-                    .filter { it.isNotBlank() }
-                    .joinToString("   ·   "),
-                color = Muted,
-                fontSize = 14.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            for (value in listOf(date, runtime, d.list("genres").joinToString(", ") { it.str("name") })) {
+                if (value.isNotBlank())
+                    Text(
+                        value,
+                        Modifier.detailSeparator(),
+                        color = Muted,
+                        fontSize = 14.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+            }
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -219,7 +234,8 @@ fun DetailHeading(d: Obj, file: Obj?, isFile: Boolean, rate: (Int) -> Unit) {
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-                if (!isFile && d.str("kind") != "collection") Text(" · ", color = Muted)
+                if (!isFile && d.str("kind") != "collection")
+                    Spacer(Modifier.size(2.dp).background(Muted, androidx.compose.foundation.shape.CircleShape))
             }
             if (!isFile && d.str("kind") != "collection")
                 Stars(d.num("my_rating").roundToInt(), rate)
