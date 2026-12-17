@@ -364,7 +364,7 @@ async def test_probe_rejects_stale_results_and_waits_for_duration(scan_database,
         with patch.object(scanner, "extract_video_metadata", return_value={"duration": 120}):
             await probe_queue.process_probes(scan_database)
         job = await engine._claim(scan_database)
-        assert job.duration == 120
+        assert job is not None and job.duration == 120
 
 
 async def test_secondary_images_resume_without_episode_compression(scan_database, monkeypatch):
