@@ -192,3 +192,19 @@ it.each([[7200, "2h00"], [7500, "2h05"], [8820, "2h27"], [2700, "45m"]])(
         view.unmount();
     },
 );
+
+it("shows the local series status once and clears it when the association changes", async () => {
+    const item = { ...cardState, id: 24, title: "HAPPY!", kind: "series", watched: true };
+    const view = mount(ItemCard, {
+        props: { item: { ...item, series_status: "canceled" } as never },
+        slots: { poster: '<span class="fallback">Remote status</span>' },
+        global,
+    });
+    expect(view.get(".series-status").text()).toBe("items.seriesStatus.canceled");
+    expect(view.find(".fallback").exists()).toBe(false);
+    expect(view.find('[aria-label="mediaDetail.watched"]').exists()).toBe(true);
+    await view.setProps({ item: { ...item, series_status: null } as never });
+    expect(view.find(".series-status").exists()).toBe(false);
+    expect(view.find(".fallback").exists()).toBe(true);
+    view.unmount();
+});

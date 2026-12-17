@@ -2981,6 +2981,7 @@ export interface components {
          * @description Bounded projection used by catalogue, search and viewing rows.
          */
         ItemCardSchema: {
+            series_status?: components["schemas"]["SeriesStatus"] | null;
             /** Sort Value */
             sort_value?: number | string | null;
             /** Tmdb Score */
@@ -3064,6 +3065,7 @@ export interface components {
         };
         /** ItemDetailSchema */
         ItemDetailSchema: {
+            series_status?: components["schemas"]["SeriesStatus"] | null;
             /** Sort Value */
             sort_value?: number | string | null;
             /** Tmdb Score */
@@ -3146,7 +3148,6 @@ export interface components {
             metadata_status: string;
             /** Followed Tmdb Id */
             followed_tmdb_id?: number | null;
-            series_status?: components["schemas"]["SeriesStatus"] | null;
             /** My Rating */
             my_rating?: number | null;
             /**
@@ -3303,11 +3304,6 @@ export interface components {
              */
             metadata_profile: string;
             /**
-             * Compact Stills
-             * @default false
-             */
-            compact_stills: boolean;
-            /**
              * Metadata Refresh Days
              * @default 0
              * @enum {integer}
@@ -3351,11 +3347,6 @@ export interface components {
              */
             metadata_profile: string;
             /**
-             * Compact Stills
-             * @default false
-             */
-            compact_stills: boolean;
-            /**
              * Metadata Refresh Days
              * @default 0
              * @enum {integer}
@@ -3391,8 +3382,6 @@ export interface components {
             metadata_locale?: string | null;
             /** Metadata Profile */
             metadata_profile?: string | null;
-            /** Compact Stills */
-            compact_stills?: boolean | null;
             /** Metadata Refresh Days */
             metadata_refresh_days?: (-1 | 0 | 1 | 7 | 30 | 90) | null;
             /** Metadata Export Nfo */

@@ -288,6 +288,7 @@
         }
     },
     "libraries": {
+        "actionsLabel": "Library actions",
         "title": "Libraries",
         "add": "Add Library",
         "edit": "Edit Library",
@@ -932,8 +933,6 @@
         "profile": "Metadata profile",
         "standard": "Standard",
         "anime": "Anime",
-        "compactStills": "Save bandwidth",
-        "compactHelp": "Download episode images at 300 px. They will look softer on large screens.",
         "refreshSchedule": "Metadata refresh",
         "adaptive": "Automatic (recommended)",
         "intervalDays": "Every day | Every {count} days",

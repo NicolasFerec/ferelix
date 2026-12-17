@@ -16,7 +16,7 @@ vi.mock("@/api/client", () => ({
     activity: { connect: vi.fn() },
     items: { list: vi.fn(), alphabet: vi.fn(), genres: vi.fn(), filterValues: vi.fn() },
     recommendationRows: { addLibraryRow: vi.fn() },
-    libraries: { getAllLibraries: vi.fn(), getLibraries: vi.fn(), getLibraryRows: vi.fn(), getLibraryItems: vi.fn() },
+    libraries: { scanLibrary: vi.fn(), getAllLibraries: vi.fn(), getLibraries: vi.fn(), getLibraryRows: vi.fn(), getLibraryItems: vi.fn() },
 }));
 let wrapper: VueWrapper | undefined;
 beforeEach(() => {
@@ -50,6 +50,7 @@ async function openLibrary(path: string) {
             plugins: [router],
             stubs: {
                 MenuBar: true,
+                LibraryForm: true,
                 MediaRow: true,
                 ItemCard: { props: ["item"], template: "<span @click=\"$emit('opened')\">{{ item.title }}</span>" },
             },
@@ -90,9 +91,38 @@ it("does not fetch catalogue cards while showing recommendations", async () => {
     expect(libraries.getLibraryRows).toHaveBeenCalledOnce();
     expect(items.list).not.toHaveBeenCalled();
 });
+it("lets admins edit and scan the current library from its heading", async () => {
+    isAdmin.value = true;
+    await openLibrary("/library/1?tab=library");
+    const trigger = wrapper!.get("main header button");
+    async function choose(label: string) {
+        await trigger.trigger("click");
+        const menu = document.getElementById(trigger.attributes("aria-controls"))!;
+        const action = Array.from(menu.querySelectorAll("button")).find(button => button.textContent === label);
+        expect(action).toBeDefined();
+        action!.click();
+        await flushPromises();
+        expect(trigger.attributes("aria-expanded")).toBe("false");
+    }
+    await choose("libraries.actions.scan");
+    expect(libraries.scanLibrary).toHaveBeenCalledExactlyOnceWith(1);
+    await choose("libraries.edit");
+    const form = wrapper!.getComponent({ name: "LibraryForm" });
+    expect(form.props("library")).toMatchObject({ id: 1, name: "Films" });
+    form.vm.$emit("saved", { id: 1, name: "Cinéma", enabled: true, library_type: "movie" });
+    await flushPromises();
+    expect(wrapper!.get("main header h1").text()).toBe("Cinéma");
+    expect(wrapper!.find("library-form-stub").exists()).toBe(false);
+});
+
 it("keeps all library views visible and marks only the current tab", async () => {
     const router = await openLibrary("/library/1");
     const header = wrapper!.get("main header");
+    expect(header.classes()).toContain("items-baseline");
+    expect(header.find("button").exists()).toBe(false);
+    expect(header.get("h1").text()).toBe("Films");
+    expect(header.get("h1").classes()).not.toContain("md:sr-only");
+    expect(header.get("nav").classes()).not.toContain("border-b");
     const tabs = header.findAll("nav a");
     expect(tabs.map((tab) => tab.text())).toEqual(["library.recommended", "library.title", "library.collections"]);
     const selected = () => header.findAll('[aria-current="page"]').map((tab) => tab.text());
@@ -239,7 +269,7 @@ it("virtualizes full rows and keeps selection while scrolling into another block
     const scroll = largeLibrary();
     await openLibrary("/library/1?tab=library");
     expect(items.list).toHaveBeenCalledExactlyOnceWith(
-        { library_id: 1, kind: "movie", sort: "title", skip: 0, limit: 40 },
+        { library_id: 1, available_titles: true, kind: "movie", sort: "title", skip: 0, limit: 40 },
         expect.any(AbortSignal),
     );
     expect(wrapper!.find('a[href*="page=2"]').exists()).toBe(false);
@@ -349,10 +379,10 @@ it("combines a preset with local values and applies them to cards and letters", 
         expect.objectContaining({ ...filters, skip: 0 }),
         expect.any(AbortSignal),
     );
-    expect(items.alphabet).toHaveBeenLastCalledWith(1, "movie", expect.any(AbortSignal), filters);
+    expect(items.alphabet).toHaveBeenLastCalledWith(1, "movie", expect.any(AbortSignal), { available_titles: true, ...filters });
     await filterButton("filters.reset");
     expect(router.currentRoute.value.query).toEqual({ tab: "library" });
-    expect(items.alphabet).toHaveBeenLastCalledWith(1, "movie", expect.any(AbortSignal), {});
+    expect(items.alphabet).toHaveBeenLastCalledWith(1, "movie", expect.any(AbortSignal), { available_titles: true });
 });
 
 it("loads more directors on scroll and returns to the main menu with Escape", async () => {
@@ -441,7 +471,7 @@ it("combines advanced rules, compares fields and removes rules from both cards a
         };
         expect(JSON.parse(String(router.currentRoute.value.query.rules))).toEqual(advanced);
         expect(items.list).toHaveBeenLastCalledWith(expect.objectContaining({ advanced }), expect.any(AbortSignal));
-        expect(items.alphabet).toHaveBeenLastCalledWith(1, "movie", expect.any(AbortSignal), { advanced });
+        expect(items.alphabet).toHaveBeenLastCalledWith(1, "movie", expect.any(AbortSignal), { available_titles: true, advanced });
         await control("remove").trigger("click");
         await vi.advanceTimersByTimeAsync(300);
         expect(JSON.parse(String(router.currentRoute.value.query.rules)).rules).toEqual(advanced.rules.slice(1));
@@ -613,7 +643,7 @@ it("opens a recommendation with its own order and full filters without changing 
     const link = wrapper!.getComponent(MediaRow).props("titleTo")!;
     await router.push(router.resolve(link).fullPath);
     await flushPromises();
-    expect(items.alphabet).toHaveBeenLastCalledWith(1, "movie", expect.any(AbortSignal), catalogue);
+    expect(items.alphabet).toHaveBeenLastCalledWith(1, "movie", expect.any(AbortSignal), { available_titles: true, ...catalogue });
     expect(items.list).toHaveBeenLastCalledWith(
         expect.objectContaining({ ...catalogue, sort: "title_desc", limit: 40 }),
         expect.any(AbortSignal),
@@ -624,9 +654,19 @@ it("opens a recommendation with its own order and full filters without changing 
     expect(router.currentRoute.value.query.tab).toBe("recommended");
 });
 
+it.each([["movie", "movie"], ["tv_show", "series"]])("limits the %s grid and its index to local titles", async (library_type, kind) => {
+    vi.mocked(libraries.getLibraries).mockResolvedValue([{ id: 1, name: "Local", library_type }] as never);
+    await openLibrary("/library/1?tab=library");
+    expect(items.alphabet).toHaveBeenCalledWith(1, kind, expect.any(AbortSignal), { available_titles: true });
+    expect(items.list).toHaveBeenCalledWith(
+        expect.objectContaining({ library_id: 1, kind, available_titles: true }),
+        expect.any(AbortSignal),
+    );
+});
+
 it("applies legacy row scope to counts and titles and clears it on reset", async () => {
     const router = await openLibrary("/library/1?tab=library&row=4&sort=row");
-    expect(items.alphabet).toHaveBeenCalledWith(1, "movie", expect.any(AbortSignal), { row_id: 4 });
+    expect(items.alphabet).toHaveBeenCalledWith(1, "movie", expect.any(AbortSignal), { available_titles: true, row_id: 4 });
     expect(items.list).toHaveBeenLastCalledWith(
         expect.objectContaining({ row_id: 4, sort: "row" }),
         expect.any(AbortSignal),

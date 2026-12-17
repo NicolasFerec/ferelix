@@ -115,7 +115,9 @@ def legacy_titles(row: RecommendationRow, library: Library):
 
 def browse_spec(row: RecommendationRow) -> CatalogueRow | None:
     if "catalogue" in row.filter_criteria:
-        return CatalogueRow.model_validate(row.filter_criteria)
+        spec = CatalogueRow.model_validate(row.filter_criteria)
+        spec.catalogue.available_titles = True
+        return spec
     if row.is_special:
         # Existing Recently Added rows predate the title catalogue.
         return CatalogueRow(

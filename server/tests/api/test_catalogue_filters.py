@@ -5,6 +5,21 @@ from app.models import Library, MediaFile, MediaItem, MediaItemFile, Recommendat
 from app.models.metadata import ItemRating
 
 
+async def attach_movie_files(session, library):
+    movies = [
+        item
+        for item in session.new
+        if isinstance(item, MediaItem) and item.kind == "movie" and item.metadata_library_id == library.id
+    ]
+    await session.flush()
+    for movie in movies:
+        name = f"{movie.id}.mkv"
+        file = MediaFile(file_path=f"{library.path}/{name}", file_name=name, file_size=10, file_extension="mkv")
+        session.add(file)
+        await session.flush()
+        session.add(MediaItemFile(item_id=movie.id, media_file_id=file.id))
+
+
 async def test_dynamic_row_shares_filters_with_alphabet_and_library(
     client, db_session, auth_headers, admin_auth_headers, test_library, test_user
 ):
@@ -28,6 +43,7 @@ async def test_dynamic_row_shares_filters_with_alphabet_and_library(
                 provider_data={"tmdb_score": {"tmdb": "1", "value": score}},
             )
         )
+    await attach_movie_files(db_session, test_library)
     await db_session.commit()
     filters = {"genres": ["Action", "Comédie"], "year_from": 2000, "year_to": 2010, "watched": False, "min_score": 75}
     params = {"library_id": library, "kind": "movie"}
@@ -112,6 +128,7 @@ async def test_local_filter_choices_and_matches(client, db_session, test_library
                 credits=[{"name": name, "group": "cast"}, {"name": "Anna", "group": "director"}],
             )
         )
+    await attach_movie_files(db_session, test_library)
     await db_session.commit()
     params = {"library_id": test_library.id, "kind": "movie"}
 
@@ -197,7 +214,7 @@ async def test_advanced_catalogue_group(client, db_session, test_library, test_u
             genres=[{"name": "Action"}, {"name": "Drama"}],
         )
         db_session.add(item)
-        await db_session.flush()
+        await attach_movie_files(db_session, test_library)
         if year == 2020:
             db_session.add(ItemRating(user_id=test_user.id, item_id=item.id, stars=4, updated_at=datetime.now()))
     await db_session.commit()
@@ -266,6 +283,7 @@ async def test_random_catalogue_pagination_and_row_expansion(client, db_session,
             filter_criteria={"catalogue": {}, "sort": "random", "limit": 5},
         )
     )
+    await attach_movie_files(db_session, test_library)
     await db_session.commit()
 
     async def page(seed, skip=0, limit=32):
@@ -301,3 +319,51 @@ async def test_random_catalogue_pagination_and_row_expansion(client, db_session,
         assert other["shuffle_seed"] != row["shuffle_seed"]
         assert other["items"] != row["items"]
         assert [card["id"] for card in row["items"]] == await page(row["shuffle_seed"], limit=5)
+
+
+async def test_collection_placeholders_stay_out_of_library_and_rows(client, db_session, test_library, auth_headers):
+    library = test_library.id
+    saga = MediaItem(kind="collection", title="Saga", metadata_library_id=library)
+    db_session.add(saga)
+    await db_session.flush()
+
+    def movie(title, year):
+        return MediaItem(
+            kind="movie",
+            title=title,
+            collection_id=saga.id,
+            metadata_library_id=library,
+            release_date=date(year, 1, 1),
+            metadata_status="ready",
+            genres=[{"name": title}],
+        )
+
+    db_session.add(movie("Local", 2022))
+    await attach_movie_files(db_session, test_library)
+    db_session.add_all([movie("Absent", 2009), movie("Upcoming", 2999)])
+    db_session.add(
+        RecommendationRow(
+            library_id=library,
+            name="Films",
+            visible_on_homepage=True,
+            visible_on_recommend=True,
+            filter_criteria={"catalogue": {}, "sort": "title", "limit": 1},
+        )
+    )
+    await db_session.commit()
+
+    async def get(path, **params):
+        response = await client.get("/api/v1/" + path, params=params, headers=auth_headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    scope = {"library_id": library, "kind": "movie"}
+    assert await get("items/genres", **scope) == ["Local"]
+    assert await get("items/filter-values", **scope, field="year") == ["2022"]
+    assert await get("items/alphabet", **scope, available_titles=True) == {"L": 1}
+    cards = await get("items", **scope, available_titles=True, sort="title", limit=1)
+    assert [card["title"] for card in cards] == ["Local"]
+    for path in ("homepage/rows", f"libraries/{library}/rows"):
+        assert [card["title"] for card in (await get(path))[0]["items"]] == ["Local"]
+    members = await get("items", collection_id=saga.id)
+    assert [card["availability"] for card in members] == ["missing", "available", "upcoming"]

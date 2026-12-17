@@ -121,7 +121,6 @@ async def create_library(
         enabled=library_data.enabled,
         metadata_locale=library_data.metadata_locale,
         metadata_profile=library_data.metadata_profile,
-        compact_stills=library_data.compact_stills,
         metadata_refresh_days=library_data.metadata_refresh_days,
         metadata_export_nfo=library_data.metadata_export_nfo,
     )
@@ -225,8 +224,6 @@ async def update_library(
     if update_data.enabled is not None:
         library_path.enabled = update_data.enabled
 
-    if update_data.compact_stills is not None:
-        library_path.compact_stills = update_data.compact_stills
     if update_data.metadata_refresh_days is not None:
         library_path.metadata_refresh_days = update_data.metadata_refresh_days
 

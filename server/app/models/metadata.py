@@ -149,9 +149,13 @@ class Artwork(Base):
     source: Mapped[str] = mapped_column(String)
 
 
+type SeriesStatus = Literal["returning", "airing", "planned", "production", "ended", "canceled", "pilot"]
+
+
 class ItemCardSchema(BaseModel):
     """Bounded projection used by catalogue, search and viewing rows."""
 
+    series_status: SeriesStatus | None = None
     sort_value: int | float | datetime | date | None = None
     tmdb_score: float | None = Field(default=None, gt=0, le=10)
     id: int
@@ -191,12 +195,8 @@ class TrailerSchema(BaseModel):
     embed_url: str | None = Field(default=None, description="Optional web player URL, never a direct media stream.")
 
 
-type SeriesStatus = Literal["returning", "airing", "planned", "production", "ended", "canceled", "pilot"]
-
-
 class ItemDetailSchema(ItemCardSchema):
     followed_tmdb_id: int | None = None
-    series_status: SeriesStatus | None = None
     my_rating: float | None = None
     association_detached: bool = False
     collections: list[CollectionRef] = Field(default_factory=list)

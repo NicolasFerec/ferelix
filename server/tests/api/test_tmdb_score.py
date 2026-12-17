@@ -99,10 +99,15 @@ async def test_series_status_follows_association(client, db_session, test_librar
     await db_session.commit()
     response = await client.get(f"/api/v1/items/{item.id}", headers=auth_headers)
     assert response.json()["series_status"] == status
+    params = {"library_id": test_library.id, "kind": "series"}
+    cards = await client.get("/api/v1/items", params=params, headers=auth_headers)
+    assert cards.json()[0]["series_status"] == status
     item.provider_ids = {"tmdb": "43"}
     await db_session.commit()
     response = await client.get(f"/api/v1/items/{item.id}", headers=auth_headers)
     assert response.json()["series_status"] is None
+    cards = await client.get("/api/v1/items", params=params, headers=auth_headers)
+    assert cards.json()[0]["series_status"] is None
 
 
 @pytest.mark.parametrize(

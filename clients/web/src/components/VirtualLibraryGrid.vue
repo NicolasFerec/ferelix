@@ -19,6 +19,8 @@ const props = defineProps<{
   restore?: { index: number; delta: number };
 }>();
 const emit = defineEmits<{ total: [count: number]; remember: [index: number, delta: number] }>();
+// Keep editorial placeholders in collection and season details only.
+const browseFilters = computed(() => props.kind === "collection" ? props.filters : { ...props.filters, available_titles: true });
 const grid = ref<HTMLElement>();
 const counts = shallowRef<Record<string, number>>({});
 const total = computed(() => Object.values(counts.value).reduce((sum, n) => sum + n, 0));
@@ -159,7 +161,7 @@ const switching = computed(() => displayedKey.value !== props.queryKey);
 const placeholder = useDelayedLoading(switching, () => visible.value.cards.length > 0);
 function fetchBlock(block: number, size: number, signal: AbortSignal) {
   return api.list({
-    library_id: props.libraryId, kind: props.kind, sort: props.sort, ...(props.seed == null ? {} : { seed: props.seed }), ...props.filters,
+    library_id: props.libraryId, kind: props.kind, sort: props.sort, ...(props.seed == null ? {} : { seed: props.seed }), ...browseFilters.value,
     skip: block * size, limit: size,
   }, signal);
 }
@@ -179,7 +181,7 @@ watch([revision, () => props.queryKey], async ([, key], _, cleanup) => {
     const size = blockSize.value;
     const prefetch = switching.value && !props.restore && !Object.keys(props.filters).length;
     const [result, prefetched] = await Promise.all([
-      api.alphabet(props.libraryId, props.kind, controller.signal, props.filters),
+      api.alphabet(props.libraryId, props.kind, controller.signal, browseFilters.value),
       prefetch ? fetchBlock(0, size, controller.signal) : undefined,
     ]);
     controller.signal.throwIfAborted();

@@ -202,7 +202,13 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
         return []
     rows = list(
         await session.execute(
-            select(MediaItem, MediaItem.provider_data["year"].as_integer(), tmdb_score())
+            select(
+                MediaItem,
+                MediaItem.provider_data["year"].as_integer().label("discovered_year"),
+                tmdb_score(),
+                MediaItem.provider_data["series_status"].label("status"),
+                MediaItem.provider_ids["tmdb"].as_string().label("tmdb"),
+            )
             .where(MediaItem.id.in_(item_ids), visible_item_filter())
             .options(
                 load_only(
@@ -223,8 +229,6 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
         )
     )
     items = [row[0] for row in rows]
-    scores = {row[0].id: row.tmdb_score for row in rows}
-    discovered_years = {row[0].id: row[1] for row in rows}
     if not items:
         return []
     states = {
@@ -306,7 +310,8 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
             )
     cards: dict[int, ItemCardSchema] = {}
     today = datetime.now(UTC).date()
-    for item in items:
+    for row in rows:
+        item = row[0]
         file = files.get(item.id)
         state = states.get(item.id)
         availability: Availability = "missing"
@@ -348,12 +353,13 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
             elif duration and duration > 0:
                 progress = 100 * position / duration
         cards[item.id] = ItemCardSchema(
-            tmdb_score=scores[item.id],
+            tmdb_score=row.tmdb_score,
+            series_status=stored_series_status(row.status, row.tmdb) if item.kind == "series" else None,
             id=item.id,
             kind=cast("ItemKind", item.kind),
             title=item.title,
             original_title=item.original_title,
-            year=item.release_date.year if item.release_date else discovered_years.get(item.id),
+            year=item.release_date.year if item.release_date else row.discovered_year,
             release_date=item.release_date,
             parent_id=item.parent_id,
             series_id=item.series_id,
@@ -450,18 +456,12 @@ async def get_item_detail(session: AsyncSession, user_id: int, item_id: int) -> 
     ]
     trailers.extend(item_trailers(item))
     rating = await session.get(ItemRating, (user_id, item.id))
-    series_status = (
-        stored_series_status((item.provider_data or {}).get("series_status"), item.provider_ids.get("tmdb"))
-        if item.kind == "series"
-        else None
-    )
     tmdb = str(item.provider_ids.get("tmdb") or "")
     followed = None
     if item.kind in ("movie", "series") and tmdb.isdecimal() and len(tmdb) <= 18:
         followed = await session.get(FollowedTitle, (user_id, item.kind, int(tmdb)))
     return ItemDetailSchema(
         followed_tmdb_id=followed.tmdb_id if followed else None,
-        series_status=series_status,
         my_rating=rating.stars if rating else None,
         association_detached=bool((item.provider_data or {}).get("detached")),
         collections=await memberships(session, item, visible=visible_item_filter()),

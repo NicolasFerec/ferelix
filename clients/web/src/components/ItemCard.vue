@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SeriesStatusBanner from "./SeriesStatusBanner.vue";
 import CardDetails from "./CardDetails.vue";
 import WatchedBadge from "@/components/WatchedBadge.vue";
 import PosterOverlay from "./PosterOverlay.vue";
@@ -74,12 +75,15 @@ async function continueSeries(router: Router) {
     <div class="group/poster relative rounded-sm">
       <RouterLink :to="destination" @click="emit('opened')" :aria-label="detailLabel" class="relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
         <img v-if="poster" :src="poster" alt="" width="480" height="720" loading="lazy" decoding="async" class="size-full object-cover" @error="failed=true" />
-        <span v-if="item.availability !== 'available'" class="absolute top-2 left-2 max-w-[calc(100%-3.5rem)] group-hover/select:left-8 group-focus-within/select:left-8 [@media(hover:none)]:left-8 rounded-sm bg-black/75 px-2 py-1 text-xs text-gray-200">{{ $t(`items.availability.${item.availability}`) }}</span>
+        <span v-if="item.availability !== 'available'" class="absolute top-2 group-has-[.series-status]/poster:top-10 left-2 max-w-[calc(100%-3.5rem)] group-hover/select:left-8 group-focus-within/select:left-8 [@media(hover:none)]:left-8 rounded-sm bg-black/75 px-2 py-1 text-xs text-gray-200">{{ $t(`items.availability.${item.availability}`) }}</span>
         <WatchedBadge v-if="item.watched" :class="needsAssociation ? 'right-12' : 'right-2'" />
         <AnalysisBadge :item-id="item.id" :file-id="item.playable_file_id" />
         <div v-if="progress>0 && item.resume_active" role="progressbar" :aria-label="$t('mediaDetail.progress')" :aria-valuenow="Math.round(progress)" :aria-valuemin="0" :aria-valuemax="100" class="absolute inset-x-0 bottom-0 h-1.5 bg-black/30"><div class="h-full min-w-0.5 bg-white/45" :style="{width:`${progress}%`}"></div></div>
       </RouterLink>
-      <slot name="poster" />
+      <div v-if="item.kind === 'series' && item.series_status" class="pointer-events-none absolute inset-0 overflow-hidden rounded-sm">
+        <SeriesStatusBanner :status="item.series_status" />
+      </div>
+      <slot v-else name="poster" />
       <PosterOverlay @click="emit('opened')" v-if="playback || container" :to="playback" :label="actionLabel" :pending="pending" @continue="continueSeries($router)" />
       <div class="absolute bottom-1 left-1 right-1"><WatchStateMenu :hide-watch-actions="hideWatchActions" :item-id="item.id" :poster="poster" :duration-seconds="item.duration_seconds" :kind="item.kind" :watched="item.watched" :state-revision="item.state_revision" @changed="emit('changed')" /></div>
     </div>

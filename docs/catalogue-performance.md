@@ -5,7 +5,7 @@
 - Le premier import identifie toujours les médias. La fréquence choisie dans chaque bibliothèque concerne les actualisations planifiées ultérieures. Le mode automatique distingue les séries en diffusion, les séries terminées, les films récents et les autres titres. Une fréquence fixe de 1, 7, 30 ou 90 jours remplace cette stratégie. Le mode sur demande conserve les actions manuelles et les reprises des tâches déjà lancées.
 - Quatre traitements réseau peuvent avancer ensemble dans un seul processus API. Une actualisation manuelle passe en tête des tâches disponibles, consulte directement TMDB et renouvelle le cache JSON. Les épisodes et saisons partagent le créneau de leur série. Les écritures de fusion sont sérialisées. Les téléchargements différés d’illustrations conservent leur file séparée.
 - Une saison numérotée bénéficie d’un cache de 30 jours lorsqu’une saison ultérieure a commencé depuis plus de 30 jours. Une modification du résumé de saison publié par TMDB, notamment du nombre d’épisodes, invalide ce cache. Une correction de traduction isolée peut donc attendre la prochaine expiration ou une actualisation manuelle.
-- Le mode économique des séries demande les illustrations d’épisodes en 300 px à TMDB. Elles sont ensuite adaptées au cadre WebP de 480 × 270. L’agrandissement peut rendre les détails moins nets. Les captures FFmpeg, les fichiers locaux et les affiches des fiches gardent leur qualité. Le réglage prend effet au prochain enrichissement.
+- Ferelix demande à TMDB des images d’épisodes de 780 px de large et les enregistre en WebP de 480 × 270 pour les vignettes de la fiche série.
 
 ## Stockage
 
