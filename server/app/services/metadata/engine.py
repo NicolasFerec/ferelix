@@ -17,6 +17,8 @@ from app.models.library import Library
 from app.models.media_file import MediaFile
 from app.models.metadata import Artwork, EpisodeArtworkJob, MediaItem, MediaItemFile, MetadataJob
 from app.services import activity
+from app.services.catalogue import available_file_filter
+from app.services.scan_workers import indexing, recent_items
 
 from .enrichment import _fetch
 from .files import artwork_path, export_managed_nfo, metadata_directory, store_artwork
@@ -119,14 +121,18 @@ async def load_portrait(source: str, session_factory: Any) -> tuple[Path, str]:
 
 
 async def _prepare_artwork(
-    proposal: MetadataProposal, path: Path | None, http: CachedHTTP | None = None
+    proposal: MetadataProposal, path: Path | None, http: CachedHTTP | None = None, *, defer_secondary: bool = False
 ) -> dict[str, tuple[str, str, str]]:
     path = proposal.artwork_base or path
     results: dict[str, tuple[str, str, str]] = {}
 
     async def prepare(role: str, source: str) -> None:
         episode = proposal.kind == "episode" and role == "backdrop"
-        if episode and source.startswith(("https://", "http://")):
+        secondary = (proposal.kind == "season" and role == "poster") or (
+            proposal.kind in ("series", "movie") and role == "backdrop"
+        )
+        if (episode or (secondary and defer_secondary)) and source.startswith(("https://", "http://")):
+            proposal.deferred_role = role
             proposal.deferred_still = source
             return
         try:
@@ -145,7 +151,7 @@ async def _prepare_artwork(
     for child in children:
         if proposal.kind == "collection" and child.artwork_base is None:
             continue
-        await _prepare_artwork(child, path, http)
+        await _prepare_artwork(child, path, http, defer_secondary=defer_secondary)
         proposal.artwork_errors.extend(child.artwork_errors)
         if child.artwork_retry_at:
             proposal.artwork_retry_at = max(proposal.artwork_retry_at or child.artwork_retry_at, child.artwork_retry_at)
@@ -167,23 +173,54 @@ class ClaimedMetadata:
     duration: float | None = None
 
 
+async def _next_job(session, pending, expired) -> MetadataJob | None:
+    # Compare just the two queue heads. OR + ORDER BY sorts the entire backlog on SQLite.
+    order = (MetadataJob.manual.desc(), MetadataJob.next_attempt_at, MetadataJob.id)
+    head = select(MetadataJob.id).order_by(*order).limit(1).correlate(None)
+    # A movie's duration may disambiguate otherwise identical matches.
+    waiting = (
+        select(MediaItemFile.item_id)
+        .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
+        .where(
+            MediaItemFile.item_id == MetadataJob.item_id,
+            MediaFile.pending_probe.is_not(None),
+            available_file_filter(),
+        )
+        .correlate(MetadataJob)
+        .exists()
+    )
+    head = head.where(or_(MetadataJob.manual, MetadataJob.mode == "export", ~waiting))
+    priority = recent_items()
+    if indexing:
+        head = head.where(MetadataJob.manual | MetadataJob.item_id.in_(priority))
+    if _active:
+        # A movie can also merge its entire collection. Reserve the shared root.
+        busy = select(MediaItem.id).where(
+            or_(MediaItem.id.in_(_active), MediaItem.series_id.in_(_active), MediaItem.collection_id.in_(_active))
+        )
+        head = head.where(MetadataJob.item_id.not_in(busy))
+    candidates = [head.where(condition).scalar_subquery() for condition in (pending, expired)]
+    if priority:
+        candidates.extend(
+            head.where(condition, MetadataJob.item_id.in_(priority)).scalar_subquery()
+            for condition in (pending, expired)
+        )
+        order = (
+            MetadataJob.manual.desc(),
+            MetadataJob.item_id.in_(priority).desc(),
+            MetadataJob.next_attempt_at,
+            MetadataJob.id,
+        )
+    return await session.scalar(select(MetadataJob).where(MetadataJob.id.in_(candidates)).order_by(*order).limit(1))
+
+
 async def _claim(session_factory: Any) -> ClaimedMetadata | None:
     async with session_factory() as session:
         now = utcnow()
         pending = (MetadataJob.status == "pending") & (MetadataJob.next_attempt_at <= now)
         expired = (MetadataJob.status == "running") & (MetadataJob.lease_until < now)
         eligible = or_(pending, expired)
-        # Compare just the two queue heads. OR + ORDER BY sorts the entire backlog on SQLite.
-        order = (MetadataJob.manual.desc(), MetadataJob.next_attempt_at, MetadataJob.id)
-        head = select(MetadataJob.id).order_by(*order).limit(1).correlate(None)
-        if _active:
-            # A movie can also merge its entire collection. Reserve the shared root.
-            busy = select(MediaItem.id).where(
-                or_(MediaItem.id.in_(_active), MediaItem.series_id.in_(_active), MediaItem.collection_id.in_(_active))
-            )
-            head = head.where(MetadataJob.item_id.not_in(busy))
-        candidates = [head.where(condition).scalar_subquery() for condition in (pending, expired)]
-        job = await session.scalar(select(MetadataJob).where(MetadataJob.id.in_(candidates)).order_by(*order).limit(1))
+        job = await _next_job(session, pending, expired)
         # Sample once per queue, not per worker or connected dashboard.
         if job is None and not _active:
             for key in ("metadata", "export"):
@@ -310,7 +347,12 @@ async def _process_claim(claimed: ClaimedMetadata, session_factory: Any, http: C
             }
         try:
             async with asyncio.timeout(60):
-                assets = await _prepare_artwork(proposal, claimed.path, client)
+                assets = await _prepare_artwork(
+                    proposal,
+                    claimed.path,
+                    client,
+                    defer_secondary=not claimed.manual and bool(indexing or activity.queues["probe"].remaining),
+                )
         except TimeoutError:
             proposal.artwork_errors.append("Artwork download deadline reached; remaining images will retry")
             assets = proposal.prepared_artwork
@@ -610,6 +652,7 @@ def _same_image_job(job: EpisodeArtworkJob):
         EpisodeArtworkJob.generation == job.generation,
         EpisodeArtworkJob.revision == job.revision,
         EpisodeArtworkJob.source == job.source,
+        EpisodeArtworkJob.role == job.role,
         EpisodeArtworkJob.mode == job.mode,
     )
 
@@ -648,7 +691,7 @@ async def _episode_image(job: EpisodeArtworkJob, session_factory: Any) -> None:
         return
     pause = None
     try:
-        asset = await _one_artwork(job.source, None, CachedHTTP(session_factory), episode=True)
+        asset = await _one_artwork(job.source, None, CachedHTTP(session_factory), episode=job.episode)
     except ProviderPaused as exc:
         asset, pause = None, exc
     except (ProviderUnavailable, ValueError, OSError, SyntaxError, Image.DecompressionBombError) as exc:
@@ -670,11 +713,11 @@ async def _episode_image(job: EpisodeArtworkJob, session_factory: Any) -> None:
             or item.revision != job.revision
             or item.generation != job.generation
             or item.locked
-            or "backdrop" in item.locked_fields
+            or job.role in item.locked_fields
         ):
             await session.delete(owned)
         elif asset:
-            await _save_artwork(session, item, {"backdrop": asset}, job.mode)
+            await _save_artwork(session, item, {job.role: asset}, job.mode)
             if await session.scalar(select(Library.metadata_export_nfo).where(Library.id == item.metadata_library_id)):
                 # Commit the image and the remaining NFO work together.
                 owned.mode, owned.attempts, owned.next_attempt_at = "export", 0, utcnow()
@@ -693,12 +736,17 @@ async def _episode_image(job: EpisodeArtworkJob, session_factory: Any) -> None:
 async def process_episode_images(session_factory: Any = async_session_maker) -> int:
     """Independent, bounded single-consumer queue. Unfinished downloads stay durable."""
     async with session_factory() as session:
+        queue = select(EpisodeArtworkJob).where(EpisodeArtworkJob.next_attempt_at <= utcnow())
+        # Keep manual work and the open show responsive during a long import.
+        if indexing or activity.queues["probe"].remaining:
+            priority = recent_items()
+            selected = select(MediaItem.id).where(MediaItem.id.in_(priority) | MediaItem.series_id.in_(priority))
+            queue = queue.where(EpisodeArtworkJob.manual | EpisodeArtworkJob.item_id.in_(selected))
         jobs = list(
             await session.scalars(
-                select(EpisodeArtworkJob)
-                .where(EpisodeArtworkJob.next_attempt_at <= utcnow())
-                .order_by(EpisodeArtworkJob.manual.desc(), EpisodeArtworkJob.next_attempt_at, EpisodeArtworkJob.item_id)
-                .limit(3)
+                queue.order_by(
+                    EpisodeArtworkJob.manual.desc(), EpisodeArtworkJob.next_attempt_at, EpisodeArtworkJob.item_id
+                ).limit(3)
             )
         )
 

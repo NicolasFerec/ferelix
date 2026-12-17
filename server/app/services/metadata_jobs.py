@@ -14,6 +14,7 @@ from app.services.item_discovery import discover_items
 from app.services.media_names import EPISODES
 from app.services.metadata import enqueue_metadata, process_metadata_jobs
 from app.services.metadata.engine import _NETWORK_WORKERS, process_episode_images
+from app.services.probe_queue import process_probes
 from app.services.scan_workers import video_budget
 from app.services.thumbnails import fill_thumbnails
 
@@ -134,6 +135,7 @@ def start_consumers() -> list[asyncio.Task[None]]:
         for operation, idle in [
             (check_playback, 5),
             (discover_items, 5),
+            (process_probes, 1),
             *[(process_metadata_jobs, 1)] * _NETWORK_WORKERS,
             (process_episode_images, 2),
             (fill_thumbnails, 10),

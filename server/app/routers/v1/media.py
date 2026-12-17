@@ -45,6 +45,7 @@ from app.services.library_paths import library_file_filter
 from app.services.media_access import require_owned_playback_session
 from app.services.playback_preferences import resolve_playback_tracks
 from app.services.playback_session import ClientContext, PlaybackSessionService
+from app.services.probe_queue import ensure_probed
 from app.services.stream_builder import StreamBuilder, select_video_track
 from app.services.thumbnails import thumbnail_for_file
 from app.services.viewing import apply_file_progress_patch, set_file_watch_state
@@ -77,6 +78,7 @@ async def get_playback_info(
     Raises:
         404: Media file not found
     """
+    await ensure_probed(session, media_id)
     # Get media file with all track information
     result = await session.execute(
         select(MediaFile)
@@ -334,6 +336,7 @@ async def get_media_file(
     Raises:
         HTTPException: If media file not found or is deleted
     """
+    await ensure_probed(session, media_id)
     result = await session.execute(
         select(MediaFile, watchlist_membership(user.id))
         .options(

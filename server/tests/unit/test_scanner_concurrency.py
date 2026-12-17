@@ -8,12 +8,14 @@ from unittest.mock import patch
 
 import pytest
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.models import Base, Library, MediaFile, Settings
+from app.models import Artwork, AudioTrack, Base, Library, MediaFile, MediaItem, MediaItemFile, Settings
 from app.models.library import LibraryFolder
-from app.services import library_watch, scanner
+from app.services import activity, library_watch, probe_queue, scan_workers, scanner
+from app.services.metadata import engine
+from app.services.metadata.types import MetadataProposal
 
 
 @pytest.fixture
@@ -281,3 +283,107 @@ async def test_global_switch_restarts_only_opted_in_libraries(scan_database, tmp
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_bulk_index_survives_restart_and_playback_jumps_queue(scan_database, tmp_path, monkeypatch):
+    folder = tmp_path / "Shows"
+    show = folder / "Example (2020)"
+    show.mkdir(parents=True)
+    for season in range(1, 3):
+        for number in range(1, 51):
+            (show / f"Example S{season:02d}E{number:02d}.mkv").touch()
+    anime = folder / "Absolute"
+    anime.mkdir()
+    (anime / "[Group] Absolute - 012 [1080p].mkv").touch()
+    monkeypatch.setitem(activity.queues, "probe", activity.QueueProgress())
+    monkeypatch.setattr(scan_workers.video_budget, "configured", 1)
+    async with scan_database() as session:
+        library = Library(name="TV", path=str(folder), library_type="tv_show")
+        session.add(library)
+        await session.commit()
+        with patch.object(scanner, "extract_video_metadata") as probe:
+            assert (await scanner.scan_library_path(session, library))["new"] == 101
+            probe.assert_not_called()
+    async with scan_database() as session:
+        assert dict((await session.execute(select(MediaItem.kind, func.count()).group_by(MediaItem.kind))).all()) == {
+            "series": 2,
+            "season": 2,
+            "episode": 101,
+        }
+        absolute = await session.scalar(
+            select(MediaItem).where(MediaItem.kind == "episode", MediaItem.season_number.is_(None))
+        )
+        assert absolute.episode_number == 12 and absolute.order_confirmed
+        ids = list(await session.scalars(select(MediaFile.id).order_by(MediaFile.id)))
+        target = ids[-1]
+        assert await session.scalar(select(func.count()).select_from(MediaItemFile)) == 101
+        marker = object()
+        scan_workers.indexing.add(marker)
+        try:
+            assert await probe_queue.process_probes(scan_database) == 0
+            assert await engine._claim(scan_database) is None
+            with patch.object(
+                scanner, "extract_video_metadata", return_value={"duration": 99, "audio_tracks": [{"codec": "aac"}]}
+            ) as probe:
+                await probe_queue.ensure_probed(session, target)
+                await probe_queue.ensure_probed(session, target)
+                probe.assert_called_once()
+        finally:
+            scan_workers.indexing.remove(marker)
+        assert (await session.get(MediaFile, target)).duration == 99
+        assert await session.scalar(select(AudioTrack.codec).where(AudioTrack.media_file_id == target)) == "aac"
+        wanted = await session.scalar(select(MediaItemFile.item_id).where(MediaItemFile.media_file_id == ids[-2]))
+        scan_workers.prioritize_item(wanted)
+    with patch.object(scanner, "extract_video_metadata", return_value={"duration": 88}):
+        assert await probe_queue.process_probes(scan_database) == 1
+    async with scan_database() as session:
+        assert (await session.get(MediaFile, ids[-2])).duration == 88
+        assert (await session.get(MediaFile, ids[0])).pending_probe
+    task = next(t for t in activity.snapshot(True).tasks if t.id == "probe")
+    assert (task.processed, task.total) == (1, 100)
+
+
+async def test_probe_rejects_stale_results_and_waits_for_duration(scan_database, tmp_path, monkeypatch):
+    monkeypatch.setitem(activity.queues, "probe", activity.QueueProgress())
+    path = tmp_path / "Movie (2000).mkv"
+    path.touch()
+    async with scan_database() as session:
+        session.add(Library(name="Films", path=str(tmp_path)))
+        await session.commit()
+        file = MediaFile(
+            file_path=str(path), file_name=path.name, file_extension=".mkv", file_size=0, pending_probe="old"
+        )
+        await scanner.index_new_files(session, [file])
+        assert await engine._claim(scan_database) is None
+        file.pending_probe = "replacement"
+        await session.commit()
+        with patch.object(scanner, "extract_video_metadata", return_value={"duration": 10}):
+            await probe_queue._analyze(scan_database, file.id, "old", path)
+        await session.refresh(file)
+        assert file.pending_probe == "replacement" and file.duration is None
+        with patch.object(scanner, "extract_video_metadata", return_value={"duration": 120}):
+            await probe_queue.process_probes(scan_database)
+        job = await engine._claim(scan_database)
+        assert job is not None and job.duration == 120
+
+
+async def test_secondary_images_resume_without_episode_compression(scan_database, monkeypatch):
+    async def download(source, path, http, *, episode):
+        await asyncio.sleep(0)
+        assert not episode
+        return ("poster.jpg", "hash", source)
+
+    monkeypatch.setattr(engine, "_one_artwork", download)
+    proposal = MetadataProposal(
+        "season", fields={"title": "Second"}, artwork={"poster": "https://image.tmdb.org/poster.jpg"}
+    )
+    assert not await engine._prepare_artwork(proposal, None, defer_secondary=True)
+    async with scan_database() as session:
+        season = MediaItem(kind="season", title="Test")
+        session.add(season)
+        await session.flush()
+        await engine._save_proposal(session, season, proposal, season.generation, season.revision)
+        await session.commit()
+    assert await engine.process_episode_images(scan_database) == 1
+    async with scan_database() as session:
+        assert await session.scalar(select(Artwork.role)) == "poster"

@@ -636,10 +636,11 @@
     "activity": {
         "title": "Activité du serveur",
         "analysing": "Analyse en cours",
-        "scan": "Analyse de {library}",
+        "scan": "Indexation de {library}",
+        "probe": "Analyse technique",
         "empty": "Aucune activité",
         "metadata": "Actualisation des métadonnées",
-        "artwork": "Illustrations des épisodes",
+        "artwork": "Illustrations complémentaires",
         "thumbnail": "Création des miniatures",
         "export": "Export des fichiers NFO",
         "discovery": "Identification des médias"

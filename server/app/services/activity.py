@@ -40,7 +40,10 @@ class QueueProgress:
         return self.remaining < minimum or monotonic() - self.sampled >= seconds
 
 
-queues = {key: QueueProgress() for key in ("metadata", "export", "artwork", "episode_export", "thumbnail", "discovery")}
+queues = {
+    key: QueueProgress()
+    for key in ("metadata", "export", "artwork", "episode_export", "thumbnail", "discovery", "probe")
+}
 
 revision = 0
 manual_revision = 0
@@ -168,8 +171,8 @@ def snapshot(admin: bool) -> ActivitySnapshot:
         for kind in sorted(counts.keys() | remaining.keys()):
             count = max(counts[kind], remaining[kind])
             known = kind in remaining
-            # Probes are already represented by the parent scan's progress.
-            if kind != "probe":
+            # Inline probes are included in scan progress. Deferred probes have their own queue.
+            if kind != "probe" or known:
                 tasks.append(
                     RunningTask(
                         id=kind,

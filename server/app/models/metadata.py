@@ -293,7 +293,10 @@ class MetadataJobSchema(BaseModel):
 class EpisodeArtworkJob(Base):
     """Single API worker consumes these idempotently; rows survive process restarts."""
 
+    # Also holds one secondary image per movie, show or season during bulk imports.
     __tablename__ = "episode_artwork_job"
+    role: Mapped[str] = mapped_column(String, default="backdrop", server_default="backdrop")
+    episode: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     item_id: Mapped[int] = mapped_column(ForeignKey("media_item.id", ondelete="CASCADE"), primary_key=True)
     source: Mapped[str] = mapped_column(String)
     generation: Mapped[int]
