@@ -389,10 +389,11 @@ async def test_secondary_images_resume_without_episode_compression(scan_database
         assert await session.scalar(select(Artwork.role)) == "poster"
 
 
-async def test_bulk_series_retries_after_episode_probes(scan_database, tmp_path):
+@pytest.mark.parametrize(("episode", "expected"), [("S01E01", {(1, 1): 1200}), ("S01E01-E02", {})])
+async def test_bulk_series_retries_after_episode_probes(scan_database, tmp_path, episode, expected):
     folder = tmp_path / "Ghosts (US) (2021)"
     folder.mkdir()
-    path = folder / "Ghosts S01E01.mkv"
+    path = folder / f"Ghosts {episode}.mkv"
     path.touch()
     async with scan_database() as session:
         library = Library(name="Shows", path=str(tmp_path), library_type="tv_show")
@@ -410,10 +411,20 @@ async def test_bulk_series_retries_after_episode_probes(scan_database, tmp_path)
     with patch.object(scanner, "extract_video_metadata", return_value={"duration": 1200}):
         assert await probe_queue.process_probes(scan_database) == 1
     retry = await engine._claim(scan_database)
-    assert retry and retry.id == job.id and retry.episode_durations == {(1, 1): 1200}
+    assert retry and retry.id == job.id and retry.episode_durations == expected
 
 
-async def test_country_suffix_keeps_editions_separate_after_localization(scan_database, tmp_path):
+@pytest.mark.parametrize(
+    ("folder_name", "old_title"),
+    [
+        ("Ghosts (US) (2021)", "Ghosts (US"),
+        ("Ghosts (USA) (2021)", "Ghosts (USA"),
+        ("Ghosts (2021) (US)", "Ghosts"),
+    ],
+)
+async def test_country_suffix_keeps_editions_separate_after_localization(
+    scan_database, tmp_path, folder_name, old_title
+):
     async with scan_database() as session:
         library = Library(name="Shows", path=str(tmp_path), library_type="tv_show")
         session.add(library)
@@ -422,13 +433,13 @@ async def test_country_suffix_keeps_editions_separate_after_localization(scan_da
             kind="series",
             metadata_library_id=library.id,
             title="Ghosts",
-            provider_data={"discovery": {"title": "Ghosts (US", "year": 2021}},
+            provider_data={"directory": str(tmp_path / folder_name), "discovery": {"title": old_title, "year": 2021}},
         )
         session.add(legacy)
         await session.commit()
         paths = []
-        for country in ("US", "FR"):
-            folder = tmp_path / f"Ghosts ({country}) (2021)"
+        for name in (folder_name, "Ghosts (FR) (2021)"):
+            folder = tmp_path / name
             folder.mkdir()
             path = folder / "Ghosts S01E01.mkv"
             path.touch()

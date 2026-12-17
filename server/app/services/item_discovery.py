@@ -86,7 +86,7 @@ class _DiscoveryBatch:
         return self.children[key]
 
 
-def _title_match(kind: str, title: str):
+def _title_match(kind: str, title: str, directory: Path | None):
     original = func.lower(MediaItem.provider_data["discovery"]["title"].as_string())
     if kind == "series":
         base, country = split_series_country(title)
@@ -95,9 +95,17 @@ def _title_match(kind: str, title: str):
             # their stable discovery identity, including pre-upgrade bracket loss.
             codes = (country, "UK") if country == "GB" else (country,)
             legacy = [f"{base} {opening}{code}".lower() for code in codes for opening in ("(", "[")]
-            return original.in_([title.lower(), *legacy]) | (
+            match = original.in_([title.lower(), *legacy]) | (
                 original.is_(None) & (func.lower(MediaItem.title) == title.lower())
             )
+            if directory:
+                # The old parser dropped tags after the year and truncated
+                # aliases before it. Only trust a bare title in the same folder.
+                old_title = parse_name(clean_release_name(directory.name))[0]
+                match |= (MediaItem.provider_data["directory"].as_string() == str(directory)) & (
+                    original == old_title.lower()
+                )
+            return match
     return (
         (func.lower(MediaItem.title) == title.lower())
         | (func.lower(MediaItem.original_title) == title.lower())
@@ -112,6 +120,7 @@ async def _local_item(
     title: str,
     *,
     batch: _DiscoveryBatch | None = None,
+    directory: Path | None = None,
     parent: MediaItem | None = None,
     series: MediaItem | None = None,
     season: int | None = None,
@@ -134,7 +143,7 @@ async def _local_item(
             MediaItem.episode_number == episode,
         )
     else:
-        title_match = _title_match(kind, title)
+        title_match = _title_match(kind, title, directory)
         if year:
             title_match = and_(
                 title_match,
@@ -227,7 +236,12 @@ async def attach_file(  # ruff: ignore[complex-structure]
         key = (library.id, title, year, tuple(sorted(identifiers.items())))
         if batch and key in batch.series:
             return batch.series[key], False
-        result, created = await _local_item(session, library, "series", title, year=year, provider_ids=identifiers)
+        directory = root / relative.parts[0] if len(relative.parts) > 1 else None
+        result, created = await _local_item(
+            session, library, "series", title, year=year, provider_ids=identifiers, directory=directory
+        )
+        if created:
+            result.provider_data = {**result.provider_data, "directory": str(directory or root)}
         if batch:
             batch.series[key] = result
         return result, created
@@ -237,9 +251,6 @@ async def attach_file(  # ruff: ignore[complex-structure]
         series_name = relative.parts[0] if len(relative.parts) > 1 else path.stem[: match.start()]
         title, year, identifiers = parse_series_name(clean_release_name(series_name))
         series, new = await find_series(title, year, identifiers)
-        if new:
-            directory = root / relative.parts[0] if len(relative.parts) > 1 else root
-            series.provider_data = {**series.provider_data, "directory": str(directory)}
         if new:
             await enqueue_metadata(session, series)
         season_number, first = int(match[1]), int(match[2])
@@ -277,9 +288,6 @@ async def attach_file(  # ruff: ignore[complex-structure]
         name = prefix if len(relative.parts) == 1 and prefix and absolute else clean_release_name(name)
         title, year, identifiers = parse_series_name(name)
         series, new = await find_series(title, year, identifiers)
-        if new:
-            directory = root / relative.parts[0] if len(relative.parts) > 1 else root
-            series.provider_data = {**series.provider_data, "directory": str(directory)}
         if absolute:
             item, created = await _local_item(
                 session,

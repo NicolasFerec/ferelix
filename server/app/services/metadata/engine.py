@@ -307,7 +307,10 @@ async def _claim(session_factory: Any) -> ClaimedMetadata | None:
                 )
                 .order_by(MediaFile.id)
             )
+            # A combined episode file has one duration for the whole range.
+            links: Counter[Path] = Counter()
             for child, file_path, seconds, pending_probe, scan_error in rows:
+                links[Path(file_path)] += 1
                 if child.season_number is not None and child.episode_number is not None:
                     coordinate = (child.season_number, child.episode_number)
                     child_files[coordinate] = Path(file_path)
@@ -317,6 +320,9 @@ async def _claim(session_factory: Any) -> ClaimedMetadata | None:
                         episode_durations[coordinate] = seconds
                 elif child.parent_id == source.id and child.episode_number is not None and child.order_confirmed:
                     absolute_numbers.append(child.episode_number)
+            episode_durations = {
+                key: seconds for key, seconds in episode_durations.items() if links[child_files[key]] == 1
+            }
         await session.commit()
         return ClaimedMetadata(
             job.id,
