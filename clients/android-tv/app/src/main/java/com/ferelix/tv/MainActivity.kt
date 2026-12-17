@@ -260,12 +260,47 @@ fun Catalogue(api: Api, logout: () -> Unit) {
     val prefs = remember { Options(api.context) }
     val scope = rememberCoroutineScope()
     val open: (Obj) -> Unit = { card ->
+        val source = nav.currentBackStackEntry
+        val origin =
+            when (source?.destination?.route) {
+                "library/{id}/{kind}" ->
+                    "library/${source.arguments?.getString("id")}/${source.arguments?.getString("kind")}"
+                "item/{id}",
+                "file/{id}" -> source.savedStateHandle.get<String>("origin")
+                else -> source?.destination?.route
+            }
         if (card.int("item_id") != null) nav.navigate("item/${card.int("item_id")}")
         else if (card.str("kind").isEmpty()) nav.navigate("file/${card.int("id")}")
         else nav.navigate("item/${card.int("id")}")
+        nav.currentBackStackEntry?.savedStateHandle?.set("origin", origin)
+    }
+    val go: (String) -> Unit = { route ->
+        nav.navigate(route) {
+            popUpTo("home")
+            launchSingleTop = true
+        }
+    }
+    @Composable
+    fun Page(
+        entry: androidx.navigation.NavBackStackEntry,
+        route: String,
+        body: @Composable () -> Unit,
+    ) {
+        val home = remember(entry) { nav.getBackStackEntry("home") }
+        val model: HomeModel = androidx.lifecycle.viewmodel.compose.viewModel(home)
+        val state by model.state.collectAsState()
+        Column(Modifier.fillMaxSize()) {
+            CatalogueHeader(
+                state.libraries,
+                route.ifEmpty { entry.savedStateHandle.get<String>("origin").orEmpty() },
+            ) {
+                if (it != route) go(it)
+            }
+            body()
+        }
     }
     NavHost(nav, startDestination = "home") {
-        composable("home") { Home(api, { nav.navigate(it) }, open) }
+        composable("home") { Home(api, go, open) }
         composable("settings") {
             Settings(api, prefs) {
                 scope.launch {
@@ -281,15 +316,25 @@ fun Catalogue(api: Api, logout: () -> Unit) {
             }
         }
         composable("library/{id}/{kind}") { entry ->
-            Grid(api, entry.arguments?.getString("id"), entry.arguments?.getString("kind"), open)
+            val library = entry.arguments?.getString("id")
+            val kind = entry.arguments?.getString("kind")
+            Page(entry, "library/$library/$kind") { Grid(api, library, kind, open) }
         }
-        composable("search") { Grid(api, null, null, open) }
+        composable("search") { entry -> Page(entry, "search") { Grid(api, null, null, open) } }
+        composable("watchlist") { entry -> Page(entry, "watchlist") { Watchlist(api, open) } }
         fun playRoute(item: Int, file: Int, at: Long, audio: Int, subtitle: Int, from: Int = 0) =
             "play/$item/$file/$at/$audio/$subtitle/$from"
         for (type in listOf("item", "file")) composable("$type/{id}") { entry ->
             val id = entry.arguments!!.getString("id")!!.toInt()
-            Detail(api, id, type == "file", open) { item, file, pos, audio, sub ->
-                nav.navigate(playRoute(item, file, pos, audio, sub))
+            Page(entry, "") {
+                Detail(api, id, type == "file", open, { nav.popBackStack() }) {
+                    item,
+                    file,
+                    pos,
+                    audio,
+                    sub ->
+                    nav.navigate(playRoute(item, file, pos, audio, sub))
+                }
             }
         }
         composable("play/{item}/{file}/{at}/{audio}/{sub}/{from}") { entry ->

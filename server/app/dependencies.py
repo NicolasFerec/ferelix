@@ -1,5 +1,6 @@
 """FastAPI dependencies for authentication and authorization."""
 
+import re
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -75,19 +76,35 @@ async def get_current_user(
         # Only endpoints used by the player. Never grant dashboard access via pairing.
         resource = request.url.path.removeprefix("/api/v1/").split("/")[0] if request else ""
         is_logout = request and request.method == "POST" and request.url.path == "/api/v1/auth/logout"
-        if not is_logout and resource not in {
-            "items",
-            "libraries",
-            "homepage",
-            "media",
-            "media-files",
-            "playback-info",
-            "start-stream",
-            "playback-sessions",
-            "hls",
-            "stream",
-            "subtitle",
-        }:
+        # Limit paired devices to the viewer's own list and ratings, never the full profile.
+        viewer_action = request and (
+            (request.method == "GET" and request.url.path == "/api/v1/users/me/watchlist-page")
+            or (request.method == "PUT" and re.fullmatch(r"/api/v1/profile/ratings/[0-9]+", request.url.path))
+            or (
+                request.method in {"PUT", "DELETE"}
+                and re.fullmatch(
+                    r"/api/v1/users/me/(watchlist/[0-9]+|followed/(movie|series)/[0-9]+)", request.url.path
+                )
+            )
+        )
+        if (
+            not is_logout
+            and not viewer_action
+            and resource
+            not in {
+                "items",
+                "libraries",
+                "homepage",
+                "media",
+                "media-files",
+                "playback-info",
+                "start-stream",
+                "playback-sessions",
+                "hls",
+                "stream",
+                "subtitle",
+            }
+        ):
             raise HTTPException(403, "TV credentials are restricted to playback")
         if not await session.scalar(
             select(RefreshToken.id).where(

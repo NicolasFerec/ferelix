@@ -28,7 +28,6 @@
     <string name="simple">Simplifié</string>
     <string name="burn">Incrustation serveur</string>
     <string name="episode">Épisodes</string>
-    <string name="season">Saisons</string>
     <string name="sort">Tri</string>
     <string name="title">Titre</string>
     <string name="added">Ajouts récents</string>
@@ -81,4 +80,32 @@
     <string name="info_fps">Fréquence :</string>
     <string name="info_delivery">Sous-titres :</string>
     <string name="info_container">Conteneur :</string>
+    <string name="watchlist">Watchlist</string>
+    <string name="save_title">Ajouter à ma Watchlist</string>
+    <string name="remove_title">Retirer de ma Watchlist</string>
+    <string name="mark_seen">Marquer comme vu</string>
+    <string name="mark_unseen">Marquer comme non vu</string>
+    <plurals name="confirm_change">
+        <item quantity="one">Confirmer pour %1$d titre</item>
+        <item quantity="other">Confirmer pour %1$d titres</item>
+    </plurals>
+    <string name="cast">Distribution</string>
+    <string name="director">Réalisé par %1$s</string>
+    <string name="trailer">Bande-annonce</string>
+    <string name="no_trailer_app">Aucune application compatible pour ouvrir la bande-annonce</string>
+    <string name="your_rating">Votre note</string>
+    <string name="clear_rating">Effacer la note</string>
+    <string name="available">Disponibles</string>
+    <string name="not_available">Non disponibles</string>
+    <string name="collection_titles">Titres de la collection</string>
+    <string name="series_link">Voir la série</string>
+    <string name="show_less">Afficher moins</string>
+    <string name="show_more">Afficher plus</string>
+    <string name="empty_list">Votre Watchlist est vide</string>
+    <string name="minutes">%1$d min</string>
+    <string name="hours_minutes">%1$d h %2$02d min</string>
+    <string name="confirm">Confirmer</string>
+    <string name="next_page">Page suivante</string>
+    <string name="previous_page">Page précédente</string>
+    <string name="direct_episodes">Autres épisodes</string>
 </resources>

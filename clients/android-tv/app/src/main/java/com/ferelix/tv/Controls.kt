@@ -37,6 +37,13 @@ enum class Glyph(val path: String, val filled: Boolean = false) {
     Settings(
         "M3 6H7M11 6H21M3 12H13M17 12H21M3 18H6M10 18H21M11 6A2 2 0 1 1 7 6A2 2 0 1 1 11 6M17 12A2 2 0 1 1 13 12A2 2 0 1 1 17 12M10 18A2 2 0 1 1 6 18A2 2 0 1 1 10 18"
     ),
+    Plus("M5 12H19M12 5V19"),
+    Minus("M5 12H19"),
+    Seen("M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M8 12L10.5 14.5L16 9"),
+    Trailer("M3 5H21V19H3ZM3 10H21M6 5L9 10M12 5L15 10M18 5L21 10"),
+    Arrow("M20 12H4M11 5L4 12L11 19"),
+    Down("M6 9L12 15L18 9"),
+    Person("M17 8A5 5 0 1 1 7 8A5 5 0 1 1 17 8M2 22A10 8 0 0 1 22 22Z", true),
     Check("M4 12L10 18L21 6"),
     Restart("M4 5V11H10M4 11A8 8 0 1 1 6 18"),
 }
@@ -150,6 +157,7 @@ fun ChoiceMenu(
     modifier: Modifier = Modifier,
     onMenuHeight: (Int) -> Unit = {},
     flags: Map<Int, String?> = emptyMap(),
+    field: Boolean = false,
     choose: (Int) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -157,7 +165,8 @@ fun ChoiceMenu(
         expanded = value
     }
     Box {
-        Action(label, modifier, icon = icon) { show(true) }
+        if (field) TrackField(label, modifier) { show(true) }
+        else Action(label, modifier, icon = icon) { show(true) }
         if (expanded)
             Popup(
                 popupPositionProvider = AboveControl,
@@ -173,7 +182,7 @@ fun ChoiceMenu(
                 val current = values.indexOfFirst { it.first == selected }.coerceAtLeast(0)
                 val sheet = if (flags.isEmpty()) null else rememberFlagSheet()
                 LazyColumn(
-                    Modifier.width(262.dp)
+                    Modifier.width(if (field) 430.dp else 262.dp)
                         .heightIn(max = 228.dp)
                         .onSizeChanged { onMenuHeight(it.height) }
                         .clip(Corners)

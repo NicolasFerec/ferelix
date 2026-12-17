@@ -21,6 +21,20 @@ class RemoteTest {
     @get:Rule val rule = createComposeRule()
 
     @Test
+    fun focusedTabDoesNotChangeSelectionUntilActivated() {
+        rule.setContent {
+            var active by remember { mutableStateOf("home") }
+            CatalogueHeader(emptyList(), active, "home") { active = it }
+        }
+        rule.waitUntil(5000) { rule.onNodeWithText("Watchlist").isDisplayed() }
+        rule.onNode(isSelected()).assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        rule.onNodeWithText("Watchlist").assertIsFocused().assertIsNotSelected().performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
+        rule.onNodeWithText("Watchlist").assertIsSelected()
+    }
+
+    @Test
     fun selectSecondaryTrackUsingOnlyRemote() {
         val file =
             json(

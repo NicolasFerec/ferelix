@@ -28,7 +28,6 @@
     <string name="simple">Simplified</string>
     <string name="burn">Burn in on server</string>
     <string name="episode">Episodes</string>
-    <string name="season">Seasons</string>
     <string name="sort">Sort</string>
     <string name="title">Title</string>
     <string name="added">Recently added</string>
@@ -81,4 +80,32 @@
     <string name="info_fps">Frame rate:</string>
     <string name="info_delivery">Subtitles:</string>
     <string name="info_container">Container:</string>
+    <string name="watchlist">Watchlist</string>
+    <string name="save_title">Add to my Watchlist</string>
+    <string name="remove_title">Remove from my Watchlist</string>
+    <string name="mark_seen">Mark as watched</string>
+    <string name="mark_unseen">Mark as unwatched</string>
+    <plurals name="confirm_change">
+        <item quantity="one">Confirm for %1$d title</item>
+        <item quantity="other">Confirm for %1$d titles</item>
+    </plurals>
+    <string name="cast">Cast</string>
+    <string name="director">Directed by %1$s</string>
+    <string name="trailer">Play trailer</string>
+    <string name="no_trailer_app">No compatible app to open the trailer</string>
+    <string name="your_rating">Your rating</string>
+    <string name="clear_rating">Clear rating</string>
+    <string name="available">Available</string>
+    <string name="not_available">Unavailable</string>
+    <string name="collection_titles">Titles in this collection</string>
+    <string name="series_link">View series</string>
+    <string name="show_less">Show less</string>
+    <string name="show_more">Show more</string>
+    <string name="empty_list">Your Watchlist is empty</string>
+    <string name="minutes">%1$d min</string>
+    <string name="hours_minutes">%1$d h %2$02d min</string>
+    <string name="confirm">Confirm</string>
+    <string name="next_page">Next page</string>
+    <string name="previous_page">Previous page</string>
+    <string name="direct_episodes">Other episodes</string>
 </resources>

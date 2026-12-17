@@ -23,6 +23,11 @@ async def test_tv_pairing(client, admin_auth_headers):
     assert (await client.get("/api/v1/libraries", headers=tv)).status_code == 200
     assert (await client.get(url + "/devices", headers=tv)).status_code == 403
     assert (await client.get("/api/v1/dashboard/libraries", headers=tv)).status_code == 403
+    assert (await client.get("/api/v1/users/me/watchlist-page", headers=tv)).status_code == 200
+    assert (await client.put("/api/v1/users/me/watchlist/999999", headers=tv)).status_code == 404
+    assert (await client.put("/api/v1/profile/ratings/999999", headers=tv, json={"stars": 3})).status_code == 404
+    assert (await client.get("/api/v1/profile/activity", headers=tv)).status_code == 403
+    assert (await client.get("/api/v1/users/me/followed", headers=tv)).status_code == 403
     devices = (await client.get(url + "/devices", headers=admin_auth_headers)).json()
     assert devices[0]["name"] == "Living room"
     assert (await client.delete(url + "/devices/" + devices[0]["id"], headers=admin_auth_headers)).status_code == 204
