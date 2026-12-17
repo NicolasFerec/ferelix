@@ -149,6 +149,7 @@ fun ChoiceMenu(
     selected: Int,
     modifier: Modifier = Modifier,
     onMenuHeight: (Int) -> Unit = {},
+    flags: Map<Int, String?> = emptyMap(),
     choose: (Int) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -170,6 +171,7 @@ fun ChoiceMenu(
                     active.requestFocus()
                 }
                 val current = values.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+                val sheet = if (flags.isEmpty()) null else rememberFlagSheet()
                 LazyColumn(
                     Modifier.width(262.dp)
                         .heightIn(max = 228.dp)
@@ -197,6 +199,7 @@ fun ChoiceMenu(
                                 .padding(horizontal = 11.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            flags[value]?.let { sheet?.Flag(it) }
                             Text(
                                 title,
                                 Modifier.weight(1f),

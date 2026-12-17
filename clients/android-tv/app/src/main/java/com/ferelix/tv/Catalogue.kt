@@ -517,7 +517,8 @@ fun TrackButtons(
                 selected,
                 Modifier.widthIn(max = if (compact) 150.dp else 235.dp),
                 onMenuHeight,
-                if (isAudio) pickAudio else pickSub,
+                flags = remember(tracks) { tracks.associate { it.index to it.flagRegion() } },
+                choose = if (isAudio) pickAudio else pickSub,
             )
         }
     }
