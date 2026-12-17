@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PosterProgress from "@/components/PosterProgress.vue";
 import PosterImage from "@/components/PosterImage.vue";
 import SeriesStatusBanner from "./SeriesStatusBanner.vue";
 import CardDetails from "./CardDetails.vue";
@@ -19,8 +20,8 @@ const props=defineProps<{item:Card;returnTo?:string; hideWatchActions?: boolean;
 const inSeason = computed(() => props.seasonContext && props.item.kind === "episode");
 const needsAssociation = computed(() => props.item.metadata_status === 'needs_identification' && (['movie', 'series', 'collection'].includes(props.item.kind) || (props.item.kind === 'episode' && (props.item.season_number == null || props.item.episode_number == null))));
 const emit=defineEmits<{changed:[]; opened:[]}>();
-const poster = computed(() => items.artworkUrl(props.item.poster_url));
-const progress=computed(()=>Math.min(100,Math.max(0,props.item.progress_percent || 0)));
+const title = computed(() => props.item.series_preview?.title || props.item.title);
+const poster = computed(() => items.artworkUrl(props.item.series_preview ? props.item.series_preview.poster_url : props.item.poster_url));
 const destination = computed(() => {
   const query = props.returnTo ? { returnTo: props.returnTo } : {};
   if (props.item.remote_movie_id) return { name: "remote-detail", params: { kind: "movie", id: props.item.remote_movie_id }, query };
@@ -39,9 +40,9 @@ const playback = computed(() => {
 });
 const actionLabel = computed(() => {
   const action = playbackLabel(props.item);
-  return playback.value || container.value ? `${t(action)} · ${props.item.title}` : detailLabel.value;
+  return playback.value || container.value ? `${t(action)} · ${title.value}` : detailLabel.value;
 });
-const detailLabel = computed(() => props.item.watched ? `${props.item.title} · ${t("mediaDetail.watched")}` : props.item.title);
+const detailLabel = computed(() => props.item.watched ? `${title.value} · ${t("mediaDetail.watched")}` : title.value);
 const pending = ref(false);
 let request: AbortController | undefined;
 function cancelContinuation() {
@@ -75,13 +76,13 @@ async function continueContainer(router: Router) {
 <template>
   <article class="item-card group/card relative min-w-0">
     <div class="group/poster relative rounded-sm">
-      <RouterLink :to="destination" @click="emit('opened')" :aria-label="detailLabel" class="relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
+      <RouterLink :to="destination" @click="emit('opened')" :aria-label="detailLabel" class="relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' && !item.series_preview ? 'aspect-video' : 'aspect-2/3'">
         <PosterImage :src="poster" />
         <span v-if="item.availability === 'missing'" class="poster-banner text-orange-300">{{ $t('reader.unavailable') }}</span>
         <span v-else-if="item.availability !== 'available'" class="absolute top-2 group-has-[.poster-banner]/poster:top-10 left-2 max-w-[calc(100%-3.5rem)] group-hover/select:left-8 group-focus-within/select:left-8 [@media(hover:none)]:left-8 rounded-sm bg-black/75 px-2 py-1 text-xs text-gray-200">{{ $t(`items.availability.${item.availability}`) }}</span>
         <WatchedBadge v-if="item.watched" :class="needsAssociation ? 'right-12' : 'right-2'" />
         <AnalysisBadge v-if="!item.remote" :item-id="item.id" :file-id="item.playable_file_id" />
-        <div v-if="progress>0 && item.resume_active" role="progressbar" :aria-label="$t('mediaDetail.progress')" :aria-valuenow="Math.round(progress)" :aria-valuemin="0" :aria-valuemax="100" class="absolute inset-x-0 bottom-0 h-1.5 bg-black/30"><div class="h-full min-w-0.5 bg-white/45" :style="{width:`${progress}%`}"></div></div>
+        <PosterProgress v-if="item.resume_active" :percent="item.progress_percent" />
       </RouterLink>
       <div v-if="item.availability !== 'missing' && item.kind === 'series' && item.series_status" class="pointer-events-none absolute inset-0 overflow-hidden rounded-sm">
         <SeriesStatusBanner :status="item.series_status" />
@@ -91,7 +92,7 @@ async function continueContainer(router: Router) {
       <div v-if="!item.remote && !item.remote_movie_id" class="absolute bottom-1 left-1 right-1"><WatchStateMenu :hide-watch-actions="hideWatchActions" :item-id="item.id" :poster="poster" :duration-seconds="item.duration_seconds" :kind="item.kind" :watched="item.watched" :state-revision="item.state_revision" @changed="emit('changed')" /></div>
     </div>
     <RouterLink :to="destination" @click="emit('opened')" class="@container group/title mt-3 block min-w-0 rounded-sm" :aria-label="detailLabel">
-      <h3 class="group-hover/title:underline group-focus-visible/title:underline underline-offset-4 truncate text-sm font-semibold" :title="item.title">{{ item.title }}</h3>
+      <h3 class="group-hover/title:underline group-focus-visible/title:underline underline-offset-4 truncate text-sm font-semibold" :title="title">{{ title }}</h3>
       <CardDetails :duration="item.duration_seconds" :score="inSeason ? null : item.tmdb_score">
         <span v-if="showKind">{{ $t('items.kind.'+item.kind) }}</span>
         <span v-if="inSeason || (item.kind==='episode' && item.season_number == null)">{{ $t('items.episodeLabel', { episode: item.episode_number ?? '?' }) }}</span>

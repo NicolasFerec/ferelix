@@ -5,7 +5,7 @@ import ItemCard from "@/components/ItemCard.vue";
 import MediaCard from "@/components/MediaCard.vue";
 
 vi.mock("@/api/client", () => ({
-    items: { continuation: vi.fn(), artworkUrl: () => null },
+    items: { continuation: vi.fn(), artworkUrl: (url?: string) => url ?? null },
     media: { getThumbnailUrl: () => "/thumbnail" },
 }));
 const cardState = { watched: false, state_revision: 0, availability: "available" };
@@ -210,5 +210,23 @@ it("shows the local series status once and clears it when the association change
     await view.setProps({ item: { ...item, series_status: null } as never });
     expect(view.find(".series-status").exists()).toBe(false);
     expect(view.find(".fallback").exists()).toBe(true);
+    view.unmount();
+});
+
+it("uses the series portrait and title for a resumed episode", () => {
+    const view = mount(ItemCard, {
+        props: {
+            item: {
+                ...cardState, id: 7, kind: "episode", title: "Pilot", poster_url: "/still.jpg",
+                series_preview: { title: "Happy!", poster_url: "/series.jpg" },
+                resume_active: true, progress_percent: 16, episode_number: 1, season_number: 1,
+            } as never,
+        },
+        global,
+    });
+    expect(view.get("h3").text()).toBe("Happy!");
+    expect(view.get("a").classes()).toContain("aspect-2/3");
+    expect(view.get("img").attributes("src")).toBe("/series.jpg");
+    expect(view.get('[role="progressbar"]').attributes("aria-valuenow")).toBe("16");
     view.unmount();
 });

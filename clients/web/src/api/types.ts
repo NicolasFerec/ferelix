@@ -3477,6 +3477,7 @@ export interface components {
          * @description Bounded projection used by catalogue, search and viewing rows.
          */
         ItemCardSchema: {
+            series_preview?: components["schemas"]["SeriesPreview"] | null;
             /**
              * Remote
              * @default false
@@ -3572,6 +3573,7 @@ export interface components {
         };
         /** ItemDetailSchema */
         ItemDetailSchema: {
+            series_preview?: components["schemas"]["SeriesPreview"] | null;
             /**
              * Remote
              * @default false
@@ -4962,6 +4964,13 @@ export interface components {
             revision_token?: string | null;
             /** Item Ids */
             item_ids: number[];
+        };
+        /** SeriesPreview */
+        SeriesPreview: {
+            /** Title */
+            title: string;
+            /** Poster Url */
+            poster_url?: string | null;
         };
         /** @enum {string} */
         SeriesStatus: "returning" | "airing" | "planned" | "production" | "ended" | "canceled" | "pilot";

@@ -13053,6 +13053,16 @@
       },
       "ItemCardSchema": {
         "properties": {
+          "series_preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesPreview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "remote": {
             "type": "boolean",
             "title": "Remote",
@@ -13340,6 +13350,16 @@
       },
       "ItemDetailSchema": {
         "properties": {
+          "series_preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesPreview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "remote": {
             "type": "boolean",
             "title": "Remote",
@@ -17360,6 +17380,30 @@
           "item_ids"
         ],
         "title": "SelectionWatchRequest"
+      },
+      "SeriesPreview": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "poster_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "SeriesPreview"
       },
       "SeriesStatus": {
         "type": "string",

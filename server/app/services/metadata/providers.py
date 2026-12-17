@@ -6,7 +6,6 @@ import re
 import unicodedata
 from datetime import UTC, datetime, timedelta
 from itertools import batched
-from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
@@ -109,42 +108,11 @@ class TMDB:
             )
         return results
 
-    async def identify_by_episodes(self, title: str, locale: str, files: dict[tuple[int, int], Path]) -> str:
-        """For undated series require an exact name and two distinct episode titles at their actual coordinates."""
-        evidence: dict[int, dict[int, str]] = {}
-        for (season, number), path in files.items():
-            marker = re.search(r"(?i)(?<![a-z0-9])S(\d{1,3})[ ._-]*E(\d{1,4})", path.stem)
-            if not marker or (int(marker[1]), int(marker[2])) != (season, number) or not season:
-                continue
-            suffix = normalized_title(path.stem[marker.end() :].replace("_", " "))
-            if suffix:
-                evidence.setdefault(season, {})[number] = suffix
-        seasons = sorted(evidence, key=lambda s: (-len(evidence[s]), s))
-        if not seasons or len(evidence[seasons[0]]) < 2:
-            raise IdentificationRequired("A year or at least two named episodes from one season are required")
-        season = seasons[0]
-        languages = (locale,) if locale.lower().startswith("en") else (locale, "en-US")
-        candidates = set()
-        for language in languages:
-            rows = await self.search(title, "series", language)
-            candidates.update(row.provider_id for row in _exact_titles(rows, title))
-        if len(candidates) != 1:
-            raise IdentificationRequired("Choose the series matching this title")
-        identifier = positive_id(candidates.pop())
-        for language in languages:
-            data = await self.get(
-                f"tv/{identifier}/season/{season}", language=language, append_to_response="translations"
-            )
-            matches = set()
-            for row in data.get("episodes", []):
-                name = normalized_title(row.get("name") or "")
-                if not name or re.fullmatch(r"[ée]pisode \d+|pilot|pilote", name):
-                    continue
-                if evidence[season].get(row.get("episode_number")) == name:
-                    matches.add(name)
-            if len(matches) >= 2:
-                return identifier
-        raise IdentificationRequired("Episode titles do not confirm this series")
+    async def series_evidence(self, identifier: str, locale: str) -> dict[str, Any]:
+        data = await self.get(f"tv/{positive_id(identifier)}", **_detail_params("series", locale))
+        if str(data.get("id")) != identifier:
+            raise ProviderUnavailable("TMDB returned a different series identity")
+        return data
 
     async def identify(self, title: str, kind: str, locale: str, year: int | None, duration: float | None) -> str:
         if not year or not normalized_title(title):

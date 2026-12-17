@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PosterProgress from "@/components/PosterProgress.vue";
 import PosterImage from "@/components/PosterImage.vue";
 import { isPlaybackContainer, playbackLabel } from "@/services/posterPlayback";
 import { useDelayedLoading } from "@/composables/useDelayedLoading";
@@ -227,6 +228,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                     <img v-for="(cover,index) in covers" :key="index" :src="cover" alt="" class="size-full min-h-0 object-cover" />
                   </div>
                   <PosterOverlay full-poster v-if="playable" :to="playLocation" :label="playLabel" />
+                  <PosterProgress v-if="item.kind === 'episode' && item.resume_active" :percent="item.progress_percent" />
                   <AnalysisBadge v-if="!item.remote" :item-id="item.id" :file-id="item.playable_file_id" />
                   <WatchedBadge v-if="item.watched" class="right-2" />
                   <SeriesStatusBanner v-if="item.kind === 'series'" :status="item.series_status" />

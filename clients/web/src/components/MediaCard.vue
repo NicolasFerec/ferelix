@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PosterProgress from "@/components/PosterProgress.vue";
 import PosterImage from "@/components/PosterImage.vue";
 import CardDetails from "./CardDetails.vue";
 import WatchedBadge from "@/components/WatchedBadge.vue";
@@ -36,9 +37,7 @@ const playback = computed(() => posterPlayback(props.mediaFile.id, props.mediaFi
       <PosterImage :src="poster" />
       <WatchedBadge v-if="mediaFile.watched ?? mediaFile.user_view?.watched" :class="needsAssociation ? 'right-12' : 'right-2'" />
       <AnalysisBadge :item-id="mediaFile.item_id" :file-id="mediaFile.id" />
-      <div v-if="progress > 0" role="progressbar" :aria-label="$t('mediaDetail.progress')" :aria-valuenow="Math.round(progress)" :aria-valuemin="0" :aria-valuemax="100" class="absolute inset-x-0 bottom-0 h-1.5 bg-black/30">
-        <div class="h-full min-w-0.5 bg-white/45" :style="{ width: `${progress}%` }"></div>
-      </div>
+      <PosterProgress :percent="progress" />
     </RouterLink>
     <PosterOverlay :to="playback" :label="`${t(progress > 0 ? 'mediaDetail.resume' : 'mediaDetail.play')} · ${displayInfo.title}`" />
     <div v-if="mediaFile.item_id" class="absolute bottom-1 left-1 right-1"><WatchStateMenu :hide-watch-actions="hideWatchActions" :item-id="mediaFile.item_id" :kind="mediaFile.item_kind === 'episode' ? 'episode' : 'movie'" :poster="poster" :duration-seconds="mediaFile.duration" :watched="mediaFile.watched ?? mediaFile.user_view?.watched ?? false" :state-revision="mediaFile.state_revision ?? 0" @changed="emit('changed')" /></div>
