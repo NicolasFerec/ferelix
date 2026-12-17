@@ -861,6 +861,13 @@
         "loadFailed": "Impossible de charger ce catalogue. Réessayez.",
         "continue": "Continuer",
         "continuationFailed": "Impossible de trouver l’épisode suivant. Réessayez.",
+        "collectionContinuation": {
+            "failed": "Impossible de déterminer le prochain titre à lire. Réessayez.",
+            "missing": "Le titre suivant est absent de la bibliothèque.",
+            "upcoming": "Le titre suivant n’est pas encore sorti.",
+            "unknown_order": "L’ordre de lecture n’est pas confirmé. Choisissez un titre dans la collection.",
+            "complete": "Vous avez vu tous les titres de cette collection."
+        },
         "continuation": {
             "ready": "Prêt à lire",
             "missing": "L’épisode suivant est absent de la bibliothèque.",

@@ -17,6 +17,9 @@ router = APIRouter(prefix="/api/v1/dashboard/metadata", tags=["metadata"], depen
 class EpisodeAssociationRequest(BaseModel):
     expected_revision: int = Field(ge=0)
     target_item_id: int = Field(gt=0)
+    target_episode_number: int | None = Field(
+        default=None, ge=0, description="For a remote episode, target_item_id and revision refer to the season."
+    )
     target_expected_revision: int = Field(ge=0)
 
 
@@ -30,7 +33,12 @@ async def associate(
 ) -> EpisodeAssociationResponse:
     try:
         target_id = await associate_episode(
-            session, item_id, payload.target_item_id, payload.expected_revision, payload.target_expected_revision
+            session,
+            item_id,
+            payload.target_item_id,
+            payload.expected_revision,
+            payload.target_expected_revision,
+            payload.target_episode_number,
         )
         await session.commit()
         activity.manual_cancelled(item_id)

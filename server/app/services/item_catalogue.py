@@ -353,6 +353,20 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
             elif duration and duration > 0:
                 progress = 100 * position / duration
         cards[item.id] = ItemCardSchema(
+            remote=not file
+            and item.kind == "episode"
+            and item.parent_id is not None
+            and item.episode_number is not None
+            and item.season_number is not None
+            and item.metadata_status == "ready",
+            remote_movie_id=int(row.tmdb)
+            if item.kind == "movie"
+            and not file
+            and row.tmdb
+            and str(row.tmdb).isdecimal()
+            and len(str(row.tmdb)) <= 18
+            and int(row.tmdb) > 0
+            else None,
             tmdb_score=row.tmdb_score,
             series_status=stored_series_status(row.status, row.tmdb) if item.kind == "series" else None,
             id=item.id,
@@ -372,6 +386,7 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
             availability=availability,
             playable_file_id=file.file_id if file else None,
             watched=(total > 0 and total == seen) if item.id in aggregate else bool(state and state.watched),
+            watched_member_count=seen if item.kind == "collection" else None,
             watched_episode_count=seen if item.kind in ("series", "season") else 0,
             state_revision=revision if item.id in aggregate else (state.state_revision if state else 0),
             position_seconds=position if active else ((file.start_seconds or 0) if file else 0),

@@ -116,11 +116,14 @@ async def identify_metadata(
         raise ValueError("Identify the containing series rather than an individual season or episode")
     if current.kind == "collection" and provider != "tmdb":
         raise ValueError("Collections can only be identified with TMDB")
+    identity_changed = current.provider_ids.get(provider) != positive_id(provider_id)
     item = await apply_metadata_patch(
         session, item_id, expected_revision, {"provider_ids": {provider: positive_id(provider_id)}}
     )
     data = dict(item.provider_data or {})
     data.pop("detached", None)
+    if identity_changed and current.kind == "collection" and data.pop("remote_members", None):
+        item.hierarchy_complete = False
     item.provider_data = {**data, "identification_source": provider}
     job = await enqueue_metadata(session, item, manual=True)
     if item.kind == "collection":
@@ -141,6 +144,8 @@ async def detach_metadata(session: AsyncSession, item_id: int, expected_revision
     # so file tags cannot reinstate it on the next scan.
     item = await apply_metadata_patch(session, item_id, expected_revision, {"provider_ids": {}})
     data = dict(item.provider_data or {})
+    if data.pop("remote_members", None):
+        item.hierarchy_complete = False
     for key in (
         "identification_source",
         "last_proposal",

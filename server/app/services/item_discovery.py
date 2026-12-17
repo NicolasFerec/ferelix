@@ -212,7 +212,7 @@ async def attach_file(  # ruff: ignore[complex-structure]
             season=season_number,
         )
         for number in range(first, last + 1):
-            item, _ = await _local_item(
+            item, created = await _local_item(
                 session,
                 library,
                 "episode",
@@ -224,6 +224,8 @@ async def attach_file(  # ruff: ignore[complex-structure]
                 episode=number,
                 available=available,
             )
+            if created and not new and series.metadata_status != "pending" and not series.provider_data.get("detached"):
+                await enqueue_metadata(session, series, force=True)
             items.append(item)
     elif is_tv_library:
         relative = path.relative_to(Path(library.path))

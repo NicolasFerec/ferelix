@@ -111,6 +111,13 @@ async def test_unchanged_hierarchy_does_not_rewrite_or_requeue_stills(catalogue_
     proposal = MetadataProposal(
         "series", children=[MetadataProposal("season", {"title": "One", "season_number": 1}, children=[episode])]
     )
+    season = MediaItem(kind="season", parent_id=root.id, series_id=root.id, season_number=1)
+    catalogue_session.add(season)
+    await catalogue_session.flush()
+    catalogue_session.add(
+        MediaItem(kind="episode", parent_id=season.id, series_id=root.id, season_number=1, episode_number=1)
+    )
+    await catalogue_session.flush()
     await _save_children(catalogue_session, root, proposal, root.id)
     await catalogue_session.commit()
     child = await catalogue_session.scalar(select(MediaItem).where(MediaItem.kind == "episode"))
@@ -310,6 +317,11 @@ async def test_retained_still_cancels_superseded_download(catalogue_session, tmp
     proposal = MetadataProposal(
         "series", children=[MetadataProposal("season", {"title": "One", "season_number": 1}, children=[episode])]
     )
+    season = MediaItem(kind="season", parent_id=root.id, series_id=root.id, season_number=1)
+    session.add(season)
+    await session.flush()
+    session.add(MediaItem(kind="episode", parent_id=season.id, series_id=root.id, season_number=1, episode_number=1))
+    await session.flush()
     await _save_children(session, root, proposal, root.id)
     await session.commit()
     job = await session.scalar(select(EpisodeArtworkJob))

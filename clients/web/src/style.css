@@ -161,6 +161,9 @@
         @variant xl { --poster-columns: 6; }
         @variant 2xl { --poster-columns: 7; }
     }
+    .poster-banner {
+        @apply pointer-events-none absolute inset-x-0 top-0 bg-black/75 px-2 py-2 text-center text-xs font-semibold tracking-wider uppercase;
+    }
     .poster-grid {
         grid-template-columns: repeat(var(--poster-columns), minmax(0, 1fr));
         column-gap: var(--poster-gap);
