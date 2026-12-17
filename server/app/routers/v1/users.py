@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
@@ -15,6 +16,17 @@ from app.services.accounts import change_password, commit_account_changes, ensur
 from app.services.profile_images import delete_profile_image, save_profile_image
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
+
+
+class ViewerIdentity(BaseModel):
+    username: str
+    profile_image_url: str | None
+
+
+@router.get("/me/identity")
+async def get_viewer_identity(current_user: Annotated[User, Depends(get_current_active_user)]) -> ViewerIdentity:
+    """Return only the name and avatar displayed in the viewer menu."""
+    return ViewerIdentity(username=current_user.username, profile_image_url=current_user.profile_image_url)
 
 
 @router.get("/me", response_model=UserSchema)

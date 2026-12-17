@@ -260,6 +260,42 @@ fun Catalogue(api: Api, logout: () -> Unit) {
     val nav = rememberNavController()
     val prefs = remember { Options(api.context) }
     val scope = rememberCoroutineScope()
+    val user by
+        produceState<Obj?>(null, api) {
+            try {
+                value = api.get("users/me/identity")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep the account menu available if the profile cannot be loaded.
+            }
+        }
+    var settingsOpen by remember { mutableStateOf(false) }
+    var signingOut by remember { mutableStateOf(false) }
+    val account =
+        AccountMenu(
+            username = user?.str("username").orEmpty(),
+            avatar = user?.let { api.image(it.str("profile_image_url")) },
+            settings = { settingsOpen = true },
+            logout = {
+                if (!signingOut) {
+                    signingOut = true
+                    scope.launch {
+                        if (api.logout()) logout()
+                        else {
+                            signingOut = false
+                            android.widget.Toast.makeText(
+                                    api.context,
+                                    R.string.error,
+                                    android.widget.Toast.LENGTH_LONG,
+                                )
+                                .show()
+                        }
+                    }
+                }
+            },
+        )
+    if (settingsOpen) Settings(prefs) { settingsOpen = false }
     val open: (Obj) -> Unit = { card ->
         val source = nav.currentBackStackEntry
         val origin =
@@ -293,6 +329,7 @@ fun Catalogue(api: Api, logout: () -> Unit) {
         Column(Modifier.fillMaxSize()) {
             CatalogueHeader(
                 state.libraries,
+                account,
                 route.ifEmpty { entry.savedStateHandle.get<String>("origin").orEmpty() },
             ) {
                 if (it != route) go(it)
@@ -301,21 +338,7 @@ fun Catalogue(api: Api, logout: () -> Unit) {
         }
     }
     NavHost(nav, startDestination = "home") {
-        composable("home") { Home(api, go, open) }
-        composable("settings") {
-            Settings(api, prefs) {
-                scope.launch {
-                    if (api.logout()) logout()
-                    else
-                        android.widget.Toast.makeText(
-                                api.context,
-                                R.string.error,
-                                android.widget.Toast.LENGTH_LONG,
-                            )
-                            .show()
-                }
-            }
-        }
+        composable("home") { Home(api, account, go, open) }
         composable("library/{id}/{kind}") { entry ->
             val library = entry.arguments?.getString("id")
             val kind = entry.arguments?.getString("kind")

@@ -20,6 +20,14 @@ async def test_tv_pairing(client, admin_auth_headers):
     assert (await client.post(url + "/poll", json=ticket)).status_code == 410
     refreshed = (await client.post("/api/v1/auth/refresh", json={"refresh_token": tokens["refresh_token"]})).json()
     tv = {"Authorization": "Bearer " + refreshed["access_token"]}
+    profile = (await client.get("/api/v1/users/me", headers=admin_auth_headers)).json()
+    identity = await client.get("/api/v1/users/me/identity", headers=tv)
+    assert identity.status_code == 200
+    assert identity.json() == {key: profile[key] for key in ("username", "profile_image_url")}
+    assert (await client.get("/api/v1/users/me", headers=tv)).status_code == 403
+    avatar = f"/api/v1/users/{profile['id']}/profile-image"
+    assert (await client.get(avatar, headers=tv)).status_code == 404  # No image uploaded.
+    assert (await client.get("/api/v1/users/999999/profile-image", headers=tv)).status_code == 403
     assert (await client.get("/api/v1/libraries", headers=tv)).status_code == 200
     assert (await client.get(url + "/devices", headers=tv)).status_code == 403
     assert (await client.get("/api/v1/dashboard/libraries", headers=tv)).status_code == 403

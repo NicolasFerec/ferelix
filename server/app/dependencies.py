@@ -76,9 +76,17 @@ async def get_current_user(
         # Only endpoints used by the player. Never grant dashboard access via pairing.
         resource = request.url.path.removeprefix("/api/v1/").split("/")[0] if request else ""
         is_logout = request and request.method == "POST" and request.url.path == "/api/v1/auth/logout"
-        # Limit paired devices to the viewer's own list and ratings, never the full profile.
+        # Limit paired devices to the viewer's identity, list and ratings, never the full profile.
         viewer_action = request and (
-            (request.method == "GET" and request.url.path == "/api/v1/users/me/watchlist-page")
+            (
+                request.method == "GET"
+                and request.url.path
+                in {
+                    "/api/v1/users/me/watchlist-page",
+                    "/api/v1/users/me/identity",
+                    f"/api/v1/users/{user_id}/profile-image",
+                }
+            )
             or (request.method == "PUT" and re.fullmatch(r"/api/v1/profile/ratings/[0-9]+", request.url.path))
             or (
                 request.method in {"PUT", "DELETE"}

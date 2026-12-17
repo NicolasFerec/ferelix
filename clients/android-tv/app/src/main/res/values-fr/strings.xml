@@ -12,7 +12,9 @@
     <string name="retry">Réessayer</string>
     <string name="home">Accueil</string>
     <string name="search">Rechercher</string>
-    <string name="settings">Réglages</string>
+    <string name="account_menu">Menu du compte</string>
+    <string name="close_settings">Fermer</string>
+    <string name="settings">Paramètres</string>
     <string name="resume">Continuer à regarder</string>
     <string name="next">À suivre</string>
     <string name="empty">Aucun titre disponible</string>
@@ -36,15 +38,8 @@
     <string name="unwatched">Non vus</string>
     <string name="more">Afficher la suite</string>
     <string name="info">Informations de lecture</string>
-    <string name="report">Capacités de l’appareil</string>
     <string name="logout">Déconnexion</string>
-    <string name="software">Autoriser les décodeurs vidéo logiciels</string>
     <string name="frame">Adapter la fréquence d’affichage</string>
-    <string name="rate">Débit maximal de la source</string>
-    <string name="reset">Réinitialiser les réglages et la compatibilité</string>
-    <string name="passthrough">Passthrough</string>
-    <string name="copy">Copier le rapport</string>
-    <string name="copied">Rapport copié</string>
     <string name="dropped">Images perdues</string>
     <string name="end">Lecture terminée</string>
     <string name="failed">Échec de la lecture</string>

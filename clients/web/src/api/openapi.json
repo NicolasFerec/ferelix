@@ -663,6 +663,61 @@
         }
       }
     },
+    "/api/v1/users/me/identity": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Get Viewer Identity",
+        "description": "Return only the name and avatar displayed in the viewer menu.",
+        "operationId": "get_viewer_identity_api_v1_users_me_identity_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViewerIdentity"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users/me": {
       "get": {
         "tags": [
@@ -19324,6 +19379,31 @@
         ],
         "title": "VideoTrackSchema",
         "description": "Schema for VideoTrack API responses."
+      },
+      "ViewerIdentity": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "profile_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Image Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "profile_image_url"
+        ],
+        "title": "ViewerIdentity"
       },
       "WatchStateSchema": {
         "properties": {

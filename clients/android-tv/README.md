@@ -72,11 +72,11 @@ across routed subnets and networks that block multicast.
 
 Use the directional pad to browse, OK to open controls, left/right to seek
 when controls are hidden, and Back to dismiss panels and leave playback.
-Settings contains decoder profiles, audio passthrough toggles, subtitle
-preferences, output frame rate matching and the compatibility reset.
+Select the avatar to sign out or open Settings. Adjust subtitle
+preferences and frame rate matching, then use Close or Back to return.
 
 Validate HDMI audio, real-time 4K decoding, HDR output and display mode changes
-on physical hardware. The capabilities report lists decoder declarations,
+on physical hardware. The instrumentation test report lists decoder declarations,
 not measured performance. Dolby Vision and HDR10+ identification depends on
 side data exposed by ffprobe. The player can request a compatible base layer
 but does not reconstruct enhancement layers. ASS/SSA uses ass-media/libass

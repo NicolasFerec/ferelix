@@ -120,7 +120,7 @@ fun Shelf(
 }
 
 @Composable
-fun Home(api: Api, go: (String) -> Unit, open: (Obj) -> Unit) {
+fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Unit) {
     val model: HomeModel = viewModel()
     val (libraries, shelves, error, loaded) = model.state.collectAsState().value
     var retry by remember { mutableIntStateOf(0) }
@@ -133,7 +133,7 @@ fun Home(api: Api, go: (String) -> Unit, open: (Obj) -> Unit) {
         }
     }
     Column(Modifier.fillMaxSize()) {
-        CatalogueHeader(libraries, "home", last) {
+        CatalogueHeader(libraries, account, "home", last) {
             last = it
             if (it == "home") retry++ else go(it)
         }

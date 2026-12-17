@@ -4,16 +4,22 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import coil3.compose.AsyncImage
 
 @Composable
 fun CatalogueButton(
@@ -107,6 +113,7 @@ fun CatalogueButton(
 @Composable
 fun CatalogueHeader(
     libraries: List<Obj>,
+    account: AccountMenu,
     active: String,
     initial: String = "",
     go: (String) -> Unit,
@@ -144,18 +151,111 @@ fun CatalogueHeader(
                 }
             }
         }
-        for ((route, icon) in listOf("search" to Glyph.Search, "settings" to Glyph.Settings)) {
-            CatalogueButton(
-                tr(if (route == "search") R.string.search else R.string.settings),
-                if (initial == route) Modifier.initialFocus() else Modifier,
-                icon,
-                iconOnly = true,
-                active = active == route,
-                tab = true,
-            ) {
-                go(route)
-            }
+        CatalogueButton(
+            tr(R.string.search),
+            if (initial == "search") Modifier.initialFocus() else Modifier,
+            Glyph.Search,
+            iconOnly = true,
+            active = active == "search",
+            tab = true,
+        ) {
+            go("search")
         }
+        AccountButton(account)
     }
     HorizontalDivider(color = Color.White.copy(.06f))
+}
+
+data class AccountMenu(
+    val username: String,
+    val avatar: String?,
+    val settings: () -> Unit,
+    val logout: () -> Unit,
+)
+
+@Composable
+fun AccountButton(account: AccountMenu) {
+    var expanded by remember { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
+    val label = tr(R.string.account_menu)
+    Box {
+        Box(
+            Modifier.size(40.dp)
+                .clip(CircleShape)
+                .background(Panel)
+                .border(
+                    if (focused) 2.dp else 1.dp,
+                    if (focused || expanded) Highlight else Color.White.copy(.15f),
+                    CircleShape,
+                )
+                .semantics { contentDescription = label }
+                .onFocusChanged { focused = it.isFocused }
+                .clickable(role = Role.Button) { expanded = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                account.username.take(2).uppercase().ifEmpty { "…" },
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (account.avatar != null)
+                AsyncImage(
+                    account.avatar,
+                    null,
+                    Modifier.fillMaxSize().padding(2.dp).clip(CircleShape),
+                    contentScale = ContentScale.Crop,
+                )
+        }
+        if (expanded)
+            Popup(
+                alignment = Alignment.TopEnd,
+                offset = IntOffset(0, with(LocalDensity.current) { 52.dp.roundToPx() }),
+                onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = true),
+            ) {
+                Column(
+                    Modifier.width(224.dp)
+                        .background(Panel, Corners)
+                        .border(1.dp, Color.White.copy(.12f), Corners)
+                        .padding(8.dp)
+                ) {
+                    if (account.username.isNotBlank()) {
+                        Text(
+                            account.username,
+                            Modifier.padding(12.dp),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        HorizontalDivider(color = Color.White.copy(.12f))
+                        Spacer(Modifier.height(4.dp))
+                    }
+                    for ((id, action) in
+                        listOf(
+                            R.string.settings to account.settings,
+                            R.string.logout to account.logout,
+                        )) {
+                        var hot by remember { mutableStateOf(false) }
+                        Text(
+                            tr(id),
+                            (if (id == R.string.settings) Modifier.initialFocus() else Modifier)
+                                .fillMaxWidth()
+                                .clip(Corners)
+                                .background(if (hot) Color.White.copy(.12f) else Color.Transparent)
+                                .onFocusChanged { hot = it.isFocused }
+                                .clickable(role = Role.Button) {
+                                    expanded = false
+                                    action()
+                                }
+                                .padding(12.dp),
+                            color = Color.White,
+                            fontSize = 14.sp,
+                        )
+                    }
+                }
+            }
+    }
 }

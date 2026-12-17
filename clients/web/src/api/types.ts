@@ -291,6 +291,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Viewer Identity
+         * @description Return only the name and avatar displayed in the viewer menu.
+         */
+        get: operations["get_viewer_identity_api_v1_users_me_identity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me": {
         parameters: {
             query?: never;
@@ -5612,6 +5632,13 @@ export interface components {
             /** Max Fall */
             max_fall?: number | null;
         };
+        /** ViewerIdentity */
+        ViewerIdentity: {
+            /** Username */
+            username: string;
+            /** Profile Image Url */
+            profile_image_url: string | null;
+        };
         /** WatchStateSchema */
         WatchStateSchema: {
             /** Item Id */
@@ -6127,6 +6154,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivitySnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_viewer_identity_api_v1_users_me_identity_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewerIdentity"];
                 };
             };
             /** @description Validation Error */

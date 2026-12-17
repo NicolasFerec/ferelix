@@ -21,10 +21,46 @@ class RemoteTest {
     @get:Rule val rule = createComposeRule()
 
     @Test
+    fun openAndClosePreferencesFromAvatar() {
+        val context =
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        var signedOut = false
+        rule.setContent {
+            var show by remember { mutableStateOf(false) }
+            AccountButton(AccountMenu("Alex", null, { show = true }, { signedOut = true }))
+            if (show) Settings(remember { Options(context) }) { show = false }
+        }
+        val avatar = rule.onNodeWithContentDescription(context.getString(R.string.account_menu))
+        avatar.requestFocus().performKeyInput { pressKey(Key.DirectionCenter) }
+        val settings = rule.onNodeWithText(context.getString(R.string.settings))
+        settings.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.onNodeWithText("HEVC").assertDoesNotExist()
+        rule
+            .onNodeWithText(context.getString(R.string.subtitles))
+            .assertIsFocused()
+            .performKeyInput {
+                repeat(4) { pressKey(Key.DirectionDown) }
+            }
+        rule
+            .onNodeWithText(context.getString(R.string.close_settings))
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.onNode(isDialog()).assertDoesNotExist()
+        avatar.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        settings.performKeyInput { pressKey(Key.DirectionDown) }
+        rule.onNodeWithText(context.getString(R.string.logout)).assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
+        rule.runOnIdle { org.junit.Assert.assertTrue(signedOut) }
+    }
+
+    @Test
     fun focusedTabDoesNotChangeSelectionUntilActivated() {
         rule.setContent {
             var active by remember { mutableStateOf("home") }
-            CatalogueHeader(emptyList(), active, "home") { active = it }
+            CatalogueHeader(emptyList(), AccountMenu("Alex", null, {}, {}), active, "home") {
+                active = it
+            }
         }
         rule.waitUntil(5000) { rule.onNodeWithText("Watchlist").isDisplayed() }
         rule.onNode(isSelected()).assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
