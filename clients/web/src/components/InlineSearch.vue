@@ -80,7 +80,7 @@ onUnmounted(() => document.removeEventListener("pointerdown", outside));
 </script>
 
 <template>
-  <search ref="root" :aria-label="$t('discovery.title')" class="relative min-w-0 w-52 lg:w-64"
+  <div role="search" ref="root" :aria-label="$t('discovery.title')" class="relative min-w-0 w-52 lg:w-64"
     @focusout="focusOut" @keydown.esc.stop.prevent="close(true)" @keydown.down="moveResult($event, 1)" @keydown.up="moveResult($event, -1)">
     <form class="relative" @submit.prevent="showAll">
       <label for="inline-search-input" class="sr-only">{{ $t(fullSearch ? 'discovery.fullPlaceholder' : 'discovery.searchLabel') }}</label>
@@ -113,5 +113,5 @@ onUnmounted(() => document.removeEventListener("pointerdown", outside));
         <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
       </RouterLink>
     </section>
-  </search>
+  </div>
 </template>

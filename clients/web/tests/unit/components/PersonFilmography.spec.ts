@@ -3,6 +3,11 @@ import { expect, it, vi } from "vitest";
 import { reader } from "@/api/client";
 import PersonFilmography from "@/components/PersonFilmography.vue";
 
+vi.mock("vue-router", async (original) => ({
+    ...(await original<typeof import("vue-router")>()),
+    useRoute: () => ({ fullPath: "/people/1" }),
+}));
+
 it("shows each work once per function, with role-specific labels and distinct local and TMDB links", () => {
     const view = mount(PersonFilmography, {
         props: {

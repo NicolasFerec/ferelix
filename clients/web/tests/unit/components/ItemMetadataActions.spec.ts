@@ -16,7 +16,7 @@ function open(kind: "movie" | "series" | "season" | "collection") {
         props: { item: { id: 1, kind, provider_ids: { tmdb: "10" } } as never },
         global: {
             stubs: {
-                Teleport: { template: '<slot />' },
+                Teleport: { props: ['to'], template: '<slot />' },
                 ModalDialog: { template: '<div role="dialog"><slot/><slot name="footer"/></div>' },
             },
         },

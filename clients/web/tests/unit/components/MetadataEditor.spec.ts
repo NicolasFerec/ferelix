@@ -311,9 +311,9 @@ it("defaults to AniDB for an anime library with both providers", async () => {
 it("ranks matching years and original titles without dropping alternatives", async () => {
     vi.mocked(metadata.get).mockResolvedValue({ ...item, provider_data: { discovery: { year: 2020 } } } as never);
     vi.mocked(metadata.search).mockResolvedValue([
-        { title: "Original Sequel", year: 2020, provider_id: "1" },
-        { title: "Original", year: 2019, provider_id: "2" },
-        { title: "Local", original_title: "Original", year: 2020, provider_id: "3" },
+        { title: "Original Sequel", year: 2020, provider: "tmdb", provider_id: "1" },
+        { title: "Original", year: 2019, provider: "tmdb", provider_id: "2" },
+        { title: "Local", original_title: "Original", year: 2020, provider: "tmdb", provider_id: "3" },
     ] as never);
     const view = await open(true);
     await view.get("form").trigger("submit");

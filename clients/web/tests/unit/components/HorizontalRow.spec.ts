@@ -4,6 +4,7 @@ import HorizontalRow from "@/components/HorizontalRow.vue";
 
 it("keeps the first card's snap position at the left edge of the row", async () => {
     const view = mount(HorizontalRow, {
+        global: { stubs: { RouterLink: true } },
         props: { displayName: "Films", count: 8 },
         slots: { default: '<div class="snap-start">Matrix</div>' },
     });

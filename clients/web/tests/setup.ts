@@ -6,53 +6,30 @@ import { createI18n } from "vue-i18n";
 import en from "@/i18n/locales/en.json";
 import fr from "@/i18n/locales/fr.json";
 
-// Mock i18n for tests
+// Most tests assert stable keys. Render translated text for copy and formatting
+// checks only, after vue-i18n has resolved and compiled the actual messages.
+const translatedKeys = new Set([
+    "settings.libraryScanner.autoWorkers",
+    "items.tmdbVotes",
+    "library.memberCount",
+    "discovery.resultsFor",
+    "metadata.directedBy",
+    "recommendationRows.filterCriteriaPlaceholder",
+    "player.play",
+    "player.pause",
+    "player.stop",
+    "player.mute",
+    "player.unmute",
+]);
+
+// Use the application catalogues so missing translations remain visible in tests.
 const i18n = createI18n({
     legacy: false,
     locale: "en",
     fallbackLocale: "en",
-    messages: {
-        fr: { reader: { professions: fr.reader.professions } },
-        en: {
-            items: { tmdbVotes: en.items.tmdbVotes },
-            reader: en.reader,
-            library: { memberCount: en.library.memberCount },
-            discovery: { resultsFor: en.discovery.resultsFor },
-            mediaDetail: { duration: en.mediaDetail.duration },
-            metadata: { directedBy: en.metadata.directedBy },
-            settings: { libraryScanner: { autoWorkers: "Automatic ({count})" } },
-            common: {
-                loading: "Loading...",
-                error: "Error",
-                save: "Save",
-                cancel: "Cancel",
-                delete: "Delete",
-                edit: "Edit",
-                create: "Create",
-                back: "Back",
-                submit: "Submit",
-            },
-            auth: {
-                login: "Login",
-                logout: "Logout",
-                username: "Username",
-                password: "Password",
-                register: "Register",
-            },
-            nav: {
-                home: "Home",
-                settings: "Settings",
-                dashboard: "Dashboard",
-            },
-            player: {
-                play: "Play",
-                pause: "Pause",
-                stop: "Stop",
-                mute: "Mute",
-                unmute: "Unmute",
-            },
-        },
-    },
+    messages: { en, fr },
+    postTranslation: (message, key) =>
+        translatedKeys.has(key) || key.startsWith("mediaDetail.duration.") || /^(common|auth|nav|reader)\./.test(key) ? message : key,
 });
 
 // Configure global plugins for Vue Test Utils
@@ -107,14 +84,3 @@ Object.defineProperty(window, "localStorage", { value: localStorageMock });
 
 // Mock sessionStorage
 Object.defineProperty(window, "sessionStorage", { value: localStorageMock });
-
-// Suppress console.error during tests unless debugging
-const originalConsoleError = console.error;
-console.error = (...args: unknown[]) => {
-    // Filter out Vue warnings that are expected in tests
-    const message = args[0]?.toString?.() || "";
-    if (message.includes("[Vue warn]") || message.includes("Failed to resolve component")) {
-        return;
-    }
-    originalConsoleError.apply(console, args);
-};

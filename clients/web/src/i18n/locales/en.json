@@ -437,7 +437,7 @@
         "visibleOnHomepage": "Visible on Homepage",
         "visibleOnRecommend": "Visible in Recommended",
         "filterCriteria": "Filter Criteria",
-        "filterCriteriaPlaceholder": "{\n  \"order_by\": \"scanned_at\",\n  \"order\": \"DESC\",\n  \"limit\": 20\n}",
+        "filterCriteriaPlaceholder": "{'{'}\n  \"order_by\": \"scanned_at\",\n  \"order\": \"DESC\",\n  \"limit\": 20\n{'}'}",
         "filterCriteriaHelp": "JSON format: order_by, order (ASC/DESC), limit, offset, where (array of filters)",
         "filterCriteriaCannotChange": "Filter criteria cannot be changed for special recommendation rows",
         "libraryCannotChange": "Library cannot be changed after creation",

@@ -21,7 +21,9 @@ const series = {
     title: "Full series",
     genres: [],
     credits: [],
+    availability: "available",
     hierarchy_complete: true,
+    in_watchlist: false,
     state_revision: 0,
     watched: false,
 };
@@ -77,8 +79,8 @@ it("shows missing episodes and refuses to skip an unavailable immediate continua
         options.kind === "season"
             ? ([{ id: 10, kind: "season", title: "Season one", season_number: 1 }] as never)
             : ([
-                  { id: 11, title: "First episode", availability: "available" },
-                  { id: 12, title: "Missing second episode", availability: "missing" },
+                  { id: 11, title: "First episode", kind: "episode", watched: false, state_revision: 0, availability: "available" },
+                  { id: 12, title: "Missing second episode", kind: "episode", watched: false, state_revision: 0, availability: "missing" },
               ] as never),
     );
     const { view } = await open();
@@ -95,7 +97,7 @@ it("paginates episodes without requiring the complete series in memory", async (
         options.kind === "season"
             ? ([{ id: 10, kind: "season", title: "Season one", season_number: 1 }] as never)
             : (Array.from({ length: 49 }, (_, i) => ({
-                  id: i + 49,
+                  id: i + 49, kind: "episode", watched: false, state_revision: 0,
                   title: `Episode ${i + 49}`,
                   availability: "available",
               })) as never),
@@ -294,8 +296,8 @@ it("shows only the first collection below the cast and links its heading to the 
         ],
     } as never);
     vi.mocked(items.list).mockResolvedValueOnce([
-        { id: 1, title: "Matrix", kind: "movie", availability: "available" },
-        { id: 2, title: "Matrix Reloaded", kind: "movie", availability: "available" },
+        { id: 1, title: "Matrix", kind: "movie", watched: false, state_revision: 0, availability: "available" },
+        { id: 2, title: "Matrix Reloaded", kind: "movie", watched: false, state_revision: 0, availability: "available" },
     ] as never);
     const { view, router } = await open("/items/1", true);
     expect(items.list).toHaveBeenCalledTimes(1);
@@ -472,7 +474,7 @@ it("shows only the episode label and runtime in the selected season while keepin
     vi.mocked(items.list).mockResolvedValueOnce([{ id: 10, kind: "season", title: "Season one", season_number: 1 }] as never)
         .mockResolvedValueOnce([{
             id: 11, kind: "episode", title: "Pilot", season_number: 1, episode_number: 1,
-            duration_seconds: 2580, release_date: "2017-12-06", tmdb_score: 7.6,
+            watched: false, state_revision: 0, availability: "available", duration_seconds: 2580, release_date: "2017-12-06", tmdb_score: 7.6,
         }] as never);
     const { view } = await open("/items/1", true);
     const card = view.get(".item-card");

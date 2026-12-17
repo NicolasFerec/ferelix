@@ -5,6 +5,7 @@ import RemoteDetailView from "@/views/RemoteDetailView.vue";
 
 vi.mock("vue-router", async (importOriginal) => ({
     ...(await importOriginal<typeof import("vue-router")>()),
+    useRouter: () => ({ options: { history: { state: { back: null } } } }),
     useRoute: () => ({ params: { kind: "movie", id: "42" }, query: { returnTo: "/people/13" } }),
 }));
 

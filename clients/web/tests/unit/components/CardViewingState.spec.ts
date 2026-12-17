@@ -8,11 +8,13 @@ vi.mock("@/api/client", () => ({
     items: { continuation: vi.fn(), artworkUrl: () => null },
     media: { getThumbnailUrl: () => "/thumbnail" },
 }));
+const cardState = { watched: false, state_revision: 0, availability: "available" };
 const global = { stubs: { RouterLink: { props: ["to"], template: "<a><slot/></a>" }, WatchStateMenu: true } };
 it("uses server segment progress independently from physical file position", () => {
     const view = mount(ItemCard, {
         props: {
             item: {
+                ...cardState,
                 id: 1,
                 kind: "episode",
                 title: "Episode",
@@ -43,6 +45,7 @@ it("hides progress for an unavailable or ambiguous resume without hiding watched
     const view = mount(ItemCard, {
         props: {
             item: {
+                ...cardState,
                 id: 1,
                 kind: "episode",
                 title: "Episode",
@@ -106,7 +109,7 @@ it("keeps films black without an image request and uses landscape episode slots"
     expect(view.find("img").exists()).toBe(false);
     expect(view.get(".bg-black").classes()).toContain("aspect-2/3");
     view.unmount();
-    const episode = mount(ItemCard, { props: { item: { id: 1, title: "Test", kind: "episode" } as never }, global });
+    const episode = mount(ItemCard, { props: { item: { ...cardState, id: 1, title: "Test", kind: "episode" } as never }, global });
     expect(episode.get(".bg-black").classes()).toContain("aspect-video");
     episode.unmount();
 });
@@ -116,6 +119,7 @@ it("plays an episode at its segment position while its title links to details", 
     const view = mount(ItemCard, {
         props: {
             item: {
+                ...cardState,
                 id: 32,
                 kind: "episode",
                 title: "Episode",
@@ -143,7 +147,7 @@ it("plays an episode at its segment position while its title links to details", 
 
 it("keeps unavailable artwork linked to details without a play affordance", () => {
     const view = mount(ItemCard, {
-        props: { item: { id: 12, kind: "movie", title: "Film", availability: "missing" } as never },
+        props: { item: { ...cardState, id: 12, kind: "movie", title: "Film", availability: "missing" } as never },
         global,
     });
     expect(view.findComponent(global.stubs.RouterLink).props("to")).toMatchObject({ name: "item-detail" });
@@ -155,10 +159,10 @@ it.each(["ready", "unknown_order"])("resolves series playback on demand for %s",
     const push = vi.fn();
     vi.mocked(items.continuation)
         .mockReset()
-        .mockResolvedValue({ status, item: { id: 32 }, media_file_id: 8, position_seconds: 123 } as never);
+        .mockResolvedValue({ status, item: { ...cardState, id: 32 }, media_file_id: 8, position_seconds: 123 } as never);
     const view = mount(ItemCard, {
         props: {
-            item: { id: 12, kind: "series", title: "Show", availability: "available" } as never,
+            item: { ...cardState, id: 12, kind: "series", title: "Show", availability: "available" } as never,
             returnTo: "/library/1",
         },
         global: { ...global, mocks: { $router: { push } } },
@@ -180,7 +184,7 @@ it.each([[7200, "2h00"], [7500, "2h05"], [8820, "2h27"], [2700, "45m"]])(
     (duration, label) => {
         const view = mount(ItemCard, {
             props: {
-                item: { id: 1, title: "Test", kind: "movie", year: 1999, duration_seconds: duration, tmdb_score: 8.267, availability: "available" } as never,
+                item: { ...cardState, id: 1, title: "Test", kind: "movie", year: 1999, duration_seconds: duration, tmdb_score: 8.267, availability: "available" } as never,
             },
             global,
         });

@@ -468,6 +468,7 @@ it("configures dynamic rows from the same advanced editor", async () => {
         props: { libraryId: 1 },
         global: { stubs: { ModalDialog: { template: "<div><slot/><slot name='footer'/></div>" } } },
     });
+    expect(JSON.parse(wrapper.get("#row-filterCriteria").attributes("placeholder"))).toMatchObject({ limit: 20 });
     await flushPromises();
     const control = (key: string, index = 0) => wrapper!.findAll(`[aria-label="rules.${key}"]`)[index];
     await control("add").trigger("click");
@@ -531,7 +532,7 @@ it("disables row arrows when there is no content left to scroll", async () => {
             disconnect() {}
         },
     );
-    wrapper = mount(MediaRow, { props: { displayName: "Films", items: [] }, global: { stubs: { MediaCard: true } } });
+    wrapper = mount(MediaRow, { props: { displayName: "Films", items: [] }, global: { stubs: { RouterLink: true, MediaCard: true } } });
     const scroller = wrapper.get(".overflow-x-auto");
     const element = scroller.element;
     Object.defineProperties(element, {

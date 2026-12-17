@@ -26,7 +26,7 @@ const global = {
         ModalDialog: { props: ["label"], template: '<div role="dialog">{{label}}<slot/></div>' },
     },
 };
-const item = { id: 42, title: "Solaris", kind: "movie", metadata_status: "needs_identification" };
+const item = { watched: false, state_revision: 0, availability: "available", id: 42, title: "Solaris", kind: "movie", metadata_status: "needs_identification" };
 const selector = '[title="metadata.associationProblem"]';
 it.each(["file", "item"])("opens the match dialog independently from the %s link for admins", async (kind) => {
     const user = useUser();

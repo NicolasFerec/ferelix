@@ -458,7 +458,7 @@
         "visibleOnHomepage": "Visible sur la page d'accueil",
         "visibleOnRecommend": "Visible dans Recommandé",
         "filterCriteria": "Critères de filtrage",
-        "filterCriteriaPlaceholder": "{\n  \"order_by\": \"scanned_at\",\n  \"order\": \"DESC\",\n  \"limit\": 20\n}",
+        "filterCriteriaPlaceholder": "{'{'}\n  \"order_by\": \"scanned_at\",\n  \"order\": \"DESC\",\n  \"limit\": 20\n{'}'}",
         "filterCriteriaHelp": "Format JSON : order_by, order (ASC/DESC), limit, offset, where (tableau de filtres)",
         "filterCriteriaCannotChange": "Les critères de filtrage ne peuvent pas être modifiés pour les lignes de recommandation spéciales",
         "libraryCannotChange": "La bibliothèque ne peut pas être modifiée après la création",

@@ -11,6 +11,7 @@ vi.mock("@/api/client", () => ({
     items: { list: vi.fn(), artworkUrl: () => null },
     watchlist: { page: vi.fn(), acknowledge: vi.fn() },
 }));
+const localMovie = { kind: "movie", watched: false, state_revision: 0, availability: "available" };
 let wrapper: VueWrapper | undefined;
 beforeEach(() => {
     vi.resetAllMocks();
@@ -46,7 +47,7 @@ async function open(path: string) {
 }
 it("debounces global server search and finds a film outside a loaded library page", async () => {
     vi.useFakeTimers();
-    vi.mocked(items.list).mockResolvedValue([{ id: 500, kind: "movie", title: "Matrix.1999.mkv" }] as never);
+    vi.mocked(items.list).mockResolvedValue([{ id: 500, ...localMovie, title: "Matrix.1999.mkv" }] as never);
     const { router, wrapper } = await open("/search");
     expect(items.list).not.toHaveBeenCalled();
     const field = wrapper.get('input[type="search"]');
@@ -81,8 +82,8 @@ it("appends full rows from the catalogue without changing the URL", async () => 
     const scroll = trackScroll();
     vi.spyOn(window, "getComputedStyle").mockReturnValue({ gridTemplateColumns: "100px ".repeat(7) } as CSSStyleDeclaration);
     vi.mocked(items.list).mockResolvedValueOnce(
-        Array.from({ length: 43 }, (_, id) => ({ id: id + 1, kind: "movie", title: "Movie" })) as never,
-    ).mockResolvedValueOnce([{ id: 43, kind: "movie", title: "Last" }] as never);
+        Array.from({ length: 43 }, (_, id) => ({ id: id + 1, ...localMovie, title: "Movie" })) as never,
+    ).mockResolvedValueOnce([{ id: 43, ...localMovie, title: "Last" }] as never);
     const { router, wrapper } = await open("/search?q=film");
     expect(items.list).toHaveBeenCalledWith({ q: "film", skip: 0, limit: 43 }, expect.any(AbortSignal));
     expect(wrapper.findAll(".item-card")).toHaveLength(42);
@@ -103,12 +104,12 @@ it("aborts obsolete searches and ignores late responses", async () => {
         }),
     );
     const { wrapper } = await open("/search?q=old");
-    vi.mocked(items.list).mockResolvedValue([{ id: 2, kind: "movie", title: "Current result" }] as never);
+    vi.mocked(items.list).mockResolvedValue([{ id: 2, ...localMovie, title: "Current result" }] as never);
     await wrapper.get("input").setValue("current");
     await vi.advanceTimersByTimeAsync(300);
     await flushPromises();
     expect(vi.mocked(items.list).mock.calls[0][1]?.aborted).toBe(true);
-    complete([{ id: 1, kind: "movie", title: "Obsolete result" }] as never);
+    complete([{ id: 1, ...localMovie, title: "Obsolete result" }] as never);
     await flushPromises();
     expect(wrapper.text()).toContain("Current result");
     expect(wrapper.text()).not.toContain("Obsolete result");
@@ -124,7 +125,7 @@ it("keeps the current request usable when typing and restoring the same query", 
     const { wrapper } = await open("/search?q=film");
     await wrapper.get("input").setValue("films");
     await wrapper.get("input").setValue("film");
-    complete([{ id: 1, kind: "movie", title: "Restored result" }] as never);
+    complete([{ id: 1, ...localMovie, title: "Restored result" }] as never);
     await flushPromises();
     expect(wrapper.text()).toContain("Restored result");
     expect(items.list).toHaveBeenCalledOnce();
@@ -194,7 +195,7 @@ it("links people and remote results and follows TMDB pagination without local ma
 });
 
 it("keeps local results while TMDB is unavailable and retries only TMDB", async () => {
-    vi.mocked(items.list).mockResolvedValue([{ id: 1, title: "Local movie", kind: "movie" }] as never);
+    vi.mocked(items.list).mockResolvedValue([{ id: 1, ...localMovie, title: "Local movie" }] as never);
     vi.mocked(reader.discover).mockResolvedValueOnce({ offline: true, has_more: false });
     const { wrapper } = await open("/search?q=Local");
     expect(wrapper.text()).toContain("Local movie");
@@ -235,7 +236,7 @@ it("buffers remote rows across resizes, deduplicates results and releases the fi
 });
 
 it("places the people carousel between local matches and the external title grid", async () => {
-    vi.mocked(items.list).mockResolvedValue([{ id: 8, title: "Local movie", kind: "movie" }] as never);
+    vi.mocked(items.list).mockResolvedValue([{ id: 8, ...localMovie, title: "Local movie" }] as never);
     vi.mocked(reader.discover).mockResolvedValueOnce({
         results: [
             { kind: "movie", id: 33, title: "Movie", poster: null, year: null, tmdb_score: null },

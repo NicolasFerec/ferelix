@@ -36,7 +36,7 @@ const genres = computed(() => item.value?.genres
 <template>
   <header>
     <h1 class="page-heading">{{ item.title }}</h1>
-    <i18n-t v-if="directors.length" keypath="metadata.directedBy" tag="p" class="mt-1 text-sm text-muted">
+    <i18n-t scope="global" v-if="directors.length" keypath="metadata.directedBy" tag="p" class="mt-1 text-sm text-muted">
       <template #names><template v-for="(part,index) in directors" :key="index"><RouterLink v-if="part.url" :to="part.url" :aria-label="part.name" class="hover:text-white hover:underline" :title="part.name">{{ part.text }}</RouterLink><template v-else>{{ part.text }}</template></template></template>
     </i18n-t>
   </header>

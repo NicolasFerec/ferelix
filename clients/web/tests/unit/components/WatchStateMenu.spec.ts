@@ -23,7 +23,7 @@ afterEach(() => wrapper?.unmount());
 function open(kind: "episode" | "series" | "movie" = "episode") {
     const view = mount(WatchStateMenu, {
         props: { itemId: 7, kind, watched: false, stateRevision: 3 },
-        global: { stubs: { Teleport: { template: '<slot />' }, MetadataEditor: true, ModalDialog: { template: '<div role="dialog"><slot /><slot name="footer" /></div>' } } },
+        global: { stubs: { Teleport: { props: ['to'], template: '<slot />' }, MetadataEditor: true, ModalDialog: { template: '<div role="dialog"><slot /><slot name="footer" /></div>' } } },
     });
     wrapper = view;
     return view;
