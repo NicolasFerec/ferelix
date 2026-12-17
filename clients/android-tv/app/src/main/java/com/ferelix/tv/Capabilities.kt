@@ -63,7 +63,16 @@ fun Obj.track(kind: String, index: Int? = int("default_${kind}_stream_index")): 
 
 fun Obj.label() =
     listOf(
-            str("effective_language").ifBlank { str("language") },
+            str("effective_language")
+                .ifBlank { str("language") }
+                .let { code ->
+                    if (code.isBlank() || code == "und") ""
+                    else
+                        java.util.Locale.forLanguageTag(code)
+                            .displayLanguage
+                            .ifBlank { code }
+                            .replaceFirstChar { it.titlecase() }
+                },
             str("title"),
             str("codec").uppercase(),
             int("channels")?.let { "$it ch" }.orEmpty(),
@@ -159,11 +168,16 @@ class Capabilities(private val context: Context, val prefs: Options) {
             if (Build.VERSION.SDK_INT >= 29) return isHardwareAccelerated
             return supportedTypes.any { mime ->
                 runCatching {
-                    MediaCodecSelector.DEFAULT.getDecoderInfos(mime, false, false).any {
-                        it.name == name &&
-                            hardwareDecoder(it.name, it.hardwareAccelerated, Build.VERSION.SDK_INT)
+                        MediaCodecSelector.DEFAULT.getDecoderInfos(mime, false, false).any {
+                            it.name == name &&
+                                hardwareDecoder(
+                                    it.name,
+                                    it.hardwareAccelerated,
+                                    Build.VERSION.SDK_INT,
+                                )
+                        }
                     }
-                }.getOrDefault(false)
+                    .getOrDefault(false)
             }
         }
 
@@ -394,7 +408,7 @@ else->max/10.0}}"
             .getOrDefault(false)
     }
 
-    private fun supportsAudio(track: Obj): Boolean {
+    internal fun supportsAudio(track: Obj): Boolean {
         val key = track.str("codec")
         val mime = audioTypes[key] ?: return false
         if (!prefs.enabled(key)) return false
@@ -531,8 +545,6 @@ internal fun transcodeCaps(
         )
     }
     return JsonArray(
-        listOf(
-            json("Type" to "Video", "Codec" to "h264", "Conditions" to JsonArray(conditions))
-        )
+        listOf(json("Type" to "Video", "Codec" to "h264", "Conditions" to JsonArray(conditions)))
     )
 }

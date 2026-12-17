@@ -374,6 +374,26 @@ class Playback(
         paused = !playWhenReady
     }
 
+    // Retain the Matroska extractor and active ASS cues when switching a local audio track.
+    fun changeAudio(index: Int) {
+        audio = index
+        val tracks = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        val sources = file?.list("audio_tracks").orEmpty().sortedBy { it.index }
+        val group = tracks.getOrNull(sources.indexOfFirst { it.index == index })
+        if (
+            direct &&
+                tracks.size == sources.size &&
+                group?.isSupported == true &&
+                sources.any { it.index == index && caps.supportsAudio(it) }
+        ) {
+            player.trackSelectionParameters =
+                player.trackSelectionParameters
+                    .buildUpon()
+                    .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0))
+                    .build()
+        } else restart(position)
+    }
+
     override fun onTracksChanged(tracks: Tracks) {
         if (applied || tracks.groups.isEmpty() || plan == null) return
         applied = true

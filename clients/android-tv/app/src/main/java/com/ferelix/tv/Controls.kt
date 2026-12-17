@@ -1,0 +1,213 @@
+package com.ferelix.tv
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.window.*
+
+val Highlight = Color(0xff70afff)
+
+enum class Glyph(val path: String, val filled: Boolean = false) {
+    Play("M6 4L20 12L6 20Z", true),
+    Pause("M5 4H10V20H5ZM14 4H19V20H14Z", true),
+    Audio("M3 9H7L12 5V19L7 15H3ZM16 9Q19 12 16 15M19 6Q25 12 19 18"),
+    Captions(
+        "M4 4H20Q22 4 22 6V18Q22 20 20 20H4Q2 20 2 18V6Q2 4 4 4ZM10 10Q6 8 6 12Q6 16 10 14M18 10Q14 8 14 12Q14 16 18 14"
+    ),
+    Quality(
+        "M4 4H20Q22 4 22 6V16Q22 18 20 18H4Q2 18 2 16V6Q2 4 4 4ZM8 21H16M6 14V12M10 14V10M14 14V8M18 14V7"
+    ),
+    Info("M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M12 16V11H11M12 7V7.3"),
+    Close("M5 5L19 19M19 5L5 19"),
+    Search("M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M15 15L21 21"),
+    Settings(
+        "M3 6H7M11 6H21M3 12H13M17 12H21M3 18H6M10 18H21M11 6A2 2 0 1 1 7 6A2 2 0 1 1 11 6M17 12A2 2 0 1 1 13 12A2 2 0 1 1 17 12M10 18A2 2 0 1 1 6 18A2 2 0 1 1 10 18"
+    ),
+    Check("M4 12L10 18L21 6"),
+    Restart("M4 5V11H10M4 11A8 8 0 1 1 6 18"),
+}
+
+@Composable
+fun Symbol(icon: Glyph, tint: Color, size: Dp = 18.dp) {
+    val path = remember(icon) { PathParser().parsePathString(icon.path).toPath() }
+    Canvas(Modifier.size(size)) {
+        scale(
+            this.size.width / 24f,
+            this.size.height / 24f,
+            pivot = androidx.compose.ui.geometry.Offset.Zero,
+        ) {
+            drawPath(
+                path,
+                tint,
+                style =
+                    if (icon.filled) Fill
+                    else Stroke(1.9f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        }
+    }
+}
+
+@Composable
+fun Action(
+    label: String,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    icon: Glyph? = null,
+    iconOnly: Boolean = false,
+    click: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val tint =
+        when {
+            focused -> Highlight
+            primary -> Color.White
+            else -> Color(0xffe1e6ef)
+        }
+    Row(
+        modifier
+            .onFocusChanged { focused = it.isFocused }
+            .semantics { if (iconOnly) contentDescription = label }
+            .clickable(
+                interactionSource = null,
+                indication = null,
+                role = Role.Button,
+                onClick = click,
+            )
+            .heightIn(min = 36.dp)
+            .drawBehind {
+                if (focused)
+                    drawRoundRect(
+                        Highlight,
+                        androidx.compose.ui.geometry.Offset(4.dp.toPx(), size.height - 2.dp.toPx()),
+                        androidx.compose.ui.geometry.Size(
+                            (size.width - 8.dp.toPx()).coerceAtLeast(0f),
+                            2.dp.toPx(),
+                        ),
+                        androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()),
+                    )
+            }
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (icon != null) Symbol(icon, tint, if (iconOnly) 22.dp else 17.dp)
+        if (!iconOnly)
+            Text(
+                label,
+                color = tint,
+                fontWeight = if (primary) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+    }
+}
+
+private object AboveControl : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val x =
+            anchorBounds.left.coerceIn(
+                0,
+                (windowSize.width - popupContentSize.width).coerceAtLeast(0),
+            )
+        val above = anchorBounds.top - popupContentSize.height - anchorBounds.height / 2
+        return IntOffset(
+            x,
+            if (above >= 0) above
+            else
+                anchorBounds.bottom.coerceAtMost(
+                    (windowSize.height - popupContentSize.height).coerceAtLeast(0)
+                ),
+        )
+    }
+}
+
+@Composable
+fun ChoiceMenu(
+    label: String,
+    icon: Glyph,
+    values: List<Pair<Int, String>>,
+    selected: Int,
+    modifier: Modifier = Modifier,
+    opened: (Boolean) -> Unit = {},
+    choose: (Int) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    fun show(value: Boolean) {
+        expanded = value
+        opened(value)
+    }
+    Box {
+        Action(label, modifier, icon = icon) { show(true) }
+        if (expanded)
+            Popup(
+                popupPositionProvider = AboveControl,
+                onDismissRequest = { show(false) },
+                properties = PopupProperties(focusable = true),
+            ) {
+                val active = remember { FocusRequester() }
+                LaunchedEffect(Unit) {
+                    withFrameNanos {}
+                    active.requestFocus()
+                }
+                val current = values.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+                LazyColumn(
+                    Modifier.width(262.dp)
+                        .heightIn(max = 228.dp)
+                        .clip(Corners)
+                        .background(Color(0xfa101827))
+                        .border(1.dp, Color.White.copy(.14f), Corners)
+                        .padding(5.dp),
+                    state = rememberLazyListState(current),
+                ) {
+                    itemsIndexed(values) { index, (value, title) ->
+                        var focused by remember { mutableStateOf(false) }
+                        Row(
+                            (if (index == current) Modifier.focusRequester(active) else Modifier)
+                                .fillMaxWidth()
+                                .onFocusChanged {
+                                    focused = it.isFocused
+                                }
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(if (focused) Blue else Color.Transparent)
+                                .clickable(interactionSource = null, indication = null) {
+                                    show(false)
+                                    if (value != selected) choose(value)
+                                }
+                                .padding(horizontal = 11.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                title,
+                                Modifier.weight(1f),
+                                fontSize = 14.sp,
+                                lineHeight = 18.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (value == selected)
+                                Symbol(Glyph.Check, if (focused) Color.White else Highlight, 16.dp)
+                        }
+                    }
+                }
+            }
+    }
+}

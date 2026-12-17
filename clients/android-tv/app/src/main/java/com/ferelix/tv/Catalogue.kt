@@ -36,8 +36,8 @@ fun Poster(api: Api, item: Obj, modifier: Modifier = Modifier, open: (Obj) -> Un
             .onFocusChanged { focus = it.isFocused }
             .scale(if (focus) 1.035f else 1f)
             .clip(Corners)
-            .background(if (focus) Color.White else Color.Transparent)
-            .clickable { open(item) }
+            .border(2.dp, if (focus) Highlight else Color.Transparent, Corners)
+            .clickable(interactionSource = null, indication = null) { open(item) }
             .padding(3.dp)
     ) {
         Box(
@@ -78,7 +78,7 @@ fun Poster(api: Api, item: Obj, modifier: Modifier = Modifier, open: (Obj) -> Un
             lineHeight = 16.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            color = if (focus) Night else Color.White,
+            color = if (focus) Highlight else Color.White,
         )
     }
 }
@@ -166,6 +166,8 @@ fun Home(api: Api, go: (String) -> Unit, open: (Obj) -> Unit) {
             Action(
                 tr(R.string.search),
                 if (last == "search") Modifier.initialFocus() else Modifier,
+                icon = Glyph.Search,
+                iconOnly = true,
             ) {
                 last = "search"
                 go(last)
@@ -173,6 +175,8 @@ fun Home(api: Api, go: (String) -> Unit, open: (Obj) -> Unit) {
             Action(
                 tr(R.string.settings),
                 if (last == "settings") Modifier.initialFocus() else Modifier,
+                icon = Glyph.Settings,
+                iconOnly = true,
             ) {
                 last = "settings"
                 go(last)
@@ -391,14 +395,14 @@ fun Detail(
         ) {
             item {
                 Row(
-                    Modifier.padding(horizontal = 34.dp),
+                    Modifier.padding(horizontal = 34.dp, vertical = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
                     if (d.poster.isNotEmpty())
                         AsyncImage(
                             api.image(d.poster),
                             null,
-                            Modifier.width(140.dp).height(210.dp).clip(Corners),
+                            Modifier.width(164.dp).height(246.dp).clip(Corners),
                             contentScale = ContentScale.Crop,
                         )
                     Column(
@@ -420,13 +424,14 @@ fun Detail(
                             color = Muted,
                             fontSize = 14.sp,
                         )
-                        Text(
-                            d.str("overview"),
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis,
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                        )
+                        if (d.str("overview").isNotBlank())
+                            Text(
+                                d.str("overview"),
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                                fontSize = 15.sp,
+                                lineHeight = 20.sp,
+                            )
                         val credits =
                             d.list("credits").take(4).joinToString(" · ") { it.str("name") }
                         if (credits.isNotBlank())
@@ -446,14 +451,15 @@ fun Detail(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Action(
-                                    "▶  " +
-                                        tr(if (pos > 0) R.string.continue_play else R.string.play),
+                                    tr(if (pos > 0) R.string.continue_play else R.string.play),
                                     if (childSelected) Modifier else Modifier.initialFocus(),
                                     true,
+                                    icon = Glyph.Play,
                                 ) {
                                     start(pos)
                                 }
-                                if (pos > 0) Action(tr(R.string.restart)) { start(0) }
+                                if (pos > 0)
+                                    Action(tr(R.string.restart), icon = Glyph.Restart) { start(0) }
                             }
                             TrackButtons(f, audio, sub, { audio = it }, { sub = it })
                         } else if (children.isEmpty()) Text(tr(R.string.unavailable))
@@ -485,26 +491,34 @@ fun TrackButtons(
     sub: Int,
     pickAudio: (Int) -> Unit,
     pickSub: (Int) -> Unit,
+    compact: Boolean = false,
+    opened: (Boolean) -> Unit = {},
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (kind in listOf("audio", "subtitle")) {
             val tracks = file.list("${kind}_tracks")
             if (tracks.isEmpty()) continue
             val isAudio = kind == "audio"
-            val ids = (if (isAudio) emptyList() else listOf(-1)) + tracks.map { it.index }
+            val ids = tracks.map { it.index to it.label() }
+            val choices = if (isAudio) ids else listOf(-1 to tr(R.string.off)) + ids
             val selected =
                 when (val value = if (isAudio) audio else sub) {
-                    -2 -> file.int("default_${kind}_stream_index") ?: ids.first()
+                    -2 -> file.int("default_${kind}_stream_index") ?: choices.first().first
                     else -> value
                 }
-            val label = tracks.find { it.index == selected }?.label() ?: tr(R.string.off)
-            Action(
-                tr(if (isAudio) R.string.audio else R.string.subtitles) + " · " + label,
-                Modifier.widthIn(max = 260.dp),
-            ) {
-                val next = ids[(ids.indexOf(selected) + 1) % ids.size]
-                if (isAudio) pickAudio(next) else pickSub(next)
-            }
+            val label =
+                if (compact)
+                    tr(if (isAudio) R.string.audio else R.string.subtitles) + "  (${ids.size})"
+                else choices.firstOrNull { it.first == selected }?.second ?: tr(R.string.off)
+            ChoiceMenu(
+                label,
+                if (isAudio) Glyph.Audio else Glyph.Captions,
+                choices,
+                selected,
+                Modifier.widthIn(max = if (compact) 150.dp else 235.dp),
+                opened,
+                if (isAudio) pickAudio else pickSub,
+            )
         }
     }
 }

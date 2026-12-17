@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.key.*
@@ -33,7 +34,8 @@ import kotlinx.coroutines.delay
 
 fun clock(ms: Long): String {
     val sec = ms / 1000
-    return "%02d:%02d:%02d".format(sec / 3600, sec / 60 % 60, sec % 60)
+    return if (sec >= 3600) "%d:%02d:%02d".format(sec / 3600, sec / 60 % 60, sec % 60)
+    else "%d:%02d".format(sec / 60, sec % 60)
 }
 
 @Composable
@@ -73,6 +75,8 @@ fun PlayerScreen(
             .also { ass.init(it) }
     }
     val session = remember { Playback(api, player, ass, prefs, item, file, at, audio, sub, from) }
+    var menu by remember { mutableStateOf(false) }
+    var timeline by remember { mutableStateOf(false) }
     var controls by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
     var timer by remember { mutableIntStateOf(0) }
@@ -95,14 +99,18 @@ fun PlayerScreen(
         when {
             session.ended || session.failure.isNotEmpty() -> exit()
             info -> info = false
-            controls -> controls = false
+            controls -> {
+                timeline = false
+                controls = false
+            }
             else -> exit()
         }
     }
-    LaunchedEffect(controls, timer, session.paused, info) {
+    LaunchedEffect(controls, timer, session.paused, info, menu) {
         if (!controls) focus.requestFocus()
-        else if (!session.paused && !info) {
+        else if (!session.paused && !info && !menu) {
             delay(5000)
+            timeline = false
             controls = false
         }
     }
@@ -149,17 +157,24 @@ fun PlayerScreen(
                         session.seek(-10000)
                         true
                     }
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        controls = true
+                        timeline = true
+                        true
+                    }
                     KeyEvent.KEYCODE_DPAD_CENTER,
                     KeyEvent.KEYCODE_ENTER,
-                    KeyEvent.KEYCODE_DPAD_UP,
                     KeyEvent.KEYCODE_DPAD_DOWN ->
-                        if (!controls) {
+                        if (timeline) {
+                            timeline = false
+                            true
+                        } else if (!controls) {
                             controls = true
                             true
                         } else false
                     KeyEvent.KEYCODE_DPAD_LEFT,
                     KeyEvent.KEYCODE_DPAD_RIGHT ->
-                        if (!controls) {
+                        if (!controls || timeline) {
                             session.seek(
                                 (if (e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1) *
                                     (if (e.repeatCount > 5) 30000L else 10000L)
@@ -185,6 +200,11 @@ fun PlayerScreen(
                 }
             },
             modifier = Modifier.fillMaxSize(),
+            update = { view ->
+                val bottom =
+                    if (controls) (54 * view.resources.displayMetrics.density).toInt() else 0
+                view.subtitleView?.setPadding(0, 0, 0, bottom)
+            },
         )
         if (session.waiting) Busy()
         if (session.failure.isNotEmpty() || session.ended) {
@@ -213,68 +233,107 @@ fun PlayerScreen(
             Column(
                 Modifier.align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
-                    .padding(30.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .background(
+                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(.88f)))
+                    )
+                    .padding(start = 22.dp, end = 22.dp, top = 92.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Text(session.file?.str("file_name").orEmpty(), maxLines = 1)
-                LinearProgressIndicator(
-                    progress = { session.position.toFloat() / session.duration.coerceAtLeast(1) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                val duration = session.duration.coerceAtLeast(1)
+                val progress = (session.position.toFloat() / duration).coerceIn(0f, 1f)
+                val loaded =
+                    if (session.duration > 0)
+                        (progress + player.totalBufferedDuration.toFloat() / duration).coerceIn(
+                            progress,
+                            1f,
+                        )
+                    else progress
+                Box(
+                    Modifier.fillMaxWidth()
+                        .height(if (timeline) 5.dp else 3.dp)
+                        .background(Color(0xff535c69), Corners)
+                        .clip(Corners)
+                ) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(loaded).background(Color(0xffa4acb7)))
+                    Box(
+                        Modifier.fillMaxHeight()
+                            .fillMaxWidth(progress)
+                            .background(if (timeline) Highlight else Blue)
+                    )
+                    if (timeline)
+                        Canvas(Modifier.fillMaxSize()) {
+                            drawCircle(
+                                Color.White,
+                                radius = size.height / 2,
+                                center =
+                                    androidx.compose.ui.geometry.Offset(
+                                        size.width * progress,
+                                        size.height / 2,
+                                    ),
+                            )
+                        }
+                }
                 Row(
+                    Modifier.fillMaxWidth().graphicsLayer { alpha = if (timeline) .55f else 1f },
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Action(
                         tr(if (session.paused) R.string.play else R.string.pause),
                         Modifier.initialFocus(),
+                        icon = if (session.paused) Glyph.Play else Glyph.Pause,
+                        iconOnly = true,
                     ) {
                         session.toggle()
                     }
-                    Action("−10 s") { session.seek(-10000) }
-                    Action("+10 s") { session.seek(10000) }
                     Text(
                         clock(session.position) + " / " + clock(session.duration),
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
+                        maxLines = 1,
                     )
-                    Action(tr(R.string.info)) { info = !info }
+                    Spacer(Modifier.width(6.dp))
+                    session.file?.let { file ->
+                        TrackButtons(
+                            file,
+                            session.audio,
+                            session.sub,
+                            session::changeAudio,
+                            {
+                                session.sub = it
+                                session.restart(session.position)
+                            },
+                            compact = true,
+                            opened = { menu = it },
+                        )
+                    }
                     val values =
-                        listOf(0) +
+                        listOf(0 to tr(R.string.auto)) +
                             session.plan
                                 ?.list("AvailableResolutions")
                                 .orEmpty()
                                 .filter { it.str("is_original") != "true" }
                                 .mapNotNull { it.int("height") }
+                                .distinct()
+                                .map { it to "${it}p" }
                     if (values.size > 1)
-                        Action(
+                        ChoiceMenu(
                             tr(R.string.quality) +
-                                " · " +
-                                if (session.height == 0) tr(R.string.auto) else "${session.height}p"
+                                if (session.height > 0) "  ${session.height}p" else "",
+                            Glyph.Quality,
+                            values,
+                            session.height,
+                            opened = { menu = it },
                         ) {
-                            session.height =
-                                values[(values.indexOf(session.height) + 1) % values.size]
+                            session.height = it
                             session.restart(session.position)
                         }
-                }
-                session.file?.let {
-                    TrackButtons(
-                        it,
-                        session.audio,
-                        session.sub,
-                        {
-                            session.audio = it
-                            session.restart(session.position)
-                        },
-                        {
-                            session.sub = it
-                            session.restart(session.position)
-                        },
-                    )
+                    Action(tr(R.string.info), icon = Glyph.Info, iconOnly = true) { info = !info }
+                    Spacer(Modifier.weight(1f))
+                    Action(tr(R.string.back), icon = Glyph.Close, iconOnly = true) { exit() }
                 }
             }
         }
-        if (info) {
+        if (info && !session.ended && session.failure.isEmpty()) {
             val video = session.file?.track("video")
             val format = player.videoFormat
             val plan = session.plan
@@ -295,12 +354,16 @@ fun PlayerScreen(
                         .takeIf { it.isNotBlank() }
                         ?.let { tr(R.string.reason) + "  " + it },
                     "${video?.str("codec")} ${video?.str("profile")} · ${video?.str("color_transfer")?.takeUnless{it=="unknown"}?:"—"} · ${kbps?:"—"}",
-                    "${format?.width} × ${format?.height} · ${fps?:"—"} fps · ${format?.sampleMimeType}",
+                    format?.let {
+                        "${it.width} × ${it.height} · ${fps?:"—"} fps · ${it.sampleMimeType.orEmpty()}"
+                    },
                     session.decoder,
                     player.videoDecoderCounters
                         ?.let { tr(R.string.dropped) + "  " + session.dropped }
                         .orEmpty(),
-                    "${player.audioFormat?.sampleMimeType} · ${player.audioFormat?.channelCount} ch · ${session.output} · ${plan?.str("SubtitleDeliveryMethod")}",
+                    player.audioFormat?.let {
+                        "${it.sampleMimeType.orEmpty()} · ${it.channelCount} ch · ${session.output} · ${plan?.str("SubtitleDeliveryMethod").orEmpty()}"
+                    },
                 )
             Text(
                 report.joinToString("\n"),

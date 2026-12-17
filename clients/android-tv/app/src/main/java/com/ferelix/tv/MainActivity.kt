@@ -24,7 +24,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.navigation.compose.*
 import com.google.zxing.BarcodeFormat
@@ -79,33 +78,6 @@ fun Busy() =
 @Composable
 fun Logo() {
     Image(painterResource(R.drawable.wordmark), "Ferelix", Modifier.size(116.dp, 37.dp))
-}
-
-@Composable
-fun Action(
-    label: String,
-    modifier: Modifier = Modifier,
-    primary: Boolean = false,
-    click: () -> Unit,
-) {
-    var focus by remember { mutableStateOf(false) }
-    Box(
-        modifier
-            .onFocusChanged { focus = it.isFocused }
-            .clip(Corners)
-            .background(if (focus) Color.White else if (primary) Blue else Panel)
-            .clickable(onClick = click)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-    ) {
-        Text(
-            label,
-            color = if (focus) Night else Color.White,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
 }
 
 @Composable
@@ -231,7 +203,7 @@ fun Connect(connected: (Api) -> Unit) {
                     modifier = Modifier.fillMaxWidth().initialFocus().remoteInput(),
                 )
                 if (error) Text(tr(R.string.error), color = Color(0xffffb3ae))
-                Action(tr(R.string.connect), primary = true) {
+                Action(tr(R.string.connect), primary = true, icon = Glyph.Play) {
                     if (address.isNotBlank()) {
                         error = false
                         server = address
@@ -298,9 +270,13 @@ fun Catalogue(api: Api, logout: () -> Unit) {
             Settings(api, prefs) {
                 scope.launch {
                     if (api.logout()) logout()
-                    else android.widget.Toast.makeText(
-                        api.context, R.string.error, android.widget.Toast.LENGTH_LONG
-                    ).show()
+                    else
+                        android.widget.Toast.makeText(
+                                api.context,
+                                R.string.error,
+                                android.widget.Toast.LENGTH_LONG,
+                            )
+                            .show()
                 }
             }
         }

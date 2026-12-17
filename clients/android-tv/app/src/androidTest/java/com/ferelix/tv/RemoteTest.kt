@@ -26,7 +26,7 @@ class RemoteTest {
                     JsonArray(
                         listOf(
                             json("codec" to "aac", "stream_index" to 3, "language" to "fr"),
-                            json("codec" to "aac", "stream_index" to 9, "language" to "en"),
+                            json("codec" to "ac3", "stream_index" to 9, "language" to "en"),
                         )
                     )
             )
@@ -42,9 +42,28 @@ class RemoteTest {
         }
         rule.onNodeWithText("A").assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
         rule.onNodeWithText("B").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
-        rule.onNodeWithText("fr · AAC", substring = true).assertIsFocused().performKeyInput {
+        rule.onNodeWithText("AAC", substring = true).assertIsFocused().performKeyInput {
             pressKey(Key.DirectionCenter)
         }
-        rule.onNodeWithText("en · AAC", substring = true).assertIsFocused()
+        rule.waitForIdle()
+        rule
+            .onAllNodesWithText("AAC", substring = true)
+            .filterToOne(hasAnyAncestor(isPopup()))
+            .assertIsFocused()
+            .performKeyInput {
+                pressKey(Key.DirectionDown)
+            }
+        rule.onNodeWithText("AC3", substring = true).assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("AC3", substring = true).assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
+        rule.waitForIdle()
+        rule
+            .onAllNodesWithText("AC3", substring = true)
+            .filterToOne(hasAnyAncestor(isPopup()))
+            .assertIsFocused()
     }
 }
