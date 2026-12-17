@@ -46,6 +46,7 @@ from app.services.streaming_io import (
     wait_for_segment,
 )
 from app.services.transcoder import TEXT_SUBTITLE_CODECS, get_transcoder
+from app.services.transcoding.subtitles import attachment_fonts, shift_subtitles
 from app.services.viewing import record_playback_progress, record_playback_started
 
 router = APIRouter(prefix="/api/v1", tags=["streaming"])
@@ -670,8 +671,10 @@ async def get_subtitle(
     stream_index: int,
     session: Annotated[AsyncSession, Depends(get_session)],
     playback: Annotated[PlaybackSession, Depends(get_playback_media_session)],
+    original: bool = False,
+    offset_ms: int = 0,
 ) -> PlainTextResponse:
-    """Extract and serve a subtitle track as WebVTT.
+    """Serve WebVTT or the original ASS styling on a session-relative timeline.
 
     Only works with text-based subtitle codecs (SRT, ASS, WebVTT, etc.).
     Image-based subtitles (PGS, VOBSUB) must be burned into the video.
@@ -681,7 +684,7 @@ async def get_subtitle(
         stream_index: Subtitle stream index within the media file
 
     Returns:
-        WebVTT formatted subtitle content
+        WebVTT or ASS subtitle content
     """
     # Fetch media file with subtitle tracks
     result = await session.execute(
@@ -724,7 +727,9 @@ async def get_subtitle(
     source_version = hashlib.sha256(
         f"{file_path}:{source_stat.st_size}:{source_stat.st_mtime_ns}".encode()
     ).hexdigest()[:24]
-    output_file = subtitle_cache_dir / f"v2_{media_id}_{stream_index}_{source_version}.vtt"
+    ass = original and subtitle_track.codec.lower() in {"ass", "ssa"}
+    ext = "ass" if ass else "vtt"
+    output_file = subtitle_cache_dir / f"v2_{media_id}_{stream_index}_{source_version}.{ext}"
     success = await transcoder.extract_subtitle_to_webvtt(
         media_file_path=str(file_path),
         subtitle_stream_index=stream_index,
@@ -739,8 +744,8 @@ async def get_subtitle(
             content = await f.read()
 
         return PlainTextResponse(
-            content,
-            media_type="text/vtt",
+            shift_subtitles(content, offset_ms, ass),
+            media_type="text/x-ssa" if ass else "text/vtt",
             headers={
                 "Access-Control-Allow-Origin": "*",
                 "Cache-Control": "private, no-store",
@@ -748,3 +753,15 @@ async def get_subtitle(
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Failed to read subtitle: {exc}") from exc
+
+
+@router.get("/subtitle-fonts/{media_id}")
+async def get_subtitle_fonts(
+    media_id: int,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    playback: Annotated[PlaybackSession, Depends(get_playback_media_session)],
+) -> dict[str, str]:
+    media = await session.get(MediaFile, media_id)
+    if not media or media.file_extension.lower().lstrip(".") != "mkv":
+        return {}
+    return await asyncio.to_thread(attachment_fonts, Path(media.file_path), get_transcoder().ffmpeg_path)

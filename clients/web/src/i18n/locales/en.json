@@ -1,4 +1,15 @@
 {
+    "tv": {
+        "title": "Pair a TV",
+        "code": "Code displayed on your TV",
+        "preview": "Check code",
+        "confirm": "Only authorize your own device. Pair “{name}” with your account?",
+        "approve": "Authorize TV",
+        "done": "TV paired. You can return to your TV.",
+        "error": "Request failed. Check your code and connection.",
+        "devices": "Authorized TVs",
+        "revoke": "Revoke"
+    },
     "admin": {
         "invalidLimit": "Enter a whole number between 1 and 100.",
         "orderFailed": "Could not save library order.",

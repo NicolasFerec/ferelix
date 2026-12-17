@@ -1720,3 +1720,26 @@ export const reader = {
         return data;
     },
 };
+
+export const tvPairing = {
+    async preview(code: string) {
+        const { data } = await client.POST("/api/v1/auth/tv/preview", { body: { code } });
+        if (!data) throw new Error("Invalid TV code");
+        return data.name;
+    },
+    async approve(code: string) {
+        const { response } = await client.POST("/api/v1/auth/tv/approve", { body: { code } });
+        if (!response.ok) throw new Error("TV pairing failed");
+    },
+    async devices() {
+        const { data } = await client.GET("/api/v1/auth/tv/devices");
+        if (!data) throw new Error("Could not load devices");
+        return data;
+    },
+    async revoke(id: string) {
+        const { response } = await client.DELETE("/api/v1/auth/tv/devices/{device_id}", {
+            params: { path: { device_id: id } },
+        });
+        if (!response.ok) throw new Error("Could not revoke device");
+    },
+};

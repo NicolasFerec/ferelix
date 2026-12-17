@@ -22,11 +22,13 @@ from app.routers.v1 import (
     media,
     metadata,
     metadata_associations,
+    pairing,
     reader,
     streaming,
     users,
     viewing,
 )
+from app.services.discovery import discoverable
 from app.services.jobs import init_job_tracking
 from app.services.library_watch import monitor_libraries
 from app.services.logging_config import configure_logging, protect_access_logs
@@ -77,6 +79,7 @@ async def lifespan(app: FastAPI):
 
         consumers = start_consumers()
         consumers.append(get_transcoder().start_detection())
+        consumers.append(asyncio.create_task(discoverable()))
         consumers.append(asyncio.create_task(monitor_libraries()))
         consumers.append(asyncio.create_task(monitor_transcode_resources()))
         try:
@@ -124,6 +127,7 @@ app.add_middleware(
 # Include routers (v1 API)
 app.include_router(setup_router)
 app.include_router(auth.router)
+app.include_router(pairing.router)
 app.include_router(activity.router)
 app.include_router(users.router)
 app.include_router(media.router)

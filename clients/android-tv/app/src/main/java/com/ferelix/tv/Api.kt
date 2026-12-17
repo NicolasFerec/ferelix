@@ -1,0 +1,200 @@
+package com.ferelix.tv
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import java.io.IOException
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.*
+import okhttp3.*
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+
+typealias Obj = JsonObject
+
+fun Obj.str(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+
+fun Obj.int(key: String) = str(key).toIntOrNull()
+
+fun Obj.num(key: String) = str(key).toDoubleOrNull() ?: 0.0
+
+fun Obj.list(key: String) = (get(key) as? JsonArray)?.filterIsInstance<Obj>().orEmpty()
+
+fun Obj.obj(key: String) = get(key) as? Obj
+
+fun json(vararg entries: Pair<String, Any?>) = buildJsonObject {
+    for ((key, value) in entries) when (value) {
+        null -> continue
+        is JsonElement -> put(key, value)
+        is Boolean -> put(key, value)
+        is Number -> put(key, value)
+        else -> put(key, value.toString())
+    }
+}
+
+fun normalizeServer(input: String): String {
+    val raw = input.trim().trimEnd('/')
+    val url = (if ("://" in raw) raw else "http://$raw").toHttpUrl()
+    require(
+        url.username.isEmpty() &&
+            url.password.isEmpty() &&
+            url.query == null &&
+            url.fragment == null
+    )
+    return url.toString().trimEnd('/')
+}
+
+private val Context.sessionStore by preferencesDataStore("session")
+private val saved = stringPreferencesKey("credentials")
+private const val alias = "ferelix.session"
+
+private fun key(): SecretKey {
+    val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    return store.getKey(alias, null) as? SecretKey
+        ?: KeyGenerator.getInstance("AES", "AndroidKeyStore").run {
+            init(
+                KeyGenParameterSpec.Builder(
+                        alias,
+                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+                    )
+                    .setBlockModes("GCM")
+                    .setEncryptionPaddings("NoPadding")
+                    .build()
+            )
+            generateKey()
+        }
+}
+
+class HttpFailure(val status: Int) : IOException("HTTP $status")
+
+class Api(val context: Context, val server: String) {
+    val http =
+        OkHttpClient.Builder()
+            .callTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+    private val lock = Mutex()
+    @Volatile private var access = ""
+    private var refresh = ""
+    var autoplay = true
+    var expired by androidx.compose.runtime.mutableStateOf(false)
+    private var closed = false
+
+    companion object {
+        suspend fun restore(context: Context): Api? =
+            withContext(Dispatchers.IO) {
+                val encoded = context.sessionStore.data.first()[saved] ?: return@withContext null
+                runCatching {
+                    val data = Base64.decode(encoded, Base64.NO_WRAP)
+                    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                    cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, data, 0, 12))
+                    val obj =
+                        Json.parseToJsonElement(String(cipher.doFinal(data, 12, data.size - 12)))
+                            .jsonObject
+                    Api(context, obj.str("url")).apply { refresh = obj.str("refresh") }
+                }
+                    .getOrNull()
+            }
+    }
+
+    suspend fun accept(tokens: Obj) =
+        withContext(Dispatchers.IO) {
+            check(!closed)
+            val next = tokens.str("refresh_token")
+            require(next.isNotEmpty())
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, key())
+            val encrypted =
+                cipher.iv +
+                    cipher.doFinal(
+                        json("url" to server, "refresh" to next).toString().toByteArray()
+                    )
+            context.sessionStore.edit {
+                it[saved] = Base64.encodeToString(encrypted, Base64.NO_WRAP)
+            }
+            refresh = next
+            autoplay = tokens.obj("user")?.str("autoplay_next_episode") != "false"
+            access = tokens.str("access_token")
+        }
+
+    suspend fun logout() = lock.withLock {
+        closed = true
+        context.sessionStore.edit { it.remove(saved) }
+        runCatching { publicPost("auth/logout", json("refresh_token" to refresh)) }
+        access = ""
+        refresh = ""
+    }
+
+    private fun request(path: String, method: String, body: Obj?, token: String): JsonElement {
+        val req =
+            Request.Builder()
+                .url("$server/api/v1/$path")
+                .method(method, body?.toString()?.toRequestBody("application/json".toMediaType()))
+        if (token.isNotEmpty()) req.header("Authorization", "Bearer $token")
+        http.newCall(req.build()).execute().use {
+            if (!it.isSuccessful) throw HttpFailure(it.code)
+            return Json.parseToJsonElement(it.body?.string().orEmpty().ifBlank { "null" })
+        }
+    }
+
+    suspend fun publicPost(path: String, body: Obj) =
+        withContext(Dispatchers.IO) { request(path, "POST", body, "") }
+
+    private suspend fun renew(old: String) = lock.withLock {
+        if (old == access && !closed) {
+            try {
+                accept(publicPost("auth/refresh", json("refresh_token" to refresh)).jsonObject)
+            } catch (e: HttpFailure) {
+                if (e.status == 401) expired = true
+                throw e
+            }
+        }
+    }
+
+    suspend fun call(
+        path: String,
+        body: Obj? = null,
+        method: String = if (body == null) "GET" else "POST",
+    ): JsonElement =
+        withContext(Dispatchers.IO) {
+            if (access.isEmpty()) renew("")
+            val token = access
+            try {
+                request(path, method, body, token)
+            } catch (e: HttpFailure) {
+                if (e.status != 401) throw e
+                renew(token)
+                request(path, method, body, access)
+            }
+        }
+
+    suspend fun rows(path: String) = call(path).jsonArray.filterIsInstance<Obj>()
+
+    suspend fun get(path: String) = call(path).jsonObject
+
+    fun image(path: String): String? {
+        if (!path.startsWith("/api/v1/")) return null
+        return (server + path)
+            .toHttpUrl()
+            .newBuilder()
+            .setQueryParameter("api_key", access)
+            .build()
+            .toString()
+    }
+}

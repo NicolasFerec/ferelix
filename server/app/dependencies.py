@@ -1,14 +1,16 @@
 """FastAPI dependencies for authentication and authorization."""
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from fastapi import Depends, HTTPException, Query, status
+from fastapi import Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
-from app.models import User
+from app.models import RefreshToken, User
 from app.services.auth import verify_token
 
 # HTTP Bearer scheme for JWT tokens
@@ -19,6 +21,7 @@ async def get_current_user(
     session: Annotated[AsyncSession, Depends(get_session)],
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)] = None,
     api_key: Annotated[str | None, Query(alias="api_key")] = None,
+    request: Request = None,  # type: ignore[assignment]
 ) -> User:
     """Get the current authenticated user from JWT token.
 
@@ -68,6 +71,31 @@ async def get_current_user(
     if user is None or payload.get("cv", 0) != user.credentials_version:
         raise credentials_exception
 
+    if "tv" in payload:
+        # Only endpoints used by the player. Never grant dashboard access via pairing.
+        resource = request.url.path.removeprefix("/api/v1/").split("/")[0] if request else ""
+        if resource not in {
+            "items",
+            "libraries",
+            "homepage",
+            "media",
+            "media-files",
+            "playback-info",
+            "start-stream",
+            "playback-sessions",
+            "hls",
+            "stream",
+            "subtitle",
+        }:
+            raise HTTPException(403, "TV credentials are restricted to playback")
+        if not await session.scalar(
+            select(RefreshToken.id).where(
+                RefreshToken.user_id == user_id,
+                RefreshToken.device_info == payload["tv"],
+                RefreshToken.expires_at > datetime.now(UTC),
+            )
+        ):
+            raise credentials_exception
     return user
 
 
@@ -122,7 +150,7 @@ async def get_optional_user(
 
     # Verify token
     payload = verify_token(token, token_type="access")
-    if payload is None:
+    if payload is None or "tv" in payload:
         return None
 
     user_id_str = payload.get("sub")

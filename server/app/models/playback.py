@@ -103,6 +103,7 @@ class DeviceProfile(BaseModel):
 
     Name: str
     Id: str
+    SelectEmbeddedAudio: bool = False
     Identification: dict[str, Any] | None = None
     DirectPlayProfiles: list[DirectPlayProfile] = []
     # Omitted by legacy clients. An explicit empty list disables HLS.
@@ -129,6 +130,7 @@ class PlaybackInfoRequest(BaseModel):
     IsPlayback: bool = True
     PlaybackSessionId: str | None = None
     PlaybackGeneration: int = 1
+    StartTimeSeconds: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     RequestedResolution: dict | None = None  # Manual resolution override {"width": 1920, "height": 1080}
     AudioStreamIndex: int | None = None
     VideoStreamIndex: int | None = None
@@ -182,7 +184,7 @@ class StreamInfo(BaseModel):
     AudioStreamIndex: int | None = None
     VideoStreamIndex: int | None = None
     SubtitleStreamIndex: int | None = None
-    SubtitleDeliveryMethod: Literal["External", "Encode"] | None = None
+    SubtitleDeliveryMethod: Literal["External", "Encode", "Embed"] | None = None
     SubtitleUrl: str | None = None
 
     # Transcoding settings (when applicable)

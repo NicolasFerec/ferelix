@@ -1,0 +1,340 @@
+package com.ferelix.tv
+
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.Bundle
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import androidx.navigation.compose.*
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.MultiFormatWriter
+import kotlinx.coroutines.*
+import kotlinx.serialization.json.*
+
+val Blue = Color(0xff0761ee)
+val Night = Color(0xff0b0e14)
+val Panel = Color(0xff1a2231)
+val Muted = Color(0xffaeb9ca)
+val Corners = RoundedCornerShape(6.dp)
+
+@Composable fun tr(id: Int) = stringResource(id)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme(
+                colorScheme =
+                    darkColorScheme(
+                        primary = Blue,
+                        background = Night,
+                        surface = Panel,
+                        onSurface = Color.White,
+                    )
+            ) {
+                Surface(Modifier.fillMaxSize(), color = Night, contentColor = Color.White) {
+                    var api by remember { mutableStateOf<Api?>(null) }
+                    var loaded by remember { mutableStateOf(false) }
+                    LaunchedEffect(Unit) {
+                        api = Api.restore(applicationContext)
+                        loaded = true
+                    }
+                    val current = api
+                    when {
+                        !loaded -> Busy()
+                        current == null || current.expired -> Connect { api = it }
+                        else -> Catalogue(current) { api = null }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Busy() =
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+
+@Composable
+fun Logo() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.icon), null, Modifier.size(37.dp))
+        Text("Ferelix", fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = (-0.7).sp)
+    }
+}
+
+@Composable
+fun Action(
+    label: String,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    click: () -> Unit,
+) {
+    var focus by remember { mutableStateOf(false) }
+    Box(
+        modifier
+            .onFocusChanged { focus = it.isFocused }
+            .clip(Corners)
+            .background(if (focus) Color.White else if (primary) Blue else Panel)
+            .clickable(onClick = click)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        Text(
+            label,
+            color = if (focus) Night else Color.White,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun Modifier.initialFocus(key: Any = Unit): Modifier {
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(key) {
+        withFrameNanos {}
+        requester.requestFocus()
+    }
+    return focusRequester(requester)
+}
+
+@Composable
+fun Failure(retry: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(tr(R.string.error), color = Muted)
+        Spacer(Modifier.height(18.dp))
+        Action(tr(R.string.retry), Modifier.initialFocus(), click = retry)
+    }
+}
+
+private fun qr(value: String): ImageBitmap {
+    val matrix = MultiFormatWriter().encode(value, BarcodeFormat.QR_CODE, 420, 420)
+    val pixels =
+        IntArray(420 * 420) {
+            if (matrix[it % 420, it / 420]) android.graphics.Color.BLACK
+            else android.graphics.Color.WHITE
+        }
+    return Bitmap.createBitmap(pixels, 420, 420, Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+
+@Composable
+fun Modifier.remoteInput(): Modifier {
+    val manager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    return onPreviewKeyEvent {
+        val e = it.nativeKeyEvent
+        val direction =
+            when (e.keyCode) {
+                KeyEvent.KEYCODE_DPAD_DOWN -> FocusDirection.Down
+                KeyEvent.KEYCODE_DPAD_UP -> FocusDirection.Up
+                else -> return@onPreviewKeyEvent false
+            }
+        if (e.action == KeyEvent.ACTION_DOWN) {
+            keyboard?.hide()
+            manager.moveFocus(direction)
+        } else true
+    }
+}
+
+@Composable
+fun Connect(connected: (Api) -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val hosts = remember { mutableStateMapOf<String, String>() }
+    var searching by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(6000)
+        searching = false
+    }
+    var address by rememberSaveable { mutableStateOf("") }
+    var server by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf(false) }
+    LaunchedEffect(server) {
+        code = ""
+        if (server.isEmpty()) {
+            hosts.clear()
+            discover(context).collect { (name, url) ->
+                if (url.isEmpty()) hosts.remove(name) else hosts[name] = url
+            }
+        } else
+            try {
+                val api = Api(context, normalizeServer(server))
+                val ticket =
+                    api.publicPost(
+                            "auth/tv/start",
+                            json("name" to Build.MODEL.take(64).ifBlank { "Android TV" }),
+                        )
+                        .jsonObject
+                code = ticket.str("code")
+                while (isActive) {
+                    delay(2100)
+                    val response = api.publicPost("auth/tv/poll", ticket)
+                    if (response is Obj) {
+                        api.accept(response)
+                        connected(api)
+                        break
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = true
+                server = ""
+            }
+    }
+    BackHandler(server.isNotEmpty()) { server = "" }
+    Row(
+        Modifier.fillMaxSize()
+            .background(Brush.linearGradient(listOf(Color(0xff10244b), Night, Night)))
+            .padding(horizontal = 60.dp),
+        horizontalArrangement = Arrangement.spacedBy(50.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Logo()
+            Text(
+                tr(if (server.isEmpty()) R.string.server else R.string.pair),
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            if (server.isEmpty()) {
+                OutlinedTextField(
+                    address,
+                    { address = it },
+                    label = { Text(tr(R.string.address)) },
+                    placeholder = { Text("http://192.168.1.10:8659") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().initialFocus().remoteInput(),
+                )
+                if (error) Text(tr(R.string.error), color = Color(0xffffb3ae))
+                Action(tr(R.string.connect), primary = true) {
+                    if (address.isNotBlank()) {
+                        error = false
+                        server = address
+                    }
+                }
+            } else {
+                if (code.isNotEmpty()) {
+                    Text(tr(R.string.pair_help), color = Muted)
+                    Text(normalizeServer(server) + "/tv")
+                    Text(
+                        code.chunked(4).joinToString(" "),
+                        fontSize = 38.sp,
+                        letterSpacing = 3.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(tr(R.string.expiry), color = Muted)
+                }
+                Action(tr(R.string.cancel), Modifier.initialFocus()) { server = "" }
+            }
+        }
+        Box(Modifier.width(310.dp), contentAlignment = Alignment.Center) {
+            when {
+                server.isEmpty() ->
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        item { Text(tr(R.string.nearby), color = Muted) }
+                        if (hosts.isEmpty())
+                            item {
+                                if (searching) LinearProgressIndicator()
+                                else Text(tr(R.string.manual), color = Muted)
+                            }
+                        items(hosts.keys.toList()) { name ->
+                            Action(name) {
+                                address = hosts[name].orEmpty()
+                                server = address
+                                error = false
+                            }
+                        }
+                    }
+                code.isEmpty() -> CircularProgressIndicator()
+                else ->
+                    Image(
+                        remember(code) { qr(normalizeServer(server) + "/tv?code=" + code) },
+                        null,
+                        Modifier.size(205.dp),
+                    )
+            }
+        }
+    }
+}
+
+@Composable
+fun Catalogue(api: Api, logout: () -> Unit) {
+    val nav = rememberNavController()
+    val prefs = remember { Options(api.context) }
+    val scope = rememberCoroutineScope()
+    val open: (Obj) -> Unit = { card ->
+        if (card.int("item_id") != null) nav.navigate("item/${card.int("item_id")}")
+        else if (card.str("kind").isEmpty()) nav.navigate("file/${card.int("id")}")
+        else nav.navigate("item/${card.int("id")}")
+    }
+    NavHost(nav, startDestination = "home") {
+        composable("home") { Home(api, { nav.navigate(it) }, open) }
+        composable("settings") {
+            Settings(api, prefs) {
+                scope.launch {
+                    api.logout()
+                    logout()
+                }
+            }
+        }
+        composable("library/{id}/{kind}") { entry ->
+            Grid(api, entry.arguments?.getString("id"), entry.arguments?.getString("kind"), open)
+        }
+        composable("search") { Grid(api, null, null, open) }
+        fun playRoute(item: Int, file: Int, at: Long, audio: Int, subtitle: Int, from: Int = 0) =
+            "play/$item/$file/$at/$audio/$subtitle/$from"
+        for (type in listOf("item", "file")) composable("$type/{id}") { entry ->
+            val id = entry.arguments!!.getString("id")!!.toInt()
+            Detail(api, id, type == "file", open) { item, file, pos, audio, sub ->
+                nav.navigate(playRoute(item, file, pos, audio, sub))
+            }
+        }
+        composable("play/{item}/{file}/{at}/{audio}/{sub}/{from}") { entry ->
+            fun arg(name: String) = entry.arguments!!.getString(name)!!.toLong()
+            PlayerScreen(
+                api,
+                prefs,
+                arg("item").toInt(),
+                arg("file").toInt(),
+                arg("at"),
+                arg("audio").toInt(),
+                arg("sub").toInt(),
+                arg("from").toInt(),
+                exit = { nav.popBackStack() },
+                next = { item, file, pos ->
+                    nav.navigate(playRoute(item, file, pos, -2, -2, arg("item").toInt())) {
+                        popUpTo(entry.destination.id) { inclusive = true }
+                    }
+                },
+            )
+        }
+    }
+}

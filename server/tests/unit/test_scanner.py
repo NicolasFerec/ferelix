@@ -617,3 +617,28 @@ async def test_recovery_waits_for_media_access_lease_after_dashboard_timeout(db_
     await db_session.commit()
     await scan_library_path(db_session, library)
     assert await db_session.get(MediaItemFile, (movie.id, file.id)) is None
+
+
+def test_television_hdr_side_data(tmp_path: Path) -> None:
+    with patch("app.services.scanner.subprocess.run") as probe:
+        probe.return_value.returncode = 0
+        probe.return_value.stdout = json.dumps({
+            "streams": [
+                {
+                    "index": 0,
+                    "codec_type": "video",
+                    "codec_name": "hevc",
+                    "pix_fmt": "yuv420p10le",
+                    "side_data_list": [
+                        {
+                            "side_data_type": "DOVI configuration record",
+                            "dv_profile": 8,
+                            "dv_bl_signal_compatibility_id": 1,
+                        },
+                        {"side_data_type": "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)"},
+                    ],
+                }
+            ]
+        })
+        track = extract_video_metadata(tmp_path / "movie.mkv")["video_tracks"][0]
+    assert (track["dv_profile"], track["dv_compatibility"], track["hdr10_plus"]) == (8, 1, True)

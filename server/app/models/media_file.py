@@ -150,6 +150,9 @@ class VideoTrack(Base):
     color_primaries: Mapped[str | None] = mapped_column(String, nullable=True)  # "bt709", "bt2020"
     color_transfer: Mapped[str | None] = mapped_column(String, nullable=True)  # "bt709", "smpte2084", "arib-std-b67"
 
+    dv_profile: Mapped[int | None] = mapped_column(Integer)
+    dv_compatibility: Mapped[int | None] = mapped_column(Integer)
+    hdr10_plus: Mapped[bool | None] = mapped_column(Boolean)
     # HDR metadata
     max_luminance: Mapped[int | None] = mapped_column(Integer, nullable=True)  # nits
     min_luminance: Mapped[float | None] = mapped_column(Float, nullable=True)  # nits
@@ -245,6 +248,9 @@ class VideoTrackSchema(BaseModel):
     color_transfer: str | None = None
     max_luminance: int | None = None
     min_luminance: float | None = None
+    dv_profile: int | None = None
+    dv_compatibility: int | None = None
+    hdr10_plus: bool | None = None
     max_cll: int | None = None
     max_fall: int | None = None
 

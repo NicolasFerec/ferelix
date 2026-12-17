@@ -120,16 +120,25 @@ async def login(
             detail="Inactive user account",
         )
 
+    if login_data.device_info and login_data.device_info.startswith("tv:"):
+        raise HTTPException(422, "Reserved device identifier")
+    return await issue_tokens(user, session, login_data.device_info)
+
+
+async def issue_tokens(user: User, session: AsyncSession, device_info: str | None) -> TokenResponse:
+    claims = {"sub": str(user.id), "cv": user.credentials_version}
+    if device_info and device_info.startswith("tv:"):
+        claims["tv"] = device_info
     # Create tokens
-    access_token = create_access_token(data={"sub": str(user.id), "cv": user.credentials_version})
-    refresh_token_str = create_refresh_token(data={"sub": str(user.id), "cv": user.credentials_version})
+    access_token = create_access_token(data=claims)
+    refresh_token_str = create_refresh_token(data=claims)
 
     # Store refresh token in database
     refresh_token = RefreshToken(
         user_id=user.id,
         token=hash_token(refresh_token_str),
         expires_at=datetime.now(UTC) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
-        device_info=login_data.device_info,
+        device_info=device_info,
     )
     session.add(refresh_token)
     await session.commit()
@@ -208,25 +217,7 @@ async def refresh(
     if consumed.scalar_one_or_none() is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token already used")
 
-    # Create new tokens
-    access_token = create_access_token(data={"sub": str(user.id), "cv": user.credentials_version})
-    new_refresh_token_str = create_refresh_token(data={"sub": str(user.id), "cv": user.credentials_version})
-
-    # Store new refresh token and delete old one
-    new_refresh_token = RefreshToken(
-        user_id=user.id,
-        token=hash_token(new_refresh_token_str),
-        expires_at=datetime.now(UTC) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
-        device_info=stored_token.device_info,
-    )
-    session.add(new_refresh_token)
-    await session.commit()
-
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=new_refresh_token_str,
-        user=UserSchema.model_validate(user),
-    )
+    return await issue_tokens(user, session, stored_token.device_info)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

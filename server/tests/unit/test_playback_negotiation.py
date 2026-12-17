@@ -2,9 +2,10 @@
 
 import pytest
 
-from app.models import VideoTrack
-from app.models.playback import CodecProfile, DeviceProfileCondition, PlayMethod
+from app.models import AudioTrack, SubtitleTrack, VideoTrack
+from app.models.playback import CodecProfile, DeviceProfileCondition, PlayMethod, SubtitleProfile
 from app.services.stream_builder import StreamBuilder
+from app.services.transcoding.subtitles import shift_subtitles
 from tests.unit.test_stream_builder import create_device_profile, create_media_file
 
 
@@ -145,3 +146,36 @@ def test_required_output_caps_are_sent_to_the_encoder():
 def test_invalid_manual_resolution_is_rejected(resolution):
     with pytest.raises(ValueError):
         StreamBuilder(create_device_profile()).build_stream_info(create_media_file(), requested_resolution=resolution)
+
+
+def test_tv_local_secondary_audio_and_bitmap_subtitle():
+    media = create_media_file(container=".mkv")
+    media.audio_tracks.append(AudioTrack(stream_index=2, codec="aac", is_default=False))
+    media.subtitle_tracks.append(SubtitleTrack(stream_index=3, codec="hdmv_pgs_subtitle"))
+    profile = create_device_profile()
+    profile.SelectEmbeddedAudio = True
+    profile.SubtitleProfiles = [SubtitleProfile(Format="hdmv_pgs_subtitle", Method="Embed")]
+    builder = StreamBuilder(profile)
+    direct = builder.build_stream_info(media, audio_stream_index=2, subtitle_stream_index=3)
+    assert direct.PlayMethod == PlayMethod.DIRECT_PLAY
+    assert direct.SubtitleDeliveryMethod == "Embed"
+    hls = builder.build_stream_info(media, enable_direct_play=False, subtitle_stream_index=3)
+    assert hls.SubtitleDeliveryMethod == "Encode"
+    assert hls.PlayMethod == PlayMethod.TRANSCODE
+
+
+def test_tv_ass_delivery_and_timeline():
+    media = create_media_file(container=".mkv")
+    media.subtitle_tracks.append(SubtitleTrack(stream_index=3, codec="ass"))
+    profile = create_device_profile()
+    profile.SubtitleProfiles = [SubtitleProfile(Format="ass", Method="Original")]
+    plan = StreamBuilder(profile).build_stream_info(media, subtitle_stream_index=3)
+    assert plan.SubtitleUrl == "/api/v1/subtitle/1/3?original=true"
+    assert (
+        shift_subtitles("Dialogue: 0,0:00:01.00,0:00:04.25,Default,hi", 2000, True)
+        == "Dialogue: 0,0:00:00.00,0:00:02.25,Default,hi\n"
+    )
+    assert (
+        shift_subtitles("WEBVTT\n\n00:01.000 --> 00:01.900\nOne\n\n00:03.050 --> 00:05.001\nTwo", 2000, False)
+        == "WEBVTT\n\n00:00:01.050 --> 00:00:03.001\nTwo\n"
+    )

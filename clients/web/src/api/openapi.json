@@ -280,6 +280,335 @@
         }
       }
     },
+    "/api/v1/auth/tv/start": {
+      "post": {
+        "tags": [
+          "TV"
+        ],
+        "summary": "Start",
+        "operationId": "start_api_v1_auth_tv_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Device"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Start Api V1 Auth Tv Start Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/tv/preview": {
+      "post": {
+        "tags": [
+          "TV"
+        ],
+        "summary": "Preview",
+        "operationId": "preview_api_v1_auth_tv_preview_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairCode"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/tv/approve": {
+      "post": {
+        "tags": [
+          "TV"
+        ],
+        "summary": "Approve",
+        "operationId": "approve_api_v1_auth_tv_approve_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairCode"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/tv/poll": {
+      "post": {
+        "tags": [
+          "TV"
+        ],
+        "summary": "Poll",
+        "operationId": "poll_api_v1_auth_tv_poll_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Poll"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TokenResponse"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Poll Api V1 Auth Tv Poll Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/tv/devices": {
+      "get": {
+        "tags": [
+          "TV"
+        ],
+        "summary": "Devices",
+        "operationId": "devices_api_v1_auth_tv_devices_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PairedDevice"
+                  },
+                  "title": "Response Devices Api V1 Auth Tv Devices Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/tv/devices/{device_id}": {
+      "delete": {
+        "tags": [
+          "TV"
+        ],
+        "summary": "Revoke",
+        "operationId": "revoke_api_v1_auth_tv_devices__device_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/activity": {
       "get": {
         "tags": [
@@ -3286,7 +3615,7 @@
           "streaming"
         ],
         "summary": "Get Subtitle",
-        "description": "Extract and serve a subtitle track as WebVTT.\n\nOnly works with text-based subtitle codecs (SRT, ASS, WebVTT, etc.).\nImage-based subtitles (PGS, VOBSUB) must be burned into the video.\n\nArgs:\n    media_id: Media file ID\n    stream_index: Subtitle stream index within the media file\n\nReturns:\n    WebVTT formatted subtitle content",
+        "description": "Serve WebVTT or the original ASS styling on a session-relative timeline.\n\nOnly works with text-based subtitle codecs (SRT, ASS, WebVTT, etc.).\nImage-based subtitles (PGS, VOBSUB) must be burned into the video.\n\nArgs:\n    media_id: Media file ID\n    stream_index: Subtitle stream index within the media file\n\nReturns:\n    WebVTT or ASS subtitle content",
         "operationId": "get_subtitle_api_v1_subtitle__media_id___stream_index__get",
         "security": [
           {
@@ -3310,6 +3639,26 @@
             "schema": {
               "type": "integer",
               "title": "Stream Index"
+            }
+          },
+          {
+            "name": "original",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Original"
+            }
+          },
+          {
+            "name": "offset_ms",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "title": "Offset Ms"
             }
           },
           {
@@ -3344,6 +3693,82 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/subtitle-fonts/{media_id}": {
+      "get": {
+        "tags": [
+          "streaming"
+        ],
+        "summary": "Get Subtitle Fonts",
+        "operationId": "get_subtitle_fonts_api_v1_subtitle_fonts__media_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Media Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "media_token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Media Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Get Subtitle Fonts Api V1 Subtitle Fonts  Media Id  Get"
+                }
               }
             }
           },
@@ -11777,6 +12202,22 @@
         ],
         "title": "Decision"
       },
+      "Device": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f]+$",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "Device"
+      },
       "DeviceProfile": {
         "properties": {
           "Name": {
@@ -11786,6 +12227,11 @@
           "Id": {
             "type": "string",
             "title": "Id"
+          },
+          "SelectEmbeddedAudio": {
+            "type": "boolean",
+            "title": "Selectembeddedaudio",
+            "default": false
           },
           "Identification": {
             "anyOf": [
@@ -15257,6 +15703,41 @@
         ],
         "title": "MetadataPatch"
       },
+      "PairCode": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z2-9]{8}$",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "PairCode"
+      },
+      "PairedDevice": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f]+$",
+            "title": "Name"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "id"
+        ],
+        "title": "PairedDevice"
+      },
       "PersonDetail": {
         "properties": {
           "name": {
@@ -15436,6 +15917,18 @@
             "type": "integer",
             "title": "Playbackgeneration",
             "default": 1
+          },
+          "StartTimeSeconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starttimeseconds"
           },
           "RequestedResolution": {
             "anyOf": [
@@ -15961,6 +16454,26 @@
         ],
         "title": "PlaybackSessionStatus",
         "description": "Lifecycle state for a user playback session."
+      },
+      "Poll": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z2-9]{8}$",
+            "title": "Code"
+          },
+          "secret": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "title": "Secret"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "secret"
+        ],
+        "title": "Poll"
       },
       "ProviderStatus": {
         "properties": {
@@ -17212,7 +17725,8 @@
                 "type": "string",
                 "enum": [
                   "External",
-                  "Encode"
+                  "Encode",
+                  "Embed"
                 ]
               },
               {
@@ -18713,6 +19227,39 @@
               }
             ],
             "title": "Min Luminance"
+          },
+          "dv_profile": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dv Profile"
+          },
+          "dv_compatibility": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dv Compatibility"
+          },
+          "hdr10_plus": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hdr10 Plus"
           },
           "max_cll": {
             "anyOf": [
