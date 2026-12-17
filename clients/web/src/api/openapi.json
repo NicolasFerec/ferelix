@@ -9502,7 +9502,7 @@
           "metadata"
         ],
         "summary": "Refresh Selection",
-        "description": "Queue manual refreshes in one transaction. A series already covers its seasons and episodes.",
+        "description": "Queue manual refreshes in one transaction. Skip descendants covered by a selected series or season.",
         "operationId": "refresh_selection_api_v1_dashboard_metadata_selection_refresh_post",
         "security": [
           {
@@ -17777,17 +17777,6 @@
             ],
             "title": "Mode",
             "default": "unlocked"
-          },
-          "recursive": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recursive"
           }
         },
         "type": "object",

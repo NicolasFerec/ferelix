@@ -23,38 +23,13 @@ function open(kind: "movie" | "series" | "season" | "collection") {
     });
 }
 
-it("refreshes the series, seasons and episodes in one action", async () => {
-    const view = open("series");
-    await view.get('[aria-label="metadata.actions"]').trigger("click");
-    await view.get(".fixed button").trigger("click");
-    await flushPromises();
-    expect(view.find('[role="dialog"]').exists()).toBe(false);
-    expect(metadata.refresh).toHaveBeenCalledTimes(1);
-    expect(metadata.refresh).toHaveBeenCalledWith(1, 7, "unlocked", true);
-    view.unmount();
-});
-
-it.each(["season", "collection"] as const)("defaults to recursive refresh for a %s", async (kind) => {
+it.each(["series", "season", "collection"] as const)("refreshes a %s in one click without a dialog", async (kind) => {
     const view = open(kind);
     await view.get('[aria-label="metadata.actions"]').trigger("click");
     await view.get(".fixed button").trigger("click");
-    expect(metadata.refresh).not.toHaveBeenCalled();
-    expect((view.get('input[type="radio"]').element as HTMLInputElement).checked).toBe(true);
-    await view.get('[role="dialog"] .button-primary').trigger("click");
     await flushPromises();
-    expect(metadata.refresh).toHaveBeenCalledWith(1, 7, "unlocked", true);
     expect(view.find('[role="dialog"]').exists()).toBe(false);
-    view.unmount();
-});
-
-it("allows only the selected container to be refreshed", async () => {
-    const view = open("season");
-    await view.get('[aria-label="metadata.actions"]').trigger("click");
-    await view.get(".fixed button").trigger("click");
-    await view.findAll('input[type="radio"]')[1].setValue(true);
-    await view.get('[role="dialog"] .button-primary').trigger("click");
-    await flushPromises();
-    expect(metadata.refresh).toHaveBeenCalledWith(1, 7, "unlocked", false);
+    expect(metadata.refresh).toHaveBeenCalledExactlyOnceWith(1, 7, "unlocked");
     view.unmount();
 });
 

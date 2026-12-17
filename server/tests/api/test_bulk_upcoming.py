@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models import Library, MediaFile, MediaItem, MediaItemFile, MetadataJob, UserItemState
+from app.models.metadata import CollectionMember
 from app.services.continuation import next_up_choices
 
 
@@ -166,15 +167,47 @@ async def test_selection_deduplicates_and_checks_preview(client, auth_headers, u
     assert (await client.post(url, headers=auth_headers, json={"item_ids": [], "watched": True})).status_code == 422
 
 
-@pytest.mark.parametrize("container_kind", ["series"])
+@pytest.mark.parametrize("container_kind", ["series", "season", "collection"])
 async def test_selection_metadata_is_admin_only_and_covers_descendants(
     client, db_session, auth_headers, admin_auth_headers, upcoming_catalogue
 ):
-    _, root, _, children = upcoming_catalogue
+    _, _, root, children = upcoming_catalogue
     url = "/api/v1/dashboard/metadata/selection/refresh"
-    payload = {"item_ids": [root.id, children[0].id, root.id]}
+    ids = [root.id, root.id]
+    if root.kind == "collection":
+        root.provider_ids = {"tmdb": "30"}
+        await db_session.commit()
+    else:
+        ids.append(children[0].id)
+    payload = {"item_ids": ids}
     assert (await client.post(url, headers=auth_headers, json=payload)).status_code == 403
     result = await client.post(url, headers=admin_auth_headers, json=payload)
     assert result.json() == {"skipped": []}
     jobs = (await db_session.scalars(select(MetadataJob))).all()
     assert [(job.item_id, job.manual, job.recursive) for job in jobs] == [(root.id, True, True)]
+
+
+@pytest.mark.parametrize("container_kind", ["series"])
+@pytest.mark.parametrize("bulk_refresh", [False, True])
+async def test_saga_refresh_includes_manually_linked_series_once(
+    client, db_session, admin_auth_headers, upcoming_catalogue, bulk_refresh
+):
+    _, series, _, children = upcoming_catalogue
+    saga = MediaItem(
+        kind="collection", title="Saga", provider_ids={"tmdb": "30"}, metadata_library_id=series.metadata_library_id
+    )
+    db_session.add(saga)
+    await db_session.flush()
+    for item in (series, children[0]):
+        db_session.add(CollectionMember(collection_id=saga.id, item_id=item.id))
+    await db_session.commit()
+    if bulk_refresh:
+        path = "selection/refresh"
+        payload = {"item_ids": [saga.id, series.id]}
+    else:
+        path = f"items/{saga.id}/refresh"
+        payload = {"expected_revision": saga.revision, "recursive": False}
+    response = await client.post(f"/api/v1/dashboard/metadata/{path}", headers=admin_auth_headers, json=payload)
+    assert response.status_code == 200
+    jobs = (await db_session.scalars(select(MetadataJob).order_by(MetadataJob.item_id))).all()
+    assert [(job.item_id, job.recursive) for job in jobs] == [(series.id, True), (saga.id, True)]
