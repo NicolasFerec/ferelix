@@ -11,18 +11,20 @@ android {
         minSdk = 28
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = providers.gradleProperty("ferelixVersionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("ferelixVersionName").getOrElse("0.1")
     }
     // Reproduce TV performance with release optimizations and the same test key
     // as the development install. The production release remains unsigned.
     buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
         create("optimized") {
             initWith(getByName("release"))
             matchingFallbacks += "release"
             signingConfig = signingConfigs.getByName("debug")
-            isMinifyEnabled = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }
     buildFeatures { compose = true }

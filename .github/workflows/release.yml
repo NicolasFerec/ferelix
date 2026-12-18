@@ -1,0 +1,147 @@
+name: Publish release
+run-name: Release ${{ inputs.product }} v${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      product:
+        description: Product
+        type: choice
+        options: [server, android-tv]
+        required: true
+      version:
+        description: Version without v (e.g. 0.1.0-alpha.1 or 0.1.0)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.product }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main' && inputs.product == 'server'
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: checks
+    if: >-
+      always() && !cancelled() && github.ref == 'refs/heads/main' &&
+      (inputs.product == 'android-tv' || needs.checks.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      PRODUCT: ${{ inputs.product }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check version and collect product changes
+        id: plan
+        run: |
+          python3 .github/scripts/release.py
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ferelix-server" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v5
+        if: inputs.product == 'android-tv'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        if: inputs.product == 'android-tv'
+      - name: Test and build optimized unsigned APK
+        if: inputs.product == 'android-tv'
+        working-directory: clients/android-tv
+        run: |
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:lintRelease :app:assembleRelease \
+            -PferelixVersionName="$VERSION" -PferelixVersionCode=${{ steps.plan.outputs.code }}
+      - name: Sign and verify APK
+        if: inputs.product == 'android-tv'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_TV_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_TV_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_TV_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_TV_RELEASE_KEY_PASSWORD }}
+        run: |
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/release.jks"' EXIT
+          printf '%s' "${KEYSTORE:?Missing Android release keystore}" | base64 -d > "$RUNNER_TEMP/release.jks"
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          apk="ferelix-android-tv-$VERSION.apk"
+          "$signer" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "${KEY_ALIAS:?}" \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$apk" \
+            clients/android-tv/app/build/outputs/apk/release/app-release-unsigned.apk
+          "$signer" verify --verbose --print-certs "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/package.txt"
+          grep -F "package: name='com.ferelix.tv' versionCode='${{ steps.plan.outputs.code }}' versionName='$VERSION'" "$RUNNER_TEMP/package.txt"
+          sha256sum "$apk" > "$apk.sha256"
+          jq -n --arg version "$VERSION" --argjson versionCode '${{ steps.plan.outputs.code }}' \
+            --arg sha256 "$(cut -d' ' -f1 "$apk.sha256")" \
+            --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/android-tv%2Fv$VERSION/$apk" \
+            '{version: $version, versionCode: $versionCode, sha256: $sha256, url: $url}' > android-tv.json
+
+      - uses: docker/setup-qemu-action@v3
+        if: inputs.product == 'server'
+      - uses: docker/setup-buildx-action@v3
+        if: inputs.product == 'server'
+      - uses: docker/login-action@v3
+        if: inputs.product == 'server'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build versioned server image
+        if: inputs.product == 'server'
+        id: docker
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            FERELIX_REVISION=${{ github.sha }}
+            FERELIX_REF=refs/tags/${{ steps.plan.outputs.tag }}
+            FERELIX_REPOSITORY=${{ github.repository }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ inputs.version }}
+          tags: ${{ env.IMAGE }}:${{ inputs.version }}
+          push: true
+          cache-from: type=gha
+          provenance: true
+          sbom: true
+
+      - name: Create product tag and GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          TITLE: ${{ steps.plan.outputs.title }}
+          CHANNEL: ${{ steps.plan.outputs.channel }}
+          DIGEST: ${{ steps.docker.outputs.digest }}
+        run: |
+          args=()
+          if [[ "$PRODUCT" == server ]]; then
+            printf 'Docker (amd64, arm64)\n\n`docker pull %s:%s`\n\nDigest `%s`\n\n' "$IMAGE" "$VERSION" "$DIGEST" > notes.md
+          else
+            printf 'Download the signed APK and verify its SHA-256 checksum below.\n\n' > notes.md
+            args+=(ferelix-android-tv-"$VERSION".apk{,.sha256} android-tv.json --latest=false)
+          fi
+          cat "$RUNNER_TEMP/changes.md" >> notes.md
+          if [[ "$CHANNEL" == preview ]]; then
+            args+=(--prerelease)
+          elif [[ "$PRODUCT" == server ]]; then
+            args+=(--latest)
+          fi
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TITLE" --notes-file notes.md "${args[@]}"
+          if [[ "$PRODUCT" == server ]]; then
+            docker buildx imagetools create -t "$IMAGE:$CHANNEL" "$IMAGE@$DIGEST"
+          fi
