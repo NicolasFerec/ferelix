@@ -229,8 +229,10 @@ class PCP:
         t = self.target
         header = struct.pack("!BBHI16s", 2, 1, 0, seconds, IPv6Address("::ffff:" + t.local).packed)
         identity = self.nonce + struct.pack("!B3xH", 6, t.port)
+        # RFC 6887 section 5 distinguishes an unspecified IPv4 address from IPv6 ::.
+        suggested = IPv6Address("::ffff:" + (self.address or "0.0.0.0")).packed
         # PREFER_FAILURE forbids silently choosing another external port.
-        request = header + identity + struct.pack("!H16x", t.public) + (b"\x02\0\0\0" if seconds else b"")
+        request = header + identity + struct.pack("!H16s", t.public, suggested) + (b"\x02\0\0\0" if seconds else b"")
         data = t.request(5351, request)
         if len(data) < 24 or data[:2] != b"\x02\x81":
             raise Problem("unsupported")

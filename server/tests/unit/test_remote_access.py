@@ -118,8 +118,12 @@ def test_pcp_nonce_tcp_prefer_failure_and_delete(monkeypatch):
     lease = gw.PCP(TARGET)
     lease.renew()
     assert lease.address == "1.2.3.4"
+    assert request.call_args.args[1][44:60] == IPv6Address("::ffff:0.0.0.0").packed
+    lease.renew()
+    assert request.call_args.args[1][44:60] == IPv6Address("::ffff:1.2.3.4").packed
     assert request.call_args.args[1][60:] == b"\x02\0\0\0"
     lease.remove()
+    assert request.call_args.args[1][44:60] == IPv6Address("::ffff:1.2.3.4").packed
     assert request.call_args.args[1][4:8] == bytes(4)
     assert request.call_args.args[1][24:36] == lease.nonce
     request.side_effect = lambda p, d: reply(p, d)[:24] + bytes(12) + reply(p, d)[36:]
