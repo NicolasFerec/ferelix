@@ -7,6 +7,11 @@ try {
     if ((Get-Service Ferelix).Status -ne 'Running') { throw 'Service not running' }
     if ((Invoke-RestMethod http://127.0.0.1:8659/health).status -ne 'ok') { throw 'Unhealthy' }
     $api = 'http://127.0.0.1:8659/api/v1'
+    $service = Get-CimInstance Win32_Service -Filter "Name='Ferelix'"
+    if ($service.StartMode -ne 'Auto' -or $service.StartName -ne 'NT SERVICE\Ferelix') { throw 'Wrong service identity or startup' }
+    if ((Get-ScheduledTask -TaskName 'Ferelix Updates').Principal.UserId -notmatch 'SYSTEM|S-1-5-18') { throw 'Missing update task' }
+    $blocked = Invoke-WebRequest "$api/setup/status" -Headers @{Host='remote.invalid'} -SkipHttpErrorCheck
+    if ($blocked.StatusCode -ne 503) { throw 'Setup allowed from an external host' }
     $body = @{ username = 'test'; password = [guid]::NewGuid().ToString() } | ConvertTo-Json
     $login = Invoke-RestMethod "$api/setup/admin" -Method Post -ContentType application/json -Body $body
     $auth = @{Authorization = "Bearer $($login.access_token)"}
@@ -32,13 +37,17 @@ try {
     Invoke-RestMethod "$api/playback-sessions/$($play.id)" -Method Delete -Headers $auth
     if ((Start-Process $exe -Wait -PassThru -ArgumentList 'drain').ExitCode) { throw 'Cannot drain' }
     if ((Start-Process $exe -Wait -PassThru -ArgumentList 'cancel').ExitCode) { throw 'Cannot cancel drain' }
-    $next = "$root\versions\0.0.0-beta.2"
-    Copy-Item (Split-Path (Split-Path $exe)) $next -Recurse
-    $candidate = "$next\host\Ferelix.exe"
-    $build = Get-Content "$next\build.json" | ConvertFrom-Json
-    $build.version = '0.0.0-beta.2'
-    $build | ConvertTo-Json | Set-Content "$next\build.json" -Encoding utf8NoBOM
-    if ((Start-Process $candidate -Wait -PassThru -ArgumentList 'apply 8659 1').ExitCode) { throw 'Upgrade failed' }
+    # Build a second test installer outside the release assets directory.
+    $nextVersion = '999.0.0-beta.2'
+    $candidate = "$root\versions\$nextVersion\host\Ferelix.exe"
+    $build = Get-Content "$PSScriptRoot\dist\build.json" | ConvertFrom-Json
+    $build.version = $nextVersion
+    $build | ConvertTo-Json | Set-Content "$PSScriptRoot\dist\build.json" -Encoding utf8NoBOM
+    & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$nextVersion" "/O$env:RUNNER_TEMP" "$PSScriptRoot\setup.iss"
+    if ($LASTEXITCODE) { throw 'Upgrade build failed' }
+    $upgrade = "$env:RUNNER_TEMP\Ferelix-Server-$nextVersion-win-x64.exe"
+    $result = Start-Process $upgrade -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOMATIC /LOG=`"$env:TEMP\upgrade.log`""
+    if ($result.ExitCode) { throw "Upgrade failed: $($result.ExitCode)" }
     if ((Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active -ne $candidate) { throw 'Wrong version' }
     if ((Invoke-RestMethod "$api/dashboard/windows" -Headers $auth).automatic) { throw 'Preference lost' }
     if (!(Test-Path "$env:ProgramData\Ferelix\backups\pre-update.db")) { throw 'Missing backup' }
@@ -57,6 +66,7 @@ try {
 } catch {
     sc.exe query Ferelix
     Get-WinEvent -FilterHashtable @{LogName="Application"; StartTime=(Get-Date).AddMinutes(-4)} -ErrorAction SilentlyContinue | Where-Object { $_.Message -match "Ferelix" } | Select-Object -First 2 -ExpandProperty Message
+    Get-Content "$env:TEMP\upgrade.log" -Tail 10 -ErrorAction SilentlyContinue
     Get-Content "$env:TEMP\install.log" -Tail 10 -ErrorAction SilentlyContinue
     Get-Content "$env:ProgramData\Ferelix\logs\service.log" -Tail 25 -ErrorAction SilentlyContinue
     throw
