@@ -55,12 +55,19 @@ try {
     $nextVersion = '999.0.0-beta.2'
     $candidate = "$root\versions\$nextVersion\host\Ferelix.exe"
     $build = Get-Content "$PSScriptRoot\dist\build.json" | ConvertFrom-Json
+    Set-Content "$PSScriptRoot\dist\server\app\static\incremental-test.txt" 'Updated web client'
     $build.version = $nextVersion
     $build | ConvertTo-Json | Set-Content "$PSScriptRoot\dist\build.json" -Encoding utf8NoBOM
     & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$nextVersion" "/O$env:RUNNER_TEMP" "$PSScriptRoot\setup.iss"
     if ($LASTEXITCODE) { throw 'Upgrade build failed' }
     $upgrade = "$env:RUNNER_TEMP\Ferelix-Server-$nextVersion-win-x64.exe"
-    $result = Start-Process $upgrade -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOMATIC /LOG=`"$env:TEMP\upgrade.log`""
+    $recipe = "$env:RUNNER_TEMP\recipe.json"
+    uv run --no-project --python 3.15.3 "$PSScriptRoot\parts.py" $upgrade | Set-Content $recipe -Encoding utf8NoBOM
+    if ($LASTEXITCODE) { throw 'Upgrade split failed' }
+    $reconstructed = "$env:RUNNER_TEMP\reconstructed.exe"
+    dotnet run --project "$PSScriptRoot\ChannelTests" -c Release -- "$root\updates\base.bin" $upgrade $recipe $reconstructed
+    if ($LASTEXITCODE) { throw 'Incremental update failed' }
+    $result = Start-Process $reconstructed -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOMATIC /LOG=`"$env:TEMP\upgrade.log`""
     if ($result.ExitCode) { throw "Upgrade failed: $($result.ExitCode)" }
     if ((Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active -ne $candidate) { throw 'Wrong version' }
     $preferences = Invoke-RestMethod "$api/dashboard/windows" -Headers $auth

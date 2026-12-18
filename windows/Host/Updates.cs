@@ -93,24 +93,19 @@ internal static class Updates
                 return 0;
             }
             var size = info.GetProperty("size").GetInt64();
-            void Report(string state) => Save(new { status = state, request, checkedAt = now, available, notes, size });
-            if (!automatic && !install) { Report("available"); return 0; }
             var exe = Path.Combine(Cache, file);
             bool Valid() {
                 if (!File.Exists(exe) || new FileInfo(exe).Length != size) return false;
                 using var stream = File.OpenRead(exe);
                 return Convert.ToHexString(SHA256.HashData(stream)).Equals(info.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase);
             }
-            if (!Valid()) {
+            bool ready = Valid();
+            var plan = ready ? null : new InstallerParts(Path.Combine(Cache, "base.bin"), info);
+            void Report(string state) => Save(new { status = state, request, checkedAt = now, available, notes, size = plan?.TransferSize ?? 0 });
+            if (!automatic && !install) { Report("available"); return 0; }
+            if (plan != null) {
                 Report("downloading");
-                using var download = Http.GetStreamAsync(prefix + file).Result;
-                using var target = File.Create(exe);
-                byte[] buffer = new byte[81920];
-                int read;
-                while ((read = download.Read(buffer)) != 0) {
-                    if (target.Position + read > size) throw new InvalidDataException("Unexpected installer size");
-                    target.Write(buffer, 0, read);
-                }
+                plan.Assemble(exe, asset => Http.GetStreamAsync(prefix + asset).GetAwaiter().GetResult());
             }
             if (!Valid()) throw new InvalidDataException("Invalid update hash");
             // Authenticode validation in addition to the signed release manifest.

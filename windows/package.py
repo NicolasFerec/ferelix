@@ -29,6 +29,8 @@ def assemble(version: str):
     if not re.fullmatch(r"\d+\.\d+\.\d+(?:-(?:alpha|beta|rc|rolling)\.[1-9]\d*)?", version):
         raise ValueError("Invalid version")
     CACHE.mkdir(exist_ok=True)
+    for group in ("ffmpeg", "python", "dotnet", "app"):
+        (CACHE / f"{group}.marker").write_bytes(f"Ferelix-block-v1:{group}:15882c610dab".encode("ascii"))
     if DIST.exists():
         shutil.rmtree(DIST)
     extract("python", "https://www.python.org/ftp/python/3.15.3/python-3.15.3-embed-amd64.zip",

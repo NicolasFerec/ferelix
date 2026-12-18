@@ -149,7 +149,7 @@ jobs:
           args=()
           if [[ "$PRODUCT" == server ]]; then
             if [[ "$WINDOWS" == true ]]; then
-              args+=(signed/Ferelix-Server-"$VERSION"-win-x64.exe{,.sha256} signed/windows-x64.json{,.sig})
+              args+=(signed/Ferelix-Server-"$VERSION"-win-x64.exe{,.sha256} signed/windows-x64.json{,.sig} signed/windows-x64-*.bin)
             fi
             printf 'Docker (amd64, arm64)\n\n`docker pull %s:%s`\n\nDigest `%s`\n\n' "$IMAGE" "$VERSION" "$DIGEST" > notes.md
           else

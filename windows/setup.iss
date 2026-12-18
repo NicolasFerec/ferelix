@@ -50,7 +50,17 @@ en.Unsafe=Choose a dedicated local folder under a protected directory such as Pr
 fr.Unsafe=Choisissez un dossier local dédié dans un emplacement protégé comme Program Files.
 [Files]
 Source: "Prepare.exe"; Flags: dontcopy
-Source: "dist\*"; DestDir: "{app}\versions\{#Version}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Keep the large runtimes in independent solid blocks for incremental updates.
+Source: "cache\ffmpeg.marker"; Flags: dontcopy nocompression solidbreak
+Source: "dist\ffmpeg\*"; DestDir: "{app}\versions\{#Version}\ffmpeg"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "cache\python.marker"; Flags: dontcopy nocompression solidbreak
+Source: "dist\python\*"; DestDir: "{app}\versions\{#Version}\python"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "cache\dotnet.marker"; Flags: dontcopy nocompression solidbreak
+Source: "dist\host\*"; DestDir: "{app}\versions\{#Version}\host"; Excludes: "Ferelix.*"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "cache\app.marker"; Flags: dontcopy nocompression solidbreak
+Source: "dist\server\*"; DestDir: "{app}\versions\{#Version}\server"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\host\Ferelix.*"; DestDir: "{app}\versions\{#Version}\host"; Flags: ignoreversion
+Source: "dist\*"; DestDir: "{app}\versions\{#Version}"; Flags: ignoreversion
 [UninstallDelete]
 Type: files; Name: "{app}\install.lock"
 Type: filesandordirs; Name: "{app}\updates"
@@ -118,6 +128,9 @@ begin
       if Code = 2 then Failure := 2;
       RaiseException(CustomMessage('Error'));
     end;
+    ; A missing cache only costs a full download on the next upgrade.
+    if ForceDirectories(ExpandConstant('{app}\updates')) then
+      FileCopy(ExpandConstant('{srcexe}'), ExpandConstant('{app}\updates\base.bin'), False);
     Failure := 0;
   end;
 end;

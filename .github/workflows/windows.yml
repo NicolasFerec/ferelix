@@ -14,7 +14,9 @@ permissions:
 jobs:
   package:
     runs-on: windows-2025
-    environment: ${{ inputs.version && github.ref == 'refs/heads/main' && 'windows-release' || 'windows-test' }}
+    environment:
+      name: ${{ inputs.version && github.ref == 'refs/heads/main' && 'windows-release' || 'windows-test' }}
+      deployment: false
     env:
       VERSION: ${{ inputs.version || '0.0.0-alpha.1' }}
     timeout-minutes: 25
