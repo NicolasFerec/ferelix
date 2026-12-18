@@ -44,6 +44,7 @@ Une case cochée indique une vérification terminée. Ajouter à côté la date,
 - [ ] Préparer un dépôt public de templates à partir du [guide Community Apps](https://ca.unraid.net/submit/help/builders). Un dépôt dédié est conseillé pour isoler son cycle de publication. Ajouter une licence acceptée à la racine, le fichier `ca_profile.xml` avec un profil renseigné, le README, l’icône et le XML. [Critères de soumission](https://ca.unraid.net/submit/help).
 - [ ] Utiliser `latest` pour la fiche stable une fois le tag disponible. Pour suivre les builds de développement, remplacer `rolling` par `dev` sur les installations existantes.
 - [ ] Vérifier les URL du template, de l’icône et du support, les catégories et l’ouverture de la WebUI après changement du port hôte. Tester `8659 → 8000`, `/config` persistant, `/media` en lecture seule, PUID/PGID, découverte réseau, iGPU et GPU dédié sans mode privilégié.
+- [ ] Avant la sortie stable du serveur, proposer un modèle de configuration **SWAG** pour Ferelix dans le [guide d’accès distant](remote-access.md). Documenter les valeurs à adapter et tester le mode **Reverse proxy externe** en HTTPS avec l’interface Web, les WebSockets et la lecture vidéo.
 - [ ] Lancer **Validate** puis **Scan** dans le [portail officiel de soumission](https://ca.unraid.net/submit). Corriger les erreurs et soumettre pour revue.
 - [ ] Après acceptation, rechercher Ferelix depuis l’onglet Apps, installer depuis la fiche publique et vérifier la mise à jour ainsi que la conservation des données après réinstallation.
 
