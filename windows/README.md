@@ -11,6 +11,17 @@ This is a native, per-machine installation. Users do not need Docker, a separate
 
 The database, settings, service logs and caches live under `%ProgramData%\Ferelix`. Uninstall keeps them by default. Interactive removal offers a separate purge. Back up these directories before testing pre-release builds. DPAPI-protected passwords are machine and identity specific.
 
+## Migrating from Windows Rolling
+
+Older installations set to **Rolling · Development** check only the retired `windows/rolling` feed. They cannot discover a stable installer until an administrator changes the setting. The switch still works after the feed is retired.
+
+1. In the existing Ferelix web interface, sign in as an administrator and open **Settings → General → Server updates**.
+2. Change **Channel** to **Latest · Stable**. This saves the setting and requests a check. Reload the page to confirm that **Latest · Stable** is still selected.
+3. If no stable Windows build is available or the installed build is newer, leave **Latest · Stable** selected and wait for a stable Windows release at least as recent as your build. Use **Check now** to check again.
+4. With automatic installation enabled, the server updates when playback is idle. Otherwise, select **Install when idle** when the update appears. After migration the channel selector disappears.
+
+Do not uninstall the server or force a downgrade. New installations already follow stable releases.
+
 ## Updates
 
 Under General settings, administrators can enable automatic installation or check for updates manually. The updater only accepts stable server releases with a Windows manifest and never rolls back the database. Existing installations retain their automatic installation preference.
