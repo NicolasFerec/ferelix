@@ -153,9 +153,11 @@ header .link {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 28px clamp(10px, 1.15vw, 16px);
   align-content: start;
-  mask-image: linear-gradient(black 58%, transparent 100%);
+  transform: rotate(9deg);
+  mask-image: linear-gradient(black 56%, transparent 93%);
 }
 .catalogue img {
+  filter: blur(0.65px);
   display: block;
   width: 100%;
   aspect-ratio: 2/3;
@@ -610,6 +612,8 @@ pre {
     top: auto;
     height: calc(45vw + 60px);
     mask-image: none;
+    transform: rotate(4deg);
+    bottom: 10px;
     overflow: hidden;
   }
   .catalogue > div:nth-child(n + 4) { display: none; }
@@ -621,7 +625,7 @@ pre {
     font-size: 11px;
   }
   .heroText {
-    padding: 48px 0 calc(45vw + 98px);
+    padding: 48px 0 calc(45vw + 120px);
   }
   .heroText p {
     max-width: 100%;
