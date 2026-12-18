@@ -20283,10 +20283,15 @@
             "title": "Automatic",
             "default": true
           },
-          "preview": {
-            "type": "boolean",
-            "title": "Preview",
-            "default": false
+          "channel": {
+            "type": "string",
+            "enum": [
+              "latest",
+              "preview",
+              "rolling"
+            ],
+            "title": "Channel",
+            "default": "latest"
           }
         },
         "type": "object",
@@ -20299,10 +20304,15 @@
             "title": "Automatic",
             "default": true
           },
-          "preview": {
-            "type": "boolean",
-            "title": "Preview",
-            "default": false
+          "channel": {
+            "type": "string",
+            "enum": [
+              "latest",
+              "preview",
+              "rolling"
+            ],
+            "title": "Channel",
+            "default": "latest"
           },
           "version": {
             "type": "string",

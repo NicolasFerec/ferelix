@@ -3,8 +3,16 @@
         "title": "Server updates",
         "version": "Installed version · {version}",
         "channel": "Channel",
-        "stable": "Stable",
-        "preview": "Include previews",
+        "stable": "Latest · Stable",
+        "preview": "Preview · Pre-releases",
+        "rolling": "Rolling · Development",
+        "channelHelp": {
+            "latest": "Stable releases only.",
+            "preview": "Stable releases, alphas, betas and release candidates.",
+            "rolling": "Latest changes from the main branch. Regressions are possible. Switching back to stable waits for a release at least as recent."
+        },
+        "ahead": "Your installed build is newer than the selected channel. It will be kept until the channel catches up.",
+        "unpublished": "No Windows build has been published on this channel.",
         "auto": "Automatically install updates when nobody is watching",
         "check": "Check now",
         "install": "Install when idle",

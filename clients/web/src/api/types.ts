@@ -5853,10 +5853,11 @@ export interface components {
              */
             automatic: boolean;
             /**
-             * Preview
-             * @default false
+             * Channel
+             * @default latest
+             * @enum {string}
              */
-            preview: boolean;
+            channel: "latest" | "preview" | "rolling";
         };
         /** WindowsStatus */
         WindowsStatus: {
@@ -5866,10 +5867,11 @@ export interface components {
              */
             automatic: boolean;
             /**
-             * Preview
-             * @default false
+             * Channel
+             * @default latest
+             * @enum {string}
              */
-            preview: boolean;
+            channel: "latest" | "preview" | "rolling";
             /** Version */
             version: string;
             /** Local Access */

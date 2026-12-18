@@ -28,8 +28,8 @@ async function save(action: "save" | "check" | "install") {
     if (!info.value) return;
     saving.value = true;
     try {
-        const { automatic, preview } = info.value;
-        await windowsApi.configure({ automatic, preview }, action);
+        const { automatic, channel } = info.value;
+        await windowsApi.configure({ automatic, channel }, action);
         await refresh();
     } catch {
         await refresh();
@@ -49,11 +49,13 @@ onUnmounted(() => { disposed = true; window.clearTimeout(poll); });
         <fieldset :disabled="saving" class="setting-lines">
             <label class="setting-line">
                 {{ t("windows.channel") }}
-                <select v-model="info.preview" class="field-input max-w-48" @change="save('save')">
-                    <option :value="false">{{ t("windows.stable") }}</option>
-                    <option :value="true">{{ t("windows.preview") }}</option>
+                <select v-model="info.channel" class="field-input max-w-64" @change="save('check')">
+                    <option value="latest">{{ t("windows.stable") }}</option>
+                    <option value="preview">{{ t("windows.preview") }}</option>
+                    <option value="rolling">{{ t("windows.rolling") }}</option>
                 </select>
             </label>
+            <p class="text-sm text-muted">{{ t("windows.channelHelp." + info.channel) }}</p>
             <label class="setting-line">
                 {{ t("windows.auto") }}
                 <input v-model="info.automatic" type="checkbox" class="admin-switch" role="switch" @change="save('save')" />

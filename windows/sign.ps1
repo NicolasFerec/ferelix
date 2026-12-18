@@ -24,6 +24,10 @@ try {
     & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$version" /DSigned $command setup.iss
     if ($LASTEXITCODE) { throw 'Installer signing failed' }
     $name = "Ferelix-Server-$version-win-x64.exe"
+    if ($version -like '0.0.0-rolling.*') {
+        Rename-Item "output/$name" 'Ferelix-Server-rolling-win-x64.exe'
+        $name = 'Ferelix-Server-rolling-win-x64.exe'
+    }
     foreach ($path in @("output/$name",'dist/host/Ferelix.exe','Prepare.exe')) {
         $auth = Get-AuthenticodeSignature -FilePath $path
         if ($auth.Status -ne 'Valid' -or !$auth.TimeStamperCertificate -or $auth.SignerCertificate.Thumbprint -ne $cert.Thumbprint) { throw "Untrusted signature on $path" }
@@ -31,7 +35,7 @@ try {
     $hash = (Get-FileHash "output/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $name" | Set-Content "output/$name.sha256" -Encoding ascii
     $manifest = Join-Path $PSScriptRoot 'output/windows-x64.json'
-    @{version=$version; file=$name; sha256=$hash; size=(Get-Item "output/$name").Length; revision=$build.revision} |
+    @{version=$version; file=$name; sha256=$hash; size=(Get-Item "output/$name").Length; revision=$build.revision; sequence=$build.sequence} |
         ConvertTo-Json -Compress | Set-Content $manifest -Encoding utf8NoBOM
     $signature = $key.SignData([IO.File]::ReadAllBytes($manifest),[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
     [IO.File]::WriteAllBytes("$manifest.sig",$signature)

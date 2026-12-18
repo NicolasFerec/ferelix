@@ -13,7 +13,11 @@ The database, settings, service logs and caches live under `%ProgramData%\Fereli
 
 ## Updates
 
-Administrators choose stable or preview updates under General settings. The privileged task checks for instructions every minute. Scheduled release checks are spaced 12 hours apart. Installing automatically is on by default and waits for idle playback. The service blocks new playback during handover. The updater considers only GitHub server tags with Windows assets. It verifies the manifest against the embedded RSA public key, then checks the exact file name, version, byte count, SHA-256 and Authenticode trust before starting the installer.
+Under General settings, administrators choose **Latest** (stable server releases), **Preview** (stable and pre-release server tags), or **Rolling** (signed builds from main). Switching channels triggers a check within one task interval. An empty channel is reported explicitly. Switching back does not downgrade the database. The updater waits for a release at least as recent on the first-parent history of main.
+
+Rolling publication is off by default. Once signing and the release environment are configured, set the repository variable `WINDOWS_ROLLING_ENABLED` to `true` to refresh the assets of a single `windows/rolling` prerelease on relevant pushes to main. The signed manifest identifies the actual build revision and sequence. Its tag is a persistent download location. The Docker and Android release paths are independent.
+
+The privileged task checks for instructions every minute. Scheduled release checks are spaced 12 hours apart. Installing automatically is on by default and waits for idle playback. The service blocks new playback during handover. It verifies the manifest against the embedded RSA public key, then checks the exact file name, version, byte count, SHA-256 and Authenticode trust before starting the installer.
 
 Versioned folders allow the installer to switch back to the previous service if startup fails. After stopping the service it saves SQLite to `backups\pre-update.db`. The update task checks for an unfinished switch in `HKLM\Software\Ferelix` and retries recovery. Check `logs\service.log` and `logs\ferelix.log` in the data directory when investigating startup failures.
 

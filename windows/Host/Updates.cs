@@ -28,12 +28,12 @@ internal static class Updates
         if (Install.Recover()) return 0;
         using var svc = new ServiceController(Program.Name);
         if (svc.Status != ServiceControllerStatus.Running) return 0;
-        var current = NuGetVersion.Parse(Path.GetFileName(Bundle));
+        using var build = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Bundle, "build.json")));
         var settings = Path.Combine(Data, "config", "updates.json");
         using var options = JsonDocument.Parse(Read(settings, "{}"));
         var opts = options.RootElement;
         bool automatic = !opts.TryGetProperty("automatic", out var a) || a.GetBoolean();
-        bool preview = opts.TryGetProperty("preview", out var p) ? p.GetBoolean() : current.IsPrerelease;
+        var channel = ReleaseChannel.Read(opts, build.RootElement);
         var request = opts.TryGetProperty("request", out var r) ? r.GetString() : "";
         Directory.CreateDirectory(Cache);
         using var previous = JsonDocument.Parse(Read(State, "{}"));
@@ -45,26 +45,34 @@ internal static class Updates
         var now = DateTime.UtcNow;
         try {
             Http.DefaultRequestHeaders.UserAgent.ParseAdd("Ferelix-Updater/1");
-            NuGetVersion best = current;
+            NuGetVersion? best = null;
+            bool rolling = channel.Name == "rolling";
+            string tagName = "windows/rolling";
             string notes = "";
-            for (int page = 1; page <= 10; page++) {
+            for (int page = 1; !rolling && page <= 10; page++) {
                 using var results = JsonDocument.Parse(Http.GetByteArrayAsync($"https://api.github.com/repos/{Repo}/releases?per_page=100&page={page}").Result);
                 foreach (var release in results.RootElement.EnumerateArray()) {
                     var tag = release.GetProperty("tag_name").GetString()!;
-                    if (!tag.StartsWith("server/v") || release.GetProperty("draft").GetBoolean() ||
-                        !NuGetVersion.TryParse(tag[8..], out var version) || version <= best ||
-                        (!preview && (version.IsPrerelease || release.GetProperty("prerelease").GetBoolean()))) continue;
+                    if (release.GetProperty("draft").GetBoolean()) continue;
+                    var version = channel.Match(tag, release.GetProperty("prerelease").GetBoolean());
+                    if (version == null || (best != null && version <= best)) continue;
                     if (!release.GetProperty("assets").EnumerateArray().Any(asset => asset.GetProperty("name").GetString() == "windows-x64.json")) continue;
                     best = version;
+                    tagName = tag;
                     notes = release.GetProperty("body").GetString() ?? "";
                 }
                 if (results.RootElement.GetArrayLength() < 100) break;
             }
-            if (best == current) { Save(new { status = "current", request, checkedAt = now }); return 0; }
-            var available = best.ToNormalizedString();
-            var prefix = $"https://github.com/{Repo}/releases/download/server%2Fv{available}/";
-            var file = $"Ferelix-Server-{available}-win-x64.exe";
-            var manifest = Http.GetByteArrayAsync(prefix + "windows-x64.json").Result;
+            if (!rolling && best == null) { Save(new { status = "unpublished", request, checkedAt = now }); return 0; }
+            void Current() => Save(new { status = "current", request, checkedAt = now });
+            if (best == channel.Current) { Current(); return 0; }
+            var prefix = $"https://github.com/{Repo}/releases/download/{Uri.EscapeDataString(tagName)}/";
+            using var response = Http.GetAsync(prefix + "windows-x64.json").GetAwaiter().GetResult();
+            if (rolling && response.StatusCode == System.Net.HttpStatusCode.NotFound) {
+                Save(new { status = "unpublished", request, checkedAt = now });
+                return 0;
+            }
+            var manifest = response.EnsureSuccessStatusCode().Content.ReadAsByteArrayAsync().Result;
             var signature = Http.GetByteArrayAsync(prefix + "windows-x64.json.sig").Result;
             using var rsa = RSA.Create();
             rsa.ImportFromPem(File.ReadAllText(Path.Combine(Bundle, "updates.pem")));
@@ -72,8 +80,18 @@ internal static class Updates
                 throw new InvalidDataException("Invalid update signature");
             using var json = JsonDocument.Parse(manifest);
             var info = json.RootElement;
+            if (rolling) best = NuGetVersion.Parse(info.GetProperty("version").GetString()!);
+            var available = best!.ToNormalizedString();
+            var file = rolling ? "Ferelix-Server-rolling-win-x64.exe" : $"Ferelix-Server-{available}-win-x64.exe";
             if (info.GetProperty("version").GetString() != available || info.GetProperty("file").GetString() != file)
                 throw new InvalidDataException("Release mismatch");
+            var sequence = info.GetProperty("sequence").GetInt64();
+            if (!channel.IsUpgrade(best, sequence)) {
+                if (sequence < channel.Sequence)
+                    Save(new { status = "ahead", request, checkedAt = now });
+                else Current();
+                return 0;
+            }
             var size = info.GetProperty("size").GetInt64();
             void Report(string state) => Save(new { status = state, request, checkedAt = now, available, notes, size });
             if (!automatic && !install) { Report("available"); return 0; }

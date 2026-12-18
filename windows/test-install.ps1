@@ -17,7 +17,7 @@ try {
     $auth = @{Authorization = "Bearer $($login.access_token)"}
     $windows = Invoke-RestMethod "$api/dashboard/windows" -Headers $auth
     if (!$windows.automatic -or !$windows.local_access) { throw 'Windows administration unavailable' }
-    Invoke-RestMethod "$api/dashboard/windows" -Headers $auth -Method Put -ContentType application/json -Body '{"automatic":false}'
+    Invoke-RestMethod "$api/dashboard/windows" -Headers $auth -Method Put -ContentType application/json -Body '{"automatic":false,"channel":"rolling"}'
     $exe = (Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active
     $movies = "$env:ProgramData\Ferelix\Films test"
     New-Item -ItemType Directory $movies | Out-Null
@@ -49,7 +49,8 @@ try {
     $result = Start-Process $upgrade -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOMATIC /LOG=`"$env:TEMP\upgrade.log`""
     if ($result.ExitCode) { throw "Upgrade failed: $($result.ExitCode)" }
     if ((Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active -ne $candidate) { throw 'Wrong version' }
-    if ((Invoke-RestMethod "$api/dashboard/windows" -Headers $auth).automatic) { throw 'Preference lost' }
+    $preferences = Invoke-RestMethod "$api/dashboard/windows" -Headers $auth
+    if ($preferences.channel -ne 'rolling' -or $preferences.automatic) { throw 'Preference lost' }
     if (!(Test-Path "$env:ProgramData\Ferelix\backups\pre-update.db")) { throw 'Missing backup' }
     # Force startup failure after a real schema backup.
     $launcher = Join-Path (Split-Path (Split-Path $exe)) 'server\launch.py'
