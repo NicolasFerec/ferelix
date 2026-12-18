@@ -53,18 +53,22 @@ async def get_current_user(
     Raises:
         HTTPException: If authentication fails
     """
+    token = credentials.credentials if credentials else api_key
+    return await _authenticate(session, token, request)
+
+
+async def authenticate_activity_socket(session: AsyncSession, token: str) -> User:
+    return await _authenticate(session, token, None, activity_socket=True)
+
+
+async def _authenticate(
+    session: AsyncSession, token: str | None, request: Request | None, *, activity_socket: bool = False
+) -> User:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
-
-    # Extract token from header or query parameter
-    token = None
-    if credentials:
-        token = credentials.credentials
-    elif api_key:
-        token = api_key
 
     if not token:
         raise credentials_exception
@@ -147,7 +151,8 @@ async def get_current_user(
             )
         )
         if (
-            not is_logout
+            not (activity_socket and web_viewer)
+            and not is_logout
             and not viewer_action
             and resource
             not in {

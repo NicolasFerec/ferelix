@@ -1,9 +1,15 @@
+import json
 from unittest.mock import AsyncMock, MagicMock
+
+from fastapi import WebSocket
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.models import MediaFile, PlaybackSession, PlaybackSessionStatus, TranscodingJob
 from app.models.transcoding import TranscodingJobStatus, TranscodingJobType
+from app.routers.v1 import activity
 from app.services.auth import verify_token
-from app.services.devices import stream_signal
+from app.services.devices import revoke_device, stream_signal
+from app.services.media_access import issue_media_token
 
 
 async def login(client, kind):
@@ -67,13 +73,26 @@ async def test_rotation_and_scoped_revocation(client, test_user, admin_auth_head
     assert len((await client.get(url, headers=bearer(web))).json()) == 1
 
 
-async def test_browser_qr_is_viewer(client, test_user):
+async def test_browser_qr_is_viewer(client, test_user, db_session, monkeypatch):
     web = await login(client, "web")
     base = "/api/v1/auth/pairing"
     ticket = (await client.post(base + "/start", json={"name": "Firefox", "device_type": "web"})).json()
     assert (await client.post(base + "/approve", json={"code": ticket["code"]}, headers=bearer(web))).status_code == 204
     grant = (await client.post(base + "/poll", json=ticket)).json()
     assert grant["scope"] == "viewer"
+    monkeypatch.setattr(activity, "async_session_maker", async_sessionmaker(db_session.bind, expire_on_commit=False))
+    receive = AsyncMock(
+        side_effect=[
+            {"type": "websocket.connect"},
+            {"type": "websocket.receive", "text": grant["access_token"]},
+            {"type": "websocket.disconnect", "code": 1000},
+        ]
+    )
+    send = AsyncMock()
+    await activity.live_activity(WebSocket({"type": "websocket"}, receive, send))
+    frame = send.await_args_list[1].args[0]
+    assert frame["type"] == "websocket.send"
+    assert json.loads(frame["text"])["tasks"] == []
     for path in ["users/me/watchlist", "users/me/followed", "activity"]:
         assert (await client.get("/api/v1/" + path, headers=bearer(grant))).status_code == 200
     assert (await client.get("/api/v1/users/me", headers=bearer(grant))).status_code == 403
@@ -85,3 +104,29 @@ async def test_browser_qr_is_viewer(client, test_user):
             json={"password": "testpassword123"},
         )
     ).status_code == 204
+
+
+async def test_revoke_during_first_directplay_file_lookup(client, test_user, db_session, monkeypatch, tmp_path):
+    grant = await login(client, "web")
+    path = tmp_path / "movie.mp4"
+    path.write_bytes(b"video")
+    media = MediaFile(file_path=str(path), file_name="movie", file_size=5, file_extension=".mp4")
+    db_session.add(media)
+    await db_session.flush()
+    token, digest = issue_media_token()
+    playback = PlaybackSession(
+        user_id=test_user.id, media_file_id=media.id, device_session_id=grant["session_id"], media_token_hash=digest
+    )
+    db_session.add(playback)
+    await db_session.commit()
+    get = db_session.get
+
+    async def revoke_before_lookup(model, *args, **kwargs):
+        if model is MediaFile:
+            await revoke_device(db_session, test_user.id, grant["session_id"])
+        return await get(model, *args, **kwargs)
+
+    monkeypatch.setattr(db_session, "get", revoke_before_lookup)
+    response = await client.get(f"/api/v1/stream/{media.id}", params={"session_id": playback.id, "media_token": token})
+    assert response.status_code == 401
+    assert b"video" not in response.content

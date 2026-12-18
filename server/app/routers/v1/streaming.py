@@ -31,7 +31,6 @@ from app.models.transcoding import TranscodingJobStatus, TranscodingJobType
 from app.services.activity import playback_changed
 from app.services.catalogue import available_file_filter
 from app.services.continuation import resolve_continuation
-from app.services.devices import stream_signal
 from app.services.media_access import get_playback_media_session, issue_media_token, require_owned_playback_session
 from app.services.playback_session import ClientContext, HlsStartOptions, PlaybackSessionService
 from app.services.probe_queue import ensure_probed
@@ -319,6 +318,7 @@ async def end_playback_session(
 
 @router.get("/stream/{media_id}")
 async def stream_video(
+    request: Request,
     media_id: int,
     session: Annotated[AsyncSession, Depends(get_session)],
     playback: Annotated[PlaybackSession, Depends(get_playback_media_session)],
@@ -347,7 +347,9 @@ async def stream_video(
     if not media_file:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media file not found")
 
-    signal = stream_signal(playback.device_session_id) if playback.device_session_id else None
+    signal = request.state.stream_signal if playback.device_session_id else None
+    if signal and signal.is_set():
+        raise HTTPException(401, "Session revoked")
     file_path = Path(media_file.file_path)
     content_type = VIDEO_CONTENT_TYPES.get(media_file.file_extension.lower(), "application/octet-stream")
     # StreamingResponse can outlive the handler by hours. Return the read

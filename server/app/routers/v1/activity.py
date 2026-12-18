@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import async_session_maker, get_session
-from app.dependencies import get_current_active_user, get_current_user
+from app.dependencies import authenticate_activity_socket, get_current_active_user
 from app.models import MediaFile, MediaItem, MediaItemFile, PlaybackSession, User
 from app.services.activity import ActivitySnapshot, snapshot
 from app.services.catalogue import visible_media_filter
@@ -78,7 +78,7 @@ async def live_activity(socket: WebSocket) -> None:
             data = snapshot(admin)
             if heartbeat or data != previous:
                 async with async_session_maker() as session:
-                    user = get_current_active_user(await get_current_user(session, credentials=None, api_key=token))
+                    user = get_current_active_user(await authenticate_activity_socket(session, token))
                     allowed = user.is_admin and not session.info.get("viewer", False)
                     if admin != allowed:
                         admin = allowed

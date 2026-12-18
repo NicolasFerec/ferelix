@@ -13,6 +13,7 @@ from app.database import get_session
 from app.dependencies import get_current_user, security
 from app.models import PlaybackSession, PlaybackSessionStatus, TranscodingJob, User
 from app.models.refresh_token import DeviceSession
+from app.services.devices import stream_signal
 
 MEDIA_ACCESS_IDLE_TIMEOUT = timedelta(minutes=10)
 
@@ -54,6 +55,9 @@ async def get_playback_media_session(
         raise HTTPException(status_code=401, detail="Playback credentials have been revoked")
 
     if playback.device_session_id:
+        # Retain the weakly registered event across the device check and all
+        # subsequent awaits, including the first DirectPlay file lookup.
+        request.state.stream_signal = stream_signal(playback.device_session_id)
         device = await session.get(DeviceSession, playback.device_session_id)
         if not device or device.revoked_at:
             raise HTTPException(401, "Session revoked")
