@@ -22,6 +22,12 @@
         "remoteAway": "Choose how to connect from another network.",
         "remoteDisable": "Selecting Finish will disable remote access managed by Ferelix. An external reverse proxy is unaffected by this setting.",
         "remoteMethod": "How would you like to connect?",
+        "methods": {
+            "ip": "Public IPv4",
+            "domain": "Custom domain",
+            "external": "External reverse proxy",
+            "proxy": "Dedicated proxy (advanced)"
+        },
         "remoteGuide": "If you don’t have a domain name, choose “Public IPv4”. If your reverse proxy already provides access to Ferelix, choose “External reverse proxy” to keep your current setup.",
         "finish": "Finish"
     },

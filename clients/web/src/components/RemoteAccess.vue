@@ -114,7 +114,7 @@ onUnmounted(() => { disposed = true; clearTimeout(timer); });
                     <p v-if="wizardFormId" class="text-sm text-muted">{{ t("onboarding.remoteGuide") }}</p>
                     <label class="field-label">{{ t(wizardFormId ? "onboarding.remoteMethod" : "remote.mode") }}
                         <select class="field-input mt-2" v-model="mode">
-                            <option v-for="value in wizardFormId ? remoteModes : modes" :key="value" :value="value">{{ t(`remote.modes.${value}`) }}</option>
+                            <option v-for="value in wizardFormId ? remoteModes : modes" :key="value" :value="value">{{ t(wizardFormId ? `onboarding.methods.${value}` : `remote.modes.${value}`) }}</option>
                         </select>
                     </label>
                     <p class="text-sm text-muted">{{ t(`remote.hints.${mode}`) }}</p>

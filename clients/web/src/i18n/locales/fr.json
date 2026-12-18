@@ -21,7 +21,13 @@
         "remoteYes": "Oui, aussi à distance",
         "remoteAway": "Choisissez comment vous connecter depuis un autre réseau.",
         "remoteDisable": "En cliquant sur « Terminer », vous désactiverez l’accès distant géré par Ferelix. Un reverse proxy externe restera indépendant de ce réglage.",
-        "remoteMethod": "Comment souhaitez-vous vous connecter ?",
+        "remoteMethod": "Comment souhaitez-vous vous connecter ?",
+        "methods": {
+            "ip": "IPv4 publique",
+            "domain": "Domaine personnalisé",
+            "external": "Reverse proxy externe",
+            "proxy": "Proxy dédié (avancé)"
+        },
         "remoteGuide": "Sans nom de domaine, choisissez « IPv4 publique ». Si votre reverse proxy donne déjà accès à Ferelix, choisissez « Reverse proxy externe » pour conserver votre configuration.",
         "finish": "Terminer"
     },
