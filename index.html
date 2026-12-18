@@ -9,7 +9,7 @@
     />
     <title>Ferelix · Votre cinéma, chez vous</title>
     <link rel="icon" href="assets/ferelix-icon.svg" />
-    <link rel="stylesheet" href="style.css?v=3" />
+    <link rel="stylesheet" href="style.css?v=4" />
   </head>
   <body id="top">
     <div class="hero">
@@ -361,19 +361,24 @@
           <div>
             <div class="eyebrow">Accélération matérielle</div>
             <h2>Gestion automatique de plusieurs GPU</h2>
-          </div>
-          <div>
             <p>
-              Ferelix détecte les puces graphiques intégrées (iGPU) et les
-              cartes dédiées de votre serveur. Il vérifie leurs capacités et
-              répartit les conversions vidéo entre elles selon les besoins.
+              Ferelix détecte les GPU intégrés (iGPU) et dédiés de votre serveur,
+              teste leurs capacités et répartit les conversions vidéo entre eux.
             </p>
             <p>
-              Pour économiser de l’énergie, Ferelix privilégie les GPU déjà
-              actifs quand ils suffisent. Par exemple, si l’iGPU peut assurer
-              seul la lecture, la carte dédiée peut rester au repos.
+              Avec la stratégie « Économie d’énergie », si l’iGPU suffit pour
+              assurer la lecture, la carte dédiée peut rester au repos.
             </p>
           </div>
+          <button class="screen" aria-label="Agrandir les paramètres de répartition entre les GPU">
+            <img
+              src="assets/gpu.png"
+              width="1766"
+              height="942"
+              loading="lazy"
+              alt="Exemple de configuration en mode Économie d’énergie avec un GPU intégré Intel UHD Graphics 770 prioritaire et une carte dédiée NVIDIA GeForce RTX 4060"
+            />
+          </button>
         </section>
       </div>
       <section class="wrap" id="downloads">
