@@ -1,0 +1,26 @@
+[Unit]
+Description=Ferelix media server
+After=network.target
+
+[Service]
+User=ferelix
+Group=ferelix
+StateDirectory=ferelix
+StateDirectoryMode=0750
+RuntimeDirectory=ferelix
+RuntimeDirectoryMode=0700
+WorkingDirectory=/opt/ferelix/server
+Environment=PATH=/opt/ferelix/bin:/usr/local/bin:/usr/bin:/bin AMD_DEBUG=noefc
+EnvironmentFile=/opt/ferelix/version
+EnvironmentFile=/etc/ferelix.conf
+ExecStart=/opt/ferelix/python/bin/python3 -I -B /opt/ferelix/server/launch.py
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+UMask=0027
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

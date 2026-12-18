@@ -1,11 +1,15 @@
 # Product releases
 
+See the [public launch checklist](launch.md) for distribution accounts, signing, stores and repositories.
+
 The [release list](https://github.com/NicolasFerec/ferelix-server/releases) contains two independently versioned products. A release only builds the selected product. The server embeds the web client. Android TV can ship separately, even from the same commit.
 
 | Product | Git tag example | Delivery |
 | --- | --- | --- |
 | Ferelix Server | `server/v0.1.0-alpha.1` | `ghcr.io/nicolasferec/ferelix-server:0.1.0-alpha.1` for amd64 and arm64 |
 | Ferelix Android TV | `android-tv/v0.1.0-alpha.1` | Signed APK, checksum and per-release `android-tv.json` manifest |
+
+Select **linux** for a server release to include the [native Linux packages](../linux/README.md) and their SHA-256 checksums. The **Linux server packages** workflow also supports manual testing without publishing a release. It runs only on demand or as part of an opted-in release.
 
 Docker users can pin a version or follow a channel.
 

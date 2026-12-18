@@ -24,7 +24,6 @@ on:
       - 'clients/web/vite.config.js'
       - '.github/actions/setup-deps/**'
       - '.github/workflows/windows*.yml'
-      - '.github/workflows/release.yml'
   workflow_dispatch:
   workflow_call:
     inputs:
