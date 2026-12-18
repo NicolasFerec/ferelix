@@ -4,13 +4,13 @@ import HorizontalRow from "./HorizontalRow.vue";
 import type { ItemCard as Card, MediaCardInfo } from "@/api/client";
 import MediaList from "./MediaList.vue";
 
-defineProps<{ displayName: string; titleTo?: RouteLocationRaw; items: Array<MediaCardInfo|Card>; sourceLibraryId?: number | string | null; hideWatchActions?: boolean }>();
+defineProps<{ displayName: string; titleTo?: RouteLocationRaw; items: Array<MediaCardInfo|Card>; sourceLibraryId?: number | string | null; resumeRow?: boolean; hideWatchActions?: boolean }>();
 const emit=defineEmits<{changed:[]}>();
 </script>
 
 <template>
   <HorizontalRow :title-to="titleTo" :display-name="displayName" :count="items.length">
-      <MediaList v-if="items.length" horizontal :items="items" :source-library-id="sourceLibraryId"
+      <MediaList :resume-row="resumeRow" v-if="items.length" horizontal :items="items" :source-library-id="sourceLibraryId"
         :hide-watch-actions="hideWatchActions" @changed="emit('changed')" />
       <p v-if="!items.length" class="empty-state w-full">{{ $t('home.noItems') }}</p>
   </HorizontalRow>

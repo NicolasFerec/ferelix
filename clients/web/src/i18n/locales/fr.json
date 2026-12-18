@@ -451,6 +451,7 @@
         "loadingMediaFiles": "Chargement des fichiers multimédias...",
         "loadFailed": "Échec du chargement de la bibliothèque. Veuillez réessayer.",
         "noRows": "Aucun titre à afficher pour le moment.",
+        "remainingMinutes": "{count} min restante | {count} min restantes",
         "continueWatching": "Continuer de regarder"
     },
     "rules": {

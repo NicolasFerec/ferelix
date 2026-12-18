@@ -6,6 +6,13 @@ import org.junit.Test
 
 class CatalogueTest {
     @Test
+    fun minutesLeftUseEpisodeBoundsAndRoundUp() {
+        assertEquals(45, remainingMinutes(json("duration_seconds" to 6000, "remaining_seconds" to 2690)))
+        assertEquals(1, remainingMinutes(json("duration_seconds" to 120, "position_seconds" to 61)))
+        assertEquals(0, remainingMinutes(json("duration_seconds" to 120, "position_seconds" to 121)))
+    }
+
+    @Test
     fun cardReleaseDateMatchesWebLocale() {
         assertEquals("6 déc. 2017", releaseDate("2017-12-06", java.util.Locale.FRANCE))
         assertEquals("Dec 6, 2017", releaseDate("2017-12-06", java.util.Locale.US))

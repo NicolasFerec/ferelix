@@ -107,7 +107,7 @@ onMounted(async () => {
           <MediaRow hide-watch-actions
             v-if="continueWatchingItems.length > 0"
             :display-name="$t('home.continueWatching')"
-            :items="continueWatchingItems" @changed="loadRows"
+            resume-row :items="continueWatchingItems" @changed="loadRows"
           />
           <MediaRow hide-watch-actions v-if="nextUpItems.length" :display-name="$t('items.nextUp')" :items="nextUpItems" @changed="loadRows" />
           <HorizontalRow v-if="watchlistItems.length || followed.length" title-to="/watchlist"

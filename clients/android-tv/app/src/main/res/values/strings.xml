@@ -95,6 +95,10 @@
     <string name="collection_titles">Titles in this collection</string>
     <string name="series_link">View series</string>
     <string name="empty_list">Your Watchlist is empty</string>
+    <plurals name="minutes_left">
+        <item quantity="one">%1$d min left</item>
+        <item quantity="other">%1$d min left</item>
+    </plurals>
     <string name="minutes">%1$dm</string>
     <string name="hours_minutes">%1$dh%2$02d</string>
     <string name="confirm">Confirm</string>

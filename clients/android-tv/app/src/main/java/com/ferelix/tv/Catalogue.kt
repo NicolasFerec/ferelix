@@ -71,14 +71,13 @@ fun Poster(
         modifier
             .onFocusChanged { focus = it.isFocused }
             .scale(if (focus) 1.035f else 1f)
-            .clip(Corners)
-            .border(2.dp, if (focus) Highlight else Color.Transparent, Corners)
             .clickable(interactionSource = null, indication = null) { open(item) }
             .padding(3.dp)
     ) {
         Box(
             Modifier.fillMaxWidth()
                 .aspectRatio(if (info.landscape) 16f / 9 else 2f / 3)
+                .border(2.dp, if (focus) Highlight else Color.Transparent, Corners)
                 .clip(Corners)
                 .background(Panel)
         ) {
@@ -123,7 +122,7 @@ fun Poster(
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            color = if (focus) Highlight else Color.White,
+            color = Color.White,
         )
         PosterDetails(item, context)
     }
@@ -136,6 +135,7 @@ fun Shelf(
     items: List<Obj>,
     focusFirst: Boolean = false,
     restore: Boolean = true,
+    context: PosterContext = PosterContext.Catalogue,
     open: (Obj) -> Unit,
 ) {
     if (title.isNotEmpty())
@@ -157,7 +157,7 @@ fun Shelf(
                             items.none { it.identity == selected }))
             )
                 mod = mod.initialFocus()
-            Poster(api, card, mod, info) {
+            Poster(api, card, mod, info, context) {
                 selected = it.identity
                 open(it)
             }
@@ -195,7 +195,10 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(shelves, key = { it.key }) { row ->
-                        Shelf(api, row.name, row.cards, restore = last == row.key) {
+                        Shelf(
+                            api, row.name, row.cards, restore = last == row.key,
+                            context = if (row.key == "resume") PosterContext.Resume else PosterContext.Catalogue,
+                        ) {
                             last = row.key
                             open(it)
                         }

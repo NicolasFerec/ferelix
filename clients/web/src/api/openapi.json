@@ -13063,6 +13063,17 @@
               }
             ]
           },
+          "remaining_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Seconds"
+          },
           "remote": {
             "type": "boolean",
             "title": "Remote",
@@ -13359,6 +13370,17 @@
                 "type": "null"
               }
             ]
+          },
+          "remaining_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Seconds"
           },
           "remote": {
             "type": "boolean",

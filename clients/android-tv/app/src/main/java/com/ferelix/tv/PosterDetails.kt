@@ -36,8 +36,15 @@ internal fun runtimeLabel(seconds: Double): String {
     }
 }
 
+internal fun remainingMinutes(item: Obj): Int {
+    val seconds = item.str("remaining_seconds").toDoubleOrNull()
+        ?: (item.num("duration_seconds") - item.num("position_seconds"))
+    return kotlin.math.ceil(seconds / 60).toInt().coerceAtLeast(0)
+}
+
 enum class PosterContext {
     Catalogue,
+    Resume,
     Season,
     Collection,
 }
@@ -51,8 +58,13 @@ internal fun PosterDetails(item: Obj, context: PosterContext) {
     val inSeason = episode && context == PosterContext.Season
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val score = item.num("tmdb_score")
+    val resume = context == PosterContext.Resume
     val runtime =
-        runtimeLabel(
+        if (resume) {
+            val minutes = remainingMinutes(item)
+            if (minutes > 0) androidx.compose.ui.res.pluralStringResource(R.plurals.minutes_left, minutes, minutes)
+            else ""
+        } else runtimeLabel(
             if ("duration_seconds" in item) item.num("duration_seconds") else item.num("duration")
         )
     val label =
@@ -89,7 +101,7 @@ internal fun PosterDetails(item: Obj, context: PosterContext) {
                     lineHeight = 16.sp,
                 )
         }
-        if (!inSeason && score > 0) {
+        if (!resume && !inSeason && score > 0) {
             Row(
                 Modifier.detailSeparator(gap),
                 verticalAlignment = Alignment.CenterVertically,
@@ -109,7 +121,7 @@ internal fun PosterDetails(item: Obj, context: PosterContext) {
             }
         }
     }
-    if (episode && item.str("release_date").isNotBlank())
+    if (episode && !resume && item.str("release_date").isNotBlank())
         Text(
             releaseDate(item.str("release_date"), locale),
             Modifier.padding(top = 4.dp),

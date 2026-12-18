@@ -6,9 +6,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.serialization.json.JsonArray
@@ -20,6 +24,32 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class RemoteTest {
     @get:Rule val rule = createComposeRule()
+
+    @Test
+    fun focusBorderEndsAboveWhitePosterCaption() {
+        val context =
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val api = Api(context, "http://127.0.0.1")
+        val item = json("id" to 1, "title" to "Matrix", "kind" to "movie", "year" to 1999)
+        rule.setContent { Shelf(api, "", listOf(item), focusFirst = true) {} }
+        val tile = rule.onNode(hasClickAction() and hasText("1999")).assertIsFocused()
+        val pixels = tile.captureToImage().toPixelMap()
+        // The lower edge spans the poster above the title.
+        val bottomEdge =
+            (pixels.height - 1 downTo 0).first { y ->
+                (0 until pixels.width).count { x -> pixels[x, y] == Highlight } > pixels.width * .8f
+            }
+        val titles = rule.onAllNodesWithText("Matrix", useUnmergedTree = true)
+        val caption = titles.fetchSemanticsNodes().maxBy { it.boundsInRoot.top }
+        org.junit.Assert.assertTrue(
+            bottomEdge + tile.fetchSemanticsNode().boundsInRoot.top < caption.boundsInRoot.top
+        )
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.runOnIdle {
+            caption.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        }
+        org.junit.Assert.assertEquals(Color.White, layouts.single().layoutInput.style.color)
+    }
 
     @Test
     fun unavailableBannerIsAtTopOfPoster() {
@@ -59,12 +89,13 @@ class RemoteTest {
                 "season_number" to 1,
                 "episode_number" to 1,
                 "duration_seconds" to 2639,
+                "remaining_seconds" to 1199,
                 "tmdb_score" to 7.6,
                 "release_date" to "2017-12-06",
             )
         rule.setContent {
             Column {
-                PosterDetails(episode, PosterContext.Catalogue)
+                PosterDetails(episode, PosterContext.Resume)
                 PosterDetails(episode, PosterContext.Season)
                 PosterDetails(
                     json(
@@ -81,13 +112,14 @@ class RemoteTest {
         rule
             .onNodeWithText(context.getString(R.string.card_episode_number, "1"))
             .assertIsDisplayed()
-        rule.onAllNodesWithText(context.getString(R.string.minutes, 43)).assertCountEquals(2)
-        rule.onAllNodesWithText(releaseDate("2017-12-06", locale)).assertCountEquals(2)
+        rule.onAllNodesWithText(context.getString(R.string.minutes, 43)).assertCountEquals(1)
+        rule.onNodeWithText(context.resources.getQuantityString(R.plurals.minutes_left, 20, 20)).assertIsDisplayed()
+        rule.onAllNodesWithText(releaseDate("2017-12-06", locale)).assertCountEquals(1)
         rule.onNodeWithText("1999").assertIsDisplayed()
         rule.onNodeWithText("2h16").assertIsDisplayed()
-        rule.onAllNodesWithContentDescription("TMDB").assertCountEquals(2)
-        for (score in listOf(0.76, 0.83)) rule
-            .onNodeWithText(java.text.NumberFormat.getPercentInstance(locale).format(score))
+        rule.onAllNodesWithContentDescription("TMDB").assertCountEquals(1)
+        rule
+            .onNodeWithText(java.text.NumberFormat.getPercentInstance(locale).format(0.83))
             .assertIsDisplayed()
     }
 
