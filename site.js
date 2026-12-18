@@ -30,50 +30,100 @@ function download(url, label, description) {
   });
   $("#apk-status").hidden = false;
 }
+const linux = $("#linux");
+const trigger = $("#linux button");
+const packages = $("#packages");
+function showPackages(open) {
+  packages.hidden = !open;
+  if (open) {
+    const bounds = trigger.getBoundingClientRect();
+    const left = trigger.closest(".choices").getBoundingClientRect().left;
+    const minLeft = Math.min(left, window.innerWidth - packages.offsetWidth - 12);
+    packages.style.right = Math.min(0, bounds.right - packages.offsetWidth - minLeft) + "px";
+    packages.classList.toggle("below", bounds.top < packages.offsetHeight + 12);
+  }
+  trigger.setAttribute("aria-expanded", String(open));
+}
+window.addEventListener("resize", () => {
+  if (!packages.hidden) showPackages(true);
+});
+trigger.onclick = () => showPackages(packages.hidden);
+linux.onkeydown = (event) => {
+  if (event.key === "Escape" && !packages.hidden) {
+    showPackages(false);
+    trigger.focus();
+  }
+};
+document.addEventListener("click", (event) => {
+  if (!linux.contains(event.target) || packages.contains(event.target))
+    showPackages(false);
+});
+linux.onfocusout = (event) => {
+  if (!linux.contains(event.relatedTarget)) showPackages(false);
+};
+
+function offer(release, version, format, name) {
+  const asset = release.assets.find(
+    (a) => a.name === name && a.state === "uploaded" && a.size > 0,
+  );
+  if (!asset) return false;
+  const url = asset.browser_download_url;
+  const base = "https://github.com/NicolasFerec/ferelix-server/releases/download/";
+  if (![release.tag_name, encodeURIComponent(release.tag_name)].some(
+    (tag) => url === base + tag + "/" + name,
+  )) return false;
+
+  const size = (asset.size / 1048576).toFixed(1).replace(".", ",");
+  const info = version + " · " + size + " Mo" + (release.prerelease ? " · Préversion" : "");
+  if (format === "apk") {
+    download(url, release.prerelease ? "Test" : "Stable", "Android TV · " + info);
+  } else {
+    const link = $("#" + format);
+    link.href = url;
+    link.hidden = false;
+    if (format === "windows") {
+      $("#windows-status").textContent = "Windows x64 · " + info;
+      $("#windows-status").hidden = false;
+    } else {
+      link.querySelector("small").textContent = "x86_64 · " + info;
+      linux.hidden = false;
+    }
+  }
+  return true;
+}
+
 async function releases() {
   try {
     let next =
       "https://api.github.com/repos/NicolasFerec/ferelix-server/releases?per_page=100";
-    const list = [];
-    while (next) {
+    const found = new Set();
+    while (next && found.size < 4) {
       const response = await fetch(next, { signal: AbortSignal.timeout(4500) });
-      if (!response.ok) throw Error();
-      list.push(...(await response.json()).filter((r) => !r.draft));
+      if (!response.ok) return;
+      const list = await response.json();
+      for (const release of list.sort(
+        (a, b) => Date.parse(b.published_at) - Date.parse(a.published_at),
+      )) {
+        if (release.draft || !release.published_at) continue;
+        const match = /^(server|android-tv)\/v(\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?)$/.exec(release.tag_name);
+        if (!match) continue;
+        const [, product, version] = match;
+        const files = product === "android-tv"
+          ? { apk: `ferelix-android-tv-${version}.apk` }
+          : {
+              windows: `Ferelix-Server-${version}-win-x64.exe`,
+              deb: `ferelix-server-${version}-x86_64.deb`,
+              rpm: `ferelix-server-${version}-x86_64.rpm`,
+            };
+        for (const [format, name] of Object.entries(files)) {
+          if (!found.has(format) && offer(release, version, format, name))
+            found.add(format);
+        }
+      }
       next = response.headers.get("link")?.match(/<([^>]+)>; rel="next"/)?.[1];
     }
-
-    for (const release of list.sort(
-      (a, b) => Date.parse(b.published_at) - Date.parse(a.published_at),
-    )) {
-      if (!release.published_at || !release.tag_name.startsWith("android-tv/v"))
-        continue;
-      const version = release.tag_name.split("/v")[1];
-      const asset = release.assets.find(
-        (a) =>
-          a.name === "ferelix-android-tv-" + version + ".apk" &&
-          a.state === "uploaded",
-      );
-      if (
-        asset?.size > 0 &&
-        asset.browser_download_url?.startsWith(
-          "https://github.com/NicolasFerec/ferelix-server/releases/download/",
-        )
-      ) {
-        download(
-          asset.browser_download_url,
-          release.prerelease ? "Test" : "Stable",
-          "Android TV · " +
-            version +
-            " · " +
-            (asset.size / 1048576).toFixed(1).replace(".", ",") +
-            " Mo" +
-            (release.prerelease ? " · Préversion" : ""),
-        );
-        return;
-      }
-    }
   } catch {
-    // Keep both downloads hidden if the public release list is unavailable.
+    // Leave unavailable downloads hidden.
   }
 }
 releases();

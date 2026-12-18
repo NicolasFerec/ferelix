@@ -278,6 +278,54 @@ p {
   flex-wrap: wrap;
   gap: 12px;
 }
+.choices:has(#linux:not([hidden]), #windows:not([hidden])) {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(122px, 100%), 1fr));
+  max-width: 550px;
+}
+.choices:has(#linux:not([hidden]), #windows:not([hidden])) .btn {
+  padding-inline: 8px;
+  gap: 7px;
+  width: 100%;
+}
+#linux {
+  position: relative;
+}
+#linux button[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+#packages {
+  position: absolute;
+  z-index: 3;
+  bottom: calc(100% + 6px);
+  right: 0;
+  width: min(300px, 85vw);
+  background: #1b2330;
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px #0006;
+  padding: 4px;
+  border-radius: var(--radius);
+}
+#packages.below {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+#packages a {
+  display: block;
+  padding: 10px 12px;
+  font-size: 15px;
+  border-radius: var(--radius);
+}
+#packages a:is(:hover, :focus-visible) {
+  background: #ffffff10;
+}
+#packages small {
+  display: block;
+  color: #b7c3d6;
+  margin-top: 3px;
+}
+#windows-status,
 #apk-status {
   margin-top: 12px;
   color: #a7b0c1;

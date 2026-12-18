@@ -9,7 +9,7 @@
     />
     <title>Ferelix · Votre cinéma, chez vous</title>
     <link rel="icon" href="assets/ferelix-icon.svg" />
-    <link rel="stylesheet" href="style.css?v=4" />
+    <link rel="stylesheet" href="style.css?v=5" />
   </head>
   <body id="top">
     <div class="hero">
@@ -421,7 +421,30 @@
                 </svg>
                 Unraid
               </button>
+              <a class="btn primary" id="windows" download hidden aria-describedby="windows-status">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M1 1h10v10H1zM13 1h10v10H13zM1 13h10v10H1zM13 13h10v10H13z"/>
+                </svg>
+                Windows
+              </a>
+              <div id="linux" hidden>
+                <button class="btn primary" aria-expanded="false" aria-controls="packages">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="2" y="3" width="20" height="18" rx="3"/>
+                    <path d="m6 8 4 4-4 4m6 0h6"/>
+                  </svg>
+                  Linux
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="m6 9 6 6 6-6"/>
+                  </svg>
+                </button>
+                <div id="packages" hidden>
+                  <a id="deb" download hidden>DEB · Debian et Ubuntu<small></small></a>
+                  <a id="rpm" download hidden>RPM · Fedora<small></small></a>
+                </div>
+              </div>
             </div>
+            <small id="windows-status" hidden></small>
           </article>
           <article>
             <svg
@@ -675,6 +698,6 @@ mkdir -p "$dir" &amp;&amp; test ! -e "$dir/my-Ferelix.xml" &amp;&amp; curl -fL "
         <strong>WebUI</strong>.
       </p>
     </dialog>
-    <script src="site.js?v=3"></script>
+    <script src="site.js?v=4"></script>
   </body>
 </html>
