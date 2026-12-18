@@ -5,7 +5,7 @@ const sha = "0123456789abcdef0123456789abcdef01234567";
 
 it.each([
     [undefined, "dev", "0123456"],
-    ["refs/heads/main", "rolling", "0123456"],
+    ["refs/heads/main", "dev", "0123456"],
     ["refs/tags/v1.2.0", "stable", "v1.2.0"],
     ["refs/tags/server/v1.2.0", "stable", "v1.2.0"],
     ["refs/tags/server/v0.1.0-alpha.1", "preview", "v0.1.0-alpha.1"],

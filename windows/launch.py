@@ -21,7 +21,7 @@ build = json.loads((BUNDLE / "build.json").read_text())
 os.environ.update(
     DATABASE_URL="sqlite+aiosqlite:///" + DB.as_posix(),
     FERELIX_REVISION=build["revision"],
-    FERELIX_REF="refs/heads/main" if "-rolling." in build["version"] else "refs/tags/server/v" + build["version"],
+    FERELIX_REF="refs/tags/server/v" + build["version"],
     FERELIX_WINDOWS_VERSION=build["version"],
     FERELIX_WINDOWS_DATA=str(DATA),
     FERELIX_UPDATE_STATE=str(BUNDLE.parent.parent / "updates/status.json"),

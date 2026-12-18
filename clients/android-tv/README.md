@@ -40,15 +40,10 @@ emulator @Ferelix_Android_TV_API_36 -no-snapshot -read-only
 ```
 
 The Android TV workflow runs unit tests and lint on pull requests that change
-`clients/android-tv/**`, excluding Markdown files. Only pushes to `main`
-matching the same paths also build and upload both APKs after checks pass.
-Use `ferelix-android-tv-optimized-…` for normal TV testing and
-`ferelix-android-tv-debug-…` for debugging. Both artifacts expire after 14 days.
-For repeatable main builds, set the repository secret
-`ANDROID_TV_DEBUG_KEYSTORE_BASE64` to a base64-encoded dedicated standard Android
-debug keystore (alias androiddebugkey, both passwords android). Never use a
-release keystore. Without this secret, each build uses an ephemeral key. Android
-requires the same signing key to update an installed package in place.
+`clients/android-tv/**`, excluding Markdown files. Build test APKs locally using
+the commands above. Keep the same debug keystore to update a test installation
+in place. The [release workflow](../../docs/releases.md) signs published APKs
+with the release key.
 
 ## Connect
 

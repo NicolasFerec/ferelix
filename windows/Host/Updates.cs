@@ -33,7 +33,7 @@ internal static class Updates
         using var options = JsonDocument.Parse(Read(settings, "{}"));
         var opts = options.RootElement;
         bool automatic = !opts.TryGetProperty("automatic", out var a) || a.GetBoolean();
-        var channel = ReleaseChannel.Read(opts, build.RootElement);
+        var installed = ServerRelease.Read(build.RootElement);
         var request = opts.TryGetProperty("request", out var r) ? r.GetString() : "";
         Directory.CreateDirectory(Cache);
         using var previous = JsonDocument.Parse(Read(State, "{}"));
@@ -46,15 +46,14 @@ internal static class Updates
         try {
             Http.DefaultRequestHeaders.UserAgent.ParseAdd("Ferelix-Updater/1");
             NuGetVersion? best = null;
-            bool rolling = channel.Name == "rolling";
-            string tagName = "windows/rolling";
+            string tagName = "";
             string notes = "";
-            for (int page = 1; !rolling && page <= 10; page++) {
+            for (int page = 1; page <= 10; page++) {
                 using var results = JsonDocument.Parse(Http.GetByteArrayAsync($"https://api.github.com/repos/{Repo}/releases?per_page=100&page={page}").Result);
                 foreach (var release in results.RootElement.EnumerateArray()) {
                     var tag = release.GetProperty("tag_name").GetString()!;
                     if (release.GetProperty("draft").GetBoolean()) continue;
-                    var version = channel.Match(tag, release.GetProperty("prerelease").GetBoolean());
+                    var version = ServerRelease.Match(tag, release.GetProperty("prerelease").GetBoolean());
                     if (version == null || (best != null && version <= best)) continue;
                     if (!release.GetProperty("assets").EnumerateArray().Any(asset => asset.GetProperty("name").GetString() == "windows-x64.json")) continue;
                     best = version;
@@ -63,27 +62,22 @@ internal static class Updates
                 }
                 if (results.RootElement.GetArrayLength() < 100) break;
             }
-            if (!rolling && best == null) { Save(new { status = "unpublished", request, checkedAt = now }); return 0; }
+            if (best == null) { Save(new { status = "unpublished", request, checkedAt = now }); return 0; }
             void Current() => Save(new { status = "current", request, checkedAt = now });
-            if (best == channel.Current) { Current(); return 0; }
+            if (best == installed.Current) { Current(); return 0; }
             var prefix = $"https://github.com/{Repo}/releases/download/{Uri.EscapeDataString(tagName)}/";
             using var response = Http.GetAsync(prefix + "windows-x64.json").GetAwaiter().GetResult();
-            if (rolling && response.StatusCode == System.Net.HttpStatusCode.NotFound) {
-                Save(new { status = "unpublished", request, checkedAt = now });
-                return 0;
-            }
             var manifest = response.EnsureSuccessStatusCode().Content.ReadAsByteArrayAsync().Result;
             var signature = Http.GetByteArrayAsync(prefix + "windows-x64.json.sig").Result;
             using var json = UpdateTrust.Verify(File.ReadAllText(Path.Combine(Bundle, "updates.pem")), manifest, signature);
             var info = json.RootElement;
-            if (rolling) best = NuGetVersion.Parse(info.GetProperty("version").GetString()!);
-            var available = best!.ToNormalizedString();
-            var file = rolling ? "Ferelix-Server-rolling-win-x64.exe" : $"Ferelix-Server-{available}-win-x64.exe";
+            var available = best.ToNormalizedString();
+            var file = $"Ferelix-Server-{available}-win-x64.exe";
             if (info.GetProperty("version").GetString() != available || info.GetProperty("file").GetString() != file)
                 throw new InvalidDataException("Release mismatch");
             var sequence = info.GetProperty("sequence").GetInt64();
-            if (!channel.IsUpgrade(best, sequence)) {
-                if (sequence < channel.Sequence)
+            if (!installed.IsUpgrade(best, sequence)) {
+                if (sequence < installed.Sequence)
                     Save(new { status = "ahead", request, checkedAt = now });
                 else Current();
                 return 0;

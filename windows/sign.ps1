@@ -34,10 +34,6 @@ try {
     & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$version" @options setup.iss
     if ($LASTEXITCODE) { throw 'Installer build failed' }
     $name = "Ferelix-Server-$version-win-x64.exe"
-    if ($version -like '0.0.0-rolling.*') {
-        Rename-Item "output/$name" 'Ferelix-Server-rolling-win-x64.exe'
-        $name = 'Ferelix-Server-rolling-win-x64.exe'
-    }
     if ($authenticode) {
         foreach ($path in @("output/$name",'dist/host/Ferelix.exe','Prepare.exe')) {
             $auth = Get-AuthenticodeSignature -FilePath $path

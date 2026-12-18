@@ -39,16 +39,23 @@ class ReleaseTests(unittest.TestCase):
     @patch("release.git", side_effect=["", "first"])
     def test_first_android_preview(self, git):
         result, changes = plan("android-tv", "0.1.0-alpha.1")
-        self.assertEqual(result["channel"], "preview")
+        self.assertEqual(result["prerelease"], "true")
         self.assertEqual(result["tag"], "android-tv/v0.1.0-alpha.1")
         self.assertEqual(changes, "first")
         self.assertEqual(git.call_args.args[-1], "clients/android-tv")
+
+    @patch("release.git", return_value="")
+    def test_server_prereleases_are_not_stable(self, _):
+        for suffix in ["alpha.1", "beta.2", "rc.3"]:
+            with self.subTest(suffix=suffix):
+                result, _ = plan("server", "1.0.0-" + suffix)
+                self.assertEqual(result["prerelease"], "true")
 
     @patch("release.subprocess.run")
     @patch("release.git", side_effect=["server/v0.10.0\nserver/v0.9.0", "updates"])
     def test_server_uses_previous_server_tag_and_web(self, git, run):
         result, _ = plan("server", "1.0.0")
-        self.assertEqual(result["channel"], "latest")
+        self.assertEqual(result["prerelease"], "false")
         self.assertEqual(result["tag"], "server/v1.0.0")
         self.assertEqual(git.call_args_list[0].args, ("tag", "--list", "server/v*"))
         self.assertIn("server/v0.10.0..HEAD", git.call_args.args)

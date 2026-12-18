@@ -84,31 +84,15 @@ def test_windows_amf_requires_working_encoder(monkeypatch):
     assert not builder._should_hardware_decode(amd, options, "h264_amf")
 
 
-@pytest.mark.parametrize(
-    ("config", "version", "expected"),
-    [
-        ({}, "1.2.0", "latest"),
-        ({}, "1.2.0-rc.2", "preview"),
-        ({}, "0.0.0-rolling.156", "rolling"),
-        ({"preview": True}, "1.2.0", "preview"),
-        ({"preview": False}, "1.2.0-alpha.3", "latest"),
-        ({"channel": "latest"}, "0.0.0-rolling.157", "latest"),
-    ],
-)
-def test_windows_channel_defaults(config, version, expected):
-    assert windows.read_settings(config, version).channel == expected
-
-
-def test_change_channel_invalidates_old_install(tmp_path, monkeypatch):
+def test_manual_check_preserves_automatic_and_clears_install_request(tmp_path, monkeypatch):
     monkeypatch.setattr(windows, "data_root", lambda: tmp_path)
     (tmp_path / "config").mkdir()
     config = tmp_path / "config/updates.json"
-    config.write_text('{"automatic":false,"preview":true,"request":"old","install":true}')
-    windows.configure_updates(windows.WindowsSettings(automatic=False, channel="rolling"), install=True)
+    saved = {"automatic": False, "request": "old", "install": True}
+    config.write_text(json.dumps(saved))
+    settings = windows.WindowsSettings.model_validate(saved)
+    assert settings.model_dump() == {"automatic": False}
+    windows.configure_updates(settings, check=True)
     data = json.loads(config.read_bytes())
-    assert data["channel"] == "rolling"
-    assert data["request"] and data["request"] != "old"
-    assert not data["automatic"]
-    assert not data["install"]
-    with pytest.raises(ValueError):
-        windows.WindowsSettings.model_validate({"channel": "other"})
+    assert data.pop("request") != "old"
+    assert data == {"automatic": False, "install": False}

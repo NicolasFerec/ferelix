@@ -2,7 +2,7 @@
 # Use the same image as the API and advertise its published HTTP port.
 services:
   discovery:
-    image: ${FERELIX_IMAGE:-ghcr.io/nicolasferec/ferelix-server:rolling}
+    image: ${FERELIX_IMAGE:-ghcr.io/nicolasferec/ferelix-server:dev}
     network_mode: host
     user: ferelix
     entrypoint: ["python", "-m", "app.services.discovery"]

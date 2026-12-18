@@ -31,7 +31,7 @@ on:
         type: string
         required: true
 
-# Never cancel a release or rolling build.
+# Only supersede test runs on the same pull request.
 concurrency:
   group: windows-package-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -71,7 +71,7 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-      - run: dotnet run --project windows/ChannelTests -c Release
+      - run: dotnet run --project windows/UpdateTests -c Release
       - run: dotnet publish windows/Host -c Release -o windows/dist/host
       - if: inputs.version && github.ref == 'refs/heads/main'
         run: ./windows/sign.ps1

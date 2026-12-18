@@ -71,11 +71,10 @@ def plan(product, version):
     changes = commits.encode()[:90000].decode(errors="ignore")
     if changes != commits:
         changes = changes.rpartition("\n")[0] + "\n- …"
-    preview = key[3] != 3
     return {
         "tag": prefix + version,
         "title": f"{name} v{version}",
-        "channel": "preview" if preview else "latest",
+        "prerelease": "true" if key[3] != 3 else "false",
         "code": android_code(key) if product == "android-tv" else "",
     }, changes or "No product code changes since the previous release."
 

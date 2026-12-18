@@ -38,11 +38,11 @@ Une case cochée indique une vérification terminée. Ajouter à côté la date,
 
 ## 3. Docker et Unraid Community Apps
 
-**Existant.** Le [template Unraid](../docker/unraid-template.xml) pointe sur `rolling`. La première préversion serveur crée `preview`. Seule une release stable alimente `latest`.
+**Existant.** Le [template Unraid](../docker/unraid-template.xml) pointe sur `dev`. Les préversions utilisent leur numéro exact. Seule une release stable alimente `latest`.
 
 - [ ] Tester le téléchargement anonyme depuis GHCR, contrôler le digest et les architectures publiées. Installer sur un Unraid vierge, puis mettre à niveau avec les mêmes volumes.
 - [ ] Préparer un dépôt public de templates à partir du [guide Community Apps](https://ca.unraid.net/submit/help/builders). Un dépôt dédié est conseillé pour isoler son cycle de publication. Ajouter une licence acceptée à la racine, le fichier `ca_profile.xml` avec un profil renseigné, le README, l’icône et le XML. [Critères de soumission](https://ca.unraid.net/submit/help).
-- [ ] Utiliser `latest` pour la fiche stable une fois le tag disponible. Si une bêta est proposée, identifier clairement `preview`. Conserver le choix des installations existantes en `rolling`.
+- [ ] Utiliser `latest` pour la fiche stable une fois le tag disponible. Pour suivre les builds de développement, remplacer `rolling` par `dev` sur les installations existantes.
 - [ ] Vérifier les URL du template, de l’icône et du support, les catégories et l’ouverture de la WebUI après changement du port hôte. Tester `8659 → 8000`, `/config` persistant, `/media` en lecture seule, PUID/PGID, découverte réseau, iGPU et GPU dédié sans mode privilégié.
 - [ ] Lancer **Validate** puis **Scan** dans le [portail officiel de soumission](https://ca.unraid.net/submit). Corriger les erreurs et soumettre pour revue.
 - [ ] Après acceptation, rechercher Ferelix depuis l’onglet Apps, installer depuis la fiche publique et vérifier la mise à jour ainsi que la conservation des données après réinstallation.
@@ -55,7 +55,7 @@ Une case cochée indique une vérification terminée. Ajouter à côté la date,
 - [ ] Choisir un fournisseur de signature reconnu. Vérifier l’éligibilité à [Microsoft Artifact Signing Public Trust](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) sous l’identité retenue. Pour Azure, adapter [le script](../windows/sign.ps1) et configurer [OIDC](https://github.com/Azure/artifact-signing-action/blob/main/docs/OIDC.md). Le chemin PFX actuel utilise ensemble `WINDOWS_PFX` et `WINDOWS_PFX_PASSWORD`.
 - [ ] Signer et horodater le programme, l’assistant de préparation, l’installateur et le désinstallateur. Contrôler la chaîne et l’éditeur affiché sur Windows 11 vierge. Prévoir le renouvellement avant expiration. Une installation signée exige Authenticode pour les mises à jour suivantes.
 - [ ] Tester une vraie mise à jour depuis GitHub, avec et sans cache, pendant puis après une lecture. Vérifier la restauration après échec, la conservation de la base, le démarrage sans session ouverte, l’icône de notification, le NAS et l’accélération matérielle.
-- [ ] Décider séparément de l’activation de `WINDOWS_ROLLING_ENABLED`. Garder les versions expérimentales hors du téléchargement stable.
+- [ ] Vérifier que la mise à jour Windows ignore les préversions et conserve le réglage d’installation automatique.
 
 ## 5. Linux et dépôts de mises à jour
 
@@ -70,7 +70,7 @@ Une case cochée indique une vérification terminée. Ajouter à côté la date,
 
 ## 6. Site, conformité et assistance
 
-- [ ] Sur [GitHub Pages](https://nicolasferec.github.io/ferelix-server/), afficher les boutons APK, EXE, DEB et RPM uniquement lorsqu’un fichier compatible est publié. Indiquer version, architecture, taille et canal. Écarter les fragments de mise à jour Windows, les builds de CI et les versions Rolling. Tester aussi une panne de l’API GitHub.
+- [ ] Sur [GitHub Pages](https://nicolasferec.github.io/ferelix-server/), afficher les boutons APK, EXE, DEB et RPM uniquement pour les versions stables disposant du fichier correspondant. Vérifier la version, l’architecture et la taille. Tester aussi une panne de l’API GitHub.
 - [ ] Vérifier tous les liens d’installation depuis une session anonyme. Avant la première stable, ne proposer une commande Docker que pour un tag existant. Ajouter les liens Play Store et Community Apps après acceptation.
 - [ ] Vérifier les mentions AGPL/GPL, l’accès aux sources correspondant aux binaires, les licences des dépendances et de FFmpeg, les droits sur les visuels de démonstration, la [politique de marque](../TRADEMARKS.md) et les [attributions TMDB](https://developer.themoviedb.org/docs/faq). Réévaluer les conditions avant toute exploitation commerciale.
 - [ ] Publier un canal privé de signalement des vulnérabilités, un modèle de rapport de bug et une procédure de collecte de journaux qui masque jetons, identifiants et chemins personnels.

@@ -2,17 +2,8 @@
     "windows": {
         "title": "Mises à jour du serveur",
         "version": "Version installée · {version}",
-        "channel": "Canal",
-        "stable": "Latest · Stable",
-        "preview": "Preview · Préversions",
-        "rolling": "Rolling · Développement",
-        "channelHelp": {
-            "latest": "Versions stables uniquement.",
-            "preview": "Versions stables, alpha, bêta et candidates.",
-            "rolling": "Dernières modifications de la branche principale. Des régressions sont possibles. Le retour au canal stable attend une version au moins aussi récente."
-        },
-        "ahead": "La version installée est plus récente que celle du canal choisi. Elle sera conservée en attendant une nouvelle publication.",
-        "unpublished": "Aucune version Windows publiée sur ce canal.",
+        "ahead": "La version installée est plus récente que la dernière version stable.",
+        "unpublished": "Aucune version stable de Ferelix pour Windows n’est disponible.",
         "auto": "Installer automatiquement les mises à jour hors lecture",
         "check": "Vérifier maintenant",
         "install": "Installer hors lecture",
