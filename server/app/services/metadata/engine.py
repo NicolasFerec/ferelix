@@ -18,6 +18,7 @@ from app.models.media_file import MediaFile
 from app.models.metadata import Artwork, EpisodeArtworkJob, MediaItem, MediaItemFile, MetadataJob
 from app.services import activity
 from app.services.catalogue import available_file_filter
+from app.services.media_names import clean_release_name, parse_name, parse_series_name
 from app.services.scan_workers import indexing, recent_items
 
 from .enrichment import _fetch
@@ -396,7 +397,7 @@ async def _process_claim(claimed: ClaimedMetadata, session_factory: Any, http: C
             assets = proposal.prepared_artwork
         async with _write_lock:
             await _apply_downloaded(session_factory, job_id, item, library, proposal, assets, source=claimed.source)
-        if library and library.metadata_export_nfo:
+        if library and library.metadata_export_nfo and not proposal.issue:
             if proposal.artwork_errors:
                 await export_metadata_nfo(item.id, session_factory, recursive=claimed.recursive is not False)
             else:
@@ -554,8 +555,15 @@ async def _apply_downloaded(
                 job.error = "; ".join(proposal.artwork_errors)[:500]
                 job.next_attempt_at = utcnow() + timedelta(seconds=min(3600, 60 * 2 ** min(job.attempts, 6)))
                 current.metadata_status = "partial"
+            elif proposal.issue:
+                job.status, job.error = (
+                    "needs_identification",
+                    "Series identified but episode numbering requires review",
+                )
             elif library and library.metadata_export_nfo:
                 job.mode, job.status = "export", "pending"
+            if proposal.issue:
+                current.metadata_status = "needs_identification"
         await session.commit()
 
 
@@ -645,6 +653,46 @@ def _postpone(job: MetadataJob, pause: ProviderPaused) -> None:
     job.error = str(pause)
 
 
+def _diagnose(item: MediaItem, reason: str) -> None:
+    data = item.provider_data or {}
+    codes = {
+        "No result for the series title and year": "year",
+        "No result for the series title": "noResults",
+        "No confirmed series for this country": "country",
+        "Insufficient series evidence": "evidence",
+        "No matching title and release year": "year",
+        "No unique title, release year and runtime": "runtime",
+    }
+    code = codes.get(reason, "unconfirmed")
+    if "numbering" in reason or "season" in reason or "episode" in reason:
+        code = "numbering" if item.provider_ids else "structure"
+    elif "identifier" in reason or "identit" in reason or "TVDB" in reason:
+        code = "external"
+    elif "Multiple" in reason or "ambiguous" in reason or "Both the full" in reason:
+        code = "ambiguous"
+    item.provider_data = {**data, "match_issue": code}
+    # Only repair the exact default produced by the pre-region parser.
+    if (
+        item.kind != "series"
+        or item.provider_ids
+        or item.locked
+        or "title" in (item.locked_fields or [])
+        or (item.provenance or {}).get("title")
+        or data.get("detached")
+    ):
+        return
+    source = clean_release_name(Path(data.get("directory") or "").name)
+    legacy = parse_name(source)[0]
+    recovered = parse_series_name(source)[0]
+    if (
+        legacy == item.title == (data.get("discovery") or {}).get("title")
+        and recovered != legacy
+        and recovered.endswith(")")
+    ):
+        item.title = recovered
+        item.revision += 1
+
+
 async def _record_failure(
     session_factory: Any, job_id: int, snapshot: MediaItem, error: Exception, *, pending_episodes: bool = False
 ) -> None:
@@ -698,6 +746,8 @@ async def _record_failure(
         job.lease_until = None
         job.next_attempt_at = utcnow() + timedelta(seconds=min(3600, 60 * 2 ** min(job.attempts, 6)))
         if item and not stale and job.mode != "export":
+            if needs_match:
+                _diagnose(item, str(error))
             item.metadata_status = "needs_identification" if needs_match else "error"
             if item.kind == "series":
                 item.hierarchy_complete = False

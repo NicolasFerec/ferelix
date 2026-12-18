@@ -61,6 +61,7 @@ class Candidate:
     year: int | None = None
     votes: int = 0
     details: dict[str, Any] | None = None
+    incompatible: bool = False
 
     async def load_details(self, tmdb: TMDB, locale: str) -> dict[str, Any]:
         if self.details is not None:
@@ -130,7 +131,11 @@ async def _episode_score(
         return -25 if require_evidence else 0
     counts = {s["season_number"]: s.get("episode_count") for s in details.get("seasons", [])}
     if counts and any(s not in counts or (counts[s] and n > counts[s]) for s, n in names):
-        return -25
+        candidate.incompatible = True
+        # A different cut may still share complete seasons with this series.
+        names = {k: v for k, v in names.items() if k[0] in counts and k[1] <= (counts[k[0]] or 0)}
+        if not names:
+            return -25
     matched: set[str] = set()
     close = far = 0
     # Sample up to two seasons. Never fetch the whole show for each homonym.
@@ -173,6 +178,10 @@ async def _episode_score(
     complete = sum(counts.get(s) == n and n >= 3 for s, n in seasons.items())
     structure = 18 if complete >= 2 else 6 if counts and len(names) >= 3 else 0
     runtime = 16 if close >= 3 and close > 2 * far else -16 if far >= 2 and far > close else 0
+    if complete == 1 and len(names) == 3 and close >= 2 and not far:
+        runtime = max(runtime, 12)
+    if candidate.incompatible and not (len(matched) >= 2 or (complete and close >= 3 and not far)):
+        return -25
     if strict and far > close:
         return -25
     if require_evidence and not matched and runtime <= 0:
@@ -207,6 +216,86 @@ async def _numeric_candidates(
     return title, year, dated
 
 
+def _variants(title: str, files: dict[Coordinates, Path]) -> list[str]:
+    prefixes: Counter[str] = Counter()
+    for path in set(files.values()):
+        if match := EPISODES.search(path.stem):
+            prefix = clean_release_name(path.stem[: match.start()]).strip(" ._-")
+            if prefix:
+                prefixes[re.sub(r"[._]+", " ", prefix)] += 1
+    choices = [re.sub(r"(?<=[a-zA-Z])!(?=[a-zA-Z])", "i", title)]
+    if prefixes:
+        alias, count = prefixes.most_common(1)[0]
+        if count >= 2 and count * 2 > sum(prefixes.values()):
+            choices.append(alias)
+    if "," in title and len(title.partition(",")[0]) >= 8:
+        choices.append(title.partition(",")[0])
+    return list(dict.fromkeys(q for q in choices if _key(q) != _key(title)))[:2]
+
+
+async def _rank(
+    tmdb: TMDB,
+    title: str,
+    locale: str,
+    year: int | None,
+    origin: str | None,
+    literal: str | None,
+    candidates: list[Candidate],
+    files: dict[Coordinates, Path],
+    durations: Durations,
+    adjacent: int | None = None,
+    *,
+    alias: bool = False,
+) -> str | None:
+    if origin:
+        candidates = [c for c in candidates if not c.countries or origin in c.countries]
+    candidates = [c for c in candidates if not year or not c.year or c.year == year]
+    candidates.sort(key=lambda c: c.title_score(title), reverse=True)
+    if sum(c.title_score(title) == 50 for c in candidates) > 8:
+        raise IdentificationRequired("Too many series with the same title")
+    broadened = bool(literal and not year and title != literal)
+    numeric = not broadened and not year and numeric_title(title)
+    scores = []
+    for candidate in candidates[:8]:
+        details = await candidate.load_details(tmdb, locale)
+        if origin and origin not in (details.get("origin_country") or candidate.countries):
+            continue
+        if year and candidate.year != year:
+            continue
+        similarity = candidate.title_score(title)
+        if not similarity or (
+            adjacent and (similarity != 50 or not candidate.year or abs(candidate.year - adjacent) != 1)
+        ):
+            continue
+        score = similarity + (24 if year else 0) + (18 if origin else 0)
+        if alias or adjacent or broadened or (files and (numeric or literal or len(candidates) > 1 or score < 68)):
+            evidence = await _episode_score(
+                tmdb,
+                candidate,
+                details,
+                locale,
+                files,
+                durations,
+                strict=bool(adjacent or numeric or literal),
+                require_evidence=broadened,
+            )
+            if (alias and evidence < 18) or (adjacent and evidence < 30):
+                continue
+            if (numeric or literal or candidate.incompatible) and evidence < 0:
+                continue
+            score += evidence
+        if not adjacent and numeric and similarity == 50 and len(candidates) == 1:
+            score = max(score, 68)
+        # Popularity cannot resolve a tie or turn an unsupported match into a winner alone.
+        scores.append((score, min(3, len(str(candidate.votes)) - 1), candidate.identifier))
+    scores.sort(reverse=True)
+    if not scores or scores[0][0] < 68:
+        return None
+    if len(scores) > 1 and scores[0][0] + scores[0][1] - scores[1][0] - scores[1][1] < 12:
+        raise IdentificationRequired("Multiple series match the available evidence")
+    return scores[0][2]
+
+
 async def identify_series(
     tmdb: TMDB,
     title: str,
@@ -219,55 +308,33 @@ async def identify_series(
     title, origin, literal = series_query(title, year, directory)
     if not _key(title):
         raise IdentificationRequired("A series title is required")
+
     if literal and year:
         title, year, candidates = await _numeric_candidates(tmdb, title, literal, locale, year, origin)
     else:
         candidates = await _search(tmdb, title, locale, year)
-    if origin:
-        candidates = [c for c in candidates if not c.countries or origin in c.countries]
-    candidates = [c for c in candidates if not year or not c.year or c.year == year]
-    candidates.sort(key=lambda c: c.title_score(title), reverse=True)
-    if sum(c.title_score(title) == 50 for c in candidates) > 8:
-        raise IdentificationRequired("Too many series with the same title")
-    broadened = bool(literal and not year and title != literal)
-    numeric = not broadened and not year and numeric_title(title)
-    scores = []
-    for index, candidate in enumerate(candidates[:8]):
-        similarity = candidate.title_score(title)
-        if not similarity and (index >= 3 or (scores and scores[0][0] >= 68)):
-            break
-        details = await candidate.load_details(tmdb, locale)
-        if origin and origin not in (details.get("origin_country") or candidate.countries):
-            continue
-        if year and candidate.year != year:
-            continue
-        similarity = candidate.title_score(title)
-        if not similarity:
-            continue
-        score = similarity + (24 if year else 0) + (18 if origin else 0)
-        if broadened or (files and (numeric or literal or len(candidates) > 1 or score < 68)):
-            evidence = await _episode_score(
-                tmdb,
-                candidate,
-                details,
-                locale,
-                files,
-                durations,
-                strict=bool(numeric or literal),
-                require_evidence=broadened,
-            )
-            if (numeric or literal) and evidence < 0:
-                continue
-            score += evidence
-        if numeric and similarity == 50 and len(candidates) == 1:
-            score = max(score, 68)
-        # Popularity cannot resolve a tie or turn an unsupported match into a winner alone.
-        scores.append((score, min(3, len(str(candidate.votes)) - 1), candidate.identifier))
-    scores.sort(reverse=True)
-    if not scores or scores[0][0] < 68:
+    winner = await _rank(tmdb, title, locale, year, origin, literal, candidates, files, durations)
+    if winner:
+        return winner
+    if any(c.incompatible for c in candidates):
+        raise IdentificationRequired("Episode numbering conflicts with series candidates")
+    if not literal and not candidates:
+        alternatives = set()
+        for alias in _variants(title, files):
+            rows = await _search(tmdb, alias, locale, year)
+            if match := await _rank(tmdb, alias, locale, year, origin, None, rows, files, durations, alias=True):
+                alternatives.add(match)
+        if year and files:
+            rows = await _search(tmdb, title, locale, None)
+            if match := await _rank(tmdb, title, locale, None, origin, None, rows, files, durations, year):
+                alternatives.add(match)
+        if len(alternatives) == 1:
+            return alternatives.pop()
+        if alternatives:
+            raise IdentificationRequired("Multiple series match the available evidence")
         raise IdentificationRequired(
-            "No confirmed series for this country" if origin and not scores else "Insufficient series evidence"
+            "No result for the series title and year" if year else "No result for the series title"
         )
-    if len(scores) > 1 and scores[0][0] + scores[0][1] - scores[1][0] - scores[1][1] < 12:
-        raise IdentificationRequired("Multiple series match the available evidence")
-    return scores[0][2]
+    if origin and not any(origin in c.countries for c in candidates):
+        raise IdentificationRequired("No confirmed series for this country")
+    raise IdentificationRequired("Insufficient series evidence")

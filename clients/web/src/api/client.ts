@@ -576,7 +576,41 @@ export type ArtworkOption = components["schemas"]["ArtworkOption"];
 export type ArtworkDraft = Partial<Record<ArtworkOption["role"], File | string>>;
 export type SuggestionField = paths["/api/v1/dashboard/metadata/suggestions"]["get"]["parameters"]["query"]["field"];
 
+export type SeasonMapping = components["schemas"]["SeasonMapping"];
+export type ManagerName = "sonarr" | "radarr";
+export type ManagerConfig = components["schemas"]["Credentials"];
+
 export const metadata = {
+    async managers() {
+        const { data, error } = await client.GET("/api/v1/dashboard/metadata/managers");
+        if (error || !data) throw new Error("Cannot load managers");
+        return data;
+    },
+    async configure(manager: ManagerName, body: ManagerConfig) {
+        const { data, error } = await client.PUT("/api/v1/dashboard/metadata/managers/{manager}", {
+            params: { path: { manager } },
+            body,
+        });
+        if (error || !data) throw new Error("Cannot configure manager");
+        return data;
+    },
+    async removeManager(manager: ManagerName) {
+        const { response } = await client.DELETE("/api/v1/dashboard/metadata/managers/{manager}", {
+            params: { path: { manager } },
+        });
+        if (!response.ok) throw new Error("Cannot remove manager");
+    },
+    async mapSeasons(itemId: number, expectedRevision: number, mappings: SeasonMapping[]) {
+        const { data, error, response } = await client.PUT(
+            "/api/v1/dashboard/metadata/items/{item_id}/season-mappings",
+            {
+                params: { path: { item_id: itemId } },
+                body: { expected_revision: expectedRevision, mappings },
+            },
+        );
+        if (error || !data) throw Object.assign(new Error("Cannot map seasons"), { status: response.status });
+        return data;
+    },
     async refreshSelection(ids: number[]) {
         const { data, error } = await client.POST("/api/v1/dashboard/metadata/selection/refresh", {
             body: { item_ids: ids },

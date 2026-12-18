@@ -62,7 +62,16 @@ def merge_proposal(item: MediaItem, proposal: MetadataProposal, mode: str = "unl
             "provenance": proposal.provenance,
         },
     }
-    _merge_tmdb_data(values["provider_data"], proposal, mode)
+    data = values["provider_data"]
+    data.pop("match_issue", None)
+    if proposal.episode_order:
+        data["episode_order"] = proposal.episode_order
+    elif proposal.hierarchy_complete:
+        data.pop("episode_order", None)
+    if proposal.issue:
+        data["match_issue"] = proposal.issue
+        values.update(metadata_status="needs_identification", hierarchy_complete=False, order_confirmed=False)
+    _merge_tmdb_data(data, proposal, mode)
     return values
 
 
@@ -203,13 +212,11 @@ async def _save_children(
             ),
             None,
         )
-        if (
-            parent.kind == "series"
-            and child.kind == "episode"
-            and match
-            and match.episode_number != child.fields.get("episode_number")
+        if match and (
+            (child.kind == "season" and match.season_number != child.fields.get("season_number"))
+            or (child.kind == "episode" and match.episode_number != child.fields.get("episode_number"))
         ):
-            raise IdentificationRequired("Absolute episode identity conflicts with the file number")
+            raise IdentificationRequired("Provider identity conflicts with the local numbering")
         if match is None:
             number_field = "season_number" if child.kind == "season" else "episode_number"
             match = next(

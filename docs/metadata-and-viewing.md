@@ -23,6 +23,18 @@ Pour les films et séries, une année entre parenthèses ou crochets reste une d
 
 Dans l’éditeur, si la recherche filtrée par année ne donne aucun résultat, Ferelix relance la recherche une fois sans cette restriction et le signale dans les résultats. Le choix reste manuel.
 
+### Sources facultatives et correspondance des saisons
+
+Dans **Administration → Général → Sources d’identification**, saisir l’adresse et la clé API de Sonarr ou Radarr. Pour une bibliothèque vue sous `/media/TV Shows` par Ferelix et `/shares/media/TV Shows` par Sonarr, indiquer ces deux racines dans cet ordre. Chaque service accepte une paire de racines absolues de type Unix. Ferelix ne contacte le service que lors d’une identification sans identifiant prioritaire. Les films placés directement à la racine restent identifiés par leur nom.
+
+Ferelix lit les catalogues via des requêtes GET sur les API v3. Les redirections sont refusées. Utiliser HTTPS ou un réseau privé de confiance. Les clés sont enregistrées côté serveur dans `.sonarr.json` et `.radarr.json` sous `FERELIX_METADATA_DIR`, avec des permissions limitées au propriétaire. Protéger ce répertoire et ses sauvegardes. Une clé vide conserve la valeur existante pour la même adresse. **Retirer** supprime le réglage sans modifier les associations du catalogue.
+
+Les chemins de dossiers doivent coïncider exactement après traduction de la racine. Le cache en mémoire dure cinq minutes. En cas d’indisponibilité, Ferelix reprend la recherche autonome et attend trente secondes avant de réessayer la source. Des identifiants contradictoires imposent une vérification manuelle. Relancer un scan pour reprendre les titres non identifiés après configuration.
+
+Si la numérotation dépasse le catalogue TMDB, Ferelix compare les ordres alternatifs, saison par saison. Plusieurs éditions de langue différente qui donnent la même suite d’identifiants comptent pour une seule possibilité. Les fichiers doubles conservent leurs deux positions et ne sont pas évalués comme deux épisodes de la durée du fichier. En cas d’ambiguïté, la série conserve sa fiche et l’éditeur affiche le motif de vérification. Les fichiers ne sont ni renommés ni déplacés.
+
+Pour une anthologie, ouvrir **Associer par saison** dans la fenêtre de correspondance de la série. Renseigner une ligne par saison locale avec l’identifiant numérique de la série TMDB et son numéro de saison source. Par exemple, la saison locale 2 de *This Is England* peut reprendre la saison 1 de *This Is England ’88* (42174). Seules les saisons renseignées sont actualisées. Une saison qui mélange plusieurs œuvres doit d’abord être vérifiée à la source. Supprimer toutes les lignes et enregistrer réactive la recherche automatique. Les identifiants d’épisodes existants incompatibles restent protégés.
+
 Les IDs IMDb explicites dans les noms/NFO sont résolus par identifiant via TMDB. Une absence de correspondance ou une contradiction exige une identification manuelle, sans repli silencieux vers un titre ressemblant.
 
 Les NFO externes sont lus à côté des médias (`movie.nfo`, nom du fichier `.nfo`, `tvshow.nfo`, `season.nfo`). L'export est désactivé par défaut ; l'activer autorise les écritures de NFO à côté des fichiers. Les exports Ferelix inchangés sont reconnus par leur empreinte pour ne pas remplacer ensuite des métadonnées fournisseur plus récentes par leurs propres anciennes valeurs. Une modification extérieure du NFO le rend à nouveau prioritaire. Les images sont validées puis écrites atomiquement en local.

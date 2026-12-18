@@ -2364,6 +2364,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/metadata/managers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Managers */
+        get: operations["get_managers_api_v1_dashboard_metadata_managers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/metadata/managers/{manager}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Manager */
+        put: operations["set_manager_api_v1_dashboard_metadata_managers__manager__put"];
+        post?: never;
+        /** Remove Manager */
+        delete: operations["remove_manager_api_v1_dashboard_metadata_managers__manager__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/metadata/items/{item_id}/season-mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Season Mappings */
+        put: operations["set_season_mappings_api_v1_dashboard_metadata_items__item_id__season_mappings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/metadata/providers": {
         parameters: {
             query?: never;
@@ -3037,6 +3089,15 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** Connection */
+        Connection: {
+            /** Url */
+            url: string;
+            /** Local Root */
+            local_root: string;
+            /** Remote Root */
+            remote_root: string;
+        };
         /** ContinuationResponse */
         ContinuationResponse: {
             /**
@@ -3052,6 +3113,20 @@ export interface components {
              * @default 0
              */
             position_seconds: number;
+        };
+        /** Credentials */
+        Credentials: {
+            /** Url */
+            url: string;
+            /** Local Root */
+            local_root: string;
+            /** Remote Root */
+            remote_root: string;
+            /**
+             * Api Key
+             * Format: password
+             */
+            api_key: string;
         };
         /** @enum {string} */
         CreditGroup: "cast" | "crew";
@@ -4944,6 +5019,22 @@ export interface components {
             poster: string | null;
             /** Tmdb Score */
             tmdb_score: number | null;
+        };
+        /** SeasonMapping */
+        SeasonMapping: {
+            /** Local */
+            local: number;
+            /** Tmdb */
+            tmdb: string;
+            /** Season */
+            season: number;
+        };
+        /** SeasonMappings */
+        SeasonMappings: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Mappings */
+            mappings: components["schemas"]["SeasonMapping"][];
         };
         /** SelectionRefreshRequest */
         SelectionRefreshRequest: {
@@ -9868,6 +9959,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_managers_api_v1_dashboard_metadata_managers_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: components["schemas"]["Connection"];
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_manager_api_v1_dashboard_metadata_managers__manager__put: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                manager: "sonarr" | "radarr";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Credentials"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_manager_api_v1_dashboard_metadata_managers__manager__delete: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                manager: "sonarr" | "radarr";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_season_mappings_api_v1_dashboard_metadata_items__item_id__season_mappings_put: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeasonMappings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataJobSchema"];
                 };
             };
             /** @description Validation Error */

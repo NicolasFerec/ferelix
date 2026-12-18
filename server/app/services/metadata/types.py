@@ -65,6 +65,9 @@ class MetadataProposal:
     deferred_role: str = "backdrop"
     deferred_still: str | None = None
     internal_export: bool = False
+    origins: list[str] = field(default_factory=list)
+    issue: str | None = None
+    episode_order: str | None = None
     release_year: int | None = None
     artwork_base: Path | None = None
 

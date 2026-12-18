@@ -4,9 +4,11 @@ from pathlib import Path
 
 from app.models.library import Library
 from app.models.metadata import MediaItem
-from app.services.media_names import movie_literal, movie_name, series_source, tag_year
+from app.services.media_names import movie_literal, movie_name, series_source, split_series_country, tag_year
 from app.services.scan_workers import video_budget
 
+from . import managers
+from .episode_order import arrange
 from .files import find_nfo, metadata_directory, read_nfo
 from .http import CachedHTTP
 from .providers import TMDB
@@ -26,24 +28,57 @@ async def _fetch(
     *,
     include_collection: bool = True,
 ) -> MetadataProposal:
-    local = read_nfo(nfo, item.kind, item.metadata_locale) if path and (nfo := find_nfo(path, item.kind)) else None
-    if local and local.internal_export:
-        local = None
-    pinned_identity = item.locked or "provider_ids" in (item.locked_fields or [])
-    if (
-        local
-        and pinned_identity
-        and any(
-            provider in (item.provider_ids or {}) and item.provider_ids[provider] != identifier
-            for provider, identifier in local.fields.get("provider_ids", {}).items()
-        )
-    ):
-        local = None
+    local = _local_metadata(item, path)
     if local and local.locked and item.kind != "series":
         return local
+    pinned_identity = item.locked or "provider_ids" in (item.locked_fields or [])
     ids = {**(item.provider_ids or {}), **(local.fields.get("provider_ids", {}) if local else {})}
     if pinned_identity:
         ids = {**ids, **(item.provider_ids or {})}
+    data = item.provider_data or {}
+    year, literal = await _release_hint(item, library, path, local, ids)
+    mappings = data.get("season_mappings", []) if item.kind == "series" else []
+    manager_ids = {}
+    try:
+        if not (ids or mappings or pinned_identity) and path and library and item.kind in ("movie", "series"):
+            manager_ids = await managers.lookup(item.kind, path, library.paths)
+            if manager_ids:
+                ids["tmdb"] = await managers.resolve(TMDB(http), manager_ids, item.kind, item.metadata_locale)
+        if mappings and not ids:
+            remote = MetadataProposal("series")
+        else:
+            remote = await _fetch_remote(
+                item,
+                ids,
+                http,
+                absolute_numbers or [],
+                duration,
+                year,
+                literal=literal,
+                library_paths=library.paths if library else [],
+                child_files=child_files,
+                episode_durations=episode_durations,
+                include_collection=include_collection,
+            )
+        if manager_ids:
+            _check_manager(item, manager_ids, remote)
+        if item.kind == "series" and child_files:
+            await arrange(TMDB(http), remote, item.metadata_locale, child_files, mappings)
+    except ProviderPaused:
+        raise
+    except (ProviderUnavailable, IdentificationRequired) as error:
+        if local and (local.locked or isinstance(error, ProviderUnavailable)):
+            return local
+        raise
+    if local:
+        _merge_local(remote, local)
+    _overlay_child_nfos(remote, child_files or {}, item.metadata_locale)
+    return remote
+
+
+async def _release_hint(
+    item: MediaItem, library: Library | None, path: Path | None, local: MetadataProposal | None, ids: dict[str, str]
+) -> tuple[int | None, str | None]:
     data = item.provider_data or {}
     year = (data.get("discovery") or {}).get("year") or data.get("year")
     literal = None
@@ -58,43 +93,55 @@ async def _fetch(
         year = item.release_date.year
     if not ids and not year and path and item.kind == "movie":
         year = await video_budget.run(tag_year, path)
-    try:
-        remote = await _fetch_remote(
-            item,
-            ids,
-            http,
-            absolute_numbers or [],
-            duration,
-            year,
-            literal=literal,
-            library_paths=library.paths if library else [],
-            child_files=child_files,
-            episode_durations=episode_durations,
-            include_collection=include_collection,
+    return year, literal
+
+
+def _local_metadata(item: MediaItem, path: Path | None) -> MetadataProposal | None:
+    local = read_nfo(nfo, item.kind, item.metadata_locale) if path and (nfo := find_nfo(path, item.kind)) else None
+    if local and local.internal_export:
+        local = None
+    pinned_identity = item.locked or "provider_ids" in (item.locked_fields or [])
+    if (
+        local
+        and pinned_identity
+        and any(
+            provider in (item.provider_ids or {}) and item.provider_ids[provider] != identifier
+            for provider, identifier in local.fields.get("provider_ids", {}).items()
         )
-    except ProviderPaused:
-        raise
-    except (ProviderUnavailable, IdentificationRequired) as error:
-        if local and (local.locked or isinstance(error, ProviderUnavailable)):
-            return local
-        raise
-    if local:
-        identifiers = {**remote.fields.get("provider_ids", {}), **local.fields.get("provider_ids", {})}
-        identity_provenance = {**remote.provenance.get("provider_ids", {}), **local.provenance.get("provider_ids", {})}
-        if local.locked:
-            remote.fields = dict(local.fields)
-            remote.provenance = dict(local.provenance)
-            remote.artwork = dict(local.artwork)
-        else:
-            remote.fields.update(local.fields)
-            remote.provenance.update(local.provenance)
-            remote.artwork.update(local.artwork)
-        remote.locked = local.locked
-        remote.fields["provider_ids"] = identifiers
-        remote.provenance["provider_ids"] = identity_provenance
-        remote.locked_fields = local.locked_fields
-    _overlay_child_nfos(remote, child_files or {}, item.metadata_locale)
-    return remote
+    ):
+        local = None
+    return local
+
+
+def _merge_local(remote: MetadataProposal, local: MetadataProposal) -> None:
+    identifiers = {**remote.fields.get("provider_ids", {}), **local.fields.get("provider_ids", {})}
+    identity_provenance = {**remote.provenance.get("provider_ids", {}), **local.provenance.get("provider_ids", {})}
+    if local.locked:
+        remote.fields = dict(local.fields)
+        remote.provenance = dict(local.provenance)
+        remote.artwork = dict(local.artwork)
+    else:
+        remote.fields.update(local.fields)
+        remote.provenance.update(local.provenance)
+        remote.artwork.update(local.artwork)
+    remote.locked = local.locked
+    remote.fields["provider_ids"] = identifiers
+    remote.provenance["provider_ids"] = identity_provenance
+    remote.locked_fields = local.locked_fields
+
+
+def _check_manager(item: MediaItem, ids: dict[str, str], remote: MetadataProposal) -> None:
+    actual = remote.fields.get("provider_ids", {})
+    if any(actual[k] != v for k, v in ids.items() if k in actual):
+        raise IdentificationRequired("Conflicting external identities")
+    if item.kind == "series":
+        _, origin = split_series_country(item.title)
+        if origin and origin not in remote.origins:
+            raise IdentificationRequired("No confirmed series for this country")
+    remote.provenance.setdefault("provider_ids", {})["resolved_from"] = {
+        "provider": "sonarr" if item.kind == "series" else "radarr",
+        "ids": ids,
+    }
 
 
 async def _fetch_remote(

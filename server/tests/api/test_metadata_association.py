@@ -145,3 +145,42 @@ async def test_ambiguous_search_hint(client, db_session, admin_auth_headers, tes
     await db_session.commit()
     result = (await client.get(f"{ROOT}/items/{item.id}", headers=admin_auth_headers)).json()
     assert (result["search_title"], result["search_year"]) == (name, None)
+
+
+async def test_managers_admin_only_never_return_key(client, admin_auth_headers, auth_headers, tmp_path, monkeypatch):
+    monkeypatch.setenv("FERELIX_METADATA_DIR", str(tmp_path))
+    url = f"{ROOT}/managers/sonarr"
+    payload = {"url": "http://sonarr:8989", "api_key": "test-private-key", "remote_root": "/media", "local_root": "/tv"}
+    assert (await client.put(url, json=payload, headers=auth_headers)).status_code == 403
+    result = await client.put(url, json=payload, headers=admin_auth_headers)
+    assert result.status_code == 200 and "test-private-key" not in result.text
+    result = await client.get(f"{ROOT}/managers", headers=admin_auth_headers)
+    assert result.json()["sonarr"]["remote_root"] == "/media" and "api_key" not in result.text
+    assert (tmp_path / ".sonarr.json").stat().st_mode & 0o077 == 0
+    payload["api_key"] = ""
+    assert (await client.put(url, json=payload, headers=admin_auth_headers)).status_code == 200
+    payload["url"] = "http://other"
+    assert (await client.put(url, json=payload, headers=admin_auth_headers)).status_code == 422
+    assert (await client.delete(url, headers=admin_auth_headers)).status_code == 204
+    assert not (tmp_path / ".sonarr.json").exists()
+
+
+async def test_map_season_checks_revision_and_local_seasons(client, admin_auth_headers, auth_headers, db_session):
+    item = MediaItem(kind="series", title="This Is England")
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add(MediaItem(kind="season", parent_id=item.id, series_id=item.id, title="S2", season_number=2))
+    await db_session.commit()
+    url = f"{ROOT}/items/{item.id}/season-mappings"
+    mapping = {"local": 2, "tmdb": "42174", "season": 1}
+    payload = {"expected_revision": 0, "mappings": [mapping]}
+    assert (await client.put(url, json=payload, headers=auth_headers)).status_code == 403
+    for invalid in [[mapping, mapping], [{**mapping, "local": 3}]]:
+        assert (
+            await client.put(url, json={**payload, "mappings": invalid}, headers=admin_auth_headers)
+        ).status_code == 422
+    result = await client.put(url, json=payload, headers=admin_auth_headers)
+    assert result.status_code == 200 and result.json()["status"] == "pending"
+    await db_session.refresh(item)
+    assert item.provider_data["season_mappings"] == [mapping]
+    assert (await client.put(url, json=payload, headers=admin_auth_headers)).status_code == 409

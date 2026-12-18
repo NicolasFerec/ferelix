@@ -17,6 +17,7 @@ from app.services.metadata import (
     MetadataConflict,
     ProviderUnavailable,
     apply_metadata_patch,
+    enqueue_metadata,
     identify_metadata,
     metadata_directory,
     queue_nfo_export,
@@ -36,6 +37,7 @@ from app.services.metadata.editor_options import (
     prepare_artwork,
     suggestions,
 )
+from app.services.metadata.managers import Connection, Credentials, Manager, configuration, configure
 from app.services.metadata.types import MatchCandidate
 
 router = APIRouter(prefix="/api/v1/dashboard/metadata", tags=["metadata"], dependencies=[Depends(require_admin)])
@@ -77,6 +79,66 @@ def metadata_error(error: Exception) -> HTTPException:
     if isinstance(error, ProviderUnavailable):
         return HTTPException(503, str(error))
     return HTTPException(422, str(error))
+
+
+@router.get("/managers")
+def get_managers() -> dict[str, Connection]:
+    result = {}
+    for name in ("sonarr", "radarr"):
+        if config := configuration(name):
+            result[name] = Connection(**config.model_dump(exclude={"api_key"}))
+    return result
+
+
+@router.put("/managers/{manager}")
+def set_manager(manager: Manager, payload: Credentials) -> Connection:
+    try:
+        configure(manager, payload)
+    except ValueError as exc:
+        raise HTTPException(422, "Invalid manager address, roots or key") from exc
+    return Connection(**payload.model_dump(exclude={"api_key"}))
+
+
+@router.delete("/managers/{manager}", status_code=204)
+def remove_manager(manager: Manager) -> None:
+    configure(manager, None)
+
+
+class SeasonMapping(BaseModel):
+    local: int = Field(ge=0, le=999)
+    tmdb: str = Field(pattern=r"^[1-9][0-9]{0,11}$")
+    season: int = Field(ge=0, le=999)
+
+
+class SeasonMappings(RevisionRequest):
+    mappings: list[SeasonMapping] = Field(max_length=20)
+
+
+@router.put("/items/{item_id}/season-mappings", response_model=MetadataJobSchema)
+async def set_season_mappings(item_id: int, payload: SeasonMappings, session: Session) -> MetadataJob:
+    item = await admin_item(session, item_id)
+    if item.kind != "series" or item.locked or (item.provider_data or {}).get("detached"):
+        raise HTTPException(422, "Expected an editable series")
+    positions = {m.local for m in payload.mappings}
+    sources = {(m.tmdb, m.season) for m in payload.mappings}
+    local = set(
+        await session.scalars(
+            select(MediaItem.season_number).where(MediaItem.parent_id == item.id, MediaItem.kind == "season")
+        )
+    )
+    if not positions <= local or len(positions) != len(payload.mappings) or len(sources) != len(positions):
+        raise HTTPException(422, "Unknown or repeated season")
+    try:
+        item = await apply_metadata_patch(session, item_id, payload.expected_revision, {})
+        item.provider_data = {**item.provider_data, "season_mappings": [m.model_dump() for m in payload.mappings]}
+        job = await enqueue_metadata(session, item, manual=True)
+        job.recursive = True
+        await session.commit()
+        activity.manual_queued(job.item_id, job.id)
+        await session.refresh(job)
+        return job
+    except ValueError as error:
+        raise metadata_error(error) from error
 
 
 @router.get("/providers", response_model=ProviderStatus)

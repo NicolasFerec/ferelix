@@ -114,12 +114,15 @@ async def identify_metadata(
     current = await session.get(MediaItem, item_id)
     if current is None or current.kind not in {"movie", "series", "collection"}:
         raise ValueError("Identify the containing series rather than an individual season or episode")
-    identity_changed = current.provider_ids.get(provider) != positive_id(provider_id)
+    previous = current.provider_ids.get(provider)
+    identity_changed = previous != positive_id(provider_id)
     item = await apply_metadata_patch(
         session, item_id, expected_revision, {"provider_ids": {provider: positive_id(provider_id)}}
     )
     data = dict(item.provider_data or {})
     data.pop("detached", None)
+    if identity_changed and current.kind == "series" and previous and data.get("season_mappings"):
+        data.pop("season_mappings")
     if identity_changed and current.kind == "collection" and data.pop("remote_members", None):
         item.hierarchy_complete = False
     item.provider_data = {**data, "identification_source": provider}
@@ -145,6 +148,9 @@ async def detach_metadata(session: AsyncSession, item_id: int, expected_revision
     if data.pop("remote_members", None):
         item.hierarchy_complete = False
     for key in (
+        "season_mappings",
+        "episode_order",
+        "match_issue",
         "identification_source",
         "last_proposal",
         "tmdb_score",

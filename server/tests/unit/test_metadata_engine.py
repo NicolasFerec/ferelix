@@ -21,6 +21,7 @@ from app.services.metadata import (
     refresh_metadata,
     restore_metadata_fields,
 )
+from app.services.metadata.editor_options import _endpoint
 from app.services.metadata.files import export_nfo, parse_xml, read_nfo, store_artwork
 from app.services.metadata.http import CachedHTTP, utcnow, validate_url
 from app.services.metadata.merge import merge_proposal
@@ -1096,3 +1097,59 @@ def test_tmdb_blank_title_uses_original(kind, key):
     assert tmdb_proposal(data, kind, "fr-FR").fields["title"] == "Wicked"
     data[key] = "Titre français"
     assert tmdb_proposal(data, kind, "fr-FR").fields["title"] == "Titre français"
+
+
+@pytest.mark.parametrize("mapped", [False, True])
+async def test_series_identity_survives_unknown_third_season(db_session, test_library, tmp_path, monkeypatch, mapped):
+    folder = tmp_path / "Paris Police 1900"
+    mappings = [{"local": 3, "season": 1, "tmdb": "257166"}] if mapped else []
+    root = await make_item(
+        db_session,
+        kind="series",
+        metadata_library_id=test_library.id,
+        provider_ids={"tmdb": "93911"},
+        provider_data={"directory": str(folder), "season_mappings": mappings},
+    )
+    season = await make_item(db_session, kind="season", parent_id=root.id, series_id=root.id, season_number=3)
+    episode = await make_item(
+        db_session, kind="episode", parent_id=season.id, series_id=root.id, season_number=3, episode_number=1
+    )
+    path = folder / "Paris Police S03E01.mkv"
+    file = MediaFile(file_path=str(path), file_name=path.name, file_size=10, file_extension="mkv")
+    db_session.add(file)
+    await db_session.flush()
+    db_session.add(MediaItemFile(item_id=episode.id, media_file_id=file.id))
+    await enqueue_metadata(db_session, root)
+    await db_session.commit()
+
+    def get(path, **params):
+        if path == "tv/93911":
+            return {"id": 93911, "name": "Paris Police 1900", "seasons": [{"season_number": 1}]}
+        if path == "tv/93911/episode_groups":
+            return {"results": []}
+        assert path in ("tv/93911/season/1", "tv/257166/season/1")
+        key = int(path.split("/")[1])
+        return {
+            "id": key + 1,
+            "season_number": 1,
+            "episodes": [{"show_id": key, "id": key + 2, "name": str(key), "episode_number": 1, "season_number": 1}],
+        }
+
+    monkeypatch.setattr(TMDB, "get", AsyncMock(side_effect=get))
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    assert await process_metadata_jobs(session_factory=factory) == 1
+    await db_session.refresh(root)
+    await db_session.refresh(episode)
+    assert root.title == "Paris Police 1900"
+    assert episode.season_number == 3 and episode.episode_number == 1
+    assert (
+        await db_session.scalar(select(MediaItemFile.item_id).where(MediaItemFile.media_file_id == file.id))
+    ) == episode.id
+    if mapped:
+        assert await _endpoint(db_session, season) == "tv/257166/season/1/images"
+        assert await _endpoint(db_session, episode) == "tv/257166/season/1/episode/1/images"
+        assert episode.title == "257166" and episode.provider_ids["tmdb"] == "257168"
+        assert root.hierarchy_complete and root.metadata_status == "ready"
+    else:
+        assert episode.title == "Original" and not episode.provider_ids
+        assert root.provider_data["match_issue"] == "numbering" and not root.hierarchy_complete
