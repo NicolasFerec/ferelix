@@ -75,3 +75,14 @@ class RollingTests(unittest.TestCase):
         calls = command.call_args_list
         self.assertEqual(calls[2].args[-1], "package")
         self.assertEqual(calls[3].args[-2:], ("signature", MANIFEST))
+
+    @patch("rolling.command", side_effect=["windows/rolling", "42", "", "", "", ""])
+    def test_existing_windows_feed_receives_bridge_on_first_server_publish(self, command):
+        files = prepare(self.root, self.version, "abc")
+        publish(files, self.version, "abc")
+        payload, manifest, notes = command.call_args_list[-3:]
+        self.assertEqual(payload.args[3], "windows/rolling")
+        self.assertIn(str(self.root / INSTALLER), payload.args)
+        self.assertFalse(any("linux" in path or path.endswith((".deb", ".rpm")) for path in payload.args))
+        self.assertEqual(manifest.args[-2:], tuple(files[-2:]))
+        self.assertEqual(notes.args[3], "windows/rolling")

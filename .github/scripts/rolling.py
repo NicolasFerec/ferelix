@@ -71,6 +71,13 @@ def prepare(directory, version, revision):
     return paths
 
 
+def refresh(tag, files, notes):
+    # Finish the payload before advertising the new signed update to Windows.
+    command("gh", "release", "upload", tag, "--clobber", *files[:-2])
+    command("gh", "release", "upload", tag, "--clobber", *files[-2:])
+    command("gh", "release", "edit", tag, "--notes", notes, "--prerelease", "--latest=false")
+
+
 def publish(files, version, revision):
     tags = command(
         "gh",
@@ -99,11 +106,14 @@ def publish(files, version, revision):
             notes,
             *files,
         )
-        return
-    # Finish the payload before advertising the new signed update to Windows.
-    command("gh", "release", "upload", TAG, "--clobber", *files[:-2])
-    command("gh", "release", "upload", TAG, "--clobber", *files[-2:])
-    command("gh", "release", "edit", TAG, "--notes", notes, "--prerelease", "--latest=false")
+    else:
+        refresh(TAG, files, notes)
+
+    # Old updaters only know this URL. Mirror Windows assets where the
+    # legacy feed exists, without creating it on new installations.
+    if "windows/rolling" in tags:
+        windows = [path for path in files if Path(path).name.startswith(("Ferelix-Server-", "windows-x64"))]
+        refresh("windows/rolling", windows, f"Windows x64 · {version} · {revision}")
 
 
 if __name__ == "__main__":
