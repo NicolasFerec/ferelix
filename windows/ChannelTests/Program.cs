@@ -54,3 +54,36 @@ static string Digest(string file)
     using var stream = File.OpenRead(file);
     return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream));
 }
+
+// An absent or damaged cache must never be treated as trusted input.
+var temp = Directory.CreateTempSubdirectory("ferelix-blocks-");
+try {
+    var cache = Path.Combine(temp.FullName, "base.bin");
+    var target = Path.Combine(temp.FullName, "setup.exe");
+    byte[] Marker(string name) => System.Text.Encoding.ASCII.GetBytes($"Ferelix-block-v1:{name}:15882c610dab");
+    byte[][] blocks = [new byte[128 * 1024 - 7], Marker("ffmpeg"), Marker("python"), Marker("dotnet"), Marker("app")];
+    byte[] whole = blocks.SelectMany(b => b).ToArray();
+    string Hash(byte[] bytes) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+    var info = JsonSerializer.SerializeToElement(new {
+        size = whole.Length, sha256 = Hash(whole),
+        parts = blocks.Select(b => new { size = b.Length, sha256 = Hash(b) })
+    });
+    var fallback = new InstallerParts(cache, info);
+    Check(fallback.TransferSize == whole.Length, "Missing cache");
+    fallback.Assemble(target, file => file == "setup.exe" ? new MemoryStream(whole) : throw new Exception(file));
+    File.WriteAllBytes(cache, [..blocks[0], ..blocks[1], ..blocks[2], 42, ..blocks[3], ..blocks[4]]);
+    var patch = new InstallerParts(cache, info);
+    Check(patch.TransferSize == blocks[2].Length, "Changed Python block");
+    patch.Assemble(target, file => file == "windows-x64-2.bin" ? new MemoryStream(blocks[2]) : throw new Exception(file));
+    Check(File.ReadAllBytes(target).SequenceEqual(whole), "Byte identical");
+    foreach (byte[] bad in new byte[][] { [], new byte[blocks[2].Length], [..blocks[2], 0] }) {
+        try {
+            patch.Assemble(target, _ => new MemoryStream(bad));
+            throw new Exception("Corrupt block accepted");
+        } catch (InvalidDataException) { }
+    }
+    File.WriteAllText(cache, "incomplete");
+    Check(new InstallerParts(cache, info).TransferSize == whole.Length, "Truncated cache");
+} finally {
+    temp.Delete(true);
+}

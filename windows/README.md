@@ -19,6 +19,10 @@ Rolling publication is off by default. Once signing and the release environment 
 
 The privileged task checks for instructions every minute. Scheduled release checks are spaced 12 hours apart. Installing automatically is on by default and waits for idle playback. The service blocks new playback during handover. It verifies the manifest against the embedded RSA public key, then checks the exact file name, version, byte count, SHA-256 and Authenticode trust before starting the installer.
 
+Updates are incremental on the network. The installer saves one compressed copy of itself in `updates\base.bin` under the protected installation directory. The signed release manifest lists the length and SHA-256 of each block in order. Setup, FFmpeg, Python (including dependencies), the .NET runtime and the application occupy separate blocks. The updater reuses matching blocks, downloads changed ones and checks the reconstructed installer byte for byte against the signed digest before Authenticode validation. The size in settings estimates the download. Missing cache or a legacy manifest means a full installer download. Corrupt downloads fail the update.
+
+The `windows-x64-*.bin` release assets are for the updater only. For manual installation download the signed `.exe`. Keep enough free space for the cached installer, the reconstructed installer and the new version alongside the previous one. Removing the cached copy when the update task is idle only affects the next download.
+
 Versioned folders allow the installer to switch back to the previous service if startup fails. After stopping the service it saves SQLite to `backups\pre-update.db`. The update task checks for an unfinished switch in `HKLM\Software\Ferelix` and retries recovery. Check `logs\service.log` and `logs\ferelix.log` in the data directory when investigating startup failures.
 
 ## Build and verification
