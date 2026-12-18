@@ -13,6 +13,8 @@ const { t } = useI18n();
 const router = useRouter();
 const stages = ["hardware", "libraries", "remote"] as const;
 const step = ref(0);
+const complete = ref(false);
+
 const title = ref<HTMLElement>();
 const preset = ref<"movie" | "tv_show">();
 const items = ref<Pick<Library, "id" | "name" | "path">[]>([]);
@@ -21,6 +23,11 @@ const loading = ref(false);
 const remoteFormId = useId();
 const remoteBusy = ref(false);
 const visitedRemote = ref(false);
+
+function showConfirmation(value: boolean) {
+    complete.value = value;
+    void nextTick().then(() => title.value?.focus());
+}
 
 async function move(to: number) {
     step.value = to;
@@ -48,17 +55,17 @@ function saved(library: Library) {
         <div class="mx-auto max-w-3xl space-y-6">
             <header class="flex items-center justify-between gap-4">
                 <img src="/assets/brand/ferelix-wordmark.svg" alt="Ferelix" width="146" height="46" />
-                <button type="button" class="text-sm text-muted hover:text-white" :disabled="step === 2 && remoteBusy" @click="router.replace('/')">{{ t("onboarding.skip") }}</button>
+                <button v-if="!complete" type="button" class="text-sm text-muted hover:text-white" :disabled="step === 2 && remoteBusy" @click="router.replace('/')">{{ t("onboarding.skip") }}</button>
             </header>
-            <ol class="grid grid-cols-3 gap-2 text-xs sm:gap-3 sm:text-sm">
+            <ol v-if="!complete" class="grid grid-cols-3 gap-2 text-xs sm:gap-3 sm:text-sm">
                 <li v-for="(stage, index) in stages" :key="stage" :aria-current="index === step ? 'step' : undefined"
                     class="border-t-2 pt-3" :class="index <= step ? 'border-primary-400 text-primary-300' : 'border-outline text-muted'">
                     <span class="hidden sm:inline">{{ index + 1 }} · </span>{{ t(`onboarding.${stage}`) }}
                 </li>
             </ol>
             <div aria-live="polite">
-                <h1 ref="title" tabindex="-1" class="outline-none text-3xl font-semibold tracking-tight">{{ t(`onboarding.${stages[step]}Title`) }}</h1>
-                <p class="mt-2 leading-6 text-muted">{{ t(`onboarding.${stages[step]}Help`) }}</p>
+                <h1 ref="title" tabindex="-1" class="outline-none text-3xl font-semibold tracking-tight">{{ t(complete ? "onboarding.completeTitle" : `onboarding.${stages[step]}Title`) }}</h1>
+                <p v-if="!complete" class="mt-2 leading-6 text-muted">{{ t(`onboarding.${stages[step]}Help`) }}</p>
             </div>
             <div v-show="step === 0" class="space-y-4">
                 <DetectedGpu />
@@ -84,9 +91,13 @@ function saved(library: Library) {
                 <LibraryForm v-if="preset" :preset="preset" @close="preset = undefined" @saved="saved" />
             </section>
             <div v-if="visitedRemote" v-show="step === 2">
-                <RemoteAccess :wizard-form-id="remoteFormId" @busy="remoteBusy = $event" @finished="router.replace('/')" />
+                <RemoteAccess :wizard-form-id="remoteFormId" @busy="remoteBusy = $event" :complete="complete" @finished="showConfirmation(true)" />
             </div>
-            <footer class="flex items-center justify-between gap-4">
+            <footer v-if="complete" class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
+                <button type="button" class="button-secondary" @click="showConfirmation(false)">{{ t("onboarding.editRemote") }}</button>
+                <button type="button" class="button-primary" @click="router.replace('/')">{{ t("onboarding.home") }}</button>
+            </footer>
+            <footer v-else class="flex items-center justify-between gap-4">
                 <button v-if="step" class="button-secondary" type="button" :disabled="step === 2 && remoteBusy" @click="move(step - 1)">{{ t("common.back") }}</button>
                 <button v-if="step === 2" type="submit" :form="remoteFormId" class="button-primary ml-auto" :disabled="remoteBusy">
                     {{ t("onboarding.finish") }}

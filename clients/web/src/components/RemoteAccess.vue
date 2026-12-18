@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { type RemoteConfig, type RemoteSettings, remoteAccess } from "@/api/client";
+import CopyAddress from "@/components/CopyAddress.vue";
 
 const { t, locale } = useI18n();
 const saved = ref<RemoteSettings>();
@@ -9,9 +10,9 @@ const draft = ref<RemoteConfig>();
 const busy = ref(false);
 const failed = ref(false);
 const changed = computed(() => JSON.stringify(saved.value?.config) !== JSON.stringify(draft.value));
-const props = defineProps<{ wizardFormId?: string }>();
+const props = defineProps<{ wizardFormId?: string; complete?: boolean }>();
 const emit = defineEmits<{ finished: []; busy: [value: boolean] }>();
-watch(busy, value => emit("busy", value));
+watch(busy, value => emit("busy", value || !saved.value));
 const status = computed(() => saved.value?.status);
 const modes = ["local", "external", "ip", "domain", "proxy"] as const;
 const mode = computed<typeof modes[number]>({
@@ -58,11 +59,20 @@ const serverUrl = computed(() => {
     if (config.mode === "ip" ? !/^(?:\d{1,3}\.){3}\d{1,3}$/.test(host) : !/^[a-z0-9.-]+\.[a-z]{2,63}$/i.test(host)) return "";
     return `https://${host}${config.public_port === 443 ? "" : `:${config.public_port}`}`;
 });
+const currentOrigin = window.location.origin;
+const loopback = /^(localhost|127\..*|\[::1\]|0\.0\.0\.0)$/i.test(window.location.hostname);
+const address = computed(() => {
+    if (serverUrl.value) return serverUrl.value;
+    if (!props.complete || loopback) return "";
+    if (!wantsRemote.value || (mode.value === "external" && window.location.protocol === "https:")) return currentOrigin;
+    return "";
+});
 let timer: ReturnType<typeof setTimeout>;
 let disposed = false;
 
 async function update(action: "read" | "save" | "test") {
     if (busy.value) return;
+    if (action === "save" && (!saved.value || props.complete)) return;
     if (action === "save" && !changed.value) {
         if (props.wizardFormId) emit("finished");
         return;
@@ -104,80 +114,79 @@ onUnmounted(() => { disposed = true; clearTimeout(timer); });
         </p>
         <form :id="wizardFormId" class="space-y-4" @submit.prevent="update('save')">
             <fieldset v-if="draft && saved && status" :disabled="busy" class="space-y-4">
-                <fieldset v-if="wizardFormId" class="grid gap-3 sm:grid-cols-2">
-                    <legend class="sr-only">{{ t("onboarding.remoteTitle") }}</legend>
-                    <label v-for="choice in [false, true]" :key="String(choice)"
-                        class="flex cursor-pointer items-start gap-3 rounded-lg border p-4 focus-within:ring-2 focus-within:ring-primary-400"
-                        :class="wantsRemote === choice ? 'border-primary-500 bg-primary-600/10' : 'border-gray-700 hover:border-gray-500'">
-                        <input type="radio" name="remote-access" :value="choice" v-model="wantsRemote" class="mt-1 accent-primary-500" />
-                        <span>
-                            <span class="block font-semibold">{{ t(choice ? "onboarding.remoteYes" : "onboarding.remoteNo") }}</span>
-                            <span class="mt-1 block text-sm text-muted">{{ t(choice ? "onboarding.remoteAway" : "onboarding.remoteHome") }}</span>
-                        </span>
-                    </label>
-                </fieldset>
-                <p v-if="wizardFormId && !wantsRemote && saved.config.enabled" class="text-sm text-amber-400">
-                    {{ t("onboarding.remoteDisable") }}
-                </p>
-                <template v-if="!wizardFormId || wantsRemote">
-                    <p v-if="wizardFormId" class="text-sm text-muted">{{ t("onboarding.remoteGuide") }}</p>
-                    <label class="field-label">{{ t(wizardFormId ? "onboarding.remoteMethod" : "remote.mode") }}
-                        <select class="field-input mt-2" v-model="mode">
-                            <option v-for="value in wizardFormId ? remoteModes : modes" :key="value" :value="value">{{ t(wizardFormId ? `onboarding.methods.${value}` : `remote.modes.${value}`) }}</option>
-                        </select>
-                    </label>
-                    <p class="text-sm text-muted">{{ t(`remote.hints.${mode}`) }}</p>
-                </template>
-                <template v-if="native || mode === 'proxy'">
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        <label v-if="mode !== 'ip'" class="field-label">{{ t("remote.domain") }}
-                            <input class="field-input mt-1" required maxlength="253" v-model.trim="draft.domain" placeholder="media.example.org" />
+                <div v-if="!complete" class="space-y-4">
+                    <fieldset v-if="wizardFormId" class="grid gap-3 sm:grid-cols-2">
+                        <legend class="sr-only">{{ t("onboarding.remoteTitle") }}</legend>
+                        <label v-for="choice in [false, true]" :key="String(choice)"
+                            class="flex cursor-pointer items-start gap-3 rounded-lg border p-4 focus-within:ring-2 focus-within:ring-primary-400"
+                            :class="wantsRemote === choice ? 'border-primary-500 bg-primary-600/10' : 'border-gray-700 hover:border-gray-500'">
+                            <input type="radio" name="remote-access" :value="choice" v-model="wantsRemote" class="mt-1 accent-primary-500" />
+                            <span>
+                                <span class="block font-semibold">{{ t(choice ? "onboarding.remoteYes" : "onboarding.remoteNo") }}</span>
+                                <span class="mt-1 block text-sm text-muted">{{ t(choice ? "onboarding.remoteAway" : "onboarding.remoteHome") }}</span>
+                            </span>
                         </label>
-                        <label v-else-if="!draft.automatic" class="field-label">{{ t("remote.ipv4") }}
-                            <input class="field-input mt-1" required maxlength="15" v-model.trim="draft.public_ip" placeholder="203.0.113.10" />
+                    </fieldset>
+                    <p v-if="wizardFormId && !wantsRemote && saved.config.enabled" class="text-sm text-amber-400">
+                        {{ t("onboarding.remoteDisable") }}
+                    </p>
+                    <template v-if="!wizardFormId || wantsRemote">
+                        <p v-if="wizardFormId" class="text-sm text-muted">{{ t("onboarding.remoteGuide") }}</p>
+                        <label class="field-label">{{ t(wizardFormId ? "onboarding.remoteMethod" : "remote.mode") }}
+                            <select class="field-input mt-2" v-model="mode">
+                                <option v-for="value in wizardFormId ? remoteModes : modes" :key="value" :value="value">{{ t(wizardFormId ? `onboarding.methods.${value}` : `remote.modes.${value}`) }}</option>
+                            </select>
                         </label>
-                        <label v-if="native" class="field-label">{{ t("remote.tlsPort") }}
-                            <input class="field-input mt-1" type="number" min="1" max="65535" required v-model.number="draft.tls_port" />
-                        </label>
-                        <template v-else>
-                            <label v-for="key in (['proxy_port','public_port'] as const)" :key="key" class="field-label">{{ t(`remote.${key}`) }}
-                                <input class="field-input mt-1" type="number" min="1" max="65535" required v-model.number="draft[key]" />
+                        <p class="text-sm text-muted">{{ t(`remote.hints.${mode}`) }}</p>
+                    </template>
+                    <template v-if="native || mode === 'proxy'">
+                        <div class="grid gap-4 sm:grid-cols-2">
+                            <label v-if="mode !== 'ip'" class="field-label">{{ t("remote.domain") }}
+                                <input class="field-input mt-1" required maxlength="253" v-model.trim="draft.domain" placeholder="media.example.org" />
+                            </label>
+                            <label v-else-if="!draft.automatic" class="field-label">{{ t("remote.ipv4") }}
+                                <input class="field-input mt-1" required maxlength="15" v-model.trim="draft.public_ip" placeholder="203.0.113.10" />
+                            </label>
+                            <label v-if="native" class="field-label">{{ t("remote.tlsPort") }}
+                                <input class="field-input mt-1" type="number" min="1" max="65535" required v-model.number="draft.tls_port" />
+                            </label>
+                            <template v-else>
+                                <label v-for="key in (['proxy_port','public_port'] as const)" :key="key" class="field-label">{{ t(`remote.${key}`) }}
+                                    <input class="field-input mt-1" type="number" min="1" max="65535" required v-model.number="draft[key]" />
+                                </label>
+                            </template>
+                        </div>
+                        <label class="flex items-center gap-3"><input type="checkbox" v-model="draft.automatic" />{{ t("remote.auto") }}</label>
+                        <template v-if="native">
+                            <p class="text-sm text-muted">{{ t(draft.automatic ? "remote.nativeAuto" : "remote.nativeManual", { port: draft.tls_port }) }}</p>
+                            <label class="flex items-start gap-3 text-sm">
+                                <input type="checkbox" class="mt-1" required v-model="draft.accept_terms" />
+                                <span>{{ t("remote.accept") }} <a class="text-primary-300 underline" href="https://letsencrypt.org/repository/" target="_blank" rel="noopener noreferrer">{{ t("remote.terms") }}</a></span>
                             </label>
                         </template>
-                    </div>
-                    <label class="flex items-center gap-3"><input type="checkbox" v-model="draft.automatic" />{{ t("remote.auto") }}</label>
-                    <template v-if="native">
-                        <p class="text-sm text-muted">{{ t(draft.automatic ? "remote.nativeAuto" : "remote.nativeManual", { port: draft.tls_port }) }}</p>
-                        <label class="flex items-start gap-3 text-sm">
-                            <input type="checkbox" class="mt-1" required v-model="draft.accept_terms" />
-                            <span>{{ t("remote.accept") }} <a class="text-primary-300 underline" href="https://letsencrypt.org/repository/" target="_blank" rel="noopener noreferrer">{{ t("remote.terms") }}</a></span>
-                        </label>
+                        <p v-else class="text-sm text-muted">{{ t("remote.manualHelp") }}</p>
                     </template>
-                    <p v-else class="text-sm text-muted">{{ t("remote.manualHelp") }}</p>
-                </template>
+                </div>
                 <aside v-if="wizardFormId || wantsRemote" class="space-y-2 rounded-lg bg-primary-600/10 p-4 text-sm">
                     <h4 class="font-semibold">{{ t("remote.serverAddress.title") }}</h4>
-                    <p v-if="!wantsRemote">{{ t("remote.serverAddress.local") }}</p>
-                    <p v-else-if="mode === 'external'">{{ t("remote.serverAddress.external") }}</p>
-                    <template v-else>
-                        <template v-if="serverUrl">
-                            <p>{{ t("remote.serverAddress.enter") }}</p>
-                            <code class="block select-all break-all text-base text-primary-300">{{ serverUrl }}</code>
-                        </template>
-                        <p v-else-if="mode === 'ip' && draft.automatic">
-                            {{ t(wizardFormId && changed ? "remote.serverAddress.after" : "remote.serverAddress.pending") }}
-                        </p>
-                        <p v-else>{{ t(mode === "ip" ? "remote.serverAddress.ip" : "remote.serverAddress.domain") }}</p>
-                        <p v-if="native" class="text-muted">{{ t("remote.serverAddress.port", { port: draft.tls_port }) }}</p>
-                    </template>
+                    <p v-if="!wantsRemote">{{ t(address ? "remote.serverAddress.current" : "remote.serverAddress.local") }}</p>
+                    <p v-else-if="mode === 'external'">{{ t(address ? "remote.serverAddress.proxy" : "remote.serverAddress.external") }}</p>
+                    <p v-else-if="serverUrl">{{ t("remote.serverAddress.enter") }}</p>
+                    <p v-else-if="mode === 'ip' && draft.automatic">
+                        {{ t(wizardFormId && !complete ? "remote.serverAddress.after" : "remote.serverAddress.pending") }}
+                    </p>
+                    <p v-else>{{ t(mode === "ip" ? "remote.serverAddress.ip" : "remote.serverAddress.domain") }}</p>
+                    <CopyAddress v-if="complete && address" :key="address" :address="address" />
+                    <code v-else-if="serverUrl" class="block select-all break-all text-base text-primary-300">{{ serverUrl }}</code>
+                    <p v-if="native && !complete" class="text-muted">{{ t("remote.serverAddress.port", { port: draft.tls_port }) }}</p>
                 </aside>
                 <p v-if="status.cleanup_failed" role="alert" class="text-amber-400">{{ t("remote.cleanup") }}</p>
                 <div v-if="showStatus" class="rounded-md bg-black/20 p-3 text-sm space-y-1" role="status">
-                    <p>{{ t("remote.status") }} · {{ t(`remote.${status.state}`) }} {{ status.protocol }}</p>
+                    <p><template v-if="!complete">{{ t("remote.status") }} · </template>{{ t(`remote.${status.state}`) }} {{ status.protocol }}</p>
                     <template v-if="saved.config.enabled && saved.config.mode !== 'external'">
                         <p v-if="status.expires">{{ t("remote.expires", { date: new Date(status.expires).toLocaleString(locale) }) }}</p>
                         <p v-if="status.local">{{ t("remote.gatewayLabel") }} {{ status.gateway }} · TCP {{ status.external || 'WAN' }}:{{ saved.config.public_port }} → {{ status.local }}:{{ saved.config.mode === "proxy" ? saved.config.proxy_port : saved.config.tls_port }}</p>
-                        <p class="text-gray-400">{{ t("remote.external") }}</p>
+                        <p v-if="serverUrl">{{ t("remote.external") }}</p>
                     </template>
                 </div>
                 <div v-if="showStatus" class="flex flex-wrap gap-3">

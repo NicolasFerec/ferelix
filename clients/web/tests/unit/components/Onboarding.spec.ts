@@ -124,6 +124,9 @@ it("shows slow volumes, presets a TV library and keeps Internet access opt-in", 
     expect(wrapper.find("select").exists()).toBe(false);
     await next();
     expect(remoteAccess.save).not.toHaveBeenCalled();
+    expect(wrapper.get("h1").text()).toBe(fr.onboarding.completeTitle);
+    expect(replace).not.toHaveBeenCalled();
+    await next();
     expect(replace).toHaveBeenCalledWith("/");
     wrapper.unmount();
 });
@@ -168,6 +171,10 @@ it("finishes only after saving, retaining the chosen mode on failure", async () 
         },
     });
     await flushPromises();
+    expect(wrapper.get("h1").text()).toBe(fr.onboarding.completeTitle);
+    expect(wrapper.find("select").exists()).toBe(false);
+    expect(replace).not.toHaveBeenCalled();
+    await advance();
     expect(replace).toHaveBeenCalledExactlyOnceWith("/");
     wrapper.unmount();
 });
@@ -199,6 +206,57 @@ it("reflects existing remote access and disables it only on Finish", async () =>
     expect(remoteAccess.save).toHaveBeenCalledWith(
         expect.objectContaining({ enabled: false, automatic: false, accept_terms: false }),
     );
+    expect(wrapper.get("h1").text()).toBe(fr.onboarding.completeTitle);
+    await advance();
     expect(replace).toHaveBeenCalledWith("/");
     wrapper.unmount();
+});
+
+it("waits for the automatic IP and copies the full public URL without another save", async () => {
+    const current = await remoteAccess.read();
+    const config = { ...current.config, mode: "ip" as const, enabled: true, automatic: true, accept_terms: true };
+    vi.mocked(remoteAccess.save).mockResolvedValueOnce({ config, status: { ...current.status, state: "checking" } });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const wrapper = mount(OnboardingView, { global, attachTo: document.body });
+    try {
+        const advance = async () => {
+            await wrapper.get("footer button.button-primary").trigger("click");
+            await flushPromises();
+        };
+        await advance();
+        await advance();
+        await wrapper.get('input[value="true"]').setValue();
+        await wrapper.get('input[required][type="checkbox"]').setValue(true);
+        await advance();
+        expect(wrapper.text()).toContain(fr.remote.serverAddress.pending);
+        expect(wrapper.find("aside button").exists()).toBe(false);
+        vi.mocked(remoteAccess.read).mockResolvedValue({
+            config,
+            status: { ...current.status, hostname: "203.0.113.42", state: "issuing" },
+        });
+        await vi.advanceTimersByTimeAsync(3000);
+        await flushPromises();
+        expect(wrapper.get("aside code").text()).toBe("https://203.0.113.42");
+        expect(wrapper.text()).toContain(fr.remote.issuing);
+        await wrapper.get("aside button").trigger("click");
+        await flushPromises();
+        expect(writeText).toHaveBeenCalledWith("https://203.0.113.42");
+        expect(wrapper.text()).toContain(fr.remote.serverAddress.copied);
+        writeText.mockRejectedValueOnce(new Error("blocked"));
+        await wrapper.get("aside button").trigger("click");
+        await flushPromises();
+        expect(wrapper.text()).toContain(fr.remote.serverAddress.manual);
+        expect(window.getSelection()?.toString()).toBe("https://203.0.113.42");
+        await advance();
+        expect(remoteAccess.save).toHaveBeenCalledOnce();
+        expect(replace).toHaveBeenCalledExactlyOnceWith("/");
+    } finally {
+        wrapper.unmount();
+        vi.useRealTimers();
+        if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+        else Reflect.deleteProperty(navigator, "clipboard");
+    }
 });
