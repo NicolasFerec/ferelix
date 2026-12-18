@@ -35,7 +35,7 @@ def controller(request: Request) -> RemoteAccess:
 
 @router.get("", dependencies=admin)
 async def get_remote(request: Request, session: Session) -> RemoteSettings:
-    return RemoteSettings(config=await read_config(session), status=controller(request).status)
+    return RemoteSettings(config=await read_config(session), status=controller(request).snapshot())
 
 
 @router.put("", dependencies=admin)
@@ -47,10 +47,11 @@ async def set_remote(config: RemoteConfig, request: Request, session: Session) -
         await session.commit()
         await service.release()
         service.status = RemoteStatus(
-            state="checking" if config.enabled else "disabled", cleanup_failed=service.status.cleanup_failed
+            state="disabled" if not config.enabled else "externalProxy" if config.mode == "external" else "checking",
+            cleanup_failed=service.status.cleanup_failed,
         )
         service.wake.set()
-        return RemoteSettings(config=config, status=service.status)
+        return RemoteSettings(config=config, status=service.snapshot())
 
 
 @router.post("/test", dependencies=admin)
@@ -61,4 +62,4 @@ async def test_remote(request: Request, session: Session) -> RemoteSettings:
         admin_exists = await active_admin(session)
         await session.rollback()
         await service.reconcile(config, admin_exists)
-        return RemoteSettings(config=config, status=service.status)
+        return RemoteSettings(config=config, status=service.snapshot())

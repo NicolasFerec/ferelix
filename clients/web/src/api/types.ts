@@ -4994,6 +4994,27 @@ export interface components {
         /** RemoteConfig */
         RemoteConfig: {
             /**
+             * Mode
+             * @default proxy
+             * @enum {string}
+             */
+            mode: "proxy" | "external" | "ip" | "domain";
+            /**
+             * Tls Port
+             * @default 8443
+             */
+            tls_port: number;
+            /**
+             * Public Ip
+             * @default
+             */
+            public_ip: string;
+            /**
+             * Accept Terms
+             * @default false
+             */
+            accept_terms: boolean;
+            /**
              * Enabled
              * @default false
              */
@@ -5071,6 +5092,13 @@ export interface components {
         };
         /** RemoteStatus */
         RemoteStatus: {
+            /**
+             * Hostname
+             * @default
+             */
+            hostname: string;
+            /** Expires */
+            expires?: string | null;
             /**
              * State
              * @default disabled

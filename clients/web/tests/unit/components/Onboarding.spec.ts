@@ -33,8 +33,26 @@ beforeEach(() => {
     });
     vi.mocked(serverStorage).mockResolvedValue([]);
     vi.mocked(remoteAccess.read).mockResolvedValue({
-        config: { enabled: false, automatic: false, domain: "", proxy_port: 443, public_port: 443 },
-        status: { state: "disabled", protocol: "", local: "", external: "", gateway: "", cleanup_failed: false },
+        config: {
+            mode: "proxy" as const,
+            tls_port: 8443,
+            public_ip: "",
+            accept_terms: false,
+            enabled: false,
+            automatic: false,
+            domain: "",
+            proxy_port: 443,
+            public_port: 443,
+        },
+        status: {
+            state: "disabled",
+            hostname: "",
+            protocol: "",
+            local: "",
+            external: "",
+            gateway: "",
+            cleanup_failed: false,
+        },
     });
 });
 
@@ -84,10 +102,10 @@ it("shows slow volumes, presets a TV library and keeps Internet access opt-in", 
     await next();
     expect(remoteAccess.read).toHaveBeenCalledOnce();
     expect(wrapper.get("footer button.button-primary").text()).toBe(fr.onboarding.finish);
-    const toggle = wrapper.get("input[type=checkbox]");
-    await toggle.setValue(true);
+    const toggle = wrapper.get("select");
+    await toggle.setValue("ip");
     expect(wrapper.get("footer button.button-primary").attributes("disabled")).toBeDefined();
-    await toggle.setValue(false);
+    await toggle.setValue("local");
     await next();
     expect(remoteAccess.save).not.toHaveBeenCalled();
     expect(replace).toHaveBeenCalledWith("/");

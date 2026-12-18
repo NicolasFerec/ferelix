@@ -17557,6 +17557,35 @@
       },
       "RemoteConfig": {
         "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "proxy",
+              "external",
+              "ip",
+              "domain"
+            ],
+            "title": "Mode",
+            "default": "proxy"
+          },
+          "tls_port": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Tls Port",
+            "default": 8443
+          },
+          "public_ip": {
+            "type": "string",
+            "maxLength": 15,
+            "title": "Public Ip",
+            "default": ""
+          },
+          "accept_terms": {
+            "type": "boolean",
+            "title": "Accept Terms",
+            "default": false
+          },
           "enabled": {
             "type": "boolean",
             "title": "Enabled",
@@ -17804,6 +17833,23 @@
       },
       "RemoteStatus": {
         "properties": {
+          "hostname": {
+            "type": "string",
+            "title": "Hostname",
+            "default": ""
+          },
+          "expires": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires"
+          },
           "state": {
             "type": "string",
             "title": "State",

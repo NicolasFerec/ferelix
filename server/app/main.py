@@ -85,7 +85,7 @@ async def lifespan(app: FastAPI):
         consumers.append(asyncio.create_task(discoverable()))
         consumers.append(asyncio.create_task(monitor_libraries()))
         consumers.append(asyncio.create_task(monitor_transcode_resources()))
-        app.state.remote = RemoteAccess()
+        app.state.remote = RemoteAccess(app)
         remote_task = asyncio.create_task(app.state.remote.run())
         try:
             yield
