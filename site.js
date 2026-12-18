@@ -113,7 +113,7 @@ let pending = false;
 function updateParallax() {
   pending = false;
   const distance = Math.min(Math.max(window.scrollY, 0), hero.offsetHeight);
-  catalogue.style.translate = motion.matches ? "" : `0 ${distance * 0.12}px`;
+  catalogue.style.translate = motion.matches ? "" : `0 ${distance * 0.4}px`;
 }
 function scheduleParallax() {
   if (!pending) {
