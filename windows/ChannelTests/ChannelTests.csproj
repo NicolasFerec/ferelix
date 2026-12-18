@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Host/UpdateTrust.cs" Link="UpdateTrust.cs" />
     <Compile Include="../Host/InstallerParts.cs" Link="InstallerParts.cs" />
     <Compile Include="../Host/ReleaseChannel.cs" Link="ReleaseChannel.cs" />
     <PackageReference Include="NuGet.Versioning" Version="7.0.1" />

@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace Ferelix;
 
-// Only slices of a signed installer are reused. Neither cache nor remote parts
+// Only slices of an installer described by a signed manifest are reused. Neither cache nor remote parts
 // are executable until the entire installer passes the normal trust checks.
 internal sealed class InstallerParts
 {

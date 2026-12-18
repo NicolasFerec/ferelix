@@ -74,11 +74,7 @@ internal static class Updates
             }
             var manifest = response.EnsureSuccessStatusCode().Content.ReadAsByteArrayAsync().Result;
             var signature = Http.GetByteArrayAsync(prefix + "windows-x64.json.sig").Result;
-            using var rsa = RSA.Create();
-            rsa.ImportFromPem(File.ReadAllText(Path.Combine(Bundle, "updates.pem")));
-            if (!rsa.VerifyData(manifest, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
-                throw new InvalidDataException("Invalid update signature");
-            using var json = JsonDocument.Parse(manifest);
+            using var json = UpdateTrust.Verify(File.ReadAllText(Path.Combine(Bundle, "updates.pem")), manifest, signature);
             var info = json.RootElement;
             if (rolling) best = NuGetVersion.Parse(info.GetProperty("version").GetString()!);
             var available = best!.ToNormalizedString();
@@ -108,15 +104,16 @@ internal static class Updates
                 plan.Assemble(exe, asset => Http.GetStreamAsync(prefix + asset).GetAwaiter().GetResult());
             }
             if (!Valid()) throw new InvalidDataException("Invalid update hash");
-            // Authenticode validation in addition to the signed release manifest.
-            var verify = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe")) { UseShellExecute = false };
-            verify.Environment["FERELIX_INSTALLER"] = exe;
-            verify.ArgumentList.Add("-NoProfile");
-            verify.ArgumentList.Add("-Command");
-            verify.ArgumentList.Add("if ((Get-AuthenticodeSignature -LiteralPath $env:FERELIX_INSTALLER).Status -ne 'Valid') {exit 1}");
-            using var proc = Process.Start(verify)!;
-            proc.WaitForExit();
-            if (proc.ExitCode != 0) throw new InvalidDataException("Untrusted installer");
+            if (UpdateTrust.RequiresAuthenticode(build.RootElement, info)) {
+                var verify = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe")) { UseShellExecute = false };
+                verify.Environment["FERELIX_INSTALLER"] = exe;
+                verify.ArgumentList.Add("-NoProfile");
+                verify.ArgumentList.Add("-Command");
+                verify.ArgumentList.Add("if ((Get-AuthenticodeSignature -LiteralPath $env:FERELIX_INSTALLER).Status -ne 'Valid') {exit 1}");
+                using var proc = Process.Start(verify)!;
+                proc.WaitForExit();
+                if (proc.ExitCode != 0) throw new InvalidDataException("Untrusted installer");
+            }
             if (Request("status") != "0") { Report("waiting"); return 0; }
             svc.Refresh();
             if (Read(settings, "{}") != opts.GetRawText() || svc.Status != ServiceControllerStatus.Running) return 0;

@@ -87,3 +87,35 @@ try {
 } finally {
     temp.Delete(true);
 }
+
+var unsigned = JsonSerializer.SerializeToElement(new { authenticode = false });
+var signed = JsonSerializer.SerializeToElement(new { authenticode = true });
+var legacy = JsonSerializer.SerializeToElement(new { });
+Check(!UpdateTrust.RequiresAuthenticode(unsigned, unsigned), "Manifest-only update");
+Check(UpdateTrust.RequiresAuthenticode(unsigned, signed), "Adopt Authenticode");
+Check(UpdateTrust.RequiresAuthenticode(signed, unsigned), "Prevent silent downgrade");
+Check(UpdateTrust.RequiresAuthenticode(legacy, unsigned), "Legacy install");
+Check(UpdateTrust.RequiresAuthenticode(unsigned, legacy), "Legacy manifest");
+
+if (args.Length == 2) {
+    var pem = File.ReadAllText(Path.Combine(args[0], "updates.pem"));
+    var path = Path.Combine(args[1], "windows-x64.json");
+    var manifest = File.ReadAllBytes(path);
+    var signature = File.ReadAllBytes(path + ".sig");
+    using var verified = UpdateTrust.Verify(pem, manifest, signature);
+    using var build = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(args[0], "build.json")));
+    var info = verified.RootElement;
+    Check(info.GetProperty("authenticode").GetBoolean() == build.RootElement.GetProperty("authenticode").GetBoolean(), "Signing mode mismatch");
+    Check(Digest(Path.Combine(args[1], info.GetProperty("file").GetString()!)).Equals(
+        info.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase), "Wrong release digest");
+    void MustReject(byte[] data, byte[] sig) {
+        try {
+            using var invalid = UpdateTrust.Verify(pem, data, sig);
+            throw new Exception("Untrusted update accepted");
+        } catch (InvalidDataException) { }
+    }
+    MustReject(manifest, []);
+    MustReject([..manifest, 32], signature);
+    signature[0] ^= 1;
+    MustReject(manifest, signature);
+}

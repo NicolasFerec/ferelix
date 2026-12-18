@@ -33,6 +33,9 @@ try {
     if (!$windows.automatic -or !$windows.local_access) { throw 'Windows administration unavailable' }
     Invoke-RestMethod "$api/dashboard/windows" -Headers $auth -Method Put -ContentType application/json -Body '{"automatic":false,"channel":"rolling"}'
     $exe = (Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active
+    $installed = Split-Path (Split-Path $exe)
+    dotnet run --project "$PSScriptRoot\ChannelTests" -c Release -- "$installed" "$PSScriptRoot\output"
+    if ($LASTEXITCODE) { throw 'Installed update key rejected release manifest' }
     $movies = "$env:ProgramData\Ferelix\Films test"
     New-Item -ItemType Directory $movies | Out-Null
     Copy-Item "$env:RUNNER_TEMP\Ferelix données\test.mp4" "$movies\Cinéma (2024).mp4"
