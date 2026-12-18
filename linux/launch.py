@@ -93,7 +93,7 @@ async def serve():
         nonlocal writes
         if scope["type"] == "lifespan":
             return await app(scope, receive, send)
-        writing = scope.get("method") not in ("GET", "HEAD", "OPTIONS")
+        writing = scope["type"] == "http" and scope["method"] not in ("GET", "HEAD", "OPTIONS")
         if (writing and loop.time() < paused_until) or (not initialized and not local(HTTPConnection(scope))):
             if scope["type"] == "websocket":
                 return await send({"type": "websocket.close"})

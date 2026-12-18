@@ -58,6 +58,17 @@ else:
     if sys.argv[1] == "end":
         call(f"/playback-sessions/{playback}", method="DELETE")
         sys.exit()
+    if sys.argv[1] == "activity":
+        sys.path.insert(0, "/opt/ferelix/packages")
+        from websockets.sync.client import connect
+
+        with connect("ws://127.0.0.1:8659/api/v1/activity/live") as socket:
+            socket.send(headers["Authorization"].removeprefix("Bearer "))
+            socket.recv(timeout=5)
+            Path("/tmp/activity-connected").touch()
+            for _ in socket:
+                pass
+        sys.exit()
     if sys.argv[1] == "verify":
         assert call("/dashboard/libraries")[0]["title_count"] == 1
         sys.exit()

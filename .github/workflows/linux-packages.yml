@@ -29,14 +29,14 @@ jobs:
       - run: pnpm --dir clients/web build
       - name: Build a baseline and the candidate
         run: |
-          linux/build.sh 0.0.0-alpha.0
+          linux/build.sh 0.0.0-alpha.1
           linux/build.sh "$VERSION"
       - name: Exercise install, playback guard, upgrade and removal under systemd
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y podman
           for type in deb rpm; do
-            sudo linux/test.sh "$type" 0.0.0-alpha.0 "$VERSION"
+            sudo linux/test.sh "$type" 0.0.0-alpha.1 "$VERSION"
           done
       - uses: actions/upload-artifact@v6
         with:

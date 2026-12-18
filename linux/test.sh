@@ -35,6 +35,9 @@ fi
 grep 'Retry the upgrade' "cache/${base/:/-}-busy.log"
 play continue
 play end
+# A signed-in, idle browser must not prevent an upgrade.
+podman exec -d "$id" /opt/ferelix/python/bin/python3 -I -B /tmp/test-playback.py activity
+inside timeout 12 sh -c 'until test -f /tmp/activity-connected; do sleep 0.1; done'
 inside "${install[@]}" "/tmp/second.$1"
 check
 inside grep 'keep me' /etc/ferelix.conf
