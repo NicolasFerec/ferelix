@@ -48,7 +48,7 @@ const wantsRemote = computed({
 });
 const showStatus = computed(() => !props.wizardFormId || (wantsRemote.value && !changed.value));
 const native = computed(() => mode.value === "ip" || mode.value === "domain");
-const androidUrl = computed(() => {
+const serverUrl = computed(() => {
     const config = draft.value;
     if (!config?.enabled || config.mode === "external") return "";
     const host = config.mode === "ip"
@@ -156,19 +156,19 @@ onUnmounted(() => { disposed = true; clearTimeout(timer); });
                     <p v-else class="text-sm text-muted">{{ t("remote.manualHelp") }}</p>
                 </template>
                 <aside v-if="wizardFormId || wantsRemote" class="space-y-2 rounded-lg bg-primary-600/10 p-4 text-sm">
-                    <h4 class="font-semibold">{{ t("remote.android.title") }}</h4>
-                    <p v-if="!wantsRemote">{{ t("remote.android.local") }}</p>
-                    <p v-else-if="mode === 'external'">{{ t("remote.android.external") }}</p>
+                    <h4 class="font-semibold">{{ t("remote.serverAddress.title") }}</h4>
+                    <p v-if="!wantsRemote">{{ t("remote.serverAddress.local") }}</p>
+                    <p v-else-if="mode === 'external'">{{ t("remote.serverAddress.external") }}</p>
                     <template v-else>
-                        <template v-if="androidUrl">
-                            <p>{{ t("remote.android.enter") }}</p>
-                            <code class="block select-all break-all text-base text-primary-300">{{ androidUrl }}</code>
+                        <template v-if="serverUrl">
+                            <p>{{ t("remote.serverAddress.enter") }}</p>
+                            <code class="block select-all break-all text-base text-primary-300">{{ serverUrl }}</code>
                         </template>
                         <p v-else-if="mode === 'ip' && draft.automatic">
-                            {{ t(wizardFormId && changed ? "remote.android.after" : "remote.android.pending") }}
+                            {{ t(wizardFormId && changed ? "remote.serverAddress.after" : "remote.serverAddress.pending") }}
                         </p>
-                        <p v-else>{{ t(mode === "ip" ? "remote.android.ip" : "remote.android.domain") }}</p>
-                        <p v-if="native" class="text-muted">{{ t("remote.android.port", { port: draft.tls_port }) }}</p>
+                        <p v-else>{{ t(mode === "ip" ? "remote.serverAddress.ip" : "remote.serverAddress.domain") }}</p>
+                        <p v-if="native" class="text-muted">{{ t("remote.serverAddress.port", { port: draft.tls_port }) }}</p>
                     </template>
                 </aside>
                 <p v-if="status.cleanup_failed" role="alert" class="text-amber-400">{{ t("remote.cleanup") }}</p>

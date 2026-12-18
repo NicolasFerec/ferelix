@@ -67,16 +67,16 @@
         "admin": "An active administrator with a password is required.",
         "bridge": "Isolated container network. Forward manually on the host.",
         "gateway": "Gateway unreachable or invalid response.",
-        "android": {
-            "title": "Android TV · Server address",
-            "local": "Connect your TV to the same network as Ferelix, then select your server under “Nearby servers”.",
-            "external": "Choose “Enter a server address” and use your proxy’s public HTTPS URL, including any port and path. Example: https://media.example.org/ferelix",
-            "enter": "Once your server is accessible, choose “Enter a server address” and enter the full URL below.",
-            "after": "After selecting Finish, open Settings → General → Remote access. Once Ferelix detects your public IPv4 address, you’ll find the URL to enter in the app there, for example https://203.0.113.10.",
-            "pending": "Your HTTPS URL will appear here once your public IPv4 address is detected. Example format: https://203.0.113.10",
-            "ip": "Enter your public IPv4 address above to see the URL to use in the app.",
-            "domain": "Enter your domain to see the URL to use in the app.",
-            "port": "Keep https:// and omit the port. Public port 443 is implicit. Ferelix uses port {port} on your local network."
+        "serverAddress": {
+            "title": "Server address",
+            "local": "Connect your device to the same network as Ferelix. If your app doesn’t detect the server, enter its local address and port, for example http://192.168.1.10:8659.",
+            "external": "Use your proxy’s public HTTPS URL, including any port and path, for example https://media.example.org/ferelix.",
+            "enter": "Once the server is accessible, use this full address on your devices.",
+            "after": "After selecting Finish, open Settings → General → Remote access. Once Ferelix detects your public IPv4 address, you’ll find the URL to use on your devices there, for example https://203.0.113.10.",
+            "pending": "Your HTTPS URL will appear here once your public IPv4 address is detected. It will look like https://203.0.113.10.",
+            "ip": "Enter your public IPv4 address above to see the server address.",
+            "domain": "Enter your domain to see the server address.",
+            "port": "Keep https:// and omit the port. HTTPS uses port 443 by default. Port {port} is internal."
         },
         "gatewayLabel": "Gateway",
         "proxy": "Local HTTPS failed. Check domain, certificate, port and proxy routing to Ferelix.",

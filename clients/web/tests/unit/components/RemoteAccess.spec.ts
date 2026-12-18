@@ -69,7 +69,7 @@ it("leaves all networking to an external proxy and asks for no address", async (
     expect(remoteAccess.save).toHaveBeenCalledWith(external);
     expect(remoteAccess.test).not.toHaveBeenCalled();
     expect(wrapper.text()).toContain(fr.remote.externalProxy);
-    expect(wrapper.text()).toContain(fr.remote.android.external);
+    expect(wrapper.text()).toContain(fr.remote.serverAddress.external);
     expect(wrapper.find("code").exists()).toBe(false);
     wrapper.unmount();
 });
@@ -111,7 +111,7 @@ it("requests explicit terms acceptance and uses TCP 443 for native HTTPS", async
     wrapper.unmount();
 });
 
-it("shows only the public Android URL and drops a detected IP when switching to manual settings", async () => {
+it("shows only the public server URL and drops a detected IP when switching to manual settings", async () => {
     vi.mocked(remoteAccess.read).mockResolvedValue({
         config: { ...config, mode: "ip", enabled: true, automatic: true, accept_terms: true },
         status: { ...status, state: "ready", hostname: "203.0.113.42" },
