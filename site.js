@@ -105,3 +105,28 @@ all("[data-copy]").forEach((button) => {
     setTimeout(() => (label.textContent = "Copier la commande"), 2200);
   };
 });
+
+const hero = $(".hero");
+const catalogue = $(".catalogue");
+const motion = matchMedia("(prefers-reduced-motion: reduce)");
+let pending = false;
+function updateParallax() {
+  pending = false;
+  const distance = Math.min(Math.max(window.scrollY, 0), hero.offsetHeight);
+  catalogue.style.translate = motion.matches ? "" : `0 ${distance * 0.12}px`;
+}
+function scheduleParallax() {
+  if (!pending) {
+    pending = true;
+    requestAnimationFrame(updateParallax);
+  }
+}
+function syncMotion() {
+  window.removeEventListener("scroll", scheduleParallax);
+  if (!motion.matches)
+    window.addEventListener("scroll", scheduleParallax, { passive: true });
+  updateParallax();
+}
+motion.addEventListener("change", syncMotion);
+window.addEventListener("resize", scheduleParallax);
+syncMotion();

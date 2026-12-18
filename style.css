@@ -147,33 +147,41 @@ header .link {
   inset: 0;
   z-index: -1;
   overflow: hidden;
-  mask-image: linear-gradient(
-    transparent,
-    #0002 9%,
-    black 26%,
-    black 67%,
-    transparent 100%
-  );
+  mask-image:
+    linear-gradient(to right, transparent 36%, black 58%),
+    linear-gradient(
+      transparent,
+      #0002 9%,
+      black 26%,
+      black 67%,
+      transparent 100%
+    );
+  mask-composite: intersect;
 }
 .catalogue {
   position: absolute;
-  top: 56%;
-  left: 47%;
+  top: 47%;
+  left: 45%;
   display: grid;
-  grid-template-columns: repeat(5, clamp(120px, 12.8vw, 232px));
+  grid-template-columns: repeat(5, clamp(135px, 14.2vw, 330px));
   gap: 27px clamp(12px, 1.15vw, 18px);
   transform-origin: 40% center;
   transform: translateY(-50%) perspective(min(75vw, 1350px)) rotateZ(12deg)
-    rotateY(-22deg);
+    rotateY(-7deg);
 }
 .catalogue > div:nth-child(5n + 1) {
-  filter: blur(0.65px) brightness(0.72);
+  filter: blur(0.4px) brightness(0.65);
 }
 .catalogue > div:nth-child(5n + 2) {
-  filter: blur(0.3px) brightness(0.86);
+  filter: brightness(0.97);
 }
 .catalogue > div:nth-child(5n + 3) {
   filter: blur(0.2px);
+}
+@media (min-width: 951px) and (max-width: 1100px) {
+  .catalogue {
+    left: 51%;
+  }
 }
 .catalogue img {
   display: block;
@@ -203,8 +211,8 @@ header .link {
 }
 @media (min-width: 661px) and (max-width: 950px) {
   .catalogue {
-    left: 55%;
-    grid-template-columns: repeat(5, 15vw);
+    left: 52%;
+    grid-template-columns: repeat(5, 18vw);
   }
 }
 .eyebrow {
@@ -626,25 +634,15 @@ pre {
   .perspective {
     top: auto;
     height: calc(50vw + 100px);
-    mask-image: none;
+    mask-image: linear-gradient(transparent, black 22%, black 80%, transparent);
   }
   .catalogue {
-    left: 1%;
-    top: 50%;
-    grid-template-columns: repeat(3, 28vw);
-    gap: 10px;
+    left: -32%;
+    top: 46%;
+    grid-template-columns: repeat(5, 30vw);
+    gap: 14px 10px;
     transform-origin: center;
-    transform: translateY(-50%) perspective(125vw) rotateZ(6deg) rotateY(-15deg);
-  }
-  .catalogue > div:nth-child(1) {
-    filter: blur(0.35px) brightness(0.85);
-  }
-  .catalogue > div:nth-child(2),
-  .catalogue > div:nth-child(3) {
-    filter: none;
-  }
-  .catalogue > div:nth-child(n + 4) {
-    display: none;
+    transform: translateY(-50%) perspective(125vw) rotateZ(9deg) rotateY(-5deg);
   }
   .catalogue strong {
     font-size: 12px;
