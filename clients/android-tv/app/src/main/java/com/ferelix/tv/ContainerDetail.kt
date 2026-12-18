@@ -85,7 +85,7 @@ fun ContainerOptions(
                 fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                color = if (focused) Highlight else androidx.compose.ui.graphics.Color.White,
+                color = androidx.compose.ui.graphics.Color.White,
                 textDecoration =
                     if (focused) androidx.compose.ui.text.style.TextDecoration.Underline else null,
             )

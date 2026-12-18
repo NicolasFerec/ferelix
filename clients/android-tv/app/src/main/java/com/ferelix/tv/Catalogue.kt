@@ -122,7 +122,7 @@ fun Poster(
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            color = if (focus) Highlight else Color.White,
+            color = Color.White,
         )
         PosterDetails(item, context)
     }

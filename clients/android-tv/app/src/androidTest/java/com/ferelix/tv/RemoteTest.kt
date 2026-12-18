@@ -6,10 +6,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.serialization.json.JsonArray
@@ -23,7 +26,7 @@ class RemoteTest {
     @get:Rule val rule = createComposeRule()
 
     @Test
-    fun focusBorderEndsAbovePosterCaption() {
+    fun focusBorderEndsAboveWhitePosterCaption() {
         val context =
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val api = Api(context, "http://127.0.0.1")
@@ -31,18 +34,21 @@ class RemoteTest {
         rule.setContent { Shelf(api, "", listOf(item), focusFirst = true) {} }
         val tile = rule.onNode(hasClickAction() and hasText("1999")).assertIsFocused()
         val pixels = tile.captureToImage().toPixelMap()
-        // The lower edge spans the poster above the title, even when the title is blue.
+        // The lower edge spans the poster above the title.
         val bottomEdge =
             (pixels.height - 1 downTo 0).first { y ->
                 (0 until pixels.width).count { x -> pixels[x, y] == Highlight } > pixels.width * .8f
             }
-        val caption =
-            rule.onAllNodesWithText("Matrix", useUnmergedTree = true).fetchSemanticsNodes().maxOf {
-                it.boundsInRoot.top
-            }
+        val titles = rule.onAllNodesWithText("Matrix", useUnmergedTree = true)
+        val caption = titles.fetchSemanticsNodes().maxBy { it.boundsInRoot.top }
         org.junit.Assert.assertTrue(
-            bottomEdge + tile.fetchSemanticsNode().boundsInRoot.top < caption
+            bottomEdge + tile.fetchSemanticsNode().boundsInRoot.top < caption.boundsInRoot.top
         )
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.runOnIdle {
+            caption.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        }
+        org.junit.Assert.assertEquals(Color.White, layouts.single().layoutInput.style.color)
     }
 
     @Test
