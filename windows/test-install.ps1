@@ -31,7 +31,7 @@ try {
     }
     $windows = Invoke-RestMethod "$api/dashboard/windows" -Headers $auth
     if (!$windows.automatic -or !$windows.local_access) { throw 'Windows administration unavailable' }
-    Invoke-RestMethod "$api/dashboard/windows" -Headers $auth -Method Put -ContentType application/json -Body '{"automatic":false,"channel":"rolling"}'
+    Invoke-RestMethod "$api/dashboard/windows" -Headers $auth -Method Put -ContentType application/json -Body '{"automatic":false}'
     $exe = (Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active
     $installed = Split-Path (Split-Path $exe)
     dotnet run --project "$PSScriptRoot\ChannelTests" -c Release -- "$installed" "$PSScriptRoot\output"
@@ -74,7 +74,7 @@ try {
     if ($result.ExitCode) { throw "Upgrade failed: $($result.ExitCode)" }
     if ((Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active -ne $candidate) { throw 'Wrong version' }
     $preferences = Invoke-RestMethod "$api/dashboard/windows" -Headers $auth
-    if ($preferences.channel -ne 'rolling' -or $preferences.automatic) { throw 'Preference lost' }
+    if ($null -ne $preferences.channel -or $preferences.automatic -ne $false) { throw 'Preference lost' }
     if (!(Test-Path "$env:ProgramData\Ferelix\backups\pre-update.db")) { throw 'Missing backup' }
     # Force startup failure after a real schema backup.
     $launcher = Join-Path (Split-Path (Split-Path $exe)) 'server\launch.py'

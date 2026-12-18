@@ -159,7 +159,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.plan.outputs.tag }}
           TITLE: ${{ steps.plan.outputs.title }}
-          CHANNEL: ${{ steps.plan.outputs.channel }}
+          PRERELEASE: ${{ steps.plan.outputs.prerelease }}
           WINDOWS: ${{ inputs.windows }}
           LINUX_PACKAGES: ${{ inputs.linux }}
           DIGEST: ${{ steps.docker.outputs.digest }}
@@ -178,12 +178,12 @@ jobs:
             args+=(ferelix-android-tv-"$VERSION".apk{,.sha256} android-tv.json --latest=false)
           fi
           cat "$RUNNER_TEMP/changes.md" >> notes.md
-          if [[ "$CHANNEL" == preview ]]; then
+          if [[ "$PRERELEASE" == true ]]; then
             args+=(--prerelease)
           elif [[ "$PRODUCT" == server ]]; then
             args+=(--latest)
           fi
           gh release create "$TAG" --target "$GITHUB_SHA" --title "$TITLE" --notes-file notes.md "${args[@]}"
-          if [[ "$PRODUCT" == server ]]; then
-            docker buildx imagetools create -t "$IMAGE:$CHANNEL" "$IMAGE@$DIGEST"
+          if [[ "$PRODUCT" == server && "$PRERELEASE" == false ]]; then
+            docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE@$DIGEST"
           fi

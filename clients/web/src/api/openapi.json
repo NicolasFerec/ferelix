@@ -20897,16 +20897,6 @@
             "type": "boolean",
             "title": "Automatic",
             "default": true
-          },
-          "channel": {
-            "type": "string",
-            "enum": [
-              "latest",
-              "preview",
-              "rolling"
-            ],
-            "title": "Channel",
-            "default": "latest"
           }
         },
         "type": "object",
@@ -20918,16 +20908,6 @@
             "type": "boolean",
             "title": "Automatic",
             "default": true
-          },
-          "channel": {
-            "type": "string",
-            "enum": [
-              "latest",
-              "preview",
-              "rolling"
-            ],
-            "title": "Channel",
-            "default": "latest"
           },
           "version": {
             "type": "string",

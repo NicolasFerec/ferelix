@@ -13,9 +13,7 @@ The database, settings, service logs and caches live under `%ProgramData%\Fereli
 
 ## Updates
 
-Under General settings, administrators choose **Latest** (stable server releases), **Preview** (stable and pre-release server tags), or **Rolling** (builds from main with signed manifests). Switching channels triggers a check within one task interval. An empty channel is reported explicitly. Switching back does not downgrade the database. The updater waits for a release at least as recent on the first-parent history of main.
-
-Rolling publication is off by default. Once signing and the release environment are configured, set the repository variable `WINDOWS_ROLLING_ENABLED` to `true` to refresh the assets of a single `windows/rolling` prerelease on relevant pushes to main. The signed manifest identifies the actual build revision and sequence. Its tag is a persistent download location. The Docker and Android release paths are independent.
+Under General settings, administrators can enable automatic installation or check for updates manually. The updater only accepts stable server releases with a Windows manifest and never rolls back the database. Existing installations retain their automatic installation preference.
 
 The privileged task checks for instructions every minute. Scheduled release checks are spaced 12 hours apart. Installing automatically is on by default and waits for idle playback. The service blocks new playback during handover. It verifies the manifest against the embedded RSA public key, then checks the exact file name, version, byte count, SHA-256 and, when required, Authenticode trust before starting the installer.
 
@@ -35,7 +33,7 @@ The package uses the embedded CPython distribution, hash-checked Windows wheels 
 
 The normal test workflow does not upload an installer. The optional Windows checkbox in **Publish release** applies only to a server release from main. Before enabling it, restrict the GitHub environment `windows-release` to approved main deployments. Configure its secrets:
 
-- **Required** — `WINDOWS_UPDATE_KEY` holds the independent RSA private key in PEM format (at least 3072 bits). Keep the key stable and backed up. Existing installations trust its public key. Both release and rolling builds fail without it.
+- **Required** — `WINDOWS_UPDATE_KEY` holds the independent RSA private key in PEM format (at least 3072 bits). Keep the key stable and backed up. Existing installations trust its public key. Release builds fail without it.
 - **Optional pair** — `WINDOWS_PFX` holds a base64-encoded Authenticode signing identity with a publicly trusted chain. `WINDOWS_PFX_PASSWORD` unlocks the PFX. Set both or neither. Partial configuration or a failed signature stops the build.
 
 Without the pair, Windows may show an unknown publisher warning or block execution. Obtain the initial installer from the official release. The updater always verifies the signed manifest and installer digest. The installed version and the verified manifest must both explicitly allow an installer without Authenticode. Once a signed build is installed, subsequent automatic upgrades require Authenticode too.

@@ -27,7 +27,7 @@ Install a newer package using the same command. APT and DNF compare native packa
 
 An upgrade restarts a previously running service and preserves a stopped service. Review any configuration merge prompts. State lives under `/var/lib/ferelix`, separately from the program in `/opt/ferelix`. The launcher backs up an existing versioned SQLite database to `pre-migration.db` before applying schema changes. Keep your own backup of the full state and configuration before upgrading. There is no automatic rollback.
 
-GitHub release files alone do not configure an APT or DNF repository. There is no background updater or Windows channel setting. For system-managed updates, publish signed APT repository metadata and a signed RPM repository with signed packages, then configure the desired repository on the host. See [apt-secure](https://manpages.debian.org/trixie/apt/apt-secure.8.en.html) and [DNF upgrade](https://dnf5.readthedocs.io/en/latest/commands/upgrade.8.html).
+GitHub release files alone do not configure an APT or DNF repository. There is no built-in updater. For system-managed updates, publish signed APT repository metadata and a signed RPM repository with signed packages, then configure the desired repository on the host. See [apt-secure](https://manpages.debian.org/trixie/apt/apt-secure.8.en.html) and [DNF upgrade](https://dnf5.readthedocs.io/en/latest/commands/upgrade.8.html).
 
 Remove with `sudo apt remove ferelix-server` or `sudo dnf remove ferelix-server`. The service stops and the account and application state remain. RPM can save edited configuration as `/etc/ferelix.conf.rpmsave`.
 

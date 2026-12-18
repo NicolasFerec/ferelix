@@ -26,7 +26,7 @@ def extract(name: str, url: str, digest: str):
 
 
 def assemble(version: str):
-    if not re.fullmatch(r"\d+\.\d+\.\d+(?:-(?:alpha|beta|rc|rolling)\.[1-9]\d*)?", version):
+    if not re.fullmatch(r"\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.[1-9]\d*)?", version):
         raise ValueError("Invalid version")
     CACHE.mkdir(exist_ok=True)
     for group in ("ffmpeg", "python", "dotnet", "app"):
@@ -55,8 +55,6 @@ def assemble(version: str):
     shutil.copy2(HERE / "launch.py", DIST / "server")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     sequence = int(subprocess.check_output(["git", "rev-list", "--first-parent", "--count", "HEAD"], cwd=ROOT))
-    if "-rolling." in version and version != f"0.0.0-rolling.{sequence}":
-        raise ValueError("Unexpected rolling version")
     (DIST / "build.json").write_text(json.dumps(dict(version=version, revision=revision, sequence=sequence)), encoding="utf-8")
 
 

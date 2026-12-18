@@ -5,19 +5,13 @@ on:
     paths:
       - 'clients/android-tv/**'
       - '!clients/android-tv/**/*.md'
-  push:
-    branches:
-      - main
-    paths:
-      - 'clients/android-tv/**'
-      - '!clients/android-tv/**/*.md'
 
 permissions:
   contents: read
 
 jobs:
   android-tv:
-    name: ${{ github.event_name == 'push' && 'apk' || 'Android TV tests and lint' }}
+    name: Android TV tests and lint
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -34,28 +28,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
-      - name: Restore optional test signing key on main
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          KEYSTORE: ${{ secrets.ANDROID_TV_DEBUG_KEYSTORE_BASE64 }}
-        run: |
-          if [[ -n "$KEYSTORE" ]]; then
-            umask 077
-            mkdir -p "$HOME/.android"
-            printf '%s' "$KEYSTORE" | base64 --decode > "$HOME/.android/debug.keystore"
-          else
-            echo "::warning::Using an ephemeral signing key. An older installation may require removal."
-          fi
-
       - name: Run Android TV checks
-        env:
-          BUILD_APK: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         shell: bash
         run: |
           build=(./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug)
-          if [[ "$BUILD_APK" == "true" ]]; then
-            build+=(:app:assembleDebug :app:assembleOptimized)
-          fi
           log="$RUNNER_TEMP/gradle-build.log"
           if ! "${build[@]}" 2>&1 | tee "$log"; then
             grep -q 'Received status code 429' "$log" || exit 1
@@ -63,21 +39,3 @@ jobs:
             sleep 60
             "${build[@]}"
           fi
-
-      - name: Upload optimized TV test APK
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v7
-        with:
-          name: ferelix-android-tv-optimized-${{ github.sha }}
-          path: clients/android-tv/app/build/outputs/apk/optimized/app-optimized.apk
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload debug APK
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v7
-        with:
-          name: ferelix-android-tv-debug-${{ github.sha }}
-          path: clients/android-tv/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14

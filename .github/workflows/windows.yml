@@ -31,7 +31,7 @@ on:
         type: string
         required: true
 
-# Never cancel a release or rolling build.
+# Only supersede test runs on the same pull request.
 concurrency:
   group: windows-package-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

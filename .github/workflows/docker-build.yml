@@ -28,9 +28,9 @@ on:
           - linux/arm64
           - linux/amd64,linux/arm64
 
-# Only automatic rolling builds supersede each other.
+# Only automatic dev builds supersede each other.
 concurrency:
-  group: docker-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'rolling' || github.run_id }}
+  group: docker-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'dev' || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -71,7 +71,7 @@ jobs:
         with:
           images: ${{ env.IMAGE_NAME }}
           tags: |
-            type=raw,value=rolling,enable=${{ github.ref == 'refs/heads/main' }}
+            type=raw,value=dev,enable=${{ github.ref == 'refs/heads/main' }}
             type=sha
           labels: |
             org.opencontainers.image.licenses=AGPL-3.0-only AND GPL-3.0-only

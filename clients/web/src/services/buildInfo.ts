@@ -1,13 +1,7 @@
 export function buildInfo(revision: string, ref = "", repository = "NicolasFerec/ferelix-server") {
     if (!/^[a-f0-9]{40}$/.test(revision) || !/^[\w.-]+\/[\w.-]+$/.test(repository)) return null;
     const tag = /^refs\/tags\/(?:server\/)?(v.+)$/.exec(ref)?.[1] ?? "";
-    const channel = tag
-        ? tag.split("+")[0].includes("-")
-            ? "preview"
-            : "stable"
-        : ref === "refs/heads/main"
-          ? "rolling"
-          : "dev";
+    const channel = !tag ? "dev" : tag.split("+")[0].includes("-") ? "preview" : "stable";
     const label = tag || revision.slice(0, 7);
     const repositoryUrl = `https://github.com/${repository}`;
     return {

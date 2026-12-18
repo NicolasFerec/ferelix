@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>Ferelix</Name>
-  <Repository>ghcr.io/nicolasferec/ferelix-server:rolling</Repository>
+  <Repository>ghcr.io/nicolasferec/ferelix-server:dev</Repository>
   <Registry>https://ghcr.io/nicolasferec/ferelix-server</Registry>
   <Network>bridge</Network>
   <Privileged>false</Privileged>

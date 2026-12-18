@@ -9,7 +9,6 @@ import threading
 import uuid
 from importlib import import_module
 from pathlib import Path, PureWindowsPath
-from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, SecretStr
@@ -40,16 +39,6 @@ def local(request: HTTPConnection) -> bool:
 
 class WindowsSettings(BaseModel):
     automatic: bool = True
-    channel: Literal["latest", "preview", "rolling"] = "latest"
-
-
-def read_settings(saved: dict, version: str) -> WindowsSettings:
-    if not saved:
-        if "-rolling." in version:
-            return WindowsSettings(channel="rolling")
-        return WindowsSettings(channel="preview" if "-" in version else "latest")
-    # Existing installations used a single include-previews flag.
-    return WindowsSettings.model_validate({"channel": "preview" if saved.get("preview") else "latest", **saved})
 
 
 class WindowsStatus(WindowsSettings):
@@ -78,7 +67,7 @@ def windows_status(request: Request) -> WindowsStatus | None:
     config = data_root() / "config/updates.json"
     version = os.getenv("FERELIX_WINDOWS_VERSION") or os.getenv("FERELIX_REF", "").removeprefix("refs/tags/server/v")
     saved = json.loads(config.read_bytes()) if config.exists() else {}
-    settings = read_settings(saved, version)
+    settings = WindowsSettings.model_validate(saved)
     request_id = saved.get("request")
     state = Path(os.environ["FERELIX_UPDATE_STATE"])
     result: dict = json.loads(state.read_bytes()) if state.exists() else {}
@@ -90,9 +79,8 @@ def windows_status(request: Request) -> WindowsStatus | None:
 @router.put("")
 def configure_updates(options: WindowsSettings, check: bool = False, install: bool = False) -> None:
     config = data_root() / "config/updates.json"
-    # Invalidate the previous result even when a client saves a channel without requesting a check.
     saved = json.loads(config.read_bytes()) if config.exists() else {}
-    changed = options != read_settings(saved, os.getenv("FERELIX_WINDOWS_VERSION", ""))
+    changed = options != WindowsSettings.model_validate(saved)
     if not (check or install or changed):
         return
     payload = {**options.model_dump(), "request": uuid.uuid4().hex, "install": install and not changed}

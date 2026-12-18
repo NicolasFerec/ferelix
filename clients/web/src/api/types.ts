@@ -6076,12 +6076,6 @@ export interface components {
              * @default true
              */
             automatic: boolean;
-            /**
-             * Channel
-             * @default latest
-             * @enum {string}
-             */
-            channel: "latest" | "preview" | "rolling";
         };
         /** WindowsStatus */
         WindowsStatus: {
@@ -6090,12 +6084,6 @@ export interface components {
              * @default true
              */
             automatic: boolean;
-            /**
-             * Channel
-             * @default latest
-             * @enum {string}
-             */
-            channel: "latest" | "preview" | "rolling";
             /** Version */
             version: string;
             /** Local Access */

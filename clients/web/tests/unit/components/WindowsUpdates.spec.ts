@@ -13,16 +13,17 @@ it("does not offer native updates on other installations", async () => {
     view.unmount();
 });
 
-it("persists the selected channel and explicitly requests installation", async () => {
-    vi.mocked(windowsApi.status).mockResolvedValue({ local_access: true, version: "1.0.0", automatic: false, channel: "latest", status: "available", available: "1.1.0" });
+it("saves automatic updates and supports manual installation", async () => {
+    vi.mocked(windowsApi.status).mockResolvedValue({ local_access: true, version: "1.0.0", automatic: false, status: "available", available: "1.1.0" });
     const view = mount(WindowsUpdates);
     await flushPromises();
     expect(view.text()).toContain("1.1.0");
     await view.get("button").trigger("click");
     await flushPromises();
-    expect(windowsApi.configure).toHaveBeenCalledWith({ automatic: false, channel: "latest" }, "install");
-    await view.get("select").setValue("rolling");
+    expect(windowsApi.configure).toHaveBeenCalledWith({ automatic: false }, "install");
+    expect(view.find("select").exists()).toBe(false);
+    await view.get("input").setValue(true);
     await flushPromises();
-    expect(windowsApi.configure).toHaveBeenCalledWith({ automatic: false, channel: "rolling" }, "check");
+    expect(windowsApi.configure).toHaveBeenCalledWith({ automatic: true }, "save");
     view.unmount();
 });
