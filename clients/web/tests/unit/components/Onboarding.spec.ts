@@ -106,6 +106,8 @@ it("shows slow volumes, presets a TV library and keeps Internet access opt-in", 
     expect(wrapper.find("select").exists()).toBe(false);
     await wrapper.get('input[value="true"]').setValue();
     expect(wrapper.get("select").element.value).toBe("ip");
+    expect(wrapper.text()).toContain(fr.remote.android.after);
+    expect(wrapper.find("code").exists()).toBe(false);
     expect(wrapper.findAll("option").map((option) => option.element.value)).toEqual([
         "ip",
         "domain",

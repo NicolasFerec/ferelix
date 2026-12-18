@@ -48,7 +48,16 @@ const wantsRemote = computed({
 });
 const showStatus = computed(() => !props.wizardFormId || (wantsRemote.value && !changed.value));
 const native = computed(() => mode.value === "ip" || mode.value === "domain");
-const savedHost = computed(() => saved.value?.config.mode === "proxy" ? saved.value.config.domain : status.value?.hostname);
+const androidUrl = computed(() => {
+    const config = draft.value;
+    if (!config?.enabled || config.mode === "external") return "";
+    const host = config.mode === "ip"
+        ? (config.automatic ? (!changed.value && status.value?.hostname) : config.public_ip)
+        : config.domain;
+    if (!host || !config.public_port || config.public_port < 1 || config.public_port > 65535) return "";
+    if (config.mode === "ip" ? !/^(?:\d{1,3}\.){3}\d{1,3}$/.test(host) : !/^[a-z0-9.-]+\.[a-z]{2,63}$/i.test(host)) return "";
+    return `https://${host}${config.public_port === 443 ? "" : `:${config.public_port}`}`;
+});
 let timer: ReturnType<typeof setTimeout>;
 let disposed = false;
 
@@ -146,11 +155,26 @@ onUnmounted(() => { disposed = true; clearTimeout(timer); });
                     </template>
                     <p v-else class="text-sm text-muted">{{ t("remote.manualHelp") }}</p>
                 </template>
+                <aside v-if="wizardFormId || wantsRemote" class="space-y-2 rounded-lg bg-primary-600/10 p-4 text-sm">
+                    <h4 class="font-semibold">{{ t("remote.android.title") }}</h4>
+                    <p v-if="!wantsRemote">{{ t("remote.android.local") }}</p>
+                    <p v-else-if="mode === 'external'">{{ t("remote.android.external") }}</p>
+                    <template v-else>
+                        <template v-if="androidUrl">
+                            <p>{{ t("remote.android.enter") }}</p>
+                            <code class="block select-all break-all text-base text-primary-300">{{ androidUrl }}</code>
+                        </template>
+                        <p v-else-if="mode === 'ip' && draft.automatic">
+                            {{ t(wizardFormId && changed ? "remote.android.after" : "remote.android.pending") }}
+                        </p>
+                        <p v-else>{{ t(mode === "ip" ? "remote.android.ip" : "remote.android.domain") }}</p>
+                        <p v-if="native" class="text-muted">{{ t("remote.android.port", { port: draft.tls_port }) }}</p>
+                    </template>
+                </aside>
                 <p v-if="status.cleanup_failed" role="alert" class="text-amber-400">{{ t("remote.cleanup") }}</p>
                 <div v-if="showStatus" class="rounded-md bg-black/20 p-3 text-sm space-y-1" role="status">
                     <p>{{ t("remote.status") }} · {{ t(`remote.${status.state}`) }} {{ status.protocol }}</p>
                     <template v-if="saved.config.enabled && saved.config.mode !== 'external'">
-                        <p v-if="savedHost" class="break-all">https://{{ savedHost }}{{ saved.config.public_port === 443 ? "" : `:${saved.config.public_port}` }}</p>
                         <p v-if="status.expires">{{ t("remote.expires", { date: new Date(status.expires).toLocaleString(locale) }) }}</p>
                         <p v-if="status.local">{{ t("remote.gatewayLabel") }} {{ status.gateway }} · TCP {{ status.external || 'WAN' }}:{{ saved.config.public_port }} → {{ status.local }}:{{ saved.config.mode === "proxy" ? saved.config.proxy_port : saved.config.tls_port }}</p>
                         <p class="text-gray-400">{{ t("remote.external") }}</p>

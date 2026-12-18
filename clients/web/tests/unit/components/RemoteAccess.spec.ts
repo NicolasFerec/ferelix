@@ -69,7 +69,8 @@ it("leaves all networking to an external proxy and asks for no address", async (
     expect(remoteAccess.save).toHaveBeenCalledWith(external);
     expect(remoteAccess.test).not.toHaveBeenCalled();
     expect(wrapper.text()).toContain(fr.remote.externalProxy);
-    expect(wrapper.text()).not.toContain("https://");
+    expect(wrapper.text()).toContain(fr.remote.android.external);
+    expect(wrapper.find("code").exists()).toBe(false);
     wrapper.unmount();
 });
 
@@ -107,5 +108,29 @@ it("requests explicit terms acceptance and uses TCP 443 for native HTTPS", async
     expect(wrapper.text()).toContain("https://media.example.org");
     expect(wrapper.text()).toContain(fr.remote.ready);
     expect(wrapper.text()).toContain(fr.remote.external);
+    wrapper.unmount();
+});
+
+it("shows only the public Android URL and drops a detected IP when switching to manual settings", async () => {
+    vi.mocked(remoteAccess.read).mockResolvedValue({
+        config: { ...config, mode: "ip", enabled: true, automatic: true, accept_terms: true },
+        status: { ...status, state: "ready", hostname: "203.0.113.42" },
+    });
+    const wrapper = mount(RemoteAccess, {
+        global: { plugins: [createI18n({ legacy: false, locale: "fr", messages: { fr } })] },
+    });
+    await flushPromises();
+    expect(wrapper.get("code").text()).toBe("https://203.0.113.42");
+    await wrapper.get("input[type=checkbox]:not([required])").setValue(false);
+    expect(wrapper.find("code").exists()).toBe(false);
+    await wrapper.get("input[placeholder]").setValue("203.0.113.24");
+    expect(wrapper.get("code").text()).toBe("https://203.0.113.24");
+    await wrapper.get("select").setValue("domain");
+    await wrapper.get("input[placeholder]").setValue("media.example.org");
+    expect(wrapper.get("code").text()).toBe("https://media.example.org");
+    await wrapper.get("select").setValue("proxy");
+    await wrapper.get("input[placeholder]").setValue("proxy.example.org");
+    await wrapper.findAll('input[type="number"]')[1].setValue("9443");
+    expect(wrapper.get("code").text()).toBe("https://proxy.example.org:9443");
     wrapper.unmount();
 });

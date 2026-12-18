@@ -67,6 +67,17 @@
         "admin": "Un administrateur actif avec mot de passe est requis.",
         "bridge": "Réseau conteneur isolé. Utilisez la redirection manuelle sur l’hôte.",
         "gateway": "Passerelle inaccessible ou réponse invalide.",
+        "android": {
+            "title": "Android TV · Adresse du serveur",
+            "local": "Connectez la TV au même réseau que Ferelix, puis sélectionnez votre serveur dans « Serveurs à proximité ».",
+            "external": "Dans « Saisir une adresse », reprenez l’adresse HTTPS publique de votre proxy, avec son port et son chemin éventuels. Exemple : https://media.example.org/ferelix",
+            "enter": "Une fois le serveur accessible, choisissez « Saisir une adresse » et entrez cette adresse complète :",
+            "after": "Après « Terminer », ouvrez Paramètres → Général → Accès à distance. Dès que Ferelix aura détecté votre IPv4 publique, vous y trouverez l’adresse à saisir dans l’app, par exemple https://203.0.113.10.",
+            "pending": "L’adresse HTTPS apparaîtra ici une fois votre IPv4 publique détectée. Exemple de format : https://203.0.113.10",
+            "ip": "Saisissez votre IPv4 publique ci-dessus pour afficher l’adresse à entrer dans l’app.",
+            "domain": "Renseignez le domaine pour voir l’adresse à entrer dans l’app.",
+            "port": "Saisissez https:// suivi de l’adresse, sans ajouter de port. L’app utilise automatiquement le port public 443. Le port {port} est interne."
+        },
         "gatewayLabel": "Passerelle",
         "proxy": "Échec HTTPS local. Vérifiez le domaine, le certificat, le port et le routage du proxy vers Ferelix.",
         "manual": "HTTPS local validé. Redirection manuelle.",
