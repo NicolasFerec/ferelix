@@ -59,13 +59,14 @@ private fun BoxScope.PosterProgress(item: Obj) {
 }
 
 @Composable
-fun Poster(
+internal fun Poster(
     api: Api,
     item: Obj,
     modifier: Modifier = Modifier,
     info: PosterInfo = item.posterInfo(),
     context: PosterContext = PosterContext.Catalogue,
     selectOnly: Boolean = false,
+    gridEntry: GridEntry? = null,
     open: (Obj) -> Unit,
 ) {
     var focus by remember { mutableStateOf(false) }
@@ -125,13 +126,22 @@ fun Poster(
                 .clip(Corners)
                 .background(Panel)
         ) {
-            Text(info.title, Modifier.padding(10.dp), fontSize = 14.sp, maxLines = 4, color = Muted)
-            AsyncImage(
-                item.posterUrl(api, info),
-                null,
-                Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
+            if (gridEntry != null) GridImage(gridEntry)
+            else {
+                Text(
+                    info.title,
+                    Modifier.padding(10.dp),
+                    fontSize = 14.sp,
+                    maxLines = 4,
+                    color = Muted,
+                )
+                AsyncImage(
+                    item.posterUrl(api, info),
+                    null,
+                    Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
             val missing = item.str("availability") == "missing"
             if (missing)
                 Text(
@@ -253,7 +263,7 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
             shelves.isEmpty() -> Text(tr(R.string.empty), Modifier.padding(36.dp), color = Muted)
             else ->
                 LazyColumn(
-                    Modifier.fillMaxSize(),
+                    Modifier.fillMaxSize().revealTopOnFocus(state),
                     state = state,
                     contentPadding = PaddingValues(top = 22.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),

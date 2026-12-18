@@ -112,8 +112,10 @@ internal fun ReaderProfile(api: Api, username: String, open: (Obj) -> Unit, edit
             },
         )
     }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyColumn(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().revealTopOnFocus(list),
+        state = list,
         contentPadding = PaddingValues(vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

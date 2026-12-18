@@ -170,9 +170,25 @@ internal fun PersonPage(api: Api, id: Int, open: (Obj) -> Unit) {
             listOf(lifespan, p.str("birthplace")).filter { it.isNotBlank() }.joinToString(" · ")
         }
     val labels = listOf(tr(R.string.available), tr(R.string.appearances), tr(R.string.crew))
+    val expandable = bio.length > 200 || bio.count { it == '\n' } >= 5
+    val grid = rememberLazyGridState()
+    val moreFocus = remember { FocusRequester() }
+    // Returning the header to composition while scrolling must not steal focus from the posters.
+    LaunchedEffect(grid) {
+        if (expandable && !grid.canScrollBackward) {
+            withFrameNanos {}
+            if (
+                !grid.canScrollBackward &&
+                    grid.layoutInfo.visibleItemsInfo.firstOrNull()?.index == 0
+            )
+                moreFocus.requestFocus()
+        }
+    }
+    // Without a biography action, the first poster follows the intro and section heading.
     LazyVerticalGrid(
         GridCells.Fixed(6),
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().revealTopOnFocus(grid, firstControl = if (expandable) 0 else 2),
+        state = grid,
         contentPadding = PaddingValues(32.dp, 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -211,10 +227,10 @@ internal fun PersonPage(api: Api, id: Int, open: (Obj) -> Unit) {
                             fontSize = 14.sp,
                             lineHeight = 20.sp,
                         )
-                    if (bio.length > 200 || bio.count { it == '\n' } >= 5)
+                    if (expandable)
                         CatalogueButton(
                             tr(if (expanded) R.string.less_text else R.string.more_text),
-                            Modifier.initialFocus(),
+                            Modifier.focusRequester(moreFocus),
                             tab = true,
                         ) {
                             expanded = !expanded
@@ -312,9 +328,14 @@ fun SearchGrid(api: Api, open: (Obj) -> Unit) {
         )
             return@Column CatalogueSkeleton(grid = true)
         key(term) {
+            val grid = rememberLazyGridState()
+            val headingFirst =
+                local.isNotEmpty() || (!localError && people.isEmpty() && titles.isNotEmpty())
             LazyVerticalGrid(
                 GridCells.Fixed(6),
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxSize()
+                    .revealTopOnFocus(grid, firstControl = if (headingFirst) 1 else 0),
+                state = grid,
                 contentPadding = PaddingValues(32.dp, 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),

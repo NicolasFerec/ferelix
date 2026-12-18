@@ -60,7 +60,7 @@ internal fun SelectablePage(api: Api, body: @Composable () -> Unit) {
     LaunchedEffect(statuses) { statuses.collect(api) }
     CompositionLocalProvider(LocalSelection provides selection, LocalStatuses provides statuses) {
         Box(Modifier.fillMaxSize()) {
-            body()
+            SharedPosterResources(body)
             if (selection.ids.isNotEmpty()) {
                 BackHandler { selection.ids.clear() }
                 Text(
