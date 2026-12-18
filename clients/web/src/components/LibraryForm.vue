@@ -7,7 +7,7 @@ import DropdownSelect from "./DropdownSelect.vue";
 import DirectoryBrowser from "./DirectoryBrowser.vue";
 import ModalDialog from "./ModalDialog.vue";
 
-const props = defineProps<{ library?: Library | null }>();
+const props = defineProps<{ library?: Library | null; preset?: "movie" | "tv_show" }>();
 const emit = defineEmits<{ close: []; saved: [library: Library] }>();
 const { t, locale } = useI18n();
 const modalFormId = useId();
@@ -26,11 +26,11 @@ const schedules = [0, 1, 7, 30, 90, -1] as const;
 
 function initialForm(library?: Library | null): LibraryCreate {
     return {
-        name: library?.name ?? "",
-        library_type: library?.library_type === "show" ? "tv_show" : library?.library_type ?? "movie",
+        name: library?.name ?? (props.preset ? t(`libraries.type.${props.preset}`) : ""),
+        library_type: library?.library_type === "show" ? "tv_show" : library?.library_type ?? props.preset ?? "movie",
         enabled: library?.enabled ?? true,
         watch_enabled: library?.watch_enabled ?? true,
-        metadata_locale: library?.metadata_locale ?? "fr-FR",
+        metadata_locale: library?.metadata_locale ?? (props.preset && locale.value.startsWith("en") ? "en-US" : "fr-FR"),
         metadata_refresh_days: library?.metadata_refresh_days ?? 0,
         metadata_export_nfo: library?.metadata_export_nfo ?? false,
     };

@@ -65,6 +65,7 @@ from app.services.metadata_jobs import misplaced_episode
 from app.services.profile_images import delete_profile_image, save_profile_image
 from app.services.recommendation_row import validate_filter_criteria
 from app.services.scanner import schedule_library_scan
+from app.services.storage_health import StorageVolume, storage_health
 from app.services.transcoder import get_transcoder
 from app.services.transcoding.hardware import HardwareAccelerationStatus
 from app.services.transcoding.scheduling import GpuSnapshot
@@ -1834,6 +1835,18 @@ async def remove_library_recommendation_row(
 # ============================================================================
 # Settings Management Endpoints (Admin Only)
 # ============================================================================
+
+
+@router.get("/storage")
+async def get_storage() -> list[StorageVolume]:
+    """Read capacity and any recent measurements without writing to disk."""
+    return await asyncio.to_thread(storage_health, get_transcoder().temp_dir)
+
+
+@router.post("/storage/measure")
+async def measure_storage() -> list[StorageVolume]:
+    """Sample each distinct server volume once per cache period."""
+    return await asyncio.to_thread(storage_health, get_transcoder().temp_dir, run=True)
 
 
 @router.get("/hardware-transcoding", response_model=HardwareAccelerationStatus)

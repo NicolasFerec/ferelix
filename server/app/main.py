@@ -24,6 +24,7 @@ from app.routers.v1 import (
     metadata_associations,
     pairing,
     reader,
+    remote,
     streaming,
     users,
     viewing,
@@ -33,6 +34,7 @@ from app.services.jobs import init_job_tracking
 from app.services.library_watch import monitor_libraries
 from app.services.logging_config import configure_logging, protect_access_logs
 from app.services.metadata_jobs import start_consumers
+from app.services.remote_access import RemoteAccess
 from app.services.settings import cleanup_stalled_jobs_job, get_or_create_settings, initialize_scheduler_jobs
 from app.services.setup import router as setup_router
 from app.services.transcoder import get_transcoder, monitor_transcode_resources
@@ -83,12 +85,17 @@ async def lifespan(app: FastAPI):
         consumers.append(asyncio.create_task(discoverable()))
         consumers.append(asyncio.create_task(monitor_libraries()))
         consumers.append(asyncio.create_task(monitor_transcode_resources()))
+        app.state.remote = RemoteAccess()
+        remote_task = asyncio.create_task(app.state.remote.run())
         try:
             yield
         finally:
+            app.state.remote.stopping = True
+            app.state.remote.wake.set()
             for task in consumers:
                 task.cancel()
             await asyncio.gather(*consumers, return_exceptions=True)
+            await remote_task
     finally:
         # Shutdown
         logger.info("Shutting down Ferelix Server...")
@@ -135,6 +142,7 @@ app.include_router(media.router)
 app.include_router(streaming.router)
 app.include_router(dashboard.router)
 app.include_router(reader.router)
+app.include_router(remote.router)
 app.include_router(viewing.router)
 app.include_router(items.router)
 app.include_router(metadata.router)

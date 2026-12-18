@@ -6405,6 +6405,124 @@
         }
       }
     },
+    "/api/v1/dashboard/storage": {
+      "get": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Get Storage",
+        "description": "Read capacity and any recent measurements without writing to disk.",
+        "operationId": "get_storage_api_v1_dashboard_storage_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StorageVolume"
+                  },
+                  "title": "Response Get Storage Api V1 Dashboard Storage Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/storage/measure": {
+      "post": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Measure Storage",
+        "description": "Sample each distinct server volume once per cache period.",
+        "operationId": "measure_storage_api_v1_dashboard_storage_measure_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StorageVolume"
+                  },
+                  "title": "Response Measure Storage Api V1 Dashboard Storage Measure Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard/hardware-transcoding": {
       "get": {
         "tags": [
@@ -7859,6 +7977,218 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WatchlistPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/remote/probe/{nonce}": {
+      "get": {
+        "tags": [
+          "remote"
+        ],
+        "summary": "Probe",
+        "operationId": "probe_api_v1_remote_probe__nonce__get",
+        "parameters": [
+          {
+            "name": "nonce",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Nonce"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/remote": {
+      "get": {
+        "tags": [
+          "remote"
+        ],
+        "summary": "Get Remote",
+        "operationId": "get_remote_api_v1_remote_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "remote"
+        ],
+        "summary": "Set Remote",
+        "operationId": "set_remote_api_v1_remote_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteConfig"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/remote/test": {
+      "post": {
+        "tags": [
+          "remote"
+        ],
+        "summary": "Test Remote",
+        "operationId": "test_remote_api_v1_remote_test_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteSettings"
                 }
               }
             }
@@ -15932,6 +16262,14 @@
         "title": "MediaViewUpdate",
         "description": "Manual watch-state update payload."
       },
+      "Medium": {
+        "type": "string",
+        "enum": [
+          "rotating",
+          "solid",
+          "unknown"
+        ]
+      },
       "MetadataItemSchema": {
         "properties": {
           "collections": {
@@ -17431,6 +17769,44 @@
         "title": "RecommendationRowUpdate",
         "description": "Schema for updating a recommendation row."
       },
+      "RemoteConfig": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": false
+          },
+          "automatic": {
+            "type": "boolean",
+            "title": "Automatic",
+            "default": false
+          },
+          "domain": {
+            "type": "string",
+            "maxLength": 253,
+            "pattern": "^$|^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+[a-zA-Z]{2,63}$",
+            "title": "Domain",
+            "default": ""
+          },
+          "proxy_port": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Proxy Port",
+            "default": 443
+          },
+          "public_port": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Public Port",
+            "default": 443
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RemoteConfig"
+      },
       "RemoteDetail": {
         "properties": {
           "release_date": {
@@ -17624,6 +18000,63 @@
           "series"
         ]
       },
+      "RemoteSettings": {
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/RemoteConfig"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RemoteStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "config",
+          "status"
+        ],
+        "title": "RemoteSettings"
+      },
+      "RemoteStatus": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "title": "State",
+            "default": "disabled"
+          },
+          "local": {
+            "type": "string",
+            "title": "Local",
+            "default": ""
+          },
+          "gateway": {
+            "type": "string",
+            "title": "Gateway",
+            "default": ""
+          },
+          "external": {
+            "type": "string",
+            "title": "External",
+            "default": ""
+          },
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "UPnP",
+              "PCP",
+              ""
+            ],
+            "title": "Protocol",
+            "default": ""
+          },
+          "cleanup_failed": {
+            "type": "boolean",
+            "title": "Cleanup Failed",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "RemoteStatus"
+      },
       "RestoreRequest": {
         "properties": {
           "expected_revision": {
@@ -17661,6 +18094,16 @@
           "expected_revision"
         ],
         "title": "RevisionRequest"
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "server",
+          "database",
+          "metadata",
+          "thumbnails",
+          "transcode"
+        ]
       },
       "RunningTask": {
         "properties": {
@@ -18270,6 +18713,70 @@
           "password"
         ],
         "title": "Share"
+      },
+      "StorageVolume": {
+        "properties": {
+          "locations": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/Role"
+            },
+            "type": "object",
+            "title": "Locations"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "free": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free"
+          },
+          "medium": {
+            "$ref": "#/components/schemas/Medium"
+          },
+          "iops": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iops"
+          },
+          "slow": {
+            "type": "boolean",
+            "title": "Slow"
+          }
+        },
+        "type": "object",
+        "required": [
+          "locations",
+          "total",
+          "free",
+          "medium",
+          "iops",
+          "slow"
+        ],
+        "title": "StorageVolume"
       },
       "StreamAccelerationSchema": {
         "properties": {

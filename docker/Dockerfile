@@ -127,7 +127,8 @@ ARG FERELIX_REPOSITORY
 ENV FERELIX_REVISION=${FERELIX_REVISION} FERELIX_REF=${FERELIX_REF} FERELIX_REPOSITORY=${FERELIX_REPOSITORY}
 
 # Set default environment variables
-ENV DATABASE_URL=sqlite+aiosqlite:////config/ferelix.db \
+ENV FERELIX_CONTAINER=1 \
+    DATABASE_URL=sqlite+aiosqlite:////config/ferelix.db \
     FERELIX_GPU_CACHE=/config/gpu.json \
     FERELIX_THUMBNAIL_DIR=/config/thumbnails \
     FERELIX_METADATA_DIR=/config/metadata \

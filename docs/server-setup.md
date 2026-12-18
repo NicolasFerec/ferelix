@@ -1,0 +1,19 @@
+# Première configuration
+
+La création du premier compte administrateur ouvre un assistant facultatif. Pour le retrouver, ouvrez **Paramètres généraux → Stockage du serveur → Relancer l’assistant**. Les trois étapes restent accessibles sans réinitialiser la configuration.
+
+1. Consultez les GPU et les codecs détectés par Ferelix. L’assistant ne change pas la stratégie de transcodage. Le diagnostic du stockage démarre en parallèle.
+2. Choisissez Films ou Séries TV, puis sélectionnez les dossiers accessibles au serveur. Dans Docker, indiquez les chemins internes des volumes montés. Chaque enregistrement démarre l’analyse de la bibliothèque. Vous pouvez ajouter plusieurs bibliothèques ou continuer sans en créer.
+3. Pour un usage local, gardez l’accès Internet désactivé. Consultez le [guide du reverse proxy HTTPS](remote-access.md) avant d’activer la configuration du routeur. Les modifications de cette étape demandent un enregistrement explicite.
+
+Quitter l’assistant conserve les bibliothèques et les réglages déjà enregistrés.
+
+## Interpréter le diagnostic
+
+Le serveur regroupe les chemins d’installation, de la base SQLite locale, des métadonnées, des vignettes et du transcodage par volume vu par le processus. Un dossier encore absent utilise le répertoire parent existant le plus proche. La barre représente l’espace occupé, le texte indique l’espace libre. Dans Docker, le volume d’installation peut correspondre à la couche du conteneur. Vérifiez aussi les emplacements des montages sur l’hôte. Ne cumulez pas les espaces libres de volumes susceptibles de partager le même pool.
+
+Linux utilise l’indicateur de rotation du périphérique bloc. Windows interroge la [pénalité de recherche du périphérique](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddstor/ns-ntddstor-_device_seek_penalty_descriptor). Un support non rotatif suggère un SSD. Les machines virtuelles, les volumes réseau et certains contrôleurs peuvent masquer le support physique.
+
+L’assistant et les paramètres généraux actualisent les capacités à chaque ouverture et réutilisent les mesures récentes pendant 15 minutes. Sur chaque volume accessible avec au moins 64 Mio libres, Ferelix crée un fichier temporaire, réalise au plus 32 écritures synchronisées de 4 Kio à des positions dispersées puis supprime le fichier. Le test cesse de lancer de nouvelles opérations après 0,5 seconde. Une écriture déjà en cours peut durer davantage.
+
+Un disque signalé comme mécanique ou une mesure inférieure à 100 IOPS déclenche un conseil. Ce seuil est indicatif et dépend de la charge, du système de fichiers et des caches. Vérifiez à nouveau au repos avant d’envisager un déplacement. Un SSD est surtout utile pour la base, les métadonnées et les caches. Les vidéos peuvent rester sur un disque dur. Ferelix ne déplace aucun fichier.

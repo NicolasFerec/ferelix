@@ -29,6 +29,7 @@ class Settings(Base):
     """Application settings (singleton pattern - only one record)."""
 
     __tablename__ = "settings"
+    remote_access: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
     id: Mapped[int] = mapped_column(primary_key=True, default=1)
     scan_workers: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
