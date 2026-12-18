@@ -17,7 +17,7 @@
         "remoteTitle": "Regarder depuis l’extérieur",
         "remoteHelp": "Pour regarder uniquement chez vous, gardez l’accès Internet désactivé et terminez. Vous pourrez le configurer plus tard dans les paramètres généraux.",
         "unsaved": "Enregistrez les réglages ci-dessus avant de terminer. Quitter l’assistant abandonne les changements non enregistrés.",
-        "finish": "Ouvrir Ferelix"
+        "finish": "Terminer"
     },
     "storage": {
         "title": "Stockage du serveur",

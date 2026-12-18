@@ -83,6 +83,7 @@ it("shows slow volumes, presets a TV library and keeps Internet access opt-in", 
     expect(wrapper.text()).toContain("/media/show");
     await next();
     expect(remoteAccess.read).toHaveBeenCalledOnce();
+    expect(wrapper.get("footer button.button-primary").text()).toBe(fr.onboarding.finish);
     const toggle = wrapper.get("input[type=checkbox]");
     await toggle.setValue(true);
     expect(wrapper.get("footer button.button-primary").attributes("disabled")).toBeDefined();
