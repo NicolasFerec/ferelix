@@ -24,7 +24,14 @@ def test_native_only(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "req", [request("10.0.0.42"), request(host=b"example.org"), request(headers=[(b"x-forwarded-for", b"10.0.0.42")])]
+    "req",
+    [
+        request("10.0.0.42"),
+        request(host=b"example.org"),
+        request(headers=[(b"x-forwarded-for", b"10.0.0.42")]),
+        request(headers=[(b"x-forwarded-host", b"example.org")]),
+        request(headers=[(b"x-forwarded-proto", b"https")]),
+    ],
 )
 def test_smb_local_only(monkeypatch, tmp_path, req):
     monkeypatch.setattr(windows, "data_root", lambda: tmp_path)

@@ -46,8 +46,8 @@ onUnmounted(() => { disposed = true; window.clearTimeout(poll); });
     <section v-if="info" class="surface-panel p-5 sm:p-6">
         <h3 class="text-xl font-semibold text-white mb-2">{{ t("windows.title") }}</h3>
         <p class="text-sm text-muted">{{ t("windows.version", { version: info.version }) }}</p>
-        <fieldset :disabled="saving" class="setting-lines">
-            <label class="setting-line">
+        <fieldset :disabled="saving" class="my-4 space-y-3 text-sm">
+            <label class="flex flex-wrap items-center justify-between gap-3 font-medium">
                 {{ t("windows.channel") }}
                 <select v-model="info.channel" class="field-input max-w-64" @change="save('check')">
                     <option value="latest">{{ t("windows.stable") }}</option>
@@ -56,7 +56,7 @@ onUnmounted(() => { disposed = true; window.clearTimeout(poll); });
                 </select>
             </label>
             <p class="text-sm text-muted">{{ t("windows.channelHelp." + info.channel) }}</p>
-            <label class="setting-line">
+            <label class="flex flex-wrap items-center justify-between gap-3 font-medium">
                 {{ t("windows.auto") }}
                 <input v-model="info.automatic" type="checkbox" class="admin-switch" role="switch" @change="save('save')" />
             </label>
@@ -67,7 +67,7 @@ onUnmounted(() => { disposed = true; window.clearTimeout(poll); });
             <summary class="cursor-pointer">{{ info.available }} · {{ ((info.size ?? 0) / 1048576).toFixed(1) }} MB</summary>
             <p class="mt-2 whitespace-pre-wrap break-words">{{ info.notes }}</p>
         </details>
-        <button type="button" class="btn-primary mt-4" :disabled="saving || info.status === 'checking' || info.status === 'installing' || info.status === 'downloading'" @click="save(info.status === 'available' ? 'install' : 'check')">
+        <button type="button" class="button-primary mt-4" :disabled="saving || info.status === 'checking' || info.status === 'installing' || info.status === 'downloading'" @click="save(info.status === 'available' ? 'install' : 'check')">
             {{ t(info.status === "available" ? "windows.install" : "windows.check") }}
         </button>
     </section>

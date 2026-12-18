@@ -1,7 +1,5 @@
 name: Windows Server
 on:
-  push:
-    branches: [codex/windows-server]
   pull_request:
     paths: ['windows/**', 'server/**', '.github/workflows/windows.yml']
   workflow_call:

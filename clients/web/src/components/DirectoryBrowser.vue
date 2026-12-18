@@ -222,8 +222,8 @@ onMounted(() => {
           <input v-model="password" type="password" autocomplete="new-password" class="field-input" />
         </label>
         <div class="flex flex-wrap gap-3">
-          <button type="button" class="btn-secondary" @click="connect(false)">{{ t("windows.test") }}</button>
-          <button type="button" class="btn-primary" @click="connect(true)">{{ t("windows.save") }}</button>
+          <button type="button" class="button-secondary" @click="connect(false)">{{ t("windows.test") }}</button>
+          <button type="button" class="button-primary" @click="connect(true)">{{ t("windows.save") }}</button>
         </div>
         <p v-if="message" role="status" class="text-sm">{{ t(message) }}</p>
       </fieldset>

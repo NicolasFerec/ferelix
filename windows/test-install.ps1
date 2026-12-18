@@ -15,6 +15,20 @@ try {
     $body = @{ username = 'test'; password = [guid]::NewGuid().ToString() } | ConvertTo-Json
     $login = Invoke-RestMethod "$api/setup/admin" -Method Post -ContentType application/json -Body $body
     $auth = @{Authorization = "Bearer $($login.access_token)"}
+    # Exercise the setup wizard against the installed service and its real storage paths.
+    $remote = Invoke-RestMethod "$api/remote" -Headers $auth
+    if ($remote.config.enabled -or $remote.config.automatic -or $remote.status.state -ne 'disabled') {
+        throw 'Private network setup must not enable Internet access'
+    }
+    $drives = Invoke-RestMethod "$api/dashboard/browse?path=/" -Headers $auth
+    if ($drives.path -notcontains [System.IO.Path]::GetPathRoot($env:ProgramData)) { throw 'Missing local drive' }
+    $volumes = Invoke-RestMethod "$api/dashboard/storage/measure" -Headers $auth -Method Post
+    foreach ($role in 'database', 'metadata', 'thumbnails', 'transcode') {
+        $path = "$env:ProgramData\Ferelix\$role"
+        if (!($volumes | Where-Object { $_.locations.$role -eq $path -and $_.total -gt 0 })) {
+            throw "Storage diagnostic did not find $path"
+        }
+    }
     $windows = Invoke-RestMethod "$api/dashboard/windows" -Headers $auth
     if (!$windows.automatic -or !$windows.local_access) { throw 'Windows administration unavailable' }
     Invoke-RestMethod "$api/dashboard/windows" -Headers $auth -Method Put -ContentType application/json -Body '{"automatic":false,"channel":"rolling"}'

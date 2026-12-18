@@ -31,7 +31,10 @@ def local(request: HTTPConnection) -> bool:
         request.client
         and request.client.host in {"127.0.0.1", "::1"}
         and request.url.hostname in {"localhost", "127.0.0.1", "::1"}
-        and not any(h in request.headers for h in ("forwarded", "x-forwarded-for", "x-real-ip"))
+        and not any(
+            h in request.headers
+            for h in ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip")
+        )
     )
 
 

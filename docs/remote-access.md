@@ -11,6 +11,10 @@ L’installation reste locale par défaut. Ferelix ne demande aucun compte tiers
 5. Dans **Paramètres généraux → Accès à distance**, activez l’accès, renseignez le domaine seul, le port HTTPS sur l’hôte et le port TCP public. Cochez la configuration du routeur pour autoriser les demandes de bail, puis enregistrez. Une configuration enregistrée est réessayée automatiquement, même après un premier échec ou un redémarrage. Désactivez-la avant de déplacer le serveur ou de réaffecter le port.
 6. Autorisez le port HTTPS dans le pare-feu hôte si nécessaire. Ferelix ne modifie pas ce pare-feu. mDNS annonce le service local et ne crée aucune règle Internet.
 
+### Installation Windows
+
+L’option réseau privé de l’installateur autorise les clients du sous-réseau local sur un profil privé après la création du premier administrateur. Elle laisse la redirection Internet désactivée. Si vous activez ensuite l’accès distant, installez le proxy HTTPS sur ce PC et dirigez-le vers `http://127.0.0.1:8659` en adaptant le port à celui choisi à l’installation. Conservez le nom d’hôte public et transmettez l’adresse du client dans `X-Forwarded-For`. Seul le port HTTPS du proxy doit être ouvert à Internet. La saisie des identifiants NAS se fait directement sur le PC serveur.
+
 ### Exemple Docker / Unraid
 
 Supposons un proxy publié sur `8443:443` et un serveur Ferelix écoutant en HTTP sur son réseau privé. Avec un hôte `192.168.1.20` et un port public 443, la règle attendue est **TCP 443 → 192.168.1.20:8443**. Entrez 8443 comme port HTTPS hôte. Le port 443 interne du conteneur proxy et le port HTTP de Ferelix ne sont pas les cibles du routeur.
