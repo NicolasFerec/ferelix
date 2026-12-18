@@ -142,22 +142,43 @@ header .link {
   pointer-events: auto;
 }
 
+.perspective {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  mask-image: linear-gradient(
+    transparent,
+    #0002 9%,
+    black 26%,
+    black 67%,
+    transparent 100%
+  );
+}
 .catalogue {
   position: absolute;
-  z-index: -1;
-  top: clamp(115px, 9.5vw, 156px);
-  bottom: 0;
-  left: 51%;
-  width: min(42%, 605px);
+  top: 57%;
+  left: 52%;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 28px clamp(10px, 1.15vw, 16px);
-  align-content: start;
-  transform: rotate(9deg);
-  mask-image: linear-gradient(black 56%, transparent 93%);
+  grid-template-columns: repeat(5, clamp(146px, 15.8vw, 250px));
+  gap: 27px clamp(12px, 1.15vw, 18px);
+  transform-origin: left center;
+  transform: translateY(-50%) perspective(min(74vw, 1150px)) rotateY(25deg)
+    rotateZ(6deg);
+}
+.catalogue > div:nth-child(5n + 2) {
+  filter: blur(0.35px);
+}
+.catalogue > div:nth-child(5n + 3) {
+  filter: blur(0.75px) brightness(0.92);
+}
+.catalogue > div:nth-child(5n + 4) {
+  filter: blur(1.25px) brightness(0.74);
+}
+.catalogue > div:nth-child(5n) {
+  filter: blur(1.8px) brightness(0.55);
 }
 .catalogue img {
-  filter: blur(0.65px);
   display: block;
   width: 100%;
   aspect-ratio: 2/3;
@@ -185,9 +206,8 @@ header .link {
 }
 @media (min-width: 661px) and (max-width: 950px) {
   .catalogue {
-    left: 55%;
-    width: 40%;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    left: 57%;
+    grid-template-columns: repeat(5, 20vw);
   }
 }
 .eyebrow {
@@ -606,17 +626,21 @@ pre {
     display: none;
   }
 
-  .catalogue {
-    left: 5%;
-    width: 90%;
+  .perspective {
     top: auto;
-    height: calc(45vw + 60px);
+    height: calc(50vw + 100px);
     mask-image: none;
-    transform: rotate(4deg);
-    bottom: 10px;
-    overflow: hidden;
   }
-  .catalogue > div:nth-child(n + 4) { display: none; }
+  .catalogue {
+    left: 9%;
+    top: 50%;
+    grid-template-columns: repeat(3, 32vw);
+    gap: 10px;
+    transform: translateY(-50%) perspective(140vw) rotateY(18deg) rotateZ(2deg);
+  }
+  .catalogue > div:nth-child(n + 4) {
+    display: none;
+  }
   .catalogue strong {
     font-size: 12px;
     margin-top: 6px;
@@ -625,7 +649,7 @@ pre {
     font-size: 11px;
   }
   .heroText {
-    padding: 48px 0 calc(45vw + 120px);
+    padding: 48px 0 calc(50vw + 108px);
   }
   .heroText p {
     max-width: 100%;
