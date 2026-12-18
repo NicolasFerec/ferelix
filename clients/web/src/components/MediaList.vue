@@ -50,7 +50,7 @@ watch(() => route?.fullPath, clear);
       <slot name="caption" :item="item" :index="index" />
     </div>
     <button v-if="id" type="button" class="absolute left-0 top-0 z-10 rounded-sm cursor-pointer focus-visible:outline-2 focus-visible:outline-primary-300"
-      :class="active ? 'size-full' : 'poster-select group-has-[.poster-banner]/select:top-8 size-8 opacity-0 group-hover/select:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'"
+      :class="active ? 'size-full' : 'poster-select group-has-[.poster-banner]/select:top-8 size-8 opacity-0 motion-safe:transition-opacity group-has-[.poster-surface:hover]/select:opacity-100 hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'"
       :aria-label="$t('selection.select', { title })" :aria-pressed="selected.has(id)" :disabled="busy"
       @mouseenter="hover(id, $event)" @mouseleave="hover(undefined, $event)"
       @click.stop="choose(id, $event)">

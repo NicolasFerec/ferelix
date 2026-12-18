@@ -41,7 +41,7 @@ async function opened() {
     </template>
   </ItemCard>
   <article v-else class="@container relative min-w-0">
-    <div v-observe-series="title" class="group/poster relative">
+    <div v-observe-series="title" class="poster-surface group/poster relative">
       <RouterLink class="relative block aspect-2/3 overflow-hidden rounded-sm bg-surface"
         :to="destination" :aria-label="title.title">
         <PosterImage :src="title.poster" />

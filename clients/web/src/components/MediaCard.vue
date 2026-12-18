@@ -31,7 +31,7 @@ const playback = computed(() => posterPlayback(props.mediaFile.id, props.mediaFi
 
 <template>
   <article class="relative min-w-0">
-  <div class="media-card group/poster relative min-w-0 rounded-sm">
+  <div class="media-card poster-surface group/poster relative min-w-0 rounded-sm">
     <RouterLink :to="destination" :aria-label="(mediaFile.watched ?? mediaFile.user_view?.watched) ? `${displayInfo.title} · ${$t('mediaDetail.watched')}` : displayInfo.title"
       class="relative block overflow-hidden rounded-sm bg-black" :class="mediaFile.item_kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
       <PosterImage :src="poster" />

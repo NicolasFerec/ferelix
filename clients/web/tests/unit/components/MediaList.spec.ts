@@ -44,6 +44,14 @@ const action = (name: string) => {
     return button;
 };
 
+it("fades the selection control with the poster and ignores caption hover", () => {
+    const classes = view.get(".poster-select").classes();
+    expect(classes).toContain("motion-safe:transition-opacity");
+    expect(classes).toContain("group-has-[.poster-surface:hover]/select:opacity-100");
+    expect(classes).toContain("hover:opacity-100");
+    expect(classes).not.toContain("group-hover/select:opacity-100");
+});
+
 it("toggles, replaces a range, extends it, and clears with Escape", async () => {
     expect(buttons()).toHaveLength(6);
     expect(view.findAll(".poster-select")).toHaveLength(6);
