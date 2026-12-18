@@ -108,12 +108,17 @@ all("[data-copy]").forEach((button) => {
 
 const hero = $(".hero");
 const catalogue = $(".catalogue");
+// Extend the decorative grid equally on both sides to keep its initial framing.
+const posters = Array.from(catalogue.children);
+catalogue.prepend(...posters.map((poster) => poster.cloneNode(true)));
+catalogue.append(...posters.map((poster) => poster.cloneNode(true)));
+
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 let pending = false;
 function updateParallax() {
   pending = false;
   const distance = Math.min(Math.max(window.scrollY, 0), hero.offsetHeight);
-  catalogue.style.translate = motion.matches ? "" : `0 ${distance * 0.4}px`;
+  catalogue.style.setProperty("--travel", motion.matches ? "0px" : `${-distance * 1.15}px`);
 }
 function scheduleParallax() {
   if (!pending) {

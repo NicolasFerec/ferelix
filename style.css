@@ -167,7 +167,7 @@ header .link {
   gap: 27px clamp(12px, 1.15vw, 18px);
   transform-origin: 40% center;
   transform: translateY(-50%) perspective(min(75vw, 1350px)) rotateZ(12deg)
-    rotateY(-7deg);
+    rotateY(-7deg) translateY(var(--travel, 0px));
 }
 .catalogue > div:nth-child(5n + 1) {
   filter: blur(0.4px) brightness(0.65);
@@ -646,7 +646,8 @@ pre {
     grid-template-columns: repeat(5, 30vw);
     gap: 14px 10px;
     transform-origin: center;
-    transform: translateY(-50%) perspective(125vw) rotateZ(9deg) rotateY(-5deg);
+    transform: translateY(-50%) perspective(125vw) rotateZ(9deg)
+      rotateY(-5deg) translateY(var(--travel, 0px));
   }
   .catalogue strong,
   .catalogue small {
