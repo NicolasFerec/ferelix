@@ -5,7 +5,6 @@ import hashlib
 import json
 import logging
 import os
-import re
 import threading
 import uuid
 from importlib import import_module
@@ -72,9 +71,7 @@ def windows_status(request: Request) -> WindowsStatus | None:
     request_id = saved.get("request")
     state = Path(os.environ["FERELIX_UPDATE_STATE"])
     result: dict = json.loads(state.read_bytes()) if state.exists() else {}
-    # The scheduled updater may not have replaced a legacy preview result yet.
-    stale = "available" in result and not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", result["available"])
-    if stale or (request_id and request_id != result.get("request")):
+    if request_id and request_id != result.get("request"):
         result = {"status": "checking"}
     return WindowsStatus(version=version, local_access=local(request), **settings.model_dump(), **result)
 

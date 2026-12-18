@@ -84,12 +84,11 @@ def test_windows_amf_requires_working_encoder(monkeypatch):
     assert not builder._should_hardware_decode(amd, options, "h264_amf")
 
 
-@pytest.mark.parametrize("legacy", [{"preview": True}, {"channel": "rolling"}, {"channel": "preview"}])
-def test_legacy_update_settings_preserve_automatic_only(tmp_path, monkeypatch, legacy):
+def test_manual_check_preserves_automatic_and_clears_install_request(tmp_path, monkeypatch):
     monkeypatch.setattr(windows, "data_root", lambda: tmp_path)
     (tmp_path / "config").mkdir()
     config = tmp_path / "config/updates.json"
-    saved = {**legacy, "automatic": False, "request": "old", "install": True}
+    saved = {"automatic": False, "request": "old", "install": True}
     config.write_text(json.dumps(saved))
     settings = windows.WindowsSettings.model_validate(saved)
     assert settings.model_dump() == {"automatic": False}
@@ -97,23 +96,3 @@ def test_legacy_update_settings_preserve_automatic_only(tmp_path, monkeypatch, l
     data = json.loads(config.read_bytes())
     assert data.pop("request") != "old"
     assert data == {"automatic": False, "install": False}
-
-
-@pytest.mark.parametrize("version", ["1.1.0-beta.1", "0.0.0-rolling.51", "1.1.0"])
-def test_cached_update_visibility(tmp_path, monkeypatch, version):
-    state = tmp_path / "status.json"
-    state.write_text(json.dumps({"status": "available", "available": version, "notes": "release", "request": "old"}))
-    (tmp_path / "config").mkdir()
-    (tmp_path / "config/updates.json").write_text('{"automatic":false,"channel":"preview","request":"old"}')
-    env = {
-        "FERELIX_WINDOWS_DATA": str(tmp_path),
-        "FERELIX_UPDATE_STATE": str(state),
-        "FERELIX_WINDOWS_VERSION": "1.0.0",
-    }
-    monkeypatch.setattr(windows, "os", SimpleNamespace(name="nt", environ=env, getenv=env.get))
-    info = windows.windows_status(request())
-    assert info and not info.automatic
-    if version == "1.1.0":
-        assert info.status == "available" and info.available == version
-    else:
-        assert info.status == "checking" and info.available is None and info.notes is None

@@ -71,7 +71,7 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-      - run: dotnet run --project windows/ChannelTests -c Release
+      - run: dotnet run --project windows/UpdateTests -c Release
       - run: dotnet publish windows/Host -c Release -o windows/dist/host
       - if: inputs.version && github.ref == 'refs/heads/main'
         run: ./windows/sign.ps1

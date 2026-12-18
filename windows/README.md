@@ -13,7 +13,7 @@ The database, settings, service logs and caches live under `%ProgramData%\Fereli
 
 ## Updates
 
-Under General settings, administrators can enable automatic installation or check for updates manually. The updater only accepts stable server releases with a Windows manifest and never rolls back the database. Existing installations retain their automatic installation preference.
+Under General settings, administrators can enable automatic installation or check for updates manually. The updater only accepts stable server releases with a Windows manifest and never rolls back the database.
 
 The privileged task checks for instructions every minute. Scheduled release checks are spaced 12 hours apart. Installing automatically is on by default and waits for idle playback. The service blocks new playback during handover. It verifies the manifest against the embedded RSA public key, then checks the exact file name, version, byte count, SHA-256 and, when required, Authenticode trust before starting the installer.
 

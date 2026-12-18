@@ -34,7 +34,7 @@ try {
     Invoke-RestMethod "$api/dashboard/windows" -Headers $auth -Method Put -ContentType application/json -Body '{"automatic":false}'
     $exe = (Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active
     $installed = Split-Path (Split-Path $exe)
-    dotnet run --project "$PSScriptRoot\ChannelTests" -c Release -- "$installed" "$PSScriptRoot\output"
+    dotnet run --project "$PSScriptRoot\UpdateTests" -c Release -- "$installed" "$PSScriptRoot\output"
     if ($LASTEXITCODE) { throw 'Installed update key rejected release manifest' }
     $movies = "$env:ProgramData\Ferelix\Films test"
     New-Item -ItemType Directory $movies | Out-Null
@@ -68,13 +68,13 @@ try {
     uv run --no-project --python 3.15.3 "$PSScriptRoot\parts.py" $upgrade | Set-Content $recipe -Encoding utf8NoBOM
     if ($LASTEXITCODE) { throw 'Upgrade split failed' }
     $reconstructed = "$env:RUNNER_TEMP\reconstructed.exe"
-    dotnet run --project "$PSScriptRoot\ChannelTests" -c Release -- "$root\updates\base.bin" $upgrade $recipe $reconstructed
+    dotnet run --project "$PSScriptRoot\UpdateTests" -c Release -- "$root\updates\base.bin" $upgrade $recipe $reconstructed
     if ($LASTEXITCODE) { throw 'Incremental update failed' }
     $result = Start-Process $reconstructed -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOMATIC /LOG=`"$env:TEMP\upgrade.log`""
     if ($result.ExitCode) { throw "Upgrade failed: $($result.ExitCode)" }
     if ((Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active -ne $candidate) { throw 'Wrong version' }
     $preferences = Invoke-RestMethod "$api/dashboard/windows" -Headers $auth
-    if ($null -ne $preferences.channel -or $preferences.automatic -ne $false) { throw 'Preference lost' }
+    if ($preferences.automatic -ne $false) { throw 'Preference lost' }
     if (!(Test-Path "$env:ProgramData\Ferelix\backups\pre-update.db")) { throw 'Missing backup' }
     # Force startup failure after a real schema backup.
     $launcher = Join-Path (Split-Path (Split-Path $exe)) 'server\launch.py'

@@ -39,11 +39,9 @@ internal static class Updates
         using var previous = JsonDocument.Parse(Read(State, "{}"));
         var last = previous.RootElement;
         bool manual = !string.IsNullOrEmpty(request) && (!last.TryGetProperty("request", out var prior) || prior.GetString() != request);
-        // Keep the request ID to avoid replaying an old install against a different release.
-        bool reusable = ServerRelease.CanReuseStatus(last);
-        bool waiting = reusable && last.TryGetProperty("status", out var status) && status.GetString() == "waiting";
+        bool waiting = last.TryGetProperty("status", out var status) && status.GetString() == "waiting";
         bool install = (manual || waiting) && opts.TryGetProperty("install", out var flag) && flag.GetBoolean();
-        if (reusable && !manual && !waiting && File.GetLastWriteTimeUtc(State) > DateTime.UtcNow.AddHours(-12)) return 0;
+        if (!manual && !waiting && File.GetLastWriteTimeUtc(State) > DateTime.UtcNow.AddHours(-12)) return 0;
         var now = DateTime.UtcNow;
         try {
             Http.DefaultRequestHeaders.UserAgent.ParseAdd("Ferelix-Updater/1");
