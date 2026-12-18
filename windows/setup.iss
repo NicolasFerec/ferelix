@@ -128,7 +128,7 @@ begin
       if Code = 2 then Failure := 2;
       RaiseException(CustomMessage('Error'));
     end;
-    ; A missing cache only costs a full download on the next upgrade.
+    // A missing cache only costs a full download on the next upgrade.
     if ForceDirectories(ExpandConstant('{app}\updates')) then
       FileCopy(ExpandConstant('{srcexe}'), ExpandConstant('{app}\updates\base.bin'), False);
     Failure := 0;
