@@ -263,13 +263,6 @@ p {
   gap: 14px;
   margin-top: 34px;
 }
-.apk small {
-  font-size: 11px;
-  color: #c5d9ff;
-  padding: 2px 6px;
-  background: #ffffff16;
-  border-radius: 4px;
-}
 [hidden] {
   display: none !important;
 }

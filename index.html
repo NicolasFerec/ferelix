@@ -9,7 +9,7 @@
     />
     <title>Ferelix · Votre cinéma, chez vous</title>
     <link rel="icon" href="assets/ferelix-icon.svg" />
-    <link rel="stylesheet" href="style.css?v=5" />
+    <link rel="stylesheet" href="style.css?v=6" />
   </head>
   <body id="top">
     <div class="hero">
@@ -48,7 +48,7 @@
               <path d="M9 18c-4.51 2-5-2-7-2" />
             </svg>
             GitHub</a
-          ><a class="btn primary" href="#downloads"
+          ><a class="btn primary" href="#downloads" hidden
             >Téléchargement
             <svg
               aria-hidden="true"
@@ -175,7 +175,7 @@
           sur le web et sur Android TV, sans abonnement.
         </p>
         <div class="row actions">
-          <a class="btn primary" href="#downloads"
+          <a class="btn primary" href="#downloads" hidden
             ><svg
               aria-hidden="true"
               class="lucide lucide-download"
@@ -381,10 +381,10 @@
           </button>
         </section>
       </div>
-      <section class="wrap" id="downloads">
+      <section class="wrap" id="downloads" hidden>
         <h2>Téléchargements</h2>
         <div class="products">
-          <article>
+          <article id="server-downloads" hidden>
             <svg
               aria-hidden="true"
               class="lucide lucide-server"
@@ -468,12 +468,9 @@
               <rect x="2" y="3" width="20" height="14" rx="2" />
             </svg>
             <h3>Clients</h3>
-            <p>
-              Accédez à votre bibliothèque dans un navigateur. Le client web est
-              inclus avec le serveur.
-            </p>
+            <p id="client-description">Retrouvez votre bibliothèque sur Android TV.</p>
             <div class="choices">
-              <button class="btn" data-dialog="browser">
+              <button class="btn" data-dialog="browser" hidden>
                 <svg aria-hidden="true"
                   class="lucide lucide-globe"
                   xmlns="http://www.w3.org/2000/svg"
@@ -623,7 +620,8 @@ docker run -d --name ferelix \
           avec cette commande.
           <pre id="template">
 dir=/boot/config/plugins/dockerMan/templates-user
-mkdir -p "$dir" &amp;&amp; test ! -e "$dir/my-Ferelix.xml" &amp;&amp; curl -fL "https://raw.githubusercontent.com/NicolasFerec/ferelix-server/main/docker/unraid-template.xml" -o "$dir/my-Ferelix.xml"</pre
+mkdir -p "$dir" &amp;&amp; test ! -e "$dir/my-Ferelix.xml" &amp;&amp; curl -fL "https://raw.githubusercontent.com/NicolasFerec/ferelix-server/main/docker/unraid-template.xml" -o "$dir/my-Ferelix.xml" &amp;&amp;
+sed -i 's|ferelix-server:[a-z]*&lt;|ferelix-server:latest&lt;|' "$dir/my-Ferelix.xml"</pre
           >
           <button class="link" data-copy="template">
             <svg
@@ -654,8 +652,9 @@ mkdir -p "$dir" &amp;&amp; test ! -e "$dir/my-Ferelix.xml" &amp;&amp; curl -fL "
         </li>
         <li>
           Dans <strong>Media Directory</strong>, indiquez le dossier de vos
-          vidéos. Gardez <code>/config</code> sur un stockage persistant. Le
-          modèle utilise l’image <code>rolling</code>.
+          vidéos. Gardez <code>/config</code> sur un stockage persistant.
+          Vérifiez que le champ <strong>Repository</strong> contient
+          <code>ghcr.io/nicolasferec/ferelix-server:latest</code>.
         </li>
         <li>
           Cliquez sur <strong>Apply</strong>, puis sur l’icône Ferelix et
@@ -698,6 +697,6 @@ mkdir -p "$dir" &amp;&amp; test ! -e "$dir/my-Ferelix.xml" &amp;&amp; curl -fL "
         <strong>WebUI</strong>.
       </p>
     </dialog>
-    <script src="site.js?v=4"></script>
+    <script src="site.js?v=5"></script>
   </body>
 </html>
