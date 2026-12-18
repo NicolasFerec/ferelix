@@ -18,6 +18,16 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n com.ferelix.tv/.MainActivity
 ```
 
+For performance measurements, use the non-debuggable, R8-optimized test APK.
+It shares the app ID and test signing configuration with debug. Keep the same
+debug key when switching between these variants to preserve local data.
+Use this build on test devices only.
+
+```sh
+./gradlew :app:assembleOptimized
+adb install -r app/build/outputs/apk/optimized/app-optimized.apk
+```
+
 For instrumentation use a disposable TV emulator. Gradle installs and removes
 the app during the test, which can remove its saved login.
 
@@ -29,8 +39,9 @@ emulator @Ferelix_Android_TV_API_36 -no-snapshot -read-only
 
 The Android TV workflow runs unit tests and lint on pull requests that change
 `clients/android-tv/**`, excluding Markdown files. Only pushes to `main`
-matching the same paths also build and upload the debug APK after checks pass.
-Download and unzip the artifact within 14 days.
+matching the same paths also build and upload both APKs after checks pass.
+Use `ferelix-android-tv-optimized-…` for normal TV testing and
+`ferelix-android-tv-debug-…` for debugging. Both artifacts expire after 14 days.
 For repeatable main builds, set the repository secret
 `ANDROID_TV_DEBUG_KEYSTORE_BASE64` to a base64-encoded dedicated standard Android
 debug keystore (alias androiddebugkey, both passwords android). Never use a

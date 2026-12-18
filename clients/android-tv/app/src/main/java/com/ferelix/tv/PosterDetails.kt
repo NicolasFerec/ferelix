@@ -3,7 +3,7 @@ package com.ferelix.tv
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -37,8 +37,9 @@ internal fun runtimeLabel(seconds: Double): String {
 }
 
 internal fun remainingMinutes(item: Obj): Int {
-    val seconds = item.str("remaining_seconds").toDoubleOrNull()
-        ?: (item.num("duration_seconds") - item.num("position_seconds"))
+    val seconds =
+        item.str("remaining_seconds").toDoubleOrNull()
+            ?: (item.num("duration_seconds") - item.num("position_seconds"))
     return kotlin.math.ceil(seconds / 60).toInt().coerceAtLeast(0)
 }
 
@@ -47,6 +48,26 @@ enum class PosterContext {
     Resume,
     Season,
     Collection,
+}
+
+private class PosterResources(
+    val logo: androidx.compose.ui.graphics.painter.Painter,
+    locale: Locale,
+) {
+    val percent =
+        NumberFormat.getPercentInstance(locale).apply {
+            roundingMode = java.math.RoundingMode.HALF_UP
+        }
+}
+
+private val LocalPosterResources = staticCompositionLocalOf<PosterResources?> { null }
+
+@Composable
+internal fun SharedPosterResources(content: @Composable () -> Unit) {
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val logo = painterResource(R.drawable.tmdb_compact)
+    val resources = remember(logo, locale) { PosterResources(logo, locale) }
+    CompositionLocalProvider(LocalPosterResources provides resources, content = content)
 }
 
 // Match ItemCard.vue and CardDetails.vue, including wrapped metadata on narrow cards.
@@ -62,11 +83,18 @@ internal fun PosterDetails(item: Obj, context: PosterContext) {
     val runtime =
         if (resume) {
             val minutes = remainingMinutes(item)
-            if (minutes > 0) androidx.compose.ui.res.pluralStringResource(R.plurals.minutes_left, minutes, minutes)
+            if (minutes > 0)
+                androidx.compose.ui.res.pluralStringResource(
+                    R.plurals.minutes_left,
+                    minutes,
+                    minutes,
+                )
             else ""
-        } else runtimeLabel(
-            if ("duration_seconds" in item) item.num("duration_seconds") else item.num("duration")
-        )
+        } else
+            runtimeLabel(
+                if ("duration_seconds" in item) item.num("duration_seconds")
+                else item.num("duration")
+            )
     val label =
         if (episode) {
             val number = item.int("episode_number")?.toString() ?: "?"
@@ -107,13 +135,12 @@ internal fun PosterDetails(item: Obj, context: PosterContext) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Image(painterResource(R.drawable.tmdb_compact), "TMDB", Modifier.size(22.dp, 10.dp))
+                val resources =
+                    LocalPosterResources.current
+                        ?: PosterResources(painterResource(R.drawable.tmdb_compact), locale)
+                Image(resources.logo, "TMDB", Modifier.size(22.dp, 10.dp))
                 Text(
-                    NumberFormat.getPercentInstance(locale)
-                        .apply {
-                            roundingMode = java.math.RoundingMode.HALF_UP
-                        }
-                        .format(score / 10),
+                    resources.percent.format(score / 10),
                     color = Muted,
                     fontSize = 12.sp,
                     lineHeight = 16.sp,

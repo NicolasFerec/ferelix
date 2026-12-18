@@ -30,9 +30,18 @@ internal fun ReaderProfile(api: Api, username: String, open: (Obj) -> Unit, edit
     LaunchedEffect(page, retry, api.catalogueRevision) {
         failed = false
         try {
-            if (page == 0)
-                favorites = api.get("profile/tastes").list("titles").mapNotNull { it.workCard() }
-            val rows = api.rows("profile/activity?limit=31&offset=${page*30}")
+            val offset = page * 30
+            val rows = coroutineScope {
+                val history = async { api.rows("profile/activity?limit=31&offset=$offset") }
+                if (offset == 0) {
+                    val tastes = api.get("profile/tastes")
+                    favorites =
+                        withContext(Dispatchers.Default) {
+                            tastes.list("titles").mapNotNull { it.workCard() }
+                        }
+                }
+                history.await()
+            }
             entries =
                 (if (page == 0) rows.take(30) else entries + rows.take(30)).distinctBy {
                     it.str("kind") + it.obj("item")?.str("id")
@@ -112,8 +121,10 @@ internal fun ReaderProfile(api: Api, username: String, open: (Obj) -> Unit, edit
             },
         )
     }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyColumn(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().revealTopOnFocus(list),
+        state = list,
         contentPadding = PaddingValues(vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

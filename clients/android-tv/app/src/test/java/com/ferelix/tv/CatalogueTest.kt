@@ -254,4 +254,36 @@ class CatalogueTest {
             )
         }
     }
+
+    @Test
+    fun filmographyPreservesGroupRolesAndLocalDestinations() {
+        val work =
+            json(
+                "key" to "tmdb:movie:100",
+                "item_id" to 42,
+                "credits" to
+                    json(
+                        "cast" to
+                            JsonArray(
+                                listOf(kotlinx.serialization.json.JsonPrimitive("Character"))
+                            ),
+                        "crew" to
+                            JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("Director"))),
+                    ),
+            )
+        val local = json("id" to 42, "title" to "Film", "kind" to "movie")
+        val filmography =
+            Filmography(
+                json(
+                    "works" to JsonArray(listOf(work, work)),
+                    "available" to JsonArray(listOf(local)),
+                )
+            )
+        assertEquals(42, filmography.available.single().int("id"))
+        assertEquals(
+            listOf("Character", "Director"),
+            filmography.groups.map { it.single().str("role_label") },
+        )
+        assertTrue(filmography.groups.all { it.single().destination() == "item/42" })
+    }
 }

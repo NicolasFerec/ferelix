@@ -4,10 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
 data class ShelfData(
     val key: String,
@@ -59,10 +61,7 @@ class HomeModel : ViewModel() {
             headerLoad?.takeIf { it.isActive }
                 ?: viewModelScope
                     .async {
-                        if (!current.value.loaded) {
-                            api.ensureAccess()
-                            api.homeCache.read()?.let { current.value = it }
-                        }
+                        if (!current.value.loaded) api.homeCache.read()?.let { current.value = it }
                         val libraries = api.rows("libraries")
                         current.value = current.value.copy(libraries = libraries)
                     }
@@ -73,25 +72,35 @@ class HomeModel : ViewModel() {
     suspend fun refresh(api: Api) {
         current.value = current.value.copy(error = false)
         try {
-            refreshHeader(api)
+            api.ensureAccess()
             val shelves = coroutineScope {
+                val header = async { refreshHeader(api) }
                 val resume = async { api.rows("items/resume") }
                 val next = async { api.rows("items/next-up") }
                 val rows = api.rows("homepage/rows?seed=$seed")
-                buildList {
-                    add(ShelfData("resume", api.context.getString(R.string.resume), resume.await()))
-                    add(ShelfData("next", api.context.getString(R.string.next), next.await()))
-                    for (row in rows) add(row.shelf(api))
-                }
-                    .map { row ->
-                        row.copy(
-                            cards =
-                                row.cards
-                                    .filter { it.str("remote") != "true" }
-                                    .distinctBy { it.str("kind") + it.str("id") }
+                header.await()
+                withContext(Dispatchers.Default) {
+                    buildList {
+                        add(
+                            ShelfData(
+                                "resume",
+                                api.context.getString(R.string.resume),
+                                resume.await(),
+                            )
                         )
+                        add(ShelfData("next", api.context.getString(R.string.next), next.await()))
+                        for (row in rows) add(row.shelf(api))
                     }
-                    .filter { it.cards.isNotEmpty() }
+                        .map { row ->
+                            row.copy(
+                                cards =
+                                    row.cards
+                                        .filter { it.str("remote") != "true" }
+                                        .distinctBy { it.str("kind") + it.str("id") }
+                            )
+                        }
+                        .filter { it.cards.isNotEmpty() }
+                }
             }
                 .ifEmpty {
                     val recent = api.rows("items?available_titles=true&sort=added&limit=18")

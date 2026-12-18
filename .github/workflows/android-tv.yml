@@ -54,7 +54,7 @@ jobs:
         run: |
           build=(./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug)
           if [[ "$BUILD_APK" == "true" ]]; then
-            build+=(:app:assembleDebug)
+            build+=(:app:assembleDebug :app:assembleOptimized)
           fi
           log="$RUNNER_TEMP/gradle-build.log"
           if ! "${build[@]}" 2>&1 | tee "$log"; then
@@ -64,7 +64,16 @@ jobs:
             "${build[@]}"
           fi
 
-      - name: Upload installable APK
+      - name: Upload optimized TV test APK
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ferelix-android-tv-optimized-${{ github.sha }}
+          path: clients/android-tv/app/build/outputs/apk/optimized/app-optimized.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload debug APK
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7
         with:

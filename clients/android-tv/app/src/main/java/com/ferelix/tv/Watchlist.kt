@@ -79,8 +79,10 @@ fun Watchlist(api: Api, open: (Obj) -> Unit) {
         result.list("available").mapNotNull { it.obj("card") }.map { it.obj("item") ?: it }
     val unavailable = result.list("unavailable").mapNotNull { it.obj("card") }
     key(page) {
+        val list = rememberLazyListState()
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().revealTopOnFocus(list, firstControl = 1),
+            state = list,
             contentPadding = PaddingValues(vertical = 22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

@@ -97,36 +97,22 @@ internal fun LazyGridScope.section(label: String, cards: List<Obj>, api: Api, op
     }
 }
 
-@Composable
-internal fun PersonPage(api: Api, id: Int, open: (Obj) -> Unit) {
-    var retry by remember { mutableIntStateOf(0) }
-    var failed by remember { mutableStateOf(false) }
-    var person by remember { mutableStateOf<Obj?>(null) }
-    LaunchedEffect(id, retry, api.catalogueRevision) {
-        failed = false
-        try {
-            person = api.get("people/$id?language=${api.language}")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            failed = true
-        }
-    }
-    if (failed) return Failure { retry++ }
-    val p = person ?: return DetailSkeleton()
-    val works = remember(p) { p.list("works") }
-    val available =
-        remember(p) {
+internal class Filmography(val person: Obj) {
+    val available: List<Obj>
+    val groups: List<List<Obj>>
+
+    init {
+        val works = person.list("works")
+        available = run {
             val byId = works.associateBy { it.int("item_id") }
-            p.list("available").map { card ->
+            person.list("available").map { card ->
                 val w = byId[card.int("id")]
                 val roles =
                     (w?.get("roles") as? JsonArray)?.joinToString(", ") { it.jsonPrimitive.content }
                 Obj(card + json("role_label" to roles))
             }
         }
-    val groups =
-        remember(p) {
+        groups = run {
             val cards = available.associateBy { it.int("id") }
             listOf("cast", "crew").map { group ->
                 works
@@ -143,6 +129,28 @@ internal fun PersonPage(api: Api, id: Int, open: (Obj) -> Unit) {
                     .distinctBy { it.destination() }
             }
         }
+    }
+}
+
+@Composable
+internal fun PersonPage(api: Api, id: Int, open: (Obj) -> Unit) {
+    var retry by remember { mutableIntStateOf(0) }
+    var failed by remember { mutableStateOf(false) }
+    var filmography by remember { mutableStateOf<Filmography?>(null) }
+    LaunchedEffect(id, retry, api.catalogueRevision) {
+        failed = false
+        try {
+            val response = api.get("people/$id?language=${api.language}")
+            filmography = withContext(Dispatchers.Default) { Filmography(response) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+    if (failed) return Failure { retry++ }
+    val data = filmography ?: return DetailSkeleton()
+    val p = data.person
     var expanded by rememberSaveable { mutableStateOf(false) }
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val bio = p.str("biography")
@@ -170,9 +178,25 @@ internal fun PersonPage(api: Api, id: Int, open: (Obj) -> Unit) {
             listOf(lifespan, p.str("birthplace")).filter { it.isNotBlank() }.joinToString(" · ")
         }
     val labels = listOf(tr(R.string.available), tr(R.string.appearances), tr(R.string.crew))
+    val expandable = bio.length > 200 || bio.count { it == '\n' } >= 5
+    val grid = rememberLazyGridState()
+    val moreFocus = remember { FocusRequester() }
+    // Returning the header to composition while scrolling must not steal focus from the posters.
+    LaunchedEffect(grid) {
+        if (expandable && !grid.canScrollBackward) {
+            withFrameNanos {}
+            if (
+                !grid.canScrollBackward &&
+                    grid.layoutInfo.visibleItemsInfo.firstOrNull()?.index == 0
+            )
+                moreFocus.requestFocus()
+        }
+    }
+    // Without a biography action, the first poster follows the intro and section heading.
     LazyVerticalGrid(
         GridCells.Fixed(6),
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().revealTopOnFocus(grid, firstControl = if (expandable) 0 else 2),
+        state = grid,
         contentPadding = PaddingValues(32.dp, 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -211,10 +235,10 @@ internal fun PersonPage(api: Api, id: Int, open: (Obj) -> Unit) {
                             fontSize = 14.sp,
                             lineHeight = 20.sp,
                         )
-                    if (bio.length > 200 || bio.count { it == '\n' } >= 5)
+                    if (expandable)
                         CatalogueButton(
                             tr(if (expanded) R.string.less_text else R.string.more_text),
-                            Modifier.initialFocus(),
+                            Modifier.focusRequester(moreFocus),
                             tab = true,
                         ) {
                             expanded = !expanded
@@ -222,8 +246,8 @@ internal fun PersonPage(api: Api, id: Int, open: (Obj) -> Unit) {
                 }
             }
         }
-        section(labels[0], available, api, open)
-        groups.forEachIndexed { index, cards -> section(labels[index + 1], cards, api, open) }
+        section(labels[0], data.available, api, open)
+        data.groups.forEachIndexed { index, cards -> section(labels[index + 1], cards, api, open) }
     }
 }
 
@@ -312,9 +336,14 @@ fun SearchGrid(api: Api, open: (Obj) -> Unit) {
         )
             return@Column CatalogueSkeleton(grid = true)
         key(term) {
+            val grid = rememberLazyGridState()
+            val headingFirst =
+                local.isNotEmpty() || (!localError && people.isEmpty() && titles.isNotEmpty())
             LazyVerticalGrid(
                 GridCells.Fixed(6),
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxSize()
+                    .revealTopOnFocus(grid, firstControl = if (headingFirst) 1 else 0),
+                state = grid,
                 contentPadding = PaddingValues(32.dp, 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),

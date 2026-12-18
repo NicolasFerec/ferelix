@@ -3,6 +3,7 @@ package com.ferelix.tv
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import coil3.imageLoader
 import coil3.request.ImageRequest
@@ -14,7 +15,21 @@ internal val PosterInfo.cardWidth
 internal val PosterInfo.aspect
     get() = if (landscape) 16f / 9 else 2f / 3
 
-internal fun Obj.posterUrl(api: Api, info: PosterInfo) = api.art(info.url.ifBlank { str("poster") })
+internal fun Density.posterWidth(info: PosterInfo) =
+    info.cardWidth.roundToPx() - 2 * 3.dp.roundToPx()
+
+// Keep the revision in the URL and the cache key. Older servers ignore the optional parameter.
+internal fun Obj.cardPath(info: PosterInfo, width: Int): String {
+    val path = info.url.ifBlank { str("poster") }
+    if (
+        width !in 1..300 ||
+            info.landscape ||
+            !path.startsWith("/api/v1/items/") ||
+            !path.substringBefore('?').endsWith("/images/poster")
+    )
+        return path
+    return path + if ('?' in path) "&card=true" else "?card=true"
+}
 
 internal fun ahead(first: Int, last: Int, count: Int, backwards: Boolean): IntProgression =
     if (backwards) first - 1 downTo maxOf(0, first - 4) else last + 1 until minOf(count, last + 5)
@@ -53,9 +68,8 @@ internal fun ShelfPrefetch(
                     pending[index] =
                         launch(Dispatchers.IO) {
                             val info = card.posterInfo()
-                            val url = card.posterUrl(api, info) ?: return@launch
-                            val width =
-                                with(density) { info.cardWidth.roundToPx() - 2 * 3.dp.roundToPx() }
+                            val width = density.posterWidth(info)
+                            val url = api.art(card.cardPath(info, width)) ?: return@launch
                             val request =
                                 ImageRequest.Builder(api.context)
                                     .data(url)

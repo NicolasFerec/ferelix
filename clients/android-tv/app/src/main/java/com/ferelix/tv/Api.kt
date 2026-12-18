@@ -97,6 +97,22 @@ internal fun OkHttpClient.forPlayback(): OkHttpClient =
 internal fun OkHttpClient.forStreamStartup(): OkHttpClient =
     newBuilder().readTimeout(40, java.util.concurrent.TimeUnit.SECONDS).build()
 
+// Called on Dispatchers.IO. Cancellation of a composition (new search, new
+// filter, navigation) must also stop the underlying blocking GET. Never cancel
+// token rotations, playback starts or writes after they have been sent.
+internal suspend fun Call.readJson(): JsonElement {
+    fun read() =
+        execute().use {
+            if (!it.isSuccessful) throw HttpFailure(it.code)
+            Json.parseToJsonElement(it.body?.string().orEmpty().ifBlank { "null" })
+        }
+    if (request().method != "GET") return read()
+    return suspendCancellableCoroutine { result ->
+        result.invokeOnCancellation { cancel() }
+        result.resumeWith(runCatching { read() })
+    }
+}
+
 class Api(
     val context: Context,
     val server: String,
@@ -196,7 +212,12 @@ class Api(
         true
     }
 
-    private fun request(path: String, method: String, body: Obj?, token: String): JsonElement {
+    private suspend fun request(
+        path: String,
+        method: String,
+        body: Obj?,
+        token: String,
+    ): JsonElement {
         val req =
             Request.Builder()
                 .url("$server/api/v1/$path")
@@ -205,10 +226,7 @@ class Api(
         val client =
             if (path.startsWith("start-stream/") || path.startsWith("playback-info/")) startup
             else http
-        client.newCall(req.build()).execute().use {
-            if (!it.isSuccessful) throw HttpFailure(it.code)
-            return Json.parseToJsonElement(it.body?.string().orEmpty().ifBlank { "null" })
-        }
+        return client.newCall(req.build()).readJson()
     }
 
     suspend fun publicPost(path: String, body: Obj) =

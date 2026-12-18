@@ -177,6 +177,7 @@ private fun Recommendations(api: Api, id: String, open: (Obj) -> Unit) {
             error = true
         }
     }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
     val shelves = rows
     when {
         error -> Failure { retry++ }
@@ -184,7 +185,8 @@ private fun Recommendations(api: Api, id: String, open: (Obj) -> Unit) {
         shelves.isEmpty() -> Text(tr(R.string.empty), Modifier.padding(32.dp), color = Muted)
         else ->
             LazyColumn(
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxSize().revealTopOnFocus(list),
+                state = list,
                 contentPadding = PaddingValues(vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -367,11 +369,14 @@ private fun LibraryGrid(
                 it == sort &&
                     !reverse &&
                     sorts[it].first !in listOf("title", "title_desc", "random")
-            sort = when {
-                it == sort && order == "title" -> sorts.indexOfFirst { it.first == "title_desc" }
-                it == sort && order == "title_desc" -> sorts.indexOfFirst { it.first == "title" }
-                else -> it
-            }
+            sort =
+                when {
+                    it == sort && order == "title" ->
+                        sorts.indexOfFirst { it.first == "title_desc" }
+                    it == sort && order == "title_desc" ->
+                        sorts.indexOfFirst { it.first == "title" }
+                    else -> it
+                }
             if (sorts[it].first == "random") seed = Random.nextLong(4294967296L)
             if (row == null)
                 prefs
@@ -402,6 +407,7 @@ private fun LibraryGrid(
 
 private const val PAGE = 48
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PagedLibrary(
     api: Api,
@@ -411,8 +417,15 @@ private fun PagedLibrary(
     indexedTotal: Int?,
     open: (Obj) -> Unit,
 ) {
-    val state = rememberLazyGridState()
-    val pages = remember(api.catalogueRevision) { mutableStateMapOf<Int, List<Obj>>() }
+    val cache = remember {
+        androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(
+            ahead = 320.dp,
+            behind = 240.dp,
+        )
+    }
+    val state = rememberLazyGridState(cacheWindow = cache)
+    val pages = remember(api.catalogueRevision) { mutableStateMapOf<Int, List<GridEntry>>() }
+    GridArtwork(api, state, pages, PAGE)
     var end by remember(api.catalogueRevision) { mutableStateOf<Int?>(null) }
     var selected by rememberSaveable { mutableIntStateOf(-1) }
     var jump by remember { mutableIntStateOf(-1) }
@@ -443,8 +456,14 @@ private fun PagedLibrary(
         }
     }
     val alphabetical = sort == "title" || sort == "title_desc"
-    val first by remember { derivedStateOf { state.firstVisibleItemIndex } }
-    val page = first / PAGE
+    val page by remember(state) { derivedStateOf { state.firstVisibleItemIndex / PAGE } }
+    val currentLetter by
+        remember(state, letters) {
+            derivedStateOf {
+                val index = if (focusedIndex >= 0) focusedIndex else state.firstVisibleItemIndex
+                letters.indexOfFirst { index in it.offset until it.offset + it.count }
+            }
+        }
     val total = end ?: indexedTotal
     // Load only the viewport and its neighbours, including after a jump to a distant letter.
     LaunchedEffect(page, retry, api.catalogueRevision) {
@@ -454,7 +473,7 @@ private fun PagedLibrary(
                 if (p < 0 || p in pages || p * PAGE >= (end ?: indexedTotal ?: Int.MAX_VALUE))
                     continue
                 val result = api.rows("items?$params&sort=$sort&skip=${p*PAGE}&limit=$PAGE")
-                pages[p] = result
+                pages[p] = withContext(Dispatchers.Default) { result.map(::GridEntry) }
                 if (result.size < PAGE) end = p * PAGE + result.size
             }
             pages.keys
@@ -473,8 +492,8 @@ private fun PagedLibrary(
         else ->
             Row(Modifier.fillMaxSize().padding(start = 32.dp, end = 12.dp, bottom = 12.dp)) {
                 LazyVerticalGrid(
-                    GridCells.Fixed(6),
-                    Modifier.weight(1f).fillMaxHeight().graphicsLayer {
+                    GridCells.Fixed(GRID_COLUMNS),
+                    Modifier.weight(1f).fillMaxHeight().revealTopOnFocus(state).graphicsLayer {
                         translationY = size.height * .09f * transition.value
                         alpha = 1f - kotlin.math.abs(transition.value)
                     },
@@ -484,7 +503,8 @@ private fun PagedLibrary(
                     contentPadding = PaddingValues(vertical = 8.dp),
                 ) {
                     items(total ?: ((page + 2) * PAGE)) { index ->
-                        val card = pages[index / PAGE]?.getOrNull(index % PAGE)
+                        val entry = pages[index / PAGE]?.getOrNull(index % PAGE)
+                        val card = entry?.item
                         if (card == null) PosterSkeleton()
                         else
                             key(card.str("id")) {
@@ -503,7 +523,8 @@ private fun PagedLibrary(
                                         .focusProperties {
                                             if (
                                                 alphabetical &&
-                                                    (index % 6 == 5 || index == total?.minus(1))
+                                                    (index % GRID_COLUMNS == GRID_COLUMNS - 1 ||
+                                                        index == total?.minus(1))
                                             ) {
                                                 val pos = letters.indexOfFirst {
                                                     index in it.offset until it.offset + it.count
@@ -511,6 +532,8 @@ private fun PagedLibrary(
                                                 if (pos >= 0) right = rail[pos]
                                             }
                                         },
+                                    info = entry.info,
+                                    gridEntry = entry,
                                 ) {
                                     selected = index
                                     jump = -1
@@ -525,9 +548,7 @@ private fun PagedLibrary(
                     ) {
                         for ((position, letter) in letters.withIndex()) {
                             var focused by remember { mutableStateOf(false) }
-                            val current =
-                                (if (focusedIndex >= 0) focusedIndex else first) in
-                                    letter.offset until letter.offset + letter.count
+                            val current = position == currentLetter
                             Box(
                                 Modifier.weight(1f)
                                     .fillMaxWidth()
