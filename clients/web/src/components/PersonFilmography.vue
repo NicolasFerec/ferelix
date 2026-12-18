@@ -72,7 +72,7 @@ const sections = computed(() => {
     </MediaList>
   </HorizontalRow>
   <section v-for="{ group, cards } in sections" :key="group" :aria-labelledby="'filmography-' + group">
-    <h2 :id="'filmography-' + group" class="mb-4 text-xl font-semibold tracking-tight">{{ $t('reader.creditGroups.' + group) }}</h2>
+    <h2 :id="'filmography-' + group" class="shelf-heading mb-5 flex items-center text-xl font-semibold tracking-tight">{{ $t('reader.creditGroups.' + group) }}</h2>
     <div class="grid poster-grid">
       <RouterLink v-for="{work, to, poster, label} in cards" :key="work.key"
         :to="to"

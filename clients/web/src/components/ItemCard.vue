@@ -34,7 +34,8 @@ const destination = computed(() => {
   if (props.item.remote) return { name: "remote-episode", params: { id: String(props.item.parent_id), number: String(props.item.episode_number) }, query };
   // A collection preview includes the current title. Keep its original back link.
   if (props.returnTo?.split(/[?#]/, 1)[0] === `/items/${props.item.id}`) return props.returnTo;
-  return { name: "item-detail", params: { id: String(props.item.id) }, query: props.returnTo ? { returnTo: props.returnTo } : {} };
+  return { name: "item-detail", params: { id: String(props.item.id) }, query,
+    state: { previewId: props.item.id, previewKind: props.item.kind } };
 });
 
 const container = computed(() => props.item.availability === "available" && isPlaybackContainer(props.item));

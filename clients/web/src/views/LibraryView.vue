@@ -15,7 +15,7 @@ import MediaRow from "@/components/MediaRow.vue";
 import MenuBar from "@/components/MenuBar.vue";
 import VirtualLibraryGrid from "@/components/VirtualLibraryGrid.vue";
 import { useCatalogueRefresh } from "@/composables/useActivity";
-import { collectionSorts, legacyRowSorts, newSeed, rowDestination, sorts, useCatalogueFilters } from "@/composables/useCatalogueFilters";
+import { collectionSorts, hasSortCaption, legacyRowSorts, newSeed, rowDestination, sorts, useCatalogueFilters } from "@/composables/useCatalogueFilters";
 import { useUser } from "@/composables/useUser";
 
 const { t } = useI18n();
@@ -215,7 +215,10 @@ watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCl
     <main id="main-content" class="page-shell">
       <header class="mb-8 grid grid-cols-1 items-baseline gap-y-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-x-5">
         <div class="flex min-w-0 items-center gap-2">
-          <h1 class="truncate text-3xl font-semibold tracking-tight text-white" :title="library?.name">{{ library?.name || $t('library.title') }}</h1>
+          <h1 class="truncate text-3xl font-semibold tracking-tight text-white" :title="library?.name">
+            <span v-if="loading && !library" aria-hidden="true" class="inline-block h-7 w-24 rounded-sm bg-white/10 align-middle motion-safe:animate-pulse" />
+            <span :class="{ 'sr-only': loading && !library }">{{ library?.name || $t('library.title') }}</span>
+          </h1>
           <PosterMenu v-if="library && isAdmin" :key="library.id" inline :label="$t('libraries.actionsLabel')" v-slot="{ dismiss }">
             <button type="button" class="block w-full rounded-sm px-3 py-2.5 text-left text-sm hover:bg-white/5 focus-visible:bg-white/5"
               @click="dismiss(); editing = true">{{ $t('libraries.edit') }}</button>
@@ -234,18 +237,19 @@ watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCl
       </header>
       <LibraryForm v-if="editing && library && isAdmin" :library="library" @close="editing = false" @saved="savedLibrary" />
       <div v-if="activeTab !== 'recommended'" class="mb-5 flex min-h-10 flex-wrap items-center gap-3 text-sm text-muted">
-        <LibraryFilters v-if="!collections && library" :key="library.id" v-model="filters" v-model:advanced="showFilters"
-          :library-id="library.id" :kind="library.library_type === 'movie' ? 'movie' : 'series'" />
+        <LibraryFilters v-if="!collections" :key="libraryId" :inert="!library" v-model="filters" v-model:advanced="showFilters"
+          :library-id="libraryId" :kind="library?.library_type === 'movie' ? 'movie' : 'series'" />
         <div class="inline-flex items-center gap-2">
           <CatalogueSort :options="sortOptions" :model-value="sort" @update:model-value="changeSort" @reshuffle="changeSort('random')" />
           <span v-if="total != null" class="shrink-0 rounded-sm bg-white/10 px-2 py-1 text-xs font-medium tabular-nums text-gray-300" role="status">{{ $t(collections ? 'library.collectionCount' : 'library.titleCount', { count: total }, total) }}</span>
+          <span v-else-if="!error" aria-hidden="true" class="h-6 w-16 shrink-0 rounded-sm bg-white/10 motion-safe:animate-pulse" />
         </div>
         <button v-if="!collections && hasFilters" type="button" class="text-primary-300 hover:text-white" @click="filters = {}">{{ $t('filters.reset') }}</button>
       </div>
       <section v-if="activeTab === 'library' && showFilters && library" class="surface-panel mb-6 space-y-4 p-4">
         <CatalogueFilters :key="library.id" v-model="filters" live :library-id="libraryId" :kind="library.library_type === 'movie' ? 'movie' : 'series'" />
       </section>
-      <LoadingSkeleton v-if="loading" :layout="activeTab === 'recommended' ? 'rows' : 'grid'" />
+      <LoadingSkeleton v-if="loading" :caption="activeTab !== 'recommended' && hasSortCaption(sort)" :layout="activeTab === 'recommended' ? 'rows' : 'grid'" />
       <div v-else-if="error" role="alert" class="empty-state"><p class="mb-5 text-red-200">{{ error }}</p><button type="button" class="button-secondary" @click="revision++">{{ $t('common.retry') }}</button></div>
       <template v-else-if="activeTab === 'recommended'">
         <p v-if="!rows.length" class="empty-state">{{ $t('home.noRows') }}</p>
