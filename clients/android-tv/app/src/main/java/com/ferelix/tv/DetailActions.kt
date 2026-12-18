@@ -58,6 +58,7 @@ fun DetailActions(
     initial: Boolean,
     start: ((Long) -> Unit)?,
     trailer: (Int) -> Unit,
+    menu: Boolean = false,
     refresh: () -> Unit,
 ) {
     val context = api.context
@@ -136,10 +137,7 @@ fun DetailActions(
             },
         )
     }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
-    ) {
+    val actions: @Composable () -> Unit = {
         if (start != null) {
             CatalogueButton(
                 tr(item.playLabel(pos > 0)) +
@@ -154,29 +152,33 @@ fun DetailActions(
                 CatalogueButton(tr(R.string.restart), icon = Glyph.Restart, iconOnly = true) {
                     start(0)
                 }
-        } else if (!item.isContainer) Text(tr(R.string.unavailable), color = Muted)
-        item.obj("trailer")?.let { clip ->
-            CatalogueButton(tr(R.string.trailer), icon = Glyph.Trailer, iconOnly = true) {
-                val file = clip.int("media_file_id")
-                if (file != null) trailer(file)
-                else {
-                    val uri = clip.str("url").toUri()
-                    try {
-                        require(uri.scheme == "https")
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
-                    } catch (e: Exception) {
-                        Toast.makeText(context, R.string.no_trailer_app, Toast.LENGTH_SHORT).show()
+        } else if (!menu && (!item.isContainer || item.str("remote") == "true"))
+            Text(tr(R.string.unavailable), color = Muted)
+        if (!menu)
+            item.obj("trailer")?.let { clip ->
+                CatalogueButton(tr(R.string.trailer), icon = Glyph.Trailer, iconOnly = true) {
+                    val file = clip.int("media_file_id")
+                    if (file != null) trailer(file)
+                    else {
+                        val uri = clip.str("url").toUri()
+                        try {
+                            require(uri.scheme == "https")
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, uri)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (e: Exception) {
+                            Toast.makeText(context, R.string.no_trailer_app, Toast.LENGTH_SHORT)
+                                .show()
+                        }
                     }
                 }
             }
-        }
         item.watchlistPath(isFile)?.let { path ->
             CatalogueButton(
                 tr(if (saved) R.string.remove_title else R.string.save_title),
                 icon = if (saved) Glyph.Minus else Glyph.Plus,
-                iconOnly = true,
+                iconOnly = !menu,
                 active = saved,
             ) {
                 mutate {
@@ -185,10 +187,70 @@ fun DetailActions(
                 }
             }
         }
-        if (!isFile)
-            CatalogueButton(watchLabel, icon = Glyph.Seen, iconOnly = true, active = watched) {
+        if (!isFile && item.str("remote") != "true")
+            CatalogueButton(watchLabel, icon = Glyph.Seen, iconOnly = !menu, active = watched) {
                 mark()
             }
         if (pending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+    }
+
+    if (menu) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
+    else
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            actions()
+        }
+}
+
+@Composable
+internal fun PosterMenu(api: Api, card: Obj, close: () -> Unit, details: () -> Unit) {
+    var item by remember { mutableStateOf<Obj?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    val route = card.destination()
+    LaunchedEffect(route) {
+        try {
+            val parts = route.split("/")
+            item =
+                when (parts.first()) {
+                    "item" -> api.get("items/${parts.last()}")
+                    "file" -> api.get("media/${parts.last()}")
+                    "remote" -> api.remoteTitle(parts[1], parts.last().toInt())
+                    else -> null
+                }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = close) {
+        Column(
+            Modifier.width(330.dp).background(Panel, Corners).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(card.str("title").ifBlank { card.str("file_name") }, fontSize = 19.sp)
+            CatalogueButton(
+                tr(R.string.details),
+                Modifier.initialFocus(),
+                Glyph.Info,
+                onClick = details,
+            )
+            val selection = LocalSelection.current
+            if (selection != null && route.startsWith("item/"))
+                CatalogueButton(tr(R.string.select_titles), icon = Glyph.Check) {
+                    selection.toggle(route.substringAfter('/').toInt())
+                    close()
+                }
+            if (failed) Text(tr(R.string.error), color = Muted)
+            else if (item == null && !route.startsWith("episode/")) LinearProgressIndicator()
+            item?.let { d ->
+                DetailActions(api, d, route.startsWith("file/"), 0L, false, null, {}, menu = true) {
+                    api.catalogueRevision++
+                    close()
+                }
+            }
+        }
     }
 }

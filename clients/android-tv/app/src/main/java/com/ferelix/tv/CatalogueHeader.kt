@@ -1,5 +1,7 @@
 package com.ferelix.tv
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
@@ -38,7 +40,7 @@ fun CatalogueButton(
     val hot = focused || hovered
     val color =
         when {
-            primary -> if (hot) Color(0xff267bff) else Blue
+            primary -> Blue
             hot -> Color.White.copy(.16f)
             tab -> Color.White.copy(if (active) .085f else 0f)
             else -> Panel
@@ -56,56 +58,52 @@ fun CatalogueButton(
             active -> Highlight.copy(.5f)
             else -> Color.White.copy(.13f)
         }
-    Box(modifier) {
-        Row(
-            Modifier.height(if (tab) 35.dp else 39.dp)
-                .clip(Corners)
-                .background(color)
-                .border(if (focused) 2.dp else 1.dp, border, Corners)
-                .semantics {
-                    if (iconOnly) contentDescription = label
-                    if (tab) selected = active
-                }
-                .clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                    role = if (tab) Role.Tab else Role.Button,
-                    onClick = onClick,
-                )
-                .padding(horizontal = if (iconOnly) 10.dp else if (primary) 17.dp else 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-        ) {
-            if (icon != null) Symbol(icon, tint, 19.dp)
-            if (!iconOnly)
-                Text(
-                    label,
-                    color = tint,
-                    fontSize = 14.sp,
-                    fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+    Row(
+        modifier
+            .height(if (tab) 35.dp else 39.dp)
+            .clip(Corners)
+            .background(color)
+            .border(if (focused) 2.dp else 1.dp, border, Corners)
+            .semantics {
+                if (iconOnly) contentDescription = label
+                if (tab) selected = active
+            }
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = if (tab) Role.Tab else Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = if (iconOnly) 10.dp else if (primary) 17.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) Symbol(icon, tint, 19.dp)
+        @Composable
+        fun Label() {
+            Text(
+                label,
+                modifier = if (icon != null) Modifier.padding(start = 7.dp) else Modifier,
+                color = tint,
+                fontSize = 14.sp,
+                fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        if (hot && iconOnly && !tab)
-            androidx.compose.ui.window.Popup(
-                alignment = Alignment.BottomCenter,
-                offset =
-                    androidx.compose.ui.unit.IntOffset(
-                        0,
-                        with(androidx.compose.ui.platform.LocalDensity.current) {
-                            32.dp.roundToPx()
-                        },
-                    ),
+        if (!iconOnly) Label()
+        else if (!tab)
+            AnimatedVisibility(
+                visible = focused,
+                modifier = Modifier.clearAndSetSemantics {},
+                enter =
+                    expandHorizontally(tween(150), expandFrom = Alignment.Start) +
+                        fadeIn(tween(100)),
+                exit =
+                    shrinkHorizontally(tween(150), shrinkTowards = Alignment.Start) +
+                        fadeOut(tween(90)),
             ) {
-                Text(
-                    label,
-                    Modifier.background(Night, Corners)
-                        .border(1.dp, Muted.copy(.35f), Corners)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    fontSize = 13.sp,
-                    color = Color.White,
-                )
+                Label()
             }
     }
 }
@@ -171,6 +169,7 @@ data class AccountMenu(
     val avatar: String?,
     val settings: () -> Unit,
     val logout: () -> Unit,
+    val profile: (() -> Unit)? = null,
 )
 
 @Composable
@@ -234,14 +233,21 @@ fun AccountButton(account: AccountMenu) {
                         Spacer(Modifier.height(4.dp))
                     }
                     for ((id, action) in
-                        listOf(
+                        listOfNotNull(
+                            account.profile?.let { R.string.profile to it },
                             R.string.settings to account.settings,
                             R.string.logout to account.logout,
                         )) {
                         var hot by remember { mutableStateOf(false) }
                         Text(
                             tr(id),
-                            (if (id == R.string.settings) Modifier.initialFocus() else Modifier)
+                            (if (
+                                    id ==
+                                        (if (account.profile != null) R.string.profile
+                                        else R.string.settings)
+                                )
+                                    Modifier.initialFocus()
+                                else Modifier)
                                 .fillMaxWidth()
                                 .clip(Corners)
                                 .background(if (hot) Color.White.copy(.12f) else Color.Transparent)

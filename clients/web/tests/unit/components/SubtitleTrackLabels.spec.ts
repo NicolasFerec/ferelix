@@ -64,12 +64,16 @@ it("uses the same labels and transcode warning in both menus", async () => {
     expect(buttons.map((b) => b.text())).toEqual(options.map((o) => o.label));
     expect(buttons[0].get("img").attributes("src")).toContain("/ca.svg");
     const trigger = player.get("button[aria-expanded=true]");
-    expect(trigger.find("img").exists()).toBe(false);
+    expect(trigger.get("img").attributes("src")).toContain("/ca.svg");
     expect(trigger.getComponent(TrackIcon).props("kind")).toBe("subtitle");
     expect(player.find("fieldset button img").exists()).toBe(true);
     expect(player.findAll("fieldset button")[0].find("img").exists()).toBe(false);
     expect(buttons[0].find('[role="img"]').exists()).toBe(false);
     expect(buttons[1].get('[role="img"]').attributes("title")).toBe("mediaDetail.track.transcode");
+    expect(trigger.text()).toBe(options[0].label);
+    await player.setProps({ selectedSubtitleTrack: null });
+    expect(trigger.text()).toBe("player.subtitle_off");
+    expect(trigger.find("img").exists()).toBe(false);
     await buttons[0].trigger("click");
     expect(player.emitted("select-subtitle-track")).toEqual([[forced]]);
     details.unmount();

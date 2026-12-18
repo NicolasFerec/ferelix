@@ -367,4 +367,8 @@ async def test_resume_episode_includes_series_preview(client, db_session, auth_h
     [card] = (await client.get("/api/v1/items/resume", headers=auth_headers)).json()
     assert card["remaining_seconds"] == 40
     assert card["series_preview"] == {"title": "Happy!", "poster_url": f"/api/v1/items/{series.id}/images/poster?v=abc"}
+    detail = (await client.get(f"/api/v1/items/{episode.id}", headers=auth_headers)).json()
+    assert detail["series_preview"] == card["series_preview"]
+    results = await client.get("/api/v1/items?q=Pilot&available_titles=true", headers=auth_headers)
+    assert results.json() == []
     assert (card["title"], card["playable_file_id"], card["position_seconds"]) == ("Pilot", file.id, 20)

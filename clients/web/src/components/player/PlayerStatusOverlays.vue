@@ -16,7 +16,7 @@ defineEmits<{
   <div
     v-if="isLoading"
     role="status"
-    class="absolute inset-0 flex flex-col items-center justify-center bg-black/60"
+    class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-black/60"
   >
     <div class="animate-spin rounded-full h-12 w-12 border-4 border-primary-500 border-t-transparent"></div>
     <p class="mt-4 text-white text-sm">{{ loadingMessage }}</p>

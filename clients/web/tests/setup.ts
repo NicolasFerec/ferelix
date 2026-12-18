@@ -23,6 +23,7 @@ const translatedKeys = new Set([
     "discovery.resultsFor",
     "metadata.directedBy",
     "recommendationRows.filterCriteriaPlaceholder",
+    "player.originalQuality",
     "player.play",
     "player.pause",
     "player.stop",

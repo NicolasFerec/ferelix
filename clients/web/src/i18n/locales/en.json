@@ -3,7 +3,7 @@
         "title": "Pair a TV",
         "code": "Code displayed on your TV",
         "preview": "Check code",
-        "confirm": "Only authorize your own device. Pair “{name}” with your account?",
+        "confirm": "This TV can view and change your watch history, ratings, Watchlist and favorites. Only authorize your own device. Pair “{name}” with your account?",
         "approve": "Authorize TV",
         "done": "TV paired. You can return to your TV.",
         "error": "Request failed. Check your code and connection.",
@@ -776,6 +776,7 @@
             "custom": "Custom",
             "reset": "Reset"
         },
+        "originalQuality": "Original",
         "quality": "Quality",
         "select": "Select",
         "auto": "Auto",

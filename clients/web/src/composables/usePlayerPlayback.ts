@@ -17,6 +17,7 @@ import {
     formatTime,
     getSubtitleTrackLabel,
     type PlaybackMethod,
+    resolutionLabel,
     type ResolutionOption,
     type SubtitleTrackOption,
 } from "@/services/playerUi";
@@ -235,7 +236,8 @@ export function usePlayerPlayback(
 
     const selectedResolutionLabel = computed(() => {
         if (selectedResolution.value) {
-            return selectedResolution.value.label.split(" ")[0];
+            const option = selectedResolution.value;
+            return option.is_original ? resolutionLabel(option, t("player.originalQuality")) : option.label.split(" ")[0];
         }
         return availableResolutions.value.length > 1 ? t("player.select") : t("player.auto");
     });

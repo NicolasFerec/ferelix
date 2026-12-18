@@ -71,7 +71,7 @@ async function loadLocal(refresh = false) {
     do {
       // One extra record detects the end without an additional request.
       const size = Math.max(columns.value, Math.floor(48 / columns.value) * columns.value);
-      const cards = await items.list({ q: props.query, skip: cursor, limit: size + 1 }, signal);
+      const cards = await items.list({ q: props.query, available_titles: true, skip: cursor, limit: size + 1 }, signal);
       signal.throwIfAborted();
       results = appendUnique(results, cards.slice(0, size), item => item.id);
       cursor += size;

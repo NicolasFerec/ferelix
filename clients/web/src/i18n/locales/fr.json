@@ -3,7 +3,7 @@
         "title": "Associer une TV",
         "code": "Code affiché sur la TV",
         "preview": "Vérifier le code",
-        "confirm": "Autorisez uniquement votre propre appareil. Associer « {name} » à votre compte ?",
+        "confirm": "Cette TV pourra consulter et modifier votre historique, vos notes, votre Watchlist et vos favoris. Autorisez uniquement votre propre appareil. Associer « {name} » à votre compte ?",
         "approve": "Autoriser cette TV",
         "done": "TV associée. Vous pouvez revenir à votre téléviseur.",
         "error": "Échec de la demande. Vérifiez le code et la connexion.",
@@ -797,6 +797,7 @@
             "custom": "Personnalisé",
             "reset": "Réinitialiser"
         },
+        "originalQuality": "Originale",
         "quality": "Qualité",
         "select": "Sélectionner",
         "auto": "Auto",

@@ -47,6 +47,10 @@ fun json(vararg entries: Pair<String, Any?>) = buildJsonObject {
     }
 }
 
+// The API distinguishes clearing a rating (explicit null) from omitting the field.
+internal fun ratingPayload(stars: Int?) =
+    json("stars" to (stars?.takeIf { it > 0 }?.let { JsonPrimitive(it) } ?: JsonNull))
+
 fun normalizeServer(input: String): String {
     val raw = input.trim().trimEnd('/')
     val url = (if ("://" in raw) raw else "http://$raw").toHttpUrl()
@@ -91,7 +95,18 @@ internal fun OkHttpClient.forPlayback(): OkHttpClient =
 internal fun OkHttpClient.forStreamStartup(): OkHttpClient =
     newBuilder().readTimeout(40, java.util.concurrent.TimeUnit.SECONDS).build()
 
-class Api(val context: Context, val server: String) {
+class Api(
+    val context: Context,
+    val server: String,
+    internal val sessionId: String = java.util.UUID.randomUUID().toString(),
+) {
+    internal var catalogueRevision by androidx.compose.runtime.mutableIntStateOf(0)
+    internal val homeCache by lazy {
+        HomeCache(
+            java.io.File(context.cacheDir, "home-$sessionId.json"),
+            context.resources.configuration.locales.toLanguageTags(),
+        )
+    }
     val http =
         OkHttpClient.Builder()
             .callTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
@@ -117,7 +132,12 @@ class Api(val context: Context, val server: String) {
                     val obj =
                         Json.parseToJsonElement(String(cipher.doFinal(data, 12, data.size - 12)))
                             .jsonObject
-                    Api(context, obj.str("url")).apply { refresh = obj.str("refresh") }
+                    Api(
+                            context,
+                            obj.str("url"),
+                            obj.str("session").ifBlank { java.util.UUID.randomUUID().toString() },
+                        )
+                        .apply { refresh = obj.str("refresh") }
                 }
                     .getOrNull()
             }
@@ -133,7 +153,9 @@ class Api(val context: Context, val server: String) {
             val encrypted =
                 cipher.iv +
                     cipher.doFinal(
-                        json("url" to server, "refresh" to next).toString().toByteArray()
+                        json("url" to server, "refresh" to next, "session" to sessionId)
+                            .toString()
+                            .toByteArray()
                     )
             context.sessionStore.edit {
                 it[saved] = Base64.encodeToString(encrypted, Base64.NO_WRAP)
@@ -166,6 +188,7 @@ class Api(val context: Context, val server: String) {
         }
         closed = true
         context.sessionStore.edit { it.remove(saved) }
+        homeCache.clear()
         access = ""
         refresh = ""
         true
@@ -193,7 +216,10 @@ class Api(val context: Context, val server: String) {
         try {
             accept(publicPost("auth/refresh", json("refresh_token" to refresh)).jsonObject)
         } catch (e: HttpFailure) {
-            if (e.status == 401) expired = true
+            if (e.status == 401) {
+                expired = true
+                homeCache.clear()
+            }
             throw e
         }
     }
@@ -202,13 +228,17 @@ class Api(val context: Context, val server: String) {
         if (old == access && !closed) rotate()
     }
 
+    internal suspend fun ensureAccess() {
+        if (access.isEmpty()) renew("")
+    }
+
     suspend fun call(
         path: String,
         body: Obj? = null,
         method: String = if (body == null) "GET" else "POST",
     ): JsonElement =
         withContext(Dispatchers.IO) {
-            if (access.isEmpty()) renew("")
+            ensureAccess()
             val token = access
             try {
                 request(path, method, body, token)

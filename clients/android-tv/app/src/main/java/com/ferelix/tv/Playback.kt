@@ -98,6 +98,12 @@ class Playback(
         }
     var file by mutableStateOf<Obj?>(null)
     var plan by mutableStateOf<Obj?>(null)
+    var videoSize by mutableStateOf(VideoSize.UNKNOWN)
+
+    override fun onVideoSizeChanged(size: VideoSize) {
+        videoSize = size
+    }
+
     var audio by mutableIntStateOf(initialAudio)
     var sub by mutableIntStateOf(initialSub)
     var height by mutableIntStateOf(0)

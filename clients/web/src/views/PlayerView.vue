@@ -29,6 +29,16 @@ let nextRequest: AbortController | undefined;
 const countdown = usePlaybackCountdown(() => { void playNext(); });
 const readyNext = computed(() => continuation.value?.status === "ready" && continuation.value.item && continuation.value.media_file_id ? continuation.value : null);
 
+const episodeDetail = computed(() => {
+  const episode = item.value;
+  if (episode?.kind !== "episode") return "";
+  return [
+    episode.season_number != null && t("items.seasonNumber", { number: episode.season_number }),
+    episode.episode_number != null && t("items.episodeLabel", { episode: episode.episode_number }),
+    episode.series_preview?.title && episode.title,
+  ].filter(Boolean).join(" · ");
+});
+
 const seasonLocation = computed(() => {
   const source = continuation.value?.item ?? item.value;
   const seriesId = source?.series_id ?? item.value?.series_id;
@@ -130,6 +140,10 @@ onUnmounted(() => { cancelContinuation(); window.removeEventListener("keydown", 
       :item-id="item?.id" :initial-position-seconds="numberQueryValue(route.query.position)" :continuation-from-item-id="positiveQuery(route.query.continuationFrom)"
       :initial-video-stream-index="numberQueryValue(route.query.video)" :initial-audio-stream-index="numberQueryValue(route.query.audio)"
       :initial-subtitle-stream-index="numberQueryValue(route.query.subtitle)" @close="handleClose" @ended="handleEnded" @activity="cancelContinuation" @restore="restorePlayer">
+      <template #heading>
+        <h1 class="truncate text-lg font-semibold sm:text-2xl">{{ item?.series_preview?.title || item?.title || mediaFile.file_name }}</h1>
+        <p v-if="episodeDetail" class="mt-1 truncate text-sm text-gray-200 sm:text-base">{{ episodeDetail }}</p>
+      </template>
       <template #overlay>
         <section v-if="continuation || continuationLoading || continuationError" :aria-label="$t('items.nextEpisode')" class="absolute inset-x-5 bottom-28 z-50 ml-auto max-w-md rounded-sm bg-surface/95 p-5 shadow-xl sm:right-8">
           <p v-if="continuationLoading" role="status" class="text-sm text-muted">{{ $t('common.loading') }}</p>

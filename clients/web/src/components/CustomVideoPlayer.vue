@@ -68,6 +68,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  cancelVideoClick();
   if (controlsTimeout.value) {
     clearTimeout(controlsTimeout.value);
   }
@@ -80,6 +81,32 @@ function closeAllMenus() {
   if (!activeMenu.value) return;
   activeMenu.value = null;
   showControls();
+}
+
+let videoClickTimer: ReturnType<typeof setTimeout> | undefined;
+
+function cancelVideoClick() {
+  clearTimeout(videoClickTimer);
+  videoClickTimer = undefined;
+}
+
+function handleVideoClick() {
+  if (activeMenu.value) {
+    closeAllMenus();
+    return;
+  }
+  // Wait for the second click before committing a play/pause change.
+  cancelVideoClick();
+  videoClickTimer = setTimeout(() => {
+    videoClickTimer = undefined;
+    playbackActivity();
+    togglePlay();
+  }, 300);
+}
+
+function handleVideoDoubleClick() {
+  cancelVideoClick();
+  toggleFullscreen();
 }
 
 function toggleMenu(menu: PlayerMenu) {
@@ -166,7 +193,7 @@ function suspendControls() {
   playbackActivity();
 }
 let activityRevision = 0;
-function playbackActivity() { activityRevision++; emit("activity"); }
+function playbackActivity() { cancelVideoClick(); activityRevision++; emit("activity"); }
 async function handleEnded() {
   const revision = activityRevision;
   if (await onEnded() && revision === activityRevision) emit("ended");
@@ -253,6 +280,8 @@ function toggleInfoPanel() {
       playsinline
       preload="auto"
       crossorigin="anonymous"
+      @click="handleVideoClick"
+      @dblclick.prevent="handleVideoDoubleClick"
       @loadedmetadata="onLoadedMetadata"
       @timeupdate="onTimeUpdate"
       @progress="onProgress"
@@ -318,7 +347,9 @@ function toggleInfoPanel() {
       @toggle-info-panel="toggleInfoPanel"
       @toggle-fullscreen="toggleFullscreen"
       @close="$emit('close')"
-    />
+    >
+      <template #heading><slot name="heading" /></template>
+    </PlayerControls>
 
     <!-- Player Info Panel -->
     <PlayerInfoPanel

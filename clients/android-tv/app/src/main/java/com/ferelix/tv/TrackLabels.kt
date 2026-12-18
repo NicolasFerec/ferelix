@@ -39,7 +39,7 @@ private fun languageName(code: String, locale: Locale): String {
 private val variant = Regex("""^\(?(VFF|VFQ|VFI|TRUEFRENCH)\)?$""", RegexOption.IGNORE_CASE)
 private val whitespace = Regex("""\s+""")
 
-fun Obj.audioLabel(locale: Locale): String {
+fun Obj.audioLabel(locale: Locale, compact: Boolean = false): String {
     val language =
         languageName(
             str(if ("effective_language" in this) "effective_language" else "language"),
@@ -72,6 +72,7 @@ fun Obj.audioLabel(locale: Locale): String {
     val name =
         if (language.isNotEmpty() && dub != null) "$language (${dub.uppercase()})"
         else parts(language, extra)
+    if (compact) return parts(name, "$codec $layout".trim())
     val format =
         NumberFormat.getNumberInstance(locale).apply {
             maximumFractionDigits = 2
