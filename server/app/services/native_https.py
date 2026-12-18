@@ -84,7 +84,16 @@ class NativeHTTPS:
         self.challenge = None
         self.failed = False
         for connection in list(self.state.connections):
-            connection.transport.abort()
+            # The admin can be disabling this very listener. Let that response
+            # drain with keep-alive disabled, but terminate unrelated streams.
+            if (
+                isinstance(connection, H11Protocol)
+                and connection.scope
+                and connection.scope.get("ferelix.finish_response")
+            ):
+                connection.shutdown()
+            else:
+                connection.transport.abort()
         if self.task:
             self.task.cancel()
             with contextlib.suppress(asyncio.CancelledError):

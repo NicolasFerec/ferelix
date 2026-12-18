@@ -246,3 +246,55 @@ async def test_challenge_withdrawn_when_validation_fails(monkeypatch):
 def test_legacy_config_preserved():
     config = remote.RemoteConfig.model_validate({"enabled": True, "domain": "proxy.example.org", "automatic": True})
     assert config.mode == "proxy" and not config.accept_terms
+
+
+async def test_save_over_native_https_receives_response_before_shutdown(monkeypatch, tmp_path):
+    from app.routers.v1 import remote as routes
+
+    app = FastAPI()
+    app.include_router(routes.router)
+    app.dependency_overrides[routes.require_admin] = lambda: True
+    session = AsyncMock()
+    app.dependency_overrides[routes.get_session] = lambda: session
+    monkeypatch.setattr(routes, "get_or_create_settings", AsyncMock(return_value=SimpleNamespace()))
+    service = remote.RemoteAccess(app)
+    app.state.remote = service
+    listener = NativeHTTPS(app, "127.0.0.1", 0)
+    service.listener = listener
+    root, sign = authority()
+    key = ec.generate_private_key(ec.SECP256R1())
+    host = "media.example.org"
+    csr = (
+        x509
+        .CertificateSigningRequestBuilder()
+        .subject_name(x509.Name([]))
+        .add_extension(x509.SubjectAlternativeName([x509.DNSName(host)]), critical=True)
+        .sign(key, hashes.SHA256())
+    )
+    ctx = certs.context_from_pem(tmp_path, sign(csr).encode() + certs.private_bytes(key), "http/1.1")
+    now = datetime.now(UTC)
+    listener.cert = certs.Certificate(ctx, now + timedelta(days=1), now + timedelta(days=2))
+    listener.host = host
+    await listener.listen()
+    assert listener.server
+    port = listener.server.sockets[0].getsockname()[1]
+    idle_reader, idle_writer = await asyncio.open_connection(
+        "127.0.0.1", port, ssl=ssl.create_default_context(cadata=root), server_hostname=host
+    )
+    reader, writer = await asyncio.open_connection(
+        "127.0.0.1", port, ssl=ssl.create_default_context(cadata=root), server_hostname=host
+    )
+    try:
+        writer.write(
+            b"PUT /api/v1/remote HTTP/1.1\r\nHost: media.example.org\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}"
+        )
+        await writer.drain()
+        data = await asyncio.wait_for(reader.read(), 3)
+        session.commit.assert_awaited_once()
+        assert b"200 OK" in data and b'"state":"disabled"' in data
+        assert service.listener is None
+        assert await asyncio.wait_for(idle_reader.read(), 3) == b""
+    finally:
+        idle_writer.close()
+        writer.close()
+        await service.release()

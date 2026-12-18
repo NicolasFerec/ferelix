@@ -42,6 +42,7 @@ async def get_remote(request: Request, session: Session) -> RemoteSettings:
 async def set_remote(config: RemoteConfig, request: Request, session: Session) -> RemoteSettings:
     service = controller(request)
     async with service.lock:
+        request.scope["ferelix.finish_response"] = True
         settings = await get_or_create_settings(session)
         settings.remote_access = config.model_dump()
         await session.commit()
@@ -58,6 +59,7 @@ async def set_remote(config: RemoteConfig, request: Request, session: Session) -
 async def test_remote(request: Request, session: Session) -> RemoteSettings:
     service = controller(request)
     async with service.lock:
+        request.scope["ferelix.finish_response"] = True
         config = await read_config(session)
         admin_exists = await active_admin(session)
         await session.rollback()
