@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from sqlalchemy import delete, or_, select, union
+from sqlalchemy import delete, func, or_, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.metadata import CollectionMember, CollectionRef, MediaItem
@@ -21,7 +21,7 @@ def manual_leaves(ids: Sequence[int] | None):
     return union(*[
         select(CollectionMember.collection_id.label("container_id"), MediaItem.id.label("child_id"))
         .join(MediaItem, column == CollectionMember.item_id)
-        .where(scope, MediaItem.kind.in_(("movie", "episode")))
+        .where(scope, func.likely(MediaItem.kind.in_(("movie", "episode"))))
         for column in (MediaItem.id, MediaItem.series_id, MediaItem.parent_id)
     ]).subquery()
 

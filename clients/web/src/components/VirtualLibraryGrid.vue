@@ -179,17 +179,14 @@ watch([revision, () => props.queryKey], async ([, key], _, cleanup) => {
     controller.signal.throwIfAborted();
     measure();
     const size = blockSize.value;
-    const prefetch = switching.value && !props.restore && !Object.keys(props.filters).length;
-    const [result, prefetched] = await Promise.all([
+    const prefetch = switching.value && !props.restore;
+    const [result, initial] = await Promise.all([
       api.alphabet(props.libraryId, props.kind, controller.signal, browseFilters.value),
       prefetch ? fetchBlock(0, size, controller.signal) : undefined,
     ]);
     controller.signal.throwIfAborted();
     const changed = switching.value;
     if (changed) {
-      const initial = prefetched ?? (!props.restore && Object.values(result).some(Boolean)
-        ? await fetchBlock(0, size, controller.signal) : undefined);
-      controller.signal.throwIfAborted();
       displayedKey.value = key;
       selectionIndex.value = undefined;
       firstRow.value = 0;

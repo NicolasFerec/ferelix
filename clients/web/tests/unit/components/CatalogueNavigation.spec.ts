@@ -332,10 +332,10 @@ it("changes block size with the column count while keeping the previous anchor v
     expect(wrapper!.text()).toContain("Film 105");
 });
 
-it("does not fetch cards when the filtered count is zero", async () => {
+it("does not request more pages when a parallel filtered count is zero", async () => {
     vi.mocked(items.alphabet).mockResolvedValue({});
     await openLibrary("/library/1?tab=library&score=95");
-    expect(items.list).not.toHaveBeenCalled();
+    expect(items.list).toHaveBeenCalledTimes(1);
     expect(wrapper!.text()).toContain("filters.empty");
 });
 
@@ -895,4 +895,19 @@ it("clamps row limits immediately and allows clearing the input while editing", 
         expect(save.attributes("disabled")).toBeUndefined();
         expect(vi.mocked(recommendationRows.preview).mock.lastCall?.[1].limit).toBe(value);
     }
+});
+
+it("starts a filtered page without waiting for alphabet counts", async () => {
+    let finish!: () => void;
+    vi.mocked(items.alphabet).mockImplementationOnce(() => new Promise(resolve => {
+        finish = () => resolve({ A: 1 });
+    }));
+    await openLibrary("/library/1?tab=library&watched=false");
+    expect(items.list).toHaveBeenCalledWith(
+        expect.objectContaining({ watched: false, skip: 0 }),
+        expect.any(AbortSignal),
+    );
+    finish();
+    await flushPromises();
+    expect(items.list).toHaveBeenCalledTimes(1);
 });

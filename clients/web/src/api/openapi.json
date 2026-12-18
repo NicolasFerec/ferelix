@@ -9235,6 +9235,16 @@
             }
           },
           {
+            "name": "card",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Card"
+            }
+          },
+          {
             "name": "api_key",
             "in": "query",
             "required": false,

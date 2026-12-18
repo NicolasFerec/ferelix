@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { formatDirectors, formatVoteCount } from "@/services/mediaDisplay";
+import { formatDirectors, formatReleaseDate, formatTmdbScore, formatVoteCount } from "@/services/mediaDisplay";
 
 it("joins directors in the UI language without a serial comma", () => {
     const names = ["Ava Smith", "Ben Ward", "Cleo Fox"];
@@ -21,4 +21,11 @@ it("groups matching family names and preserves names without a clear split", () 
 it("formats compact French vote counts and rounds across units", () => {
     expect(formatVoteCount(29529, "fr")).toBe("29,5\u00a0K");
     expect(formatVoteCount(999999, "fr")).toBe("1\u00a0M");
+});
+
+it("refreshes catalogue formatters when the locale changes", () => {
+    for (const locale of ["fr", "en", "en", "fr"]) {
+        expect(formatTmdbScore(7.9, locale)).toBe(locale === "fr" ? "79\u00a0%" : "79%");
+        expect(formatReleaseDate("2026-03-15", locale)).toBe(locale === "fr" ? "15 mars 2026" : "Mar 15, 2026");
+    }
 });

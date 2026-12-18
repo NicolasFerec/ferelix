@@ -1,7 +1,8 @@
 """Read-only provider entries. Never persist these as playable or editable items."""
 
+from collections.abc import Sequence
 from datetime import UTC, date, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from sqlalchemy import func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +12,24 @@ from app.models.metadata import ItemCardSchema, MediaItem
 
 if TYPE_CHECKING:
     from app.services.metadata.types import MetadataProposal
+
+
+class OrderEntry(NamedTuple):
+    """Read-only order projection for batches of thousands of episodes."""
+
+    id: int
+    revision: int
+    kind: str
+    metadata_library_id: int | None
+    parent_id: int | None
+    series_id: int | None
+    collection_id: int | None
+    release_date: date | None
+    season_number: int | None
+    episode_number: int | None
+    hierarchy_complete: bool
+    order_confirmed: bool
+    first_available_at: datetime | None
 
 
 def reference(child: MetadataProposal) -> dict[str, Any]:
@@ -35,7 +54,7 @@ def save_references(parent: MediaItem, entries: list[dict[str, Any]]) -> None:
         parent.provider_data = {**data, "remote_members": entries}
 
 
-def member_card(parent: MediaItem, entry: dict[str, Any]) -> ItemCardSchema:
+def member_card(parent: MediaItem | OrderEntry, entry: dict[str, Any]) -> ItemCardSchema:
     movie = parent.kind == "collection"
     number = entry["episode_number"]
     released = date.fromisoformat(entry["release_date"]) if entry["release_date"] else None
@@ -61,7 +80,9 @@ def member_card(parent: MediaItem, entry: dict[str, Any]) -> ItemCardSchema:
     )
 
 
-async def missing_slots(session: AsyncSession, roots: list[MediaItem], items: list[MediaItem]) -> list[ItemCardSchema]:
+async def missing_slots(
+    session: AsyncSession, roots: list[MediaItem], items: Sequence[MediaItem | OrderEntry]
+) -> list[ItemCardSchema]:
     """Restore missing slots before ordering, including the end of a season."""
     parents = {p.id: p for p in [*roots, *items] if p.kind in ("season", "collection")}
     if not parents:

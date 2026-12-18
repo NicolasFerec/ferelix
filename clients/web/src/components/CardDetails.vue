@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
-import { formatRuntime } from "@/services/mediaDisplay";
+import { formatRuntime, formatTmdbScore } from "@/services/mediaDisplay";
 
 defineProps<{ expanded?: boolean; duration?: number | null; score?: number | null }>();
 const { t, locale } = useI18n();
@@ -13,7 +13,7 @@ const { t, locale } = useI18n();
     <span v-if="duration">{{ formatRuntime(duration, t) }}</span>
     <span v-if="score" class="inline-flex items-center gap-1 @max-[170px]:gap-0.5 whitespace-nowrap">
       <img src="/assets/brand/tmdb-compact.svg" alt="TMDB" class="@max-[170px]:w-[18px]" width="22" height="10" />
-      {{ (score / 10).toLocaleString(locale, { style: "percent", maximumFractionDigits: 0 }) }}
+      {{ formatTmdbScore(score, locale) }}
     </span>
   </p>
 </template>

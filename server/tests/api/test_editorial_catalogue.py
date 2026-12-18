@@ -1,15 +1,18 @@
 """Editorial catalogue remains useful without files and never loads full payloads on cards."""
 
+import io
 from datetime import date, datetime, timedelta
 
 import pytest
+from PIL import Image
 from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.models import Library, MediaFile, MediaItem, MediaItemFile, MediaView, MetadataJob, UserItemState
+from app.models import Artwork, Library, MediaFile, MediaItem, MediaItemFile, MediaView, MetadataJob, UserItemState
 from app.models.media_file import MediaCardSchema
-from app.services.item_catalogue import enrich_file_cards, item_cards, visible_item_filter
+from app.services.item_catalogue import enrich_file_cards, item_cards, playable_title_filter, visible_item_filter
 from app.services.item_discovery import attach_file, discover_items, parse_name, recover_absolute_numbers
+from app.services.metadata.files import store_artwork
 
 
 @pytest.mark.parametrize(
@@ -518,13 +521,40 @@ async def test_unowned_titles_require_a_visible_direct_or_related_file(db_sessio
 
 
 async def test_visibility_does_not_rescan_every_file_link_for_each_unowned_movie(db_session):
-    # A one-time scan for legacy trailers is fine. A scan inside a correlated
-    # subquery repeats for every missing film on a person's filmography.
-    query = select(MediaItem.id).where(MediaItem.kind == "movie", visible_item_filter())
+    query = select(MediaItem.id).where(MediaItem.kind == "movie", visible_item_filter(), playable_title_filter(1))
     connection = await db_session.connection()
     sql = query.compile(dialect=connection.dialect, compile_kwargs={"literal_binds": True})
     plan = (await connection.exec_driver_sql(f"EXPLAIN QUERY PLAN {sql}")).all()
-    operations = {node: detail for node, _, _, detail in plan}
-    for _, parent, _, detail in plan:
-        if detail.startswith("SCAN media_item_file "):
-            assert "CORRELATED" not in operations.get(parent, ""), plan
+    assert not any(detail.startswith("SCAN media_item_file") for _, _, _, detail in plan), plan
+
+
+async def test_card_posters_share_visibility_but_not_bytes_with_originals(
+    client, db_session, test_library, auth_headers, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("FERELIX_METADATA_DIR", str(tmp_path))
+    payload = io.BytesIO()
+    Image.new("RGB", (780, 1170), "blue").save(payload, "PNG")
+    relative, digest = store_artwork(payload.getvalue())
+    movie = MediaItem(kind="movie", title="Movie", metadata_library_id=test_library.id)
+    db_session.add(movie)
+    await db_session.flush()
+    db_session.add(Artwork(item_id=movie.id, role="poster", source="local", path=relative, sha256=digest))
+    await db_session.commit()
+    url = f"/api/v1/items/{movie.id}/images/poster"
+    small = url + "?card=true"
+    response = await client.get(small, headers=auth_headers)
+    assert response.status_code == 200
+    with Image.open(io.BytesIO(response.content)) as poster:
+        assert poster.size == (300, 450)
+    variant = (tmp_path / relative).with_suffix(".w300.webp")
+    assert variant.read_bytes() == response.content
+    mtime = variant.stat().st_mtime_ns
+    assert (await client.get(small, headers=auth_headers)).content == response.content
+    assert variant.stat().st_mtime_ns == mtime
+    original = await client.get(url, headers=auth_headers)
+    assert original.content == (tmp_path / relative).read_bytes()
+    assert original.headers["etag"] != response.headers["etag"]
+    assert (await client.get(small)).status_code in (401, 403)
+    test_library.enabled = False
+    await db_session.commit()
+    assert (await client.get(small, headers=auth_headers)).status_code == 404

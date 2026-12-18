@@ -1,6 +1,6 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { expect, it, vi } from "vitest";
-import { libraries, watchlist } from "@/api/client";
+import { items, libraries, watchlist } from "@/api/client";
 import HomeView from "@/views/HomeView.vue";
 
 vi.mock("@/api/client", () => ({
@@ -85,4 +85,23 @@ it("hides empty home rows and removes the last row when it becomes empty", async
     await flushPromises();
     expect(view.findComponent({ name: "MediaRow" }).exists()).toBe(false);
     view.unmount();
+});
+
+it("renders resume before slower recommendations and keeps the row mounted", async () => {
+    let finish!: () => void;
+    vi.mocked(libraries.getHomepageRows).mockImplementationOnce(() => new Promise(resolve => {
+        finish = () => resolve([]);
+    }));
+    const resume = vi.spyOn(items, "resume").mockResolvedValueOnce([{ id: 8, title: "Test" } as never]);
+    vi.mocked(watchlist.followed).mockResolvedValue({ titles: [], arrivals: 0, has_more: false });
+    const view = mount(HomeView, { global: { stubs: { MenuBar: true, MediaRow: true, LoadingSkeleton: true } } });
+    await flushPromises();
+    const first = view.getComponent({ name: "MediaRow" }).element;
+    expect(view.find("loading-skeleton-stub").exists()).toBe(true);
+    finish();
+    await flushPromises();
+    expect(view.getComponent({ name: "MediaRow" }).element).toBe(first);
+    expect(view.find("loading-skeleton-stub").exists()).toBe(false);
+    view.unmount();
+    resume.mockRestore();
 });

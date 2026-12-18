@@ -16,25 +16,11 @@ from app.models.metadata import CollectionMember, ItemCardSchema, MediaItem, Med
 from app.services.catalogue import visible_media_filter
 from app.services.collections import member_filter
 from app.services.item_catalogue import require_item, visible_item_filter
-from app.services.remote_members import missing_slots
+from app.services.remote_members import OrderEntry, missing_slots
 from app.services.titles import sort_title_sql
 
 ContinuationStatus = Literal["ready", "missing", "upcoming", "unknown_order", "complete"]
-_ORDER_FIELDS = (
-    MediaItem.id,
-    MediaItem.revision,
-    MediaItem.kind,
-    MediaItem.metadata_library_id,
-    MediaItem.parent_id,
-    MediaItem.series_id,
-    MediaItem.collection_id,
-    MediaItem.release_date,
-    MediaItem.season_number,
-    MediaItem.episode_number,
-    MediaItem.hierarchy_complete,
-    MediaItem.order_confirmed,
-    MediaItem.first_available_at,
-)
+_ORDER_FIELDS = tuple(getattr(MediaItem, field) for field in OrderEntry._fields)
 
 
 @dataclass(slots=True)
@@ -50,12 +36,12 @@ def _contiguous_numbers(numbers: list[int]) -> bool:
     return bool(numbers) and sorted(numbers) == list(range(1, len(numbers) + 1))
 
 
-type SequenceMember = MediaItem | ItemCardSchema
+type SequenceMember = MediaItem | OrderEntry | ItemCardSchema
 
 
 def _absolute_order(root: MediaItem, items: list[SequenceMember]) -> list[SequenceMember] | None:
     # Old scans may have created empty TMDB seasons before file numbering was detected.
-    episodes = [item for item in items if isinstance(item, MediaItem) and item.kind == "episode"]
+    episodes = [item for item in items if not isinstance(item, ItemCardSchema) and item.kind == "episode"]
     if any(
         item.parent_id != root.id
         or item.series_id != root.id
@@ -86,7 +72,7 @@ def ordered_leaves(root: MediaItem, items: list[SequenceMember]) -> list[Sequenc
         return sorted(leaves, key=lambda item: item.release_date or date.min)
     if root.kind not in {"series", "season"} or (root.kind == "season" and root.season_number == 0):
         return None
-    seasons = {item.id: item for item in items if isinstance(item, MediaItem) and item.kind == "season"}
+    seasons = {item.id: item for item in items if not isinstance(item, ItemCardSchema) and item.kind == "season"}
     if root.kind == "season":
         seasons[root.id] = root
     # Specials are isolated from the main sequence until an explicit supported
@@ -102,6 +88,7 @@ def ordered_leaves(root: MediaItem, items: list[SequenceMember]) -> list[Sequenc
         return None
     leaves = [item for item in items if item.kind == "episode" and item.season_number != 0]
     keys = []
+    by_season: dict[int, list[int]] = {number: [] for number in ordered_numbers}
     for item in leaves:
         parent = seasons.get(item.parent_id) if item.parent_id is not None else None
         if (
@@ -115,11 +102,8 @@ def ordered_leaves(root: MediaItem, items: list[SequenceMember]) -> list[Sequenc
         ):
             return None
         keys.append((item.season_number, item.episode_number))
-    if len(set(keys)) != len(keys):
-        return None
-    if any(
-        not _contiguous_numbers([episode for season, episode in keys if season == number]) for number in ordered_numbers
-    ):
+        by_season[item.season_number].append(item.episode_number)
+    if not all(_contiguous_numbers(numbers) for numbers in by_season.values()):
         return None
     return [item for _key, item in sorted(zip(keys, leaves, strict=True), key=lambda pair: pair[0])]
 
@@ -394,7 +378,7 @@ async def resolve_continuation(
     return choice
 
 
-async def resume_choices(session: AsyncSession, user_id: int, limit: int | None = 24) -> list[ContinuationChoice]:
+def _resume_query(user_id: int):
     # Resolve ambiguous files in SQL, before pagination. A file may also
     # link to hidden titles, so count siblings independently of visibility.
     other = aliased(MediaItemFile)
@@ -409,7 +393,7 @@ async def resume_choices(session: AsyncSession, user_id: int, limit: int | None 
     start, end = MediaItemFile.start_seconds, MediaItemFile.end_seconds
     bounded = and_(start.is_not(None), end.is_not(None), start >= 0, end > start)
     position = MediaView.position_seconds
-    query = (
+    return (
         select(MediaItemFile.item_id, MediaFile.id, position)
         .select_from(MediaView)
         .join(MediaFile, MediaFile.id == MediaView.media_file_id)
@@ -418,12 +402,15 @@ async def resume_choices(session: AsyncSession, user_id: int, limit: int | None 
         .where(
             MediaView.user_id == user_id,
             MediaView.resume_active.is_(True),
+            # A visible direct link already satisfies the physical branch of visible_item_filter.
             visible_media_filter(),
-            visible_item_filter(),
             or_(and_(bounded, position - start > 10, position < end), and_(~bounded, ~sibling, position > 10)),
         )
-        .order_by(MediaView.last_viewed_at.desc(), MediaItem.id, MediaFile.id)
     )
+
+
+async def resume_choices(session: AsyncSession, user_id: int, limit: int | None = 24) -> list[ContinuationChoice]:
+    query = _resume_query(user_id).order_by(MediaView.last_viewed_at.desc(), MediaItem.id, MediaFile.id)
     choices: dict[int, ContinuationChoice] = {}
     result = await session.stream(query.execution_options(yield_per=128))
     try:
@@ -475,7 +462,18 @@ async def next_up_choices(
         activity = {key: stamp for key, stamp in activity.items() if key in recent}
     if not activity:
         return []
-    resume_ids = {choice.item_id for choice in await resume_choices(session, user_id, limit=None)}
+    # Exclude active roots before loading their hierarchies. Reuse the exact
+    # resume predicate, including bounded multi-episode files and visibility.
+    active = await session.execute(
+        _resume_query(user_id)
+        .with_only_columns(MediaItem.series_id, MediaItem.collection_id)
+        .where(or_(MediaItem.series_id.is_not(None), MediaItem.collection_id.is_not(None)))
+        .distinct()
+    )
+    for row in active:
+        for id_ in row:
+            if id_ is not None:
+                activity.pop(id_, None)
     # Resolve the recent prefix first. Every unseen root is bounded by
     # its activity and the latest first availability anywhere in the catalogue.
     # A strict inequality preserves the item-id tie break.
@@ -486,7 +484,7 @@ async def next_up_choices(
         newest = await session.scalar(select(func.max(MediaItem.first_available_at)))
         bound = max(activity[ordered[prefix]], newest or datetime.min)
         if activity[ordered[limit - 1]] > bound:
-            first = await _next_batch(session, user_id, tuple(ordered[:prefix]), activity, resume_ids, cutoff)
+            first = await _next_batch(session, user_id, tuple(ordered[:prefix]), activity, cutoff)
             certain = [row for row in first if row[0] > bound]
             ready = await _ready_choices(session, user_id, certain, limit, now)
             if len(ready) == limit:
@@ -494,7 +492,7 @@ async def next_up_choices(
             candidates = [row for row in first if row[0] <= bound]
             ordered = ordered[prefix:]
     for batch in batched(ordered, 256):
-        candidates.extend(await _next_batch(session, user_id, batch, activity, resume_ids, cutoff))
+        candidates.extend(await _next_batch(session, user_id, batch, activity, cutoff))
     return ready + await _ready_choices(session, user_id, candidates, limit - len(ready), now)
 
 
@@ -521,7 +519,6 @@ async def _next_batch(
     user_id: int,
     batch: tuple[int, ...],
     activity: dict[int, datetime],
-    resume_ids: set[int | None],
     cutoff: datetime | None,
 ) -> list[tuple[datetime, ContinuationChoice]]:
     roots = list(
@@ -533,17 +530,17 @@ async def _next_batch(
     )
     items = []
     watched = set()
-    for item, seen in await session.execute(
-        select(MediaItem, UserItemState.watched)
-        .options(load_only(*_ORDER_FIELDS))
+    for row in await session.execute(
+        select(*_ORDER_FIELDS, UserItemState.watched)
         .outerjoin(UserItemState, and_(UserItemState.item_id == MediaItem.id, UserItemState.user_id == user_id))
         .where(
             or_(MediaItem.series_id.in_(batch), MediaItem.collection_id.in_(batch), MediaItem.parent_id.in_(batch)),
             visible_item_filter(),
         )
     ):
+        item = OrderEntry(*row[:-1])
         items.append(item)
-        if seen:
+        if row[-1]:
             watched.add(item.id)
     candidates = []
     by_id = {item.id: item for item in items}
@@ -560,16 +557,7 @@ async def _next_batch(
         root_id = slot.collection_id or slot.series_id
         if root_id in children_by_root:
             children_by_root[root_id].append(slot)
-    resuming_roots = {
-        id_
-        for item in items
-        if item.id in resume_ids
-        for id_ in (item.series_id, item.collection_id)
-        if id_ is not None
-    }
     for root in roots:
-        if root.id in resuming_roots:
-            continue
         choice = choose_logical_target(root, children_by_root[root.id], watched, root, "continue")
         selected = by_id.get(choice.item_id) if choice.item_id is not None else None
         if selected is None:
