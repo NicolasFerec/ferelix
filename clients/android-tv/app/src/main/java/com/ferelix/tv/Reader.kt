@@ -132,6 +132,26 @@ internal class Filmography(val person: Obj) {
     }
 }
 
+internal val readerColumns = Arrangement.spacedBy(10.dp)
+internal val personRows = Arrangement.spacedBy(12.dp)
+internal val personPadding = PaddingValues(32.dp, 16.dp)
+
+@Composable
+internal fun PersonHeader(
+    portrait: @Composable (Modifier) -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    // Keep the first filmography row anchored for either a short or a five-line bio.
+    Row(Modifier.heightIn(min = 234.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+        portrait(Modifier.width(140.dp).aspectRatio(PosterAspect).clip(Corners).background(Panel))
+        Column(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            content = content,
+        )
+    }
+}
+
 @Composable
 internal fun PersonPage(api: Api, id: Int, open: (Obj) -> Unit) {
     var retry by remember { mutableIntStateOf(0) }
@@ -149,7 +169,7 @@ internal fun PersonPage(api: Api, id: Int, open: (Obj) -> Unit) {
         }
     }
     if (failed) return Failure { retry++ }
-    val data = filmography ?: return DetailSkeleton()
+    val data = filmography ?: return PersonSkeleton()
     val p = data.person
     var expanded by rememberSaveable { mutableStateOf(false) }
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
@@ -194,56 +214,55 @@ internal fun PersonPage(api: Api, id: Int, open: (Obj) -> Unit) {
     }
     // Without a biography action, the first poster follows the intro and section heading.
     LazyVerticalGrid(
-        GridCells.Fixed(6),
+        GridCells.Fixed(GRID_COLUMNS),
         Modifier.fillMaxSize().revealTopOnFocus(grid, firstControl = if (expandable) 0 else 2),
         state = grid,
-        contentPadding = PaddingValues(32.dp, 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = personPadding,
+        horizontalArrangement = readerColumns,
+        verticalArrangement = personRows,
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+            PersonHeader({ portrait ->
                 AsyncImage(
                     api.art(p.str("portrait")),
                     null,
-                    Modifier.width(140.dp).aspectRatio(2f / 3).clip(Corners).background(Panel),
+                    portrait,
                     contentScale = ContentScale.Crop,
                 )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(p.str("name"), fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    val profession =
-                        when (p.str("known_for_department")) {
-                            "Acting" ->
-                                tr(
-                                    if (p.str("gender") == "female") R.string.actress
-                                    else R.string.actor
-                                )
-                            "Directing" ->
-                                tr(
-                                    if (p.str("gender") == "female") R.string.directress
-                                    else R.string.film_director
-                                )
-                            else -> p.str("known_for_department")
-                        }
-                    if (profession.isNotBlank()) Text(profession, fontSize = 16.sp)
-                    if (dates.isNotBlank()) Text(dates, color = Muted, fontSize = 13.sp)
-                    if (bio.isNotBlank())
-                        Text(
-                            bio,
-                            maxLines = if (expanded) Int.MAX_VALUE else 5,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                        )
-                    if (expandable)
-                        CatalogueButton(
-                            tr(if (expanded) R.string.less_text else R.string.more_text),
-                            Modifier.focusRequester(moreFocus),
-                            tab = true,
-                        ) {
-                            expanded = !expanded
-                        }
-                }
+            }) {
+                Text(p.str("name"), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                val profession =
+                    when (p.str("known_for_department")) {
+                        "Acting" ->
+                            tr(
+                                if (p.str("gender") == "female") R.string.actress
+                                else R.string.actor
+                            )
+                        "Directing" ->
+                            tr(
+                                if (p.str("gender") == "female") R.string.directress
+                                else R.string.film_director
+                            )
+                        else -> p.str("known_for_department")
+                    }
+                if (profession.isNotBlank()) Text(profession, fontSize = 16.sp)
+                if (dates.isNotBlank()) Text(dates, color = Muted, fontSize = 13.sp)
+                if (bio.isNotBlank())
+                    Text(
+                        bio,
+                        maxLines = if (expanded) Int.MAX_VALUE else 5,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                    )
+                if (expandable)
+                    CatalogueButton(
+                        tr(if (expanded) R.string.less_text else R.string.more_text),
+                        Modifier.focusRequester(moreFocus),
+                        tab = true,
+                    ) {
+                        expanded = !expanded
+                    }
             }
         }
         section(labels[0], data.available, api, open)
@@ -325,56 +344,59 @@ fun SearchGrid(api: Api, open: (Obj) -> Unit) {
             placeholder = { Text(tr(R.string.search)) },
         )
         if (term.isBlank()) return@Column
-        if (
-            local.isEmpty() &&
-                remote.isEmpty() &&
-                !localError &&
-                !remoteError &&
-                (loadingLocal || loadingRemote) &&
-                !moreLocal &&
-                !moreRemote
-        )
-            return@Column CatalogueSkeleton(grid = true)
+        // A faster discovery response must not be pushed down once local results arrive.
+        val waitingForLocal = loadingLocal && local.isEmpty() && !localError
+        val waitingForRemote = loadingRemote && remote.isEmpty() && !remoteError
         key(term) {
             val grid = rememberLazyGridState()
             val headingFirst =
                 local.isNotEmpty() || (!localError && people.isEmpty() && titles.isNotEmpty())
             LazyVerticalGrid(
-                GridCells.Fixed(6),
+                GridCells.Fixed(GRID_COLUMNS),
                 Modifier.fillMaxSize()
                     .revealTopOnFocus(grid, firstControl = if (headingFirst) 1 else 0),
                 state = grid,
                 contentPadding = PaddingValues(32.dp, 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = readerColumns,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (waitingForLocal) {
+                    loadingSection()
+                    return@LazyVerticalGrid
+                }
                 section(localLabel, local, api, open)
-                if (localError || moreLocal)
+                if (localError || moreLocal || loadingLocal)
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         if (localError) CatalogueButton(tr(R.string.retry)) { localRetry++ }
                         else {
-                            LaunchedEffect(localPage) {
-                                moreLocal = false
-                                loadingLocal = true
-                                localPage++
-                            }
+                            if (moreLocal)
+                                LaunchedEffect(localPage) {
+                                    moreLocal = false
+                                    loadingLocal = true
+                                    localPage++
+                                }
                             LinearProgressIndicator()
                         }
                     }
+                if (waitingForRemote && !moreRemote) {
+                    loadingSection()
+                    return@LazyVerticalGrid
+                }
                 if (people.isNotEmpty())
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column { CastRow(api, people, open, tr(R.string.people)) }
                     }
                 section(remoteLabel, titles, api, open)
-                if (remoteError || moreRemote)
+                if (remoteError || moreRemote || loadingRemote)
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         if (remoteError) CatalogueButton(tr(R.string.retry)) { remoteRetry++ }
                         else {
-                            LaunchedEffect(page) {
-                                moreRemote = false
-                                loadingRemote = true
-                                page++
-                            }
+                            if (moreRemote)
+                                LaunchedEffect(page) {
+                                    moreRemote = false
+                                    loadingRemote = true
+                                    page++
+                                }
                             LinearProgressIndicator()
                         }
                     }
