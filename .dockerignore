@@ -55,7 +55,6 @@ server/images
 # Documentation and examples
 *.md
 !README.md
-LICENSE
 AGENTS.md
 docker-compose*.yml
 

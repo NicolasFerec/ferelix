@@ -121,7 +121,15 @@ For detailed setup instructions, configuration, and development guidelines, refe
 
 ## License
 
-See [LICENSE](./LICENSE) for details.
+The [server](server/LICENSE) is licensed under **AGPL-3.0-only**.
+The [web client](clients/web/LICENSE) and [Android TV client](clients/android-tv/app/src/main/assets/GPL-3.0.txt) remain under **GPL-3.0-only**.
+See [LICENSE](LICENSE) for the scope of each license.
+For use of the Ferelix name and logo, see the [trademark policy](TRADEMARKS.md).
+
+If you modify the server and let users interact with it remotely, prominently
+offer those users the corresponding source of your version over the network
+at no charge, as required by section 13 of the AGPL. For official Docker
+images, the image revision identifies the matching source commit.
 
 ## Daily development
 

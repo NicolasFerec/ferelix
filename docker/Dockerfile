@@ -101,6 +101,8 @@ COPY --chown=ferelix:ferelix server/ ./
 
 # Copy frontend build from stage 1
 COPY --from=frontend-builder --chown=ferelix:ferelix /build/dist ./app/static
+COPY --chown=ferelix:ferelix clients/web/LICENSE ./app/static/GPL-3.0.txt
+COPY --chown=ferelix:ferelix server/LICENSE ./app/static/AGPL-3.0.txt
 
 # Switch back to root for entrypoint setup
 USER root

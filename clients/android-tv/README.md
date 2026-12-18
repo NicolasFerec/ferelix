@@ -1,5 +1,7 @@
 # Ferelix Android TV
 
+Licensed under the [GNU General Public License v3.0 only](app/src/main/assets/GPL-3.0.txt).
+
 Native Kotlin TV player, Android 9 (API 28) or newer. This client uses the
 TV pairing, subtitle and playback endpoints in the matching Ferelix server
 and web build. The server migration `tv_video` adds optional HDR metadata.
