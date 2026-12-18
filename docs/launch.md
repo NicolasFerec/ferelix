@@ -55,7 +55,7 @@ Une case cochée indique une vérification terminée. Ajouter à côté la date,
 - [ ] Choisir un fournisseur de signature reconnu. Vérifier l’éligibilité à [Microsoft Artifact Signing Public Trust](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) sous l’identité retenue. Pour Azure, adapter [le script](../windows/sign.ps1) et configurer [OIDC](https://github.com/Azure/artifact-signing-action/blob/main/docs/OIDC.md). Le chemin PFX actuel utilise ensemble `WINDOWS_PFX` et `WINDOWS_PFX_PASSWORD`.
 - [ ] Signer et horodater le programme, l’assistant de préparation, l’installateur et le désinstallateur. Contrôler la chaîne et l’éditeur affiché sur Windows 11 vierge. Prévoir le renouvellement avant expiration. Une installation signée exige Authenticode pour les mises à jour suivantes.
 - [ ] Tester une vraie mise à jour depuis GitHub, avec et sans cache, pendant puis après une lecture. Vérifier la restauration après échec, la conservation de la base, le démarrage sans session ouverte, l’icône de notification, le NAS et l’accélération matérielle.
-- [ ] Décider séparément de l’activation de `WINDOWS_ROLLING_ENABLED`. Garder les versions expérimentales hors du téléchargement stable.
+- [ ] Vérifier la publication de `server/rolling` et la mise à jour Windows entre deux builds signés. Garder les versions expérimentales hors du téléchargement stable.
 
 ## 5. Linux et dépôts de mises à jour
 

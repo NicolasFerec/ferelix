@@ -9,7 +9,18 @@ The [release list](https://github.com/NicolasFerec/ferelix-server/releases) cont
 | Ferelix Server | `server/v0.1.0-alpha.1` | `ghcr.io/nicolasferec/ferelix-server:0.1.0-alpha.1` for amd64 and arm64 |
 | Ferelix Android TV | `android-tv/v0.1.0-alpha.1` | Signed APK, checksum and per-release `android-tv.json` manifest |
 
-Select **linux** for a server release to include the [native Linux packages](../linux/README.md) and their SHA-256 checksums. The **Linux server packages** workflow also supports manual testing without publishing a release. It runs only on demand or as part of an opted-in release.
+Select **linux** for a server release to include the [native Linux packages](../linux/README.md) and their SHA-256 checksums. The **Linux server packages** workflow also supports manual testing without publishing a release. It also runs for native rolling builds.
+
+## Native server rolling
+
+Relevant pushes to main build Windows and Linux in parallel. Each new build supersedes unfinished builds for its platform. The [server rolling prerelease](https://github.com/NicolasFerec/ferelix-server/releases/tag/server/rolling) updates only after both package checks succeed. Publication is serialized and runs to completion. The tag is a persistent download location. See the release notes for the exact revision.
+
+- Windows uses the signed update manifest. Keep the same RSA key for rolling and versioned releases.
+- Linux offers DEB and RPM packages with fixed filenames and SHA-256 checksums. Install updates manually until package repositories exist.
+- The version is `0.0.0-rolling.N` where N counts first-parent commits on main. Keep main history append-only. A later numbered release sorts above this series in APT and DNF. Avoid downgrading an existing installation.
+- Android TV keeps its test APKs in Actions. This workflow does not publish an Android release.
+
+## Docker channels
 
 Docker users can pin a version or follow a channel.
 

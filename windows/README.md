@@ -15,7 +15,7 @@ The database, settings, service logs and caches live under `%ProgramData%\Fereli
 
 Under General settings, administrators choose **Latest** (stable server releases), **Preview** (stable and pre-release server tags), or **Rolling** (builds from main with signed manifests). Switching channels triggers a check within one task interval. An empty channel is reported explicitly. Switching back does not downgrade the database. The updater waits for a release at least as recent on the first-parent history of main.
 
-Rolling publication is off by default. Once signing and the release environment are configured, set the repository variable `WINDOWS_ROLLING_ENABLED` to `true` to refresh the assets of a single `windows/rolling` prerelease on relevant pushes to main. The signed manifest identifies the actual build revision and sequence. Its tag is a persistent download location. The Docker and Android release paths are independent.
+Relevant pushes to main refresh the Windows and Linux assets of a single `server/rolling` prerelease. Configure the signing environment before the first push. The signed manifest identifies the actual build revision and sequence. Its tag is a persistent download location. The Docker and Android release paths are independent.
 
 The privileged task checks for instructions every minute. Scheduled release checks are spaced 12 hours apart. Installing automatically is on by default and waits for idle playback. The service blocks new playback during handover. It verifies the manifest against the embedded RSA public key, then checks the exact file name, version, byte count, SHA-256 and, when required, Authenticode trust before starting the installer.
 

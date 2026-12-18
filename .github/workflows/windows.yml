@@ -31,7 +31,7 @@ on:
         type: string
         required: true
 
-# Never cancel a release or rolling build.
+# The rolling caller handles superseded builds. Keep explicit releases independent.
 concurrency:
   group: windows-package-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

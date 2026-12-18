@@ -47,4 +47,4 @@ DEB_BASE=ubuntu:24.04 linux/test.sh deb 0.1.0-alpha.1 0.1.0-alpha.2
 linux/test.sh rpm 0.1.0-alpha.1 0.1.0-alpha.2
 ```
 
-Packages and checksums are written to `linux/out/`. The lifecycle tests require Podman with systemd support. They create disposable containers and never install packages on the host. The manual Linux workflow runs both package formats before staging artifacts. Only the server release workflow with the Linux option selected publishes them.
+Packages and checksums are written to `linux/out/`. The lifecycle tests require Podman with systemd support. They create disposable containers and never install packages on the host. The manual Linux workflow runs both package formats before staging artifacts. The [server rolling prerelease](https://github.com/NicolasFerec/ferelix-server/releases/tag/server/rolling) includes both formats. Numbered server releases include them when the Linux option is selected.

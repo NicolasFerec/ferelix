@@ -1,0 +1,85 @@
+name: Server rolling
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - '!server/tests/**'
+      - 'clients/web/**'
+      - '!clients/web/tests/**'
+      - 'windows/**'
+      - 'linux/**'
+      - '!**/*.md'
+      - '!linux/.gitignore'
+      - '!windows/.gitignore'
+      - '.python-version'
+      - '.github/actions/setup-deps/**'
+      - '.github/workflows/windows.yml'
+      - '.github/workflows/linux-packages.yml'
+      - '.github/workflows/server-rolling.yml'
+      - '.github/scripts/rolling.py'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/rolling.py plan
+
+  windows:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    concurrency:
+      group: rolling-build-windows
+      cancel-in-progress: true
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+
+  linux:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    concurrency:
+      group: rolling-build-linux
+      cancel-in-progress: true
+    uses: ./.github/workflows/linux-packages.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+
+  publish:
+    needs: [plan, windows, linux]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: rolling-publish-server
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-signed
+          path: dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: linux-packages
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: python3 .github/scripts/rolling.py publish

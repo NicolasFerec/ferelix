@@ -47,7 +47,7 @@ internal static class Updates
             Http.DefaultRequestHeaders.UserAgent.ParseAdd("Ferelix-Updater/1");
             NuGetVersion? best = null;
             bool rolling = channel.Name == "rolling";
-            string tagName = "windows/rolling";
+            string tagName = "server/rolling";
             string notes = "";
             for (int page = 1; !rolling && page <= 10; page++) {
                 using var results = JsonDocument.Parse(Http.GetByteArrayAsync($"https://api.github.com/repos/{Repo}/releases?per_page=100&page={page}").Result);

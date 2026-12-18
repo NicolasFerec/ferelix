@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 [[ $(uname -sm) == 'Linux x86_64' ]]
-[[ ${1:-} =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[1-9][0-9]*)?$ ]] || { echo 'Expected a server version, e.g. 0.1.0-alpha.1' >&2; exit 1; }
+[[ ${1:-} =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc|rolling)\.[1-9][0-9]*)?$ ]] || { echo 'Expected a server version, e.g. 0.1.0-alpha.1' >&2; exit 1; }
 test -f ../clients/web/dist/index.html
 export VERSION="${1/-/\~}"
 mkdir -p cache out
@@ -35,7 +35,9 @@ cp launch.py dist/server/
 cp -r ../clients/web/dist dist/server/app/static
 cp ../clients/web/LICENSE dist/server/app/static/GPL-3.0.txt
 cp ../server/LICENSE dist/server/app/static/AGPL-3.0.txt
-printf 'FERELIX_REVISION=%s\nFERELIX_REF=refs/tags/server/v%s\n' "$(git rev-parse HEAD)" "$1" >dist/version
+ref="refs/tags/server/v$1"
+if [[ $1 == *-rolling.* ]]; then ref=refs/heads/main; fi
+printf 'FERELIX_REVISION=%s\nFERELIX_REF=%s\n' "$(git rev-parse HEAD)" "$ref" >dist/version
 find dist -type d -name __pycache__ -prune -exec rm -rf {} +
 chmod -R a+rX dist
 for type in deb rpm; do
