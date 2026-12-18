@@ -20,10 +20,11 @@ check() {
     inside curl -fsS http://127.0.0.1:8659/ | grep -q 'id="app"'
 }
 play() { inside /opt/ferelix/python/bin/python3 -I -B /tmp/test-playback.py "$1"; }
+# Wait for boot-time /tmp cleanup before staging test files.
+inside systemctl is-system-running --wait || inside test -d /run/systemd/system
 podman cp test-playback.py "$id:/tmp/"
 podman cp "out/ferelix-server-$2-x86_64.$1" "$id:/tmp/first.$1"
 podman cp "out/ferelix-server-$3-x86_64.$1" "$id:/tmp/second.$1"
-inside systemctl is-system-running --wait || inside test -d /run/systemd/system
 inside "${install[@]}" "/tmp/first.$1"
 check
 inside sh -c 'echo "# keep me" >> /etc/ferelix.conf'
