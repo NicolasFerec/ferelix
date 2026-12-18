@@ -157,26 +157,23 @@ header .link {
 }
 .catalogue {
   position: absolute;
-  top: 57%;
-  left: 52%;
+  top: 56%;
+  left: 47%;
   display: grid;
-  grid-template-columns: repeat(5, clamp(146px, 15.8vw, 250px));
+  grid-template-columns: repeat(5, clamp(120px, 12.8vw, 232px));
   gap: 27px clamp(12px, 1.15vw, 18px);
-  transform-origin: left center;
-  transform: translateY(-50%) perspective(min(74vw, 1150px)) rotateY(25deg)
-    rotateZ(6deg);
+  transform-origin: 40% center;
+  transform: translateY(-50%) perspective(min(75vw, 1350px)) rotateZ(12deg)
+    rotateY(-22deg);
+}
+.catalogue > div:nth-child(5n + 1) {
+  filter: blur(0.65px) brightness(0.72);
 }
 .catalogue > div:nth-child(5n + 2) {
-  filter: blur(0.35px);
+  filter: blur(0.3px) brightness(0.86);
 }
 .catalogue > div:nth-child(5n + 3) {
-  filter: blur(0.75px) brightness(0.92);
-}
-.catalogue > div:nth-child(5n + 4) {
-  filter: blur(1.25px) brightness(0.74);
-}
-.catalogue > div:nth-child(5n) {
-  filter: blur(1.8px) brightness(0.55);
+  filter: blur(0.2px);
 }
 .catalogue img {
   display: block;
@@ -206,8 +203,8 @@ header .link {
 }
 @media (min-width: 661px) and (max-width: 950px) {
   .catalogue {
-    left: 57%;
-    grid-template-columns: repeat(5, 20vw);
+    left: 55%;
+    grid-template-columns: repeat(5, 15vw);
   }
 }
 .eyebrow {
@@ -632,11 +629,19 @@ pre {
     mask-image: none;
   }
   .catalogue {
-    left: 9%;
+    left: 1%;
     top: 50%;
-    grid-template-columns: repeat(3, 32vw);
+    grid-template-columns: repeat(3, 28vw);
     gap: 10px;
-    transform: translateY(-50%) perspective(140vw) rotateY(18deg) rotateZ(2deg);
+    transform-origin: center;
+    transform: translateY(-50%) perspective(125vw) rotateZ(6deg) rotateY(-15deg);
+  }
+  .catalogue > div:nth-child(1) {
+    filter: blur(0.35px) brightness(0.85);
+  }
+  .catalogue > div:nth-child(2),
+  .catalogue > div:nth-child(3) {
+    filter: none;
   }
   .catalogue > div:nth-child(n + 4) {
     display: none;
