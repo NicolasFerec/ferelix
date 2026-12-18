@@ -25,8 +25,11 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate Windows folder permissions
-        shell: powershell
-        run: ./windows/prepare.ps1 "$env:ProgramFiles\Ferelix Test"
+        run: |
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 /out:windows\Prepare.exe windows\Prepare.cs
+          if ($LASTEXITCODE) { throw 'Preflight build failed' }
+          ./windows/Prepare.exe "$env:ProgramFiles\Ferelix Preflight"
+          if ($LASTEXITCODE) { throw 'Preflight failed' }
       - uses: ./.github/actions/setup-deps
         with:
           component: web

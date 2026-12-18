@@ -49,7 +49,7 @@ fr.Invalid=Choisissez un port entre 1024 et 65535.
 en.Unsafe=Choose a dedicated local folder under a protected directory such as Program Files.
 fr.Unsafe=Choisissez un dossier local dédié dans un emplacement protégé comme Program Files.
 [Files]
-Source: "prepare.ps1"; Flags: dontcopy
+Source: "Prepare.exe"; Flags: dontcopy
 Source: "dist\*"; DestDir: "{app}\versions\{#Version}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [UninstallDelete]
 Type: files; Name: "{app}\install.lock"
@@ -103,10 +103,9 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var Code: Integer;
 begin
   Result := '';
-  ExtractTemporaryFile('prepare.ps1');
-  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -NonInteractive -File "' + ExpandConstant('{tmp}\prepare.ps1') + '" "' +
-    ExpandConstant('{app}') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+  ExtractTemporaryFile('Prepare.exe');
+  if not Exec(ExpandConstant('{tmp}\Prepare.exe'), '"' + ExpandConstant('{app}') + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
     Result := CustomMessage('Unsafe');
 end;
 

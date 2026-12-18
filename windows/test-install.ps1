@@ -26,6 +26,8 @@ try {
     }
     if ($items[0].title_count -ne 1) { throw 'No local title indexed' }
     $play = Invoke-RestMethod "$api/playback-sessions" -Headers $auth -Method Post -ContentType application/json -Body '{"media_file_id":1}'
+    $range = Invoke-WebRequest "$api/stream/1?session_id=$($play.id)" -Headers @{Authorization=$auth.Authorization; Range='bytes=0-63'}
+    if ($range.StatusCode -ne 206 -or $range.RawContentLength -ne 64) { throw 'Direct playback failed' }
     if ((Start-Process $exe -Wait -PassThru -ArgumentList 'stop-idle').ExitCode -ne 2) { throw 'Playback interrupted' }
     Invoke-RestMethod "$api/playback-sessions/$($play.id)" -Method Delete -Headers $auth
     if ((Start-Process $exe -Wait -PassThru -ArgumentList 'drain').ExitCode) { throw 'Cannot drain' }
