@@ -30,6 +30,7 @@ class PlaybackSession(Base):
         return (cls.status == PlaybackSessionStatus.ACTIVE) & (cls.last_heartbeat_at >= cutoff)
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    device_session_id: Mapped[str | None] = mapped_column(ForeignKey("device_session.id"), index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), index=True)
     media_file_id: Mapped[int] = mapped_column(ForeignKey("mediafile.id", ondelete="CASCADE"), index=True)
     item_id: Mapped[int | None] = mapped_column(ForeignKey("media_item.id", ondelete="SET NULL"), index=True)

@@ -4,6 +4,18 @@
  */
 
 import createClient, { type Middleware } from "openapi-fetch";
+import {
+    account,
+    accounts,
+    forget,
+    type Grant,
+    installation,
+    locked,
+    MAX_ACCOUNTS,
+    moveAccount,
+    selected,
+    storeGrant,
+} from "@/services/accounts";
 import { SESSION_EXPIRED_EVENT } from "@/services/authNavigation";
 import type { components, paths } from "./types";
 
@@ -72,14 +84,14 @@ export function mediaSessionUrl(value: string, access?: MediaAccess): string {
  * Get access token from localStorage
  */
 export function getAccessToken(): string | null {
-    return localStorage.getItem(TOKEN_KEY);
+    return account()?.access_token ?? localStorage.getItem(TOKEN_KEY);
 }
 
 /**
  * Get refresh token from localStorage
  */
 export function getRefreshToken(): string | null {
-    return localStorage.getItem(REFRESH_KEY);
+    return account()?.refresh_token ?? localStorage.getItem(REFRESH_KEY);
 }
 
 /**
@@ -99,6 +111,8 @@ export function saveTokens(accessToken: string, refreshToken: string): void {
  */
 export function clearTokens(): void {
     tokenGeneration++;
+    const id = selected();
+    if (id) forget(id);
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(REFRESH_KEY);
 }
@@ -116,9 +130,12 @@ function expireSession(): void {
     if (wasAuthenticated) window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
 }
 
-let refreshPromise: Promise<string> | null = null;
+const refreshes = new Map<string, Promise<string>>();
 const replayRequests = new WeakMap<Request, Request>();
-const requestGenerations = new WeakMap<Request, number>();
+const requestGenerations = new WeakMap<Request, string>();
+function sessionKey() {
+    return `${tokenGeneration}:${account()?.session_id ?? "legacy"}`;
+}
 
 function apiErrorMessage(error: unknown, fallback: string): string {
     if (error && typeof error === "object" && "detail" in error) {
@@ -133,7 +150,30 @@ function apiErrorMessage(error: unknown, fallback: string): string {
 /**
  * Attempt to refresh the access token
  */
+export async function restoreLegacyAccount() {
+    if (!localStorage.getItem(REFRESH_KEY)) return;
+    await locked("legacy", async () => {
+        if (!localStorage.getItem(REFRESH_KEY)) return;
+        try {
+            await rotate();
+        } catch {
+            /* Leave existing credentials intact on transient failure. */
+        }
+    });
+}
+
 async function refreshAccessToken(): Promise<string> {
+    const id = selected();
+    const original = getRefreshToken();
+    if (!id) return rotate();
+    return locked(id, async () => {
+        if (id !== selected() || !account(id)) throw new Error("Session changed");
+        if (original !== getRefreshToken()) return account(id)?.access_token ?? "";
+        return rotate();
+    });
+}
+
+async function rotate(): Promise<string> {
     const generation = tokenGeneration;
     const refreshToken = getRefreshToken();
 
@@ -150,7 +190,8 @@ async function refreshAccessToken(): Promise<string> {
         body: JSON.stringify({ refresh_token: refreshToken }),
     });
 
-    if (generation !== tokenGeneration) throw new Error("Session changed during refresh");
+    if (generation !== tokenGeneration || refreshToken !== getRefreshToken())
+        throw new Error("Session changed during refresh");
     if (!response.ok) {
         if (response.status === 401 || response.status === 403) expireSession();
         throw new Error("Token refresh failed");
@@ -158,7 +199,12 @@ async function refreshAccessToken(): Promise<string> {
 
     const data = await response.json();
     if (generation !== tokenGeneration) throw new Error("Session changed during refresh");
-    persistTokens(data.access_token, data.refresh_token);
+    if (refreshToken !== getRefreshToken()) throw new Error("Session changed");
+    if (data.user) {
+        storeGrant(data, !selected());
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(REFRESH_KEY);
+    } else persistTokens(data.access_token, data.refresh_token);
     return data.access_token;
 }
 
@@ -168,7 +214,7 @@ async function refreshAccessToken(): Promise<string> {
  */
 const authMiddleware: Middleware = {
     async onRequest({ request }) {
-        requestGenerations.set(request, tokenGeneration);
+        requestGenerations.set(request, sessionKey());
         const accessToken = getAccessToken();
         if (accessToken) {
             request.headers.set("Authorization", `Bearer ${accessToken}`);
@@ -180,19 +226,21 @@ const authMiddleware: Middleware = {
 
     async onResponse({ request, response }) {
         const generation = requestGenerations.get(request);
-        if (generation !== tokenGeneration) throw new Error("Session changed during request");
+        if (generation !== sessionKey()) throw new Error("Session changed during request");
         if (response.status === 401 && getRefreshToken()) {
-            refreshPromise ??= refreshAccessToken().finally(() => {
-                refreshPromise = null;
-            });
+            let refreshPromise = refreshes.get(generation);
+            if (!refreshPromise) {
+                refreshPromise = refreshAccessToken().finally(() => refreshes.delete(generation));
+                refreshes.set(generation, refreshPromise);
+            }
             // All waiting requests share both the success and failure of this refresh.
             const accessToken = await refreshPromise;
-            if (generation !== tokenGeneration) throw new Error("Session changed during request");
+            if (generation !== sessionKey()) throw new Error("Session changed during request");
             const retry = replayRequests.get(request);
             if (!retry) throw new Error("Request cannot be retried");
             retry.headers.set("Authorization", `Bearer ${accessToken}`);
             const retriedResponse = await fetch(retry);
-            if (generation !== tokenGeneration) throw new Error("Session changed during request");
+            if (generation !== sessionKey()) throw new Error("Session changed during request");
             if (retriedResponse.status === 401) expireSession();
             return retriedResponse;
         }
@@ -212,6 +260,76 @@ const publicClient = createClient<paths>({ baseUrl: "" });
 export { client, publicClient };
 
 // Export authentication-related functions
+export async function acceptAccount(data: Grant) {
+    await locked("add", async () => {
+        const id = String(data.user.id);
+        const old = account(id);
+        // Another tab may have filled the last slot during QR approval.
+        if (!old && accounts().length >= MAX_ACCOUNTS) {
+            await publicClient.POST("/api/v1/auth/logout", {
+                headers: { Authorization: `Bearer ${data.access_token}` },
+                body: { refresh_token: data.refresh_token },
+            });
+            location.replace("/accounts");
+            throw new Error("Account limit reached");
+        }
+        const replacing = old && old.session_id !== data.session_id;
+        const index = replacing ? accounts().findIndex((entry) => entry.session_id === old.session_id) : -1;
+        if (replacing) await removeAccount(id);
+        tokenGeneration++;
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(REFRESH_KEY);
+        storeGrant(data, true, old?.position);
+        if (index >= 0) moveAccount(data.session_id, index);
+    });
+}
+
+export async function checkAccount(id: string, remove = false) {
+    return locked(id, async () => {
+        let saved = account(id);
+        if (!saved) return;
+        const headers = () => ({ Authorization: "Bearer " + saved?.access_token });
+        const request = () =>
+            remove
+                ? publicClient.POST("/api/v1/auth/logout", {
+                      signal: AbortSignal.timeout(12000),
+                      headers: headers(),
+                      body: { refresh_token: saved?.refresh_token ?? "" },
+                  })
+                : publicClient.GET("/api/v1/users/me/identity", {
+                      signal: AbortSignal.timeout(12000),
+                      headers: headers(),
+                  });
+        let result = await request();
+        if (result.response.status === 401) {
+            const refreshed = await publicClient.POST("/api/v1/auth/refresh", {
+                signal: AbortSignal.timeout(12000),
+                body: { refresh_token: saved.refresh_token },
+            });
+            if (account(id)?.refresh_token !== saved.refresh_token) return;
+            if (refreshed.response.status === 401) {
+                forget(id);
+                return;
+            }
+            if (!refreshed.data) throw new Error("Refresh unavailable");
+            saved = refreshed.data;
+            storeGrant(saved, false);
+            result = await request();
+        }
+        if (!result.response.ok) throw new Error("Account unavailable");
+        if (account(id)?.session_id !== saved.session_id) return;
+        if (remove) forget(id);
+        else if (
+            result.data &&
+            "username" in result.data &&
+            (saved.user.username !== result.data.username ||
+                saved.user.profile_image_url !== result.data.profile_image_url)
+        ) {
+            storeGrant({ ...saved, user: { ...saved.user, ...result.data } }, false);
+        }
+    });
+}
+export const removeAccount = (id: string) => checkAccount(id, true);
 export const auth = {
     /**
      * Login
@@ -223,14 +341,19 @@ export const auth = {
     ): Promise<{ access_token: string; refresh_token: string; user?: User }> {
         const { data, error, response } = await publicClient.POST("/api/v1/auth/login", {
             signal: AbortSignal.timeout(15000),
-            body: { username, password, device_info: deviceInfo },
+            body: {
+                username,
+                password,
+                ...installation(),
+                device_info: deviceInfo?.slice(0, 64) || installation().device_info,
+            },
         });
 
         if (error || !data) {
             throw Object.assign(new Error("Login failed"), { status: response.status });
         }
 
-        saveTokens(data.access_token, data.refresh_token);
+        await acceptAccount(data);
         return data as { access_token: string; refresh_token: string; user?: User };
     },
 
@@ -238,6 +361,12 @@ export const auth = {
      * Logout
      */
     async logout(): Promise<void> {
+        const id = selected();
+        if (id) {
+            await removeAccount(id);
+            tokenGeneration++;
+            return;
+        }
         const refreshToken = getRefreshToken();
         const accessToken = getAccessToken();
         clearTokens();
@@ -272,12 +401,12 @@ export const auth = {
         language = "en",
     ): Promise<{ access_token: string; refresh_token: string } | null> {
         const { data, error } = await publicClient.POST("/api/v1/setup/admin", {
-            body: { username, password, language },
+            body: { username, password, language, ...installation() },
         });
 
         if (error || !data) throw new Error(apiErrorMessage(error, "Setup failed"));
         if (data.access_token && data.refresh_token) {
-            saveTokens(data.access_token, data.refresh_token);
+            await acceptAccount(data);
         }
 
         return data ?? null;
@@ -287,6 +416,12 @@ export const auth = {
      * Get current user information
      */
     async getCurrentUser(): Promise<User> {
+        const current = account();
+        if (current?.scope === "viewer") {
+            const { data } = await client.GET("/api/v1/users/me/identity");
+            if (!data) throw new Error("Identity unavailable");
+            return { ...current.user, ...data };
+        }
         const { data, error } = await client.GET("/api/v1/users/me", { signal: AbortSignal.timeout(15000) });
         if (error || !data) {
             throw new Error("Failed to get current user");
@@ -1757,12 +1892,12 @@ export const reader = {
 
 export const tvPairing = {
     async preview(code: string) {
-        const { data } = await client.POST("/api/v1/auth/tv/preview", { body: { code } });
+        const { data } = await client.POST("/api/v1/auth/pairing/preview", { body: { code } });
         if (!data) throw new Error("Invalid TV code");
         return data.name;
     },
     async approve(code: string) {
-        const { response } = await client.POST("/api/v1/auth/tv/approve", { body: { code } });
+        const { response } = await client.POST("/api/v1/auth/pairing/approve", { body: { code } });
         if (!response.ok) throw new Error("TV pairing failed");
     },
     async devices() {

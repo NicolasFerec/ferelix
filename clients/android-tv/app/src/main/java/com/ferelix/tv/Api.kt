@@ -138,26 +138,48 @@ class Api(
     var autoplay = true
     var expired by androidx.compose.runtime.mutableStateOf(false)
     private var closed = false
+    var identity by androidx.compose.runtime.mutableStateOf<Obj?>(null)
+        private set
+
+    private val storageKey = stringPreferencesKey("account.$sessionId")
+
+    private var position = -1
 
     companion object {
-        suspend fun restore(context: Context): Api? =
-            withContext(Dispatchers.IO) {
-                val encoded = context.sessionStore.data.first()[saved] ?: return@withContext null
-                runCatching {
+        private fun decode(encoded: String): Obj? =
+            runCatching {
                     val data = Base64.decode(encoded, Base64.NO_WRAP)
                     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                     cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, data, 0, 12))
-                    val obj =
-                        Json.parseToJsonElement(String(cipher.doFinal(data, 12, data.size - 12)))
-                            .jsonObject
-                    Api(
-                            context,
-                            obj.str("url"),
-                            obj.str("session").ifBlank { java.util.UUID.randomUUID().toString() },
-                        )
-                        .apply { refresh = obj.str("refresh") }
+                    Json.parseToJsonElement(String(cipher.doFinal(data, 12, data.size - 12)))
+                        .jsonObject
                 }
-                    .getOrNull()
+                .getOrNull()
+
+        private fun records(prefs: androidx.datastore.preferences.core.Preferences) =
+            prefs.asMap().mapNotNull { (pref, value) ->
+                if (pref != saved && !pref.name.startsWith("account.")) return@mapNotNull null
+                decode(value as String)
+            }
+
+        suspend fun restoreAll(context: Context): List<Api> =
+            withContext(Dispatchers.IO) {
+                records(context.sessionStore.data.first())
+                    .mapIndexed { index, obj ->
+                        Api(
+                                context,
+                                obj.str("url"),
+                                obj.str("session").ifBlank {
+                                    java.util.UUID.randomUUID().toString()
+                                },
+                            )
+                            .apply {
+                                refresh = obj.str("refresh")
+                                identity = obj.obj("user")
+                                position = obj.int("position") ?: index
+                            }
+                    }
+                    .sortedBy { it.position }
             }
     }
 
@@ -166,50 +188,70 @@ class Api(
             check(!closed)
             val next = tokens.str("refresh_token")
             require(next.isNotEmpty())
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, key())
-            val encrypted =
-                cipher.iv +
-                    cipher.doFinal(
-                        json("url" to server, "refresh" to next, "session" to sessionId)
-                            .toString()
-                            .toByteArray()
-                    )
-            context.sessionStore.edit {
-                it[saved] = Base64.encodeToString(encrypted, Base64.NO_WRAP)
+            context.sessionStore.edit { prefs ->
+                if (position < 0) {
+                    val stored = records(prefs)
+                    val id = requireNotNull(tokens.obj("user")?.int("id"))
+                    val ids = stored.map { it.obj("user")?.int("id") }
+                    val positions = stored.mapIndexed { i, item -> item.int("position") ?: i }
+                    position = accountPosition(ids, positions, id)
+                }
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, key())
+                val encrypted =
+                    cipher.iv +
+                        cipher.doFinal(
+                            json(
+                                    "url" to server,
+                                    "refresh" to next,
+                                    "session" to sessionId,
+                                    "position" to position,
+                                    "user" to tokens.obj("user"),
+                                )
+                                .toString()
+                                .toByteArray()
+                        )
+                prefs.remove(saved)
+                prefs[storageKey] = Base64.encodeToString(encrypted, Base64.NO_WRAP)
             }
             refresh = next
-            autoplay = tokens.obj("user")?.str("autoplay_next_episode") != "false"
             access = tokens.str("access_token")
+            identity = tokens.obj("user")
+            autoplay = tokens.obj("user")?.str("autoplay_next_episode") != "false"
         }
 
-    suspend fun logout(): Boolean = lock.withLock {
-        if (closed) return@withLock true
-        // Keep refresh rotation and revocation serialized. A retry must send the new token.
-        suspend fun revoke() =
-            withContext(Dispatchers.IO) {
-                request("auth/logout", "POST", json("refresh_token" to refresh), access)
-            }
-        try {
-            if (access.isEmpty()) rotate()
+    suspend fun logout(): Boolean =
+        lock.withLock {
+            if (closed) return@withLock true
+            // Keep refresh rotation and revocation serialized. A retry must send the new token.
+            suspend fun revoke() =
+                withContext(Dispatchers.IO) {
+                    request("auth/logout", "POST", json("refresh_token" to refresh), access)
+                }
             try {
-                revoke()
-            } catch (e: HttpFailure) {
-                if (e.status != 401) throw e
-                rotate()
-                revoke()
+                if (access.isEmpty()) rotate()
+                try {
+                    revoke()
+                } catch (e: HttpFailure) {
+                    if (e.status != 401) throw e
+                    rotate()
+                    revoke()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!expired) return@withLock false
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (!expired) return@withLock false
+            forgetLocal()
+            true
         }
+
+    internal suspend fun forgetLocal() {
         closed = true
-        context.sessionStore.edit { it.remove(saved) }
+        context.sessionStore.edit { it.remove(storageKey) }
         homeCache.clear()
         access = ""
         refresh = ""
-        true
     }
 
     private suspend fun request(
@@ -232,21 +274,25 @@ class Api(
     suspend fun publicPost(path: String, body: Obj) =
         withContext(Dispatchers.IO) { request(path, "POST", body, "") }
 
-    private suspend fun rotate() {
-        try {
-            accept(publicPost("auth/refresh", json("refresh_token" to refresh)).jsonObject)
-        } catch (e: HttpFailure) {
-            if (e.status == 401) {
-                expired = true
-                homeCache.clear()
+    private suspend fun rotate() =
+        withContext(NonCancellable + Dispatchers.IO) {
+            try {
+                accept(publicPost("auth/refresh", json("refresh_token" to refresh)).jsonObject)
+            } catch (e: HttpFailure) {
+                if (e.status == 401) {
+                    context.sessionStore.edit {
+                        it.remove(storageKey)
+                        it.remove(saved)
+                    }
+                    expired = true
+                    homeCache.clear()
+                }
+                throw e
             }
-            throw e
         }
-    }
 
-    private suspend fun renew(old: String) = lock.withLock {
-        if (old == access && !closed) rotate()
-    }
+    private suspend fun renew(old: String) =
+        lock.withLock { if (old == access && !closed) rotate() }
 
     internal suspend fun ensureAccess() {
         if (access.isEmpty()) renew("")

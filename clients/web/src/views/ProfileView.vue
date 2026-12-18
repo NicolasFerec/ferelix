@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
-import PosterImage from "@/components/PosterImage.vue";
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { reader, items, type ReaderActivity, type TasteList } from "@/api/client";
+import { items, type ReaderActivity, reader, type TasteList } from "@/api/client";
+import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import MenuBar from "@/components/MenuBar.vue";
 import ModalDialog from "@/components/ModalDialog.vue";
+import PosterImage from "@/components/PosterImage.vue";
 import StarRating from "@/components/StarRating.vue";
 import TasteEditor from "@/components/TasteEditor.vue";
 import { useUser } from "@/composables/useUser";
@@ -76,6 +76,7 @@ onMounted(() => load());
         {{ $t('reader.editProfile') }}
       </RouterLink>
     </header>
+    <RouterLink to="/devices" class="button-secondary">{{ $t("accounts.devices") }}</RouterLink>
     <section v-if="tastes || !failed" class="surface-panel space-y-4 overflow-hidden p-5 sm:p-6">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -85,7 +86,7 @@ onMounted(() => load());
             <p class="mt-1 text-sm text-muted">{{ $t('reader.hint') }}</p>
           </template>
         </div>
-        <button class="button-primary" :disabled="busy || !tastes" @click="editing=true">{{ $t(tastes && !tastes.titles.length ? 'reader.choose' : 'reader.edit') }}</button>
+        <button type="button" class="button-primary" :disabled="busy || !tastes" @click="editing=true">{{ $t(tastes && !tastes.titles.length ? 'reader.choose' : 'reader.edit') }}</button>
       </div>
       <LoadingSkeleton v-if="!tastes" layout="favorites" />
       <ul v-else-if="tastes.titles.length" class="flex gap-4 overflow-x-auto pb-2">
@@ -98,7 +99,7 @@ onMounted(() => load());
     </section>
     <section v-if="tastes || failed">
       <h2 class="mb-4 text-xl font-semibold">{{ $t('reader.activity') }}</h2>
-      <p v-if="failed" role="alert">{{ $t('reader.failed') }} <button class="underline" @click="load()">{{ $t('common.retry') }}</button></p>
+      <p v-if="failed" role="alert">{{ $t('reader.failed') }} <button type="button" class="underline" @click="load()">{{ $t('common.retry') }}</button></p>
       <p v-else-if="!busy && !activity.length" class="text-sm text-muted">{{ $t('reader.empty') }}</p>
       <ul>
         <li v-for="entry in activity" :key="entry.kind+entry.item.id" class="flex items-center gap-4 border-t border-outline py-4">
@@ -122,15 +123,15 @@ onMounted(() => load());
         </li>
       </ul>
       <p v-if="busy" role="status">{{ $t('common.loading') }}</p>
-      <button v-else-if="more" class="button-secondary mt-4" @click="load(true)">{{ $t('reader.more') }}</button>
+      <button type="button" v-else-if="more" class="button-secondary mt-4" @click="load(true)">{{ $t('reader.more') }}</button>
     </section>
     <TasteEditor v-if="editing && tastes" :initial="tastes" @close="editing=false" @saved="tastes=$event; editing=false" />
     <ModalDialog v-if="removing" :label="title(removing)" width="sm" :busy="busy" @close="removing=undefined">
       <p>{{ $t(removing.kind==='rating'?'reader.removeRating':'reader.removeView') }}</p>
       <p v-if="removeError" role="alert">{{ $t('reader.failed') }}</p>
       <template #footer>
-        <button class="button-secondary" :disabled="busy" @click="removing=undefined">{{ $t('common.cancel') }}</button>
-        <button class="button-primary" :disabled="busy" @click="remove">{{ $t('common.delete') }}</button>
+        <button type="button" class="button-secondary" :disabled="busy" @click="removing=undefined">{{ $t('common.cancel') }}</button>
+        <button type="button" class="button-primary" :disabled="busy" @click="remove">{{ $t('common.delete') }}</button>
       </template>
     </ModalDialog>
   </main>

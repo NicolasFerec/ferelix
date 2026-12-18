@@ -9,7 +9,10 @@ export function safeReturnTo(value: unknown): string {
     )
         return "/";
     const destination = new URL(value, "https://ferelix.invalid");
-    if (destination.origin !== "https://ferelix.invalid" || /^\/(login|setup)(\/|$)/.test(destination.pathname))
+    if (
+        destination.origin !== "https://ferelix.invalid" ||
+        /^\/(login|setup|accounts)(\/|$)/.test(destination.pathname)
+    )
         return "/";
     return `${destination.pathname}${destination.search}${destination.hash}`;
 }

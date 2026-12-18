@@ -1,4 +1,6 @@
 import { createApp } from "vue";
+import { restoreLegacyAccount } from "@/api/client";
+import { startAccount } from "@/services/accounts";
 import App from "./App.vue";
 import i18n from "./i18n";
 import router from "./router";
@@ -9,4 +11,9 @@ if (import.meta.env.DEV) {
     import("./services/deviceProfileTest");
 }
 
-createApp(App).use(router).use(i18n).mount("#app");
+async function mount() {
+    await restoreLegacyAccount();
+    startAccount();
+    createApp(App).use(router).use(i18n).mount("#app");
+}
+void mount();

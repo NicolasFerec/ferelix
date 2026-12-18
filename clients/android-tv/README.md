@@ -52,11 +52,23 @@ For a local emulator, use `http://10.0.2.2:8005` for the development API and
 enter the displayed code on the signed-in web client at `/tv`. When the server
 also serves the web build, scan the QR code from a phone that can reach the
 same URL. Authorize only your own device. Codes expire in five minutes and
-are cleared by a server restart. Revoke a TV from the same web page.
+are cleared by a server restart. Alternatively choose **Password** on the
+pairing screen and enter your username and password.
+
+Use **Switch account** in the avatar menu to choose or add accounts from the
+same server. You can save up to five accounts in the order you add them.
+The last account used receives focus without changing the order.
+Hold **OK** on a profile and choose **Reorder** to move it with the left and right arrows.
+Press **OK** to save the order on this TV or **Back** to cancel.
+Choose **Remove from this device** and confirm to sign out that account on this TV.
+Adding it again puts it last.
+**Automatic login** is local to this TV. Use **Connected devices**
+on the TV or the Web to revoke one account on a particular installation.
 
 Use HTTPS on untrusted networks. HTTP is supported for trusted LAN deployments.
-The app stores the refresh token encrypted with Android Keystore and keeps
-the access token in memory. An admin pairing grants only the TV API surface.
+Each account has a separate refresh token encrypted with Android Keystore.
+Access tokens stay in memory. Both TV sign-in methods grant viewer access,
+including when the account belongs to an administrator.
 
 ## LAN discovery
 

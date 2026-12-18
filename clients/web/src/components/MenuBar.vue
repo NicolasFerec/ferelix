@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import {useI18n} from "vue-i18n";
+import { useRoute } from "vue-router";
 import { auth, getAccessToken, type Library, libraries as libraryApi } from "@/api/client";
 import InlineSearch from "@/components/InlineSearch.vue";
 import { useUser } from "@/composables/useUser";
 import { useWatchlistArrivals } from "@/composables/useWatchlistArrivals";
+import {viewer} from "@/services/accounts";
 import ActivityIndicator from "./ActivityIndicator.vue";
 import ModalDialog from "./ModalDialog.vue";
 
 const route = useRoute();
-const router = useRouter();
+
 const { user, isAdmin, clearUser, loadUser } = useUser();
 const arrivals = useWatchlistArrivals(user);
 const props = defineProps<{ menuLibraries?: Library[] }>();
@@ -34,10 +36,12 @@ function closeMenus(event?: Event) {
     if (userMenu.value?.open) { userMenu.value.open = false; userMenu.value.querySelector("summary")?.focus(); }
   } else if (userMenu.value && !userMenu.value.contains(event.target as Node)) userMenu.value.open = false;
 }
+const {t}=useI18n();
 async function logout() {
-  await auth.logout();
+  if(!confirm(t("accounts.confirm",{name:user.value?.username}))) return;
+  try { await auth.logout(); } catch { alert(t("auth.unavailable")); return; }
   clearUser();
-  await router.replace("/login");
+  location.replace("/");
 }
 onMounted(() => {
   void loadUser();
@@ -79,7 +83,9 @@ watch(() => route.fullPath, () => closeMenus());
           <div class="absolute right-0 z-70 mt-3 min-w-56 overflow-hidden rounded-xl border border-outline bg-surface p-2 shadow-2xl">
             <p class="truncate border-b border-outline px-3 py-3 text-sm font-semibold">{{ user?.username }}</p>
             <RouterLink to="/profile" class="mt-1 block rounded-lg px-3 py-3 text-sm text-gray-200 hover:bg-white/5">{{ $t('reader.profile') }}</RouterLink>
-            <RouterLink to="/tv" class="block rounded-lg px-3 py-3 text-sm text-gray-200 hover:bg-white/5">{{ $t("tv.title") }}</RouterLink>
+            <RouterLink to="/accounts" class="block rounded-lg px-3 py-3 text-sm hover:bg-white/5">{{ $t("accounts.switch") }}</RouterLink>
+            <RouterLink to="/devices" class="block rounded-lg px-3 py-3 text-sm hover:bg-white/5">{{ $t("accounts.devices") }}</RouterLink>
+            <RouterLink v-if="!viewer()" to="/tv" class="block rounded-lg px-3 py-3 text-sm text-gray-200 hover:bg-white/5">{{ $t("accounts.pair") }}</RouterLink>
             <RouterLink to="/settings" class="mt-1 block rounded-lg px-3 py-3 text-sm text-gray-200 hover:bg-white/5">{{ $t('common.settings') }}</RouterLink>
             <button type="button" class="block w-full rounded-lg px-3 py-3 text-left text-sm text-gray-200 hover:bg-white/5" aria-haspopup="dialog" @click="closeMenus(); aboutOpen=true">{{ $t('settings.aboutFerelix') }}</button>
             <button type="button" class="block w-full rounded-lg px-3 py-3 text-left text-sm text-gray-200 hover:bg-white/5" @click="logout">{{ $t('common.logout') }}</button>

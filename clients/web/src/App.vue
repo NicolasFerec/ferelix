@@ -5,6 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 import ToastViewport from "@/components/ToastViewport.vue";
 import { useActivityConnection } from "@/composables/useActivity";
 import { useUser } from "@/composables/useUser";
+import {accounts,account as activeGrant, observeAccounts,selected} from "@/services/accounts";
 import { SESSION_EXPIRED_EVENT, safeReturnTo } from "@/services/authNavigation";
 
 const { locale } = useI18n();
@@ -15,10 +16,17 @@ const router = useRouter();
 const route = useRoute();
 function handleSessionExpired() {
   clearUser();
+  if(accounts().length===1 && route.name!=="login" && route.name!=="setup") {
+    location.replace("/");
+    return;
+  }
   if (route.name !== "login" && route.name !== "setup") {
-    void router.replace({ name: "login", query: { reason: "expired", redirect: safeReturnTo(route.fullPath) } });
+    void router.replace({ name: accounts().length?"accounts":"login", query: { reason: "expired", redirect: safeReturnTo(route.fullPath) } });
   }
 }
+onUnmounted(observeAccounts(()=>{
+  if(selected() && !activeGrant()) location.replace("/");
+}));
 window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
 onUnmounted(() => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired));
 

@@ -1,0 +1,44 @@
+<script setup lang="ts">
+import QrcodeVue from "qrcode.vue";
+import { onMounted, onUnmounted, ref } from "vue";
+import { acceptAccount, publicClient } from "@/api/client";
+import { installation } from "@/services/accounts";
+
+const props = defineProps<{destination:string}>();
+const code = ref("");
+const failed = ref(false);
+const controller = new AbortController();
+const signal = controller.signal;
+onUnmounted(() => controller.abort());
+const origin = location.origin;
+onMounted(async () => {
+  try {
+    const device = installation();
+    const {data} = await publicClient.POST("/api/v1/auth/pairing/start",{signal,body:{...device,name:device.device_info}});
+    if (!data) throw new Error();
+    code.value = data.code;
+    while (!signal.aborted) {
+      await new Promise(resolve => setTimeout(resolve,2000));
+      const result = await publicClient.POST("/api/v1/auth/pairing/poll",{signal,body:{code:data.code,secret:data.secret}});
+      if (!result.response.ok) throw new Error();
+      if (result.data && !signal.aborted) {
+        await acceptAccount(result.data);
+        location.replace(props.destination);
+        return;
+      }
+    }
+  } catch { failed.value = true; }
+});
+</script>
+
+<template>
+  <div class="space-y-4 text-center">
+    <p v-if="failed" role="alert">{{ $t('tv.error') }}</p>
+    <template v-else-if="code">
+      <QrcodeVue :value="`${origin}/tv?code=${code}`" :size="200" class="mx-auto rounded-xl bg-white p-3" />
+      <p>{{ $t('accounts.scan') }}</p>
+      <strong class="text-2xl tracking-widest">{{ code }}</strong>
+    </template>
+    <p v-else>{{ $t('common.loading') }}</p>
+  </div>
+</template>

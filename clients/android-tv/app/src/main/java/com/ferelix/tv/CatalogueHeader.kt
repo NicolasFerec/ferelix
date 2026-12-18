@@ -170,6 +170,8 @@ data class AccountMenu(
     val settings: () -> Unit,
     val logout: () -> Unit,
     val profile: (() -> Unit)? = null,
+    val switchAccount: (() -> Unit)? = null,
+    val devices: (() -> Unit)? = null,
 )
 
 @Composable
@@ -235,7 +237,9 @@ fun AccountButton(account: AccountMenu) {
                     for ((id, action) in
                         listOfNotNull(
                             account.profile?.let { R.string.profile to it },
+                            account.switchAccount?.let { R.string.switch_account to it },
                             R.string.settings to account.settings,
+                            account.devices?.let { R.string.devices to it },
                             R.string.logout to account.logout,
                         )) {
                         var hot by remember { mutableStateOf(false) }

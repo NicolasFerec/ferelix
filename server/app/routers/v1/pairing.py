@@ -4,18 +4,19 @@ import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from time import monotonic
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.dependencies import get_current_active_user
 from app.models import RefreshToken, User
-from app.routers.v1.auth import TokenResponse, issue_tokens
+from app.services.devices import Installation, TokenResponse, issue_tokens, revoke_device
 
+generic = APIRouter(prefix="/api/v1/auth/pairing", tags=["Pairing"])
 router = APIRouter(prefix="/api/v1/auth/tv", tags=["TV"])
 DB = Annotated[AsyncSession, Depends(get_session)]
 Viewer = Annotated[User, Depends(get_current_active_user)]
@@ -25,6 +26,7 @@ TTL = 300
 @dataclass
 class Pending:
     name: str
+    installation: Installation
     secret: str
     expires: float
     owner: tuple[int, int] | None = None
@@ -50,7 +52,8 @@ def check(request: Request, action: str):
     limits[key] = (until, count + 1)
 
 
-class Device(BaseModel):
+class Device(Installation):
+    device_type: Literal["web", "android_tv"] = "android_tv"
     name: str = Field(min_length=1, max_length=64, pattern=r"^[^\x00-\x1f]+$")
 
 
@@ -62,6 +65,7 @@ class Poll(PairCode):
     secret: str = Field(pattern="^[A-Za-z0-9_-]{43}$")
 
 
+@generic.post("/start")
 @router.post("/start")
 async def start(request: Request, device: Device) -> dict[str, str]:
     check(request, "start")
@@ -71,20 +75,26 @@ async def start(request: Request, device: Device) -> dict[str, str]:
         code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(8))
         if code not in pending:
             break
-    entry = Pending(device.name, secrets.token_urlsafe(32), monotonic() + TTL)
+    entry = Pending(device.name, device, secrets.token_urlsafe(32), monotonic() + TTL)
     pending[code] = entry
     return {"code": code, "secret": entry.secret}
 
 
-@router.post("/preview")
+@generic.post("/preview")
+@router.post("/preview", response_model_exclude_unset=True)
 async def preview(request: Request, data: PairCode, user: Viewer) -> Device:
     check(request, "preview")
     entry = pending.get(data.code)
     if entry is None or entry.owner:
         raise HTTPException(404)
-    return Device(name=entry.name)
+    return (
+        Device(name=entry.name, device_type=entry.installation.device_type)
+        if "/pairing/" in request.url.path
+        else Device(name=entry.name)
+    )
 
 
+@generic.post("/approve", status_code=204)
 @router.post("/approve", status_code=204)
 async def approve(request: Request, data: PairCode, user: Viewer) -> None:
     check(request, "approve")
@@ -94,6 +104,7 @@ async def approve(request: Request, data: PairCode, user: Viewer) -> None:
     entry.owner = (user.id, user.credentials_version)
 
 
+@generic.post("/poll")
 @router.post("/poll")
 async def poll(data: Poll, session: DB) -> TokenResponse | None:
     entry = pending.get(data.code)
@@ -110,10 +121,11 @@ async def poll(data: Poll, session: DB) -> TokenResponse | None:
     user = await session.get(User, uid)
     if not user or not user.is_active or user.credentials_version != version:
         raise HTTPException(410)
-    return await issue_tokens(user, session, f"tv:{secrets.token_hex(16)}:{entry.name}")
+    return await issue_tokens(user, session, entry.name, entry.installation, paired=True)
 
 
-class PairedDevice(Device):
+class PairedDevice(BaseModel):
+    name: str
     id: str
 
 
@@ -133,9 +145,10 @@ async def devices(user: Viewer, session: DB) -> list[PairedDevice]:
 async def revoke(device_id: str, user: Viewer, session: DB) -> None:
     if len(device_id) != 32 or not device_id.isalnum():
         raise HTTPException(404)
-    await session.execute(
-        delete(RefreshToken).where(
+    sid = await session.scalar(
+        select(RefreshToken.device_session_id).where(
             RefreshToken.user_id == user.id, RefreshToken.device_info.startswith(f"tv:{device_id}:")
         )
     )
-    await session.commit()
+    if sid:
+        await revoke_device(session, user.id, sid)
