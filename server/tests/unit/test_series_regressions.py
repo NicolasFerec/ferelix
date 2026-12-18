@@ -206,6 +206,7 @@ async def test_local_orders(title, identifier, local, standard, alternate):
     await arrange(tmdb, proposal, "fr-FR", files, [])
     if alternate:
         assert proposal.episode_order == "alternate"
+        assert proposal.hierarchy_complete and not proposal.issue
         assert [len(s.children) for s in proposal.children] == local
         assert proposal.children[-1].children[-1].fields["episode_number"] == local[-1]
     else:
@@ -255,9 +256,12 @@ def test_legacy_label_preserves_discovery_and_locks(locked):
 
 async def test_radarr_exact_folder_cache_and_id_conflict(tmp_path, monkeypatch):
     monkeypatch.setenv("FERELIX_METADATA_DIR", str(tmp_path))
-    config = managers.Credentials.model_validate(
-        {"url": "http://radarr:7878", "api_key": "test", "local_root": "/movies", "remote_root": "/video"}
-    )
+    config = managers.Credentials.model_validate({
+        "url": "http://radarr:7878",
+        "api_key": "test",
+        "local_root": "/movies",
+        "remote_root": "/video",
+    })
     managers.configure("radarr", config)
     calls = []
 
@@ -293,3 +297,26 @@ async def test_conflicting_episode_groups_preserve_local_positions():
     tmdb.get = AsyncMock(side_effect=[{"results": [{"id": "a"}, {"id": "b"}]}, group(100), group(200)])
     await arrange(tmdb, proposal, "fr-FR", positions("Title", [2]), [])
     assert proposal.issue == "numbering" and not proposal.children
+
+
+@pytest.mark.parametrize("ambiguous", [False, True])
+async def test_alternate_catalogue_includes_missing_seasons(ambiguous):
+    tmdb = TMDB(AsyncMock())
+    proposal = regular(42, [1])
+
+    def group(last):
+        return {
+            "groups": [
+                {"order": 1, "episodes": [{"order": i, "id": i + 1, "show_id": 42} for i in range(2)]},
+                {"order": 2, "episodes": [{"order": 0, "id": last, "show_id": 42}]},
+            ]
+        }
+
+    tmdb.get = AsyncMock(side_effect=[{"results": [{"id": "a"}, {"id": "b"}]}, group(3), group(4 if ambiguous else 3)])
+    await arrange(tmdb, proposal, "fr-FR", positions("Show", [2]), [])
+    assert proposal.hierarchy_complete is not ambiguous
+    if ambiguous:
+        assert proposal.issue == "numbering" and len(proposal.children) == 1
+    else:
+        assert proposal.children[1].fields["season_number"] == 2
+        assert proposal.children[1].children[0].fields["provider_ids"]["tmdb"] == "3"

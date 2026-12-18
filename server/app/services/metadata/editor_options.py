@@ -81,9 +81,17 @@ async def suggestions(session: AsyncSession, field: SuggestionField, q: str) -> 
 async def _endpoint(session: AsyncSession, item: MediaItem) -> str | None:
     if item.kind in {"season", "episode"}:
         series = await session.get(MediaItem, item.series_id) if item.series_id else None
-        if not series or not series.provider_ids.get("tmdb") or item.season_number is None:
+        if not series or item.season_number is None:
             return None
-        path = f"tv/{positive_id(series.provider_ids['tmdb'])}/season/{item.season_number}"
+        identifier = (series.provider_ids or {}).get("tmdb")
+        number = item.season_number
+        for mapping in (series.provider_data or {}).get("season_mappings", []):
+            if mapping["local"] == number:
+                identifier, number = mapping["tmdb"], mapping["season"]
+                break
+        if not identifier:
+            return None
+        path = f"tv/{positive_id(identifier)}/season/{number}"
         if item.kind == "episode":
             return f"{path}/episode/{item.episode_number}/images" if item.episode_number is not None else None
         return f"{path}/images"

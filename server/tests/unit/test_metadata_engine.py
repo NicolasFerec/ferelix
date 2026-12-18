@@ -21,6 +21,7 @@ from app.services.metadata import (
     refresh_metadata,
     restore_metadata_fields,
 )
+from app.services.metadata.editor_options import _endpoint
 from app.services.metadata.files import export_nfo, parse_xml, read_nfo, store_artwork
 from app.services.metadata.http import CachedHTTP, utcnow, validate_url
 from app.services.metadata.merge import merge_proposal
@@ -1145,6 +1146,8 @@ async def test_series_identity_survives_unknown_third_season(db_session, test_li
         await db_session.scalar(select(MediaItemFile.item_id).where(MediaItemFile.media_file_id == file.id))
     ) == episode.id
     if mapped:
+        assert await _endpoint(db_session, season) == "tv/257166/season/1/images"
+        assert await _endpoint(db_session, episode) == "tv/257166/season/1/episode/1/images"
         assert episode.title == "257166" and episode.provider_ids["tmdb"] == "257168"
         assert root.hierarchy_complete and root.metadata_status == "ready"
     else:

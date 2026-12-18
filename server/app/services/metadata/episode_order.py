@@ -61,34 +61,57 @@ async def _alternatives(tmdb: TMDB, identifier: str, locale: str) -> list[Order]
     return orders
 
 
-def _choose(local: dict[int, set[int]], orders: list[Order]) -> list[MetadataProposal]:
+def _sequence(season: dict[int, MetadataProposal]) -> tuple[str, ...]:
+    return tuple(season[n].fields["provider_ids"]["tmdb"] for n in sorted(season))
+
+
+def _choose(local: dict[int, set[int]], orders: list[Order]) -> tuple[list[MetadataProposal], bool]:
     # Only use complete seasons. Equivalent language editions have the same ID sequence.
-    chosen = []
-    used = set()
-    for number, positions in sorted(local.items()):
+    selected: Order = {}
+    for number, positions in local.items():
         options = {}
         for order in orders:
             season = order.get(number, {})
-            if season.keys() != positions:
-                continue
-            keys = tuple(season[n].fields["provider_ids"]["tmdb"] for n in sorted(positions))
-            options.setdefault(keys, season)
+            if season.keys() == positions:
+                options.setdefault(_sequence(season), season)
         if len(options) != 1:
-            return []
-        ids, episodes = options.popitem()
+            return [], False
+        selected[number] = options.popitem()[1]
+
+    # Only import absent seasons from orders consistent with every local season.
+    compatible = [
+        order
+        for order in orders
+        if all(_sequence(order.get(n, {})) == _sequence(season) for n, season in selected.items())
+    ]
+    complete = True
+    for number in set().union(*(order.keys() for order in compatible or orders)) - local.keys():
+        if number == 0 and not compatible:
+            # Specials are outside the regular playback order.
+            continue
+        sequences = {_sequence(order.get(number, {})) for order in compatible}
+        if len(sequences) != 1 or () in sequences:
+            complete = False
+        else:
+            selected[number] = compatible[0][number]
+
+    chosen = []
+    used = set()
+    for number, episodes in sorted(selected.items()):
+        ids = _sequence(episodes)
         if used.intersection(ids):
-            return []
+            return [], False
         used.update(ids)
         chosen.append(
             MetadataProposal(
                 "season",
                 {"season_number": number},
-                children=[episodes[n] for n in sorted(positions)],
+                children=[episodes[n] for n in sorted(episodes)],
                 hierarchy_complete=True,
                 order_confirmed=True,
             )
         )
-    return chosen
+    return chosen, complete
 
 
 async def _mapped(tmdb: TMDB, locale: str, mappings: list[dict], local: dict[int, set[int]]) -> list[MetadataProposal]:
@@ -133,6 +156,7 @@ async def arrange(tmdb: TMDB, proposal: MetadataProposal, locale: str, files: Po
         return
     if mappings:
         proposal.children = await _mapped(tmdb, locale, mappings, local)
+        complete = len(proposal.children) == len(local)
         proposal.episode_order = "manual"
     else:
         normal = _index(proposal.children)
@@ -140,9 +164,9 @@ async def arrange(tmdb: TMDB, proposal: MetadataProposal, locale: str, files: Po
             return
         identifier = proposal.fields.get("provider_ids", {}).get("tmdb")
         alternatives = await _alternatives(tmdb, identifier, locale) if identifier else []
-        proposal.children = _choose(local, [normal, *alternatives])
+        proposal.children, complete = _choose(local, [normal, *alternatives])
         proposal.episode_order = "alternate" if proposal.children else None
-    if len(proposal.children) != len(local):
+    if not complete:
         proposal.hierarchy_complete = proposal.order_confirmed = False
         proposal.issue = "numbering"
     else:
