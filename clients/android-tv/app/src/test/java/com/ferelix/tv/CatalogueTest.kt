@@ -6,6 +6,12 @@ import org.junit.Test
 
 class CatalogueTest {
     @Test
+    fun resolvedEpisodeRatingTargetsTheEpisodeNotTheSeason() {
+        val detail = json("kind" to "episode", "parent_id" to 6, "episode_number" to 12, "id" to 81)
+        assertEquals("profile/ratings/81", detail.ratingPath())
+    }
+
+    @Test
     fun clearingARatingSendsExplicitNullFromProfileAndDetails() {
         assertEquals("{\"stars\":null}", ratingPayload(null).toString())
         assertEquals(ratingPayload(null), ratingPayload(0))

@@ -395,6 +395,25 @@ class RemoteTest {
     }
 
     @Test
+    fun reselectingActiveSortForwardsTheRemoteClick() {
+        rule.setContent {
+            var ascending by remember { mutableStateOf(false) }
+            ChoiceMenu(
+                if (ascending) "Date ↑" else "Date ↓",
+                null,
+                listOf(0 to "Date", 1 to "Duration"),
+                0,
+                Modifier.initialFocus(),
+                field = true,
+                allowReselect = true,
+            ) { if (it == 0) ascending = !ascending }
+        }
+        rule.onNodeWithText("Date ↓").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.onNodeWithText("Date").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.onNodeWithText("Date ↑").assertIsFocused()
+    }
+
+    @Test
     fun libraryFieldUsesTrackMenuAndReturnsFocusAfterSelection() {
         rule.setContent {
             val entries = listOf(0 to "All", 1 to "Unseen", 2 to "Seen")

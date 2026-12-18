@@ -172,6 +172,7 @@ fun ChoiceMenu(
     flags: Map<Int, String?> = emptyMap(),
     field: Boolean = false,
     menuWidth: Dp = if (field) 430.dp else 262.dp,
+    allowReselect: Boolean = false,
     choose: (Int) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -238,7 +239,7 @@ fun ChoiceMenu(
                                 )
                                 .clickable(interactionSource = null, indication = null) {
                                     show(false)
-                                    if (value != selected) choose(value)
+                                    if (allowReselect || value != selected) choose(value)
                                 }
                                 .padding(
                                     horizontal = if (field) 8.dp else 11.dp,

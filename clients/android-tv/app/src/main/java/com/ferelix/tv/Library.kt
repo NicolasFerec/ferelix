@@ -361,17 +361,22 @@ private fun LibraryGrid(
             modifier = if (collections) control.focusRequester(controls) else control,
             field = true,
             menuWidth = 220.dp,
+            allowReselect = true,
         ) {
             reverse =
                 it == sort &&
                     !reverse &&
                     sorts[it].first !in listOf("title", "title_desc", "random")
-            sort = it
+            sort = when {
+                it == sort && order == "title" -> sorts.indexOfFirst { it.first == "title_desc" }
+                it == sort && order == "title_desc" -> sorts.indexOfFirst { it.first == "title" }
+                else -> it
+            }
             if (sorts[it].first == "random") seed = Random.nextLong(4294967296L)
             if (row == null)
                 prefs
                     .edit()
-                    .putString(keyName, sorts[it].first)
+                    .putString(keyName, sorts[sort].first)
                     .putBoolean("$keyName:reverse", reverse)
                     .apply()
         }

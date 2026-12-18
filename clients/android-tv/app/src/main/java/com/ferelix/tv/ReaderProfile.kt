@@ -53,7 +53,7 @@ internal fun ReaderProfile(api: Api, username: String, open: (Obj) -> Unit, edit
                 val id = card.int("id")
                 if (entry.str("kind") == "rating")
                     api.call(
-                        "profile/ratings/$id",
+                        card.ratingPath(),
                         ratingPayload(stars),
                         "PUT",
                     )

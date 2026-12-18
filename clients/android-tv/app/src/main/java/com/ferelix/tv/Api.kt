@@ -47,6 +47,8 @@ fun json(vararg entries: Pair<String, Any?>) = buildJsonObject {
     }
 }
 
+internal fun Obj.ratingPath() = "profile/ratings/${requireNotNull(int("id"))}"
+
 // The API distinguishes clearing a rating (explicit null) from omitting the field.
 internal fun ratingPayload(stars: Int?) =
     json("stars" to (stars?.takeIf { it > 0 }?.let { JsonPrimitive(it) } ?: JsonNull))

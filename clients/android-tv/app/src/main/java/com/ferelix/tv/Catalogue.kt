@@ -414,7 +414,7 @@ fun Detail(
         ratingPending = true
         scope.launch {
             try {
-                val result = api.call("profile/ratings/$id", ratingPayload(stars), "PUT") as Obj
+                val result = api.call(d.ratingPath(), ratingPayload(stars), "PUT") as Obj
                 item = Obj((item ?: d) + ("my_rating" to result.getValue("stars")))
             } catch (e: CancellationException) {
                 throw e
