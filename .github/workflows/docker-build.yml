@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - main
-    tags:
-      - 'v*'
-    # GitHub applies paths to branch pushes, leaving release tags unchanged.
     paths:
       - 'server/**'
       - '!server/tests/**'
@@ -31,7 +28,7 @@ on:
           - linux/arm64
           - linux/amd64,linux/arm64
 
-# Only automatic rolling builds supersede each other. Keep tags and manual builds independent.
+# Only automatic rolling builds supersede each other.
 concurrency:
   group: docker-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'rolling' || github.run_id }}
   cancel-in-progress: true
@@ -53,7 +50,7 @@ jobs:
 
       # --- Set up QEMU and Buildx only for multi-platform builds ---
       - name: Set up QEMU
-        if: ${{ inputs.platforms != 'linux/amd64' || startsWith(github.ref, 'refs/tags/v') }}
+        if: ${{ inputs.platforms != 'linux/amd64' }}
         uses: docker/setup-qemu-action@v3
 
       - name: Set up Docker Buildx
@@ -76,7 +73,6 @@ jobs:
           tags: |
             type=raw,value=rolling,enable=${{ github.ref == 'refs/heads/main' }}
             type=sha
-            type=semver,pattern={{version}}
           labels: |
             org.opencontainers.image.source=${{ github.repository }}
 
@@ -86,7 +82,7 @@ jobs:
         with:
           context: .
           file: ./docker/Dockerfile
-          platforms: ${{ inputs.platforms || (startsWith(github.ref, 'refs/tags/v') && 'linux/amd64,linux/arm64' || 'linux/amd64') }}
+          platforms: ${{ inputs.platforms || 'linux/amd64' }}
           build-args: |
             FERELIX_REVISION=${{ github.sha }}
             FERELIX_REF=${{ github.ref }}
@@ -96,5 +92,5 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-          provenance: ${{ startsWith(github.ref, 'refs/tags/v') }}
-          sbom: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          provenance: false
+          sbom: false

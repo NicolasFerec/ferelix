@@ -1,0 +1,63 @@
+import unittest
+from unittest.mock import patch
+
+from release import android_code, plan, version_key
+
+
+class ReleaseTests(unittest.TestCase):
+    def test_rejects_ambiguous_or_unsafe_versions(self):
+        for version in [
+            "v1.0",
+            "1.02.3",
+            "0.1.0-beta.0",
+            "1.2.3\ncode=1",
+            "1.0.0+build",
+        ]:
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                version_key(version)
+
+    def test_android_upgrade_order(self):
+        versions = [
+            "0.0.0-alpha.1",
+            "0.1.0-alpha.30",
+            "0.1.0-beta.1",
+            "0.1.0-beta.30",
+            "0.1.0-rc.1",
+            "0.1.0-rc.30",
+            "0.1.0",
+            "0.1.1-alpha.1",
+            "0.2.0",
+            "1.0.0",
+        ]
+        codes = [android_code(version_key(version)) for version in versions]
+        self.assertGreater(codes[0], 1)
+        self.assertEqual(codes, sorted(set(codes)))
+        for version in ["1.0.0-beta.31", "1.1000.0", "1.0.1000", "21.0.0"]:
+            with self.assertRaises(ValueError):
+                android_code(version_key(version))
+
+    @patch("release.git", side_effect=["", "first"])
+    def test_first_android_preview(self, git):
+        result, changes = plan("android-tv", "0.1.0-alpha.1")
+        self.assertEqual(result["channel"], "preview")
+        self.assertEqual(result["tag"], "android-tv/v0.1.0-alpha.1")
+        self.assertEqual(changes, "first")
+        self.assertEqual(git.call_args.args[-1], "clients/android-tv")
+
+    @patch("release.subprocess.run")
+    @patch("release.git", side_effect=["server/v0.10.0\nserver/v0.9.0", "updates"])
+    def test_server_uses_previous_server_tag_and_web(self, git, run):
+        result, _ = plan("server", "1.0.0")
+        self.assertEqual(result["channel"], "latest")
+        self.assertEqual(result["tag"], "server/v1.0.0")
+        self.assertEqual(git.call_args_list[0].args, ("tag", "--list", "server/v*"))
+        self.assertIn("server/v0.10.0..HEAD", git.call_args.args)
+        self.assertIn("clients/web", git.call_args.args)
+        self.assertNotIn("clients/android-tv", git.call_args.args)
+        run.assert_called_once()
+
+    @patch("release.git", return_value="server/v1.0.0")
+    def test_rejects_reuse_and_downgrade(self, _):
+        for version in ["1.0.0", "1.0.0-rc.1", "0.9.0"]:
+            with self.assertRaises(ValueError):
+                plan("server", version)

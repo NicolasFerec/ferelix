@@ -1,6 +1,7 @@
 name: Test Suite
 
 on:
+  workflow_call:
   workflow_dispatch:
   pull_request:
   # Seed the default-branch cache for other PRs when the pinned build changes.
@@ -20,6 +21,7 @@ jobs:
       - uses: ./.github/actions/setup-deps
         with:
           component: web
+      - run: python3 -m unittest discover -s .github/scripts
       - run: pnpm test:dev
       - run: pnpm test:web
       - run: pnpm type-check:web

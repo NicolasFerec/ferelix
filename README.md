@@ -12,6 +12,8 @@ Ferelix is organized into three main subprojects:
 
 Run one API worker per installation. The process owns the scheduler, active FFmpeg processes and per-library scan coordination; multiple workers or replicas sharing a database would break those ownership rules. The Docker command explicitly selects one worker. With a custom ASGI command, use `--workers 1`. Horizontal scaling requires a shared job queue and persistent process ownership first; it is not supported by this deployment.
 
+See [Product releases](docs/releases.md) for Docker channels, signed Android TV downloads and publishing instructions.
+
 ## Quick Start
 
 ### Prerequisites
