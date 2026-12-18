@@ -14,6 +14,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -426,6 +427,7 @@ private fun PagedLibrary(
     val state = rememberLazyGridState(cacheWindow = cache)
     val pages = remember(api.catalogueRevision) { mutableStateMapOf<Int, List<GridEntry>>() }
     GridArtwork(api, state, pages, PAGE)
+    val repeats = remember(state) { GridRepeats() }
     var end by remember(api.catalogueRevision) { mutableStateOf<Int?>(null) }
     var selected by rememberSaveable { mutableIntStateOf(-1) }
     var jump by remember { mutableIntStateOf(-1) }
@@ -493,10 +495,20 @@ private fun PagedLibrary(
             Row(Modifier.fillMaxSize().padding(start = 32.dp, end = 12.dp, bottom = 12.dp)) {
                 LazyVerticalGrid(
                     GridCells.Fixed(GRID_COLUMNS),
-                    Modifier.weight(1f).fillMaxHeight().revealTopOnFocus(state).graphicsLayer {
-                        translationY = size.height * .09f * transition.value
-                        alpha = 1f - kotlin.math.abs(transition.value)
-                    },
+                    Modifier.weight(1f)
+                        .fillMaxHeight()
+                        .revealTopOnFocus(state)
+                        .onPreviewKeyEvent {
+                            val key = it.nativeKeyEvent
+                            key.action == android.view.KeyEvent.ACTION_DOWN &&
+                                (key.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN ||
+                                    key.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP) &&
+                                repeats.consume(key.keyCode, key.repeatCount, key.eventTime)
+                        }
+                        .graphicsLayer {
+                            translationY = size.height * .09f * transition.value
+                            alpha = 1f - kotlin.math.abs(transition.value)
+                        },
                     state = state,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -506,40 +518,40 @@ private fun PagedLibrary(
                         val entry = pages[index / PAGE]?.getOrNull(index % PAGE)
                         val card = entry?.item
                         if (card == null) PosterSkeleton()
-                        else
-                            key(card.str("id")) {
-                                val target = index == jump || (jump < 0 && index == selected)
-                                val mod = if (target) Modifier.initialFocus() else Modifier
-                                Poster(
-                                    api,
-                                    card,
-                                    mod.onFocusChanged {
-                                            if (it.isFocused) {
-                                                focusedIndex = index
-                                                jump = -1
-                                                selected = -1
-                                            }
+                        else {
+                            val target = index == jump || (jump < 0 && index == selected)
+                            val mod = if (target) Modifier.initialFocus() else Modifier
+                            Poster(
+                                api,
+                                card,
+                                mod.onFocusChanged {
+                                        if (it.isFocused) {
+                                            focusedIndex = index
+                                            jump = -1
+                                            selected = -1
                                         }
-                                        .focusProperties {
-                                            if (
-                                                alphabetical &&
-                                                    (index % GRID_COLUMNS == GRID_COLUMNS - 1 ||
-                                                        index == total?.minus(1))
-                                            ) {
-                                                val pos = letters.indexOfFirst {
+                                    }
+                                    .focusProperties {
+                                        if (
+                                            alphabetical &&
+                                                (index % GRID_COLUMNS == GRID_COLUMNS - 1 ||
+                                                    index == total?.minus(1))
+                                        ) {
+                                            val pos =
+                                                letters.indexOfFirst {
                                                     index in it.offset until it.offset + it.count
                                                 }
-                                                if (pos >= 0) right = rail[pos]
-                                            }
-                                        },
-                                    info = entry.info,
-                                    gridEntry = entry,
-                                ) {
-                                    selected = index
-                                    jump = -1
-                                    open(it)
-                                }
+                                            if (pos >= 0) right = rail[pos]
+                                        }
+                                    },
+                                info = entry.info,
+                                gridEntry = entry,
+                            ) {
+                                selected = index
+                                jump = -1
+                                open(it)
                             }
+                        }
                     }
                 }
                 if (alphabetical)

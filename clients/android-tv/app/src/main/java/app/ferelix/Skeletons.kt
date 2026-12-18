@@ -48,8 +48,8 @@ internal fun PosterSkeleton(
     Column(modifier.padding(3.dp)) {
         Block(Modifier.fillMaxWidth().aspectRatio(if (episode) StillAspect else PosterAspect))
         SkeletonLine(.77f, 20.sp, Modifier.padding(top = 12.dp))
-        SkeletonLine(.58f, 16.sp, Modifier.padding(top = 4.dp))
-        if (episode || context == PosterContext.Collection)
+        SkeletonLine(.58f, 16.sp)
+        if (episode)
             SkeletonLine(.42f, 16.sp, Modifier.padding(top = 4.dp))
     }
 }

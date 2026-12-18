@@ -5,6 +5,18 @@ import org.junit.Test
 
 class GridArtworkTest {
     @Test
+    fun onlyHeldKeysArePacedAndChangingDirectionIsImmediate() {
+        val gate = GridRepeats()
+        assertFalse(gate.consume(20, 0, 0))
+        assertFalse(gate.consume(20, 1, 400))
+        assertTrue(gate.consume(20, 2, 450))
+        assertTrue(gate.consume(20, 3, 500))
+        assertFalse(gate.consume(20, 4, 600))
+        assertFalse(gate.consume(19, 1, 610))
+        assertFalse(gate.consume(19, 0, 620))
+    }
+
+    @Test
     fun onlySmallLocalPostersOptIntoTheCardCache() {
         val path = "/api/v1/items/123/images/poster?v=a"
         val movie = json("poster_url" to path)

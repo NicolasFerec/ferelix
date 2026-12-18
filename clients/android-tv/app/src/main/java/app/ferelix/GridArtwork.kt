@@ -145,7 +145,11 @@ internal fun GridImage(entry: GridEntry) {
     // Reading the bitmap during draw avoids composing and measuring the card on each arrival.
     Spacer(
         Modifier.fillMaxSize().drawBehind {
-            val image = entry.bitmap ?: return@drawBehind
+            val image = entry.bitmap
+            if (image == null) {
+                drawRect(Panel)
+                return@drawBehind
+            }
             val scale = maxOf(size.width / image.width, size.height / image.height)
             val width = (image.width * scale).roundToInt()
             val height = (image.height * scale).roundToInt()

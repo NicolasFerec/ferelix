@@ -35,6 +35,28 @@ class SkeletonLayoutTest {
         }
 
     @Test
+    fun narrowCardsKeepTheScoreBesideTheYear() {
+        rule.setContent {
+            Box(Modifier.width(126.dp)) { PosterDetails(movies.first(), PosterContext.Catalogue) }
+        }
+        val year = rule.onNodeWithText("2020").fetchSemanticsNode().boundsInRoot
+        val logo = rule.onNodeWithContentDescription("TMDB").fetchSemanticsNode().boundsInRoot
+        assertTrue(logo.left > year.right)
+        assertEquals(year.center.y, logo.center.y, 2f)
+    }
+
+    @Test
+    fun gridCaptionKeepsTitleAndDetailsOnAdjacentLines() {
+        rule.setContent {
+            Box(Modifier.width(126.dp).testTag("caption")) {
+                PosterDetails(movies.first(), PosterContext.Catalogue, gridTitle = "Movie")
+            }
+        }
+        val expected = with(rule.density) { 12.dp + 20.sp.toDp() + 16.sp.toDp() }
+        rule.onNodeWithTag("caption").assertHeightIsEqualTo(expected)
+    }
+
+    @Test
     fun cardHeightsMatch() {
         val episode =
             json(
@@ -48,7 +70,7 @@ class SkeletonLayoutTest {
         var i by mutableIntStateOf(0)
         rule.setContent {
             Row {
-                val width = listOf(132.dp, 175.dp, 207.dp, 140.dp)[i]
+                val width = listOf(132.dp, 175.dp, 207.dp, 140.dp, 126.dp)[i]
                 val context =
                     when (i) {
                         2 -> PosterContext.Season
@@ -61,16 +83,19 @@ class SkeletonLayoutTest {
                     }
                     Box(Modifier.width(width).testTag("loaded$i")) {
                         if (i == 2) Poster(api, episode, context = PosterContext.Season) {}
+                        else if (i == 4) Poster(api, movies.first(), gridEntry = GridEntry(movies.first())) {}
                         else Poster(api, movies.first(), context = context) {}
                     }
                 }
             }
         }
-        for (index in 0..3) {
+        for (index in 0..4) {
             rule.runOnIdle { i = index }
             fun height(tag: String) = rule.onNodeWithTag("$tag$i").fetchSemanticsNode().size.height
             assertEquals("height for card $i", height("loaded"), height("blank"))
         }
+        rule.onNodeWithContentDescription("Movie, 2020", substring = true, useUnmergedTree = true)
+            .assertExists()
     }
 
     // Sample the centre column of the poster, clear of title text and rounded corners.
