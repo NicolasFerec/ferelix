@@ -2106,6 +2106,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/remote/probe/{nonce}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Probe */
+        get: operations["probe_api_v1_remote_probe__nonce__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Remote */
+        get: operations["get_remote_api_v1_remote_get"];
+        /** Set Remote */
+        put: operations["set_remote_api_v1_remote_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Remote */
+        post: operations["test_remote_api_v1_remote_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/resume": {
         parameters: {
             query?: never;
@@ -4897,6 +4949,34 @@ export interface components {
             /** Visible On Recommend */
             visible_on_recommend?: boolean | null;
         };
+        /** RemoteConfig */
+        RemoteConfig: {
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Automatic
+             * @default false
+             */
+            automatic: boolean;
+            /**
+             * Domain
+             * @default
+             */
+            domain: string;
+            /**
+             * Proxy Port
+             * @default 443
+             */
+            proxy_port: number;
+            /**
+             * Public Port
+             * @default 443
+             */
+            public_port: number;
+        };
         /** RemoteDetail */
         RemoteDetail: {
             /** Release Date */
@@ -4942,6 +5022,45 @@ export interface components {
         };
         /** @enum {string} */
         RemoteKind: "movie" | "series";
+        /** RemoteSettings */
+        RemoteSettings: {
+            config: components["schemas"]["RemoteConfig"];
+            status: components["schemas"]["RemoteStatus"];
+        };
+        /** RemoteStatus */
+        RemoteStatus: {
+            /**
+             * State
+             * @default disabled
+             */
+            state: string;
+            /**
+             * Local
+             * @default
+             */
+            local: string;
+            /**
+             * Gateway
+             * @default
+             */
+            gateway: string;
+            /**
+             * External
+             * @default
+             */
+            external: string;
+            /**
+             * Protocol
+             * @default
+             * @enum {string}
+             */
+            protocol: "UPnP" | "PCP" | "";
+            /**
+             * Cleanup Failed
+             * @default false
+             */
+            cleanup_failed: boolean;
+        };
         /** RestoreRequest */
         RestoreRequest: {
             /** Expected Revision */
@@ -9416,6 +9535,134 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WatchlistPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    probe_api_v1_remote_probe__nonce__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nonce: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_remote_api_v1_remote_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_remote_api_v1_remote_put: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoteConfig"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_remote_api_v1_remote_test_post: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteSettings"];
                 };
             };
             /** @description Validation Error */

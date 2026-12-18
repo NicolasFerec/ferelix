@@ -11,6 +11,7 @@ import {
 import { useToast } from "@/composables/useToast";
 import GpuSettings from "./GpuSettings.vue";
 import ManagerSettings from "./ManagerSettings.vue";
+import RemoteAccess from "./RemoteAccess.vue";
 import ImageStorage from "./ImageStorage.vue";
 
 const props = defineProps<{ section?: "settings" | "playback" | "transcoding"; target?: string }>();
@@ -469,6 +470,7 @@ onMounted(() => {
                     {{ saving ? $t("settings.saving") : $t("common.save") }}
                 </button>
             </div>
+            <RemoteAccess v-if="!section || section === 'settings'" />
             <ManagerSettings v-if="!section || section === 'settings'" />
         </div>
     </div>

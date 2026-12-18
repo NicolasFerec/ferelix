@@ -1777,3 +1777,18 @@ export const tvPairing = {
         if (!response.ok) throw new Error("Could not revoke device");
     },
 };
+
+export type RemoteConfig = components["schemas"]["RemoteConfig"];
+export type RemoteSettings = components["schemas"]["RemoteSettings"];
+
+export const remoteAccess = {
+    async read() {
+        return (await client.GET("/api/v1/remote")).data;
+    },
+    async save(body: RemoteConfig) {
+        return (await client.PUT("/api/v1/remote", { body })).data;
+    },
+    async test() {
+        return (await client.POST("/api/v1/remote/test")).data;
+    },
+};
