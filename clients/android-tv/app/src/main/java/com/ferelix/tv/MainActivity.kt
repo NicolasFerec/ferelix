@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +41,7 @@ val Corners = RoundedCornerShape(6.dp)
 @Composable fun tr(id: Int) = stringResource(id)
 
 class MainActivity : ComponentActivity() {
+    @OptIn(ExperimentalFoundationApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -57,13 +59,31 @@ class MainActivity : ComponentActivity() {
                     var loaded by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) {
                         api = Api.restore(applicationContext)
+                        api?.let { restored ->
+                            val auth = launch {
+                                try {
+                                    restored.ensureAccess()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    /* Home will offer a retry. */
+                                }
+                            }
+                            withTimeoutOrNull(1200) { auth.join() }
+                        }
                         loaded = true
                     }
                     val current = api
                     when {
-                        !loaded -> Busy()
+                        !loaded ->
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Logo(Modifier.size(320.dp, 102.dp))
+                            }
                         current == null || current.expired -> Connect { api = it }
-                        else -> Catalogue(current) { api = null }
+                        else ->
+                            CompositionLocalProvider(LocalBringIntoViewSpec provides RemoteScroll) {
+                                Catalogue(current) { api = null }
+                            }
                     }
                 }
             }
@@ -76,8 +96,8 @@ fun Busy() =
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 
 @Composable
-fun Logo() {
-    Image(painterResource(R.drawable.wordmark), "Ferelix", Modifier.size(116.dp, 37.dp))
+fun Logo(modifier: Modifier = Modifier.size(116.dp, 37.dp)) {
+    Image(painterResource(R.drawable.wordmark), "Ferelix", modifier)
 }
 
 @Composable
@@ -103,7 +123,7 @@ fun Failure(retry: () -> Unit) {
     }
 }
 
-private fun qr(value: String): ImageBitmap {
+internal fun qr(value: String): ImageBitmap {
     val matrix = MultiFormatWriter().encode(value, BarcodeFormat.QR_CODE, 420, 420)
     val pixels =
         IntArray(420 * 420) {
@@ -179,77 +199,81 @@ fun Connect(connected: (Api) -> Unit) {
             }
     }
     BackHandler(server.isNotEmpty()) { server = "" }
-    Row(
+    Column(
         Modifier.fillMaxSize()
             .background(Brush.linearGradient(listOf(Color(0xff10244b), Night, Night)))
-            .padding(horizontal = 60.dp),
-        horizontalArrangement = Arrangement.spacedBy(50.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 60.dp, vertical = 42.dp)
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Logo()
-            Text(
-                tr(if (server.isEmpty()) R.string.server else R.string.pair),
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            if (server.isEmpty()) {
-                OutlinedTextField(
-                    address,
-                    { address = it },
-                    label = { Text(tr(R.string.address)) },
-                    placeholder = { Text("http://192.168.1.10:8659") },
-                    shape = Corners,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().initialFocus().remoteInput(),
+        Logo(Modifier.size(232.dp, 74.dp))
+        Row(
+            Modifier.fillMaxWidth().weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(50.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(
+                    tr(if (server.isEmpty()) R.string.server else R.string.pair),
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
                 )
-                if (error) Text(tr(R.string.error), color = Color(0xffffb3ae))
-                Action(tr(R.string.connect), primary = true, icon = Glyph.Play) {
-                    if (address.isNotBlank()) {
-                        error = false
-                        server = address
-                    }
-                }
-            } else {
-                if (code.isNotEmpty()) {
-                    Text(tr(R.string.pair_help), color = Muted)
-                    Text(normalizeServer(server) + "/tv")
-                    Text(
-                        code.chunked(4).joinToString(" "),
-                        fontSize = 38.sp,
-                        letterSpacing = 3.sp,
-                        fontWeight = FontWeight.Bold,
+                if (server.isEmpty()) {
+                    OutlinedTextField(
+                        address,
+                        { address = it },
+                        label = { Text(tr(R.string.address)) },
+                        placeholder = { Text("http://192.168.1.10:8659") },
+                        shape = Corners,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().initialFocus().remoteInput(),
                     )
-                    Text(tr(R.string.expiry), color = Muted)
-                }
-                Action(tr(R.string.cancel), Modifier.initialFocus()) { server = "" }
-            }
-        }
-        Box(Modifier.width(310.dp), contentAlignment = Alignment.Center) {
-            when {
-                server.isEmpty() ->
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        item { Text(tr(R.string.nearby), color = Muted) }
-                        if (hosts.isEmpty())
-                            item {
-                                if (searching) LinearProgressIndicator()
-                                else Text(tr(R.string.manual), color = Muted)
-                            }
-                        items(hosts.keys.toList()) { name ->
-                            Action(name) {
-                                address = hosts[name].orEmpty()
-                                server = address
-                                error = false
-                            }
+                    if (error) Text(tr(R.string.error), color = Color(0xffffb3ae))
+                    CatalogueButton(tr(R.string.connect), primary = true) {
+                        if (address.isNotBlank()) {
+                            error = false
+                            server = address
                         }
                     }
-                code.isEmpty() -> CircularProgressIndicator()
-                else ->
-                    Image(
-                        remember(code) { qr(normalizeServer(server) + "/tv?code=" + code) },
-                        null,
-                        Modifier.size(205.dp),
-                    )
+                } else {
+                    if (code.isNotEmpty()) {
+                        Text(tr(R.string.pair_help), color = Muted)
+                        Text(normalizeServer(server) + "/tv")
+                        Text(
+                            code.chunked(4).joinToString(" "),
+                            fontSize = 38.sp,
+                            letterSpacing = 3.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(tr(R.string.expiry), color = Muted)
+                    }
+                    CatalogueButton(tr(R.string.cancel), Modifier.initialFocus()) { server = "" }
+                }
+            }
+            Box(Modifier.width(310.dp), contentAlignment = Alignment.Center) {
+                when {
+                    server.isEmpty() ->
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            item { Text(tr(R.string.nearby), color = Muted) }
+                            if (hosts.isEmpty())
+                                item {
+                                    if (searching) LinearProgressIndicator()
+                                    else Text(tr(R.string.manual), color = Muted)
+                                }
+                            items(hosts.keys.toList()) { name ->
+                                CatalogueButton(name) {
+                                    address = hosts[name].orEmpty()
+                                    server = address
+                                    error = false
+                                }
+                            }
+                        }
+                    code.isEmpty() -> CircularProgressIndicator()
+                    else ->
+                        Image(
+                            remember(code) { qr(normalizeServer(server) + "/tv?code=" + code) },
+                            null,
+                            Modifier.size(205.dp).clip(Corners),
+                        )
+                }
             }
         }
     }
@@ -277,6 +301,7 @@ fun Catalogue(api: Api, logout: () -> Unit) {
             username = user?.str("username").orEmpty(),
             avatar = user?.let { api.image(it.str("profile_image_url")) },
             settings = { settingsOpen = true },
+            profile = { nav.navigate("profile") { launchSingleTop = true } },
             logout = {
                 if (!signingOut) {
                     signingOut = true
@@ -302,13 +327,22 @@ fun Catalogue(api: Api, logout: () -> Unit) {
             when (source?.destination?.route) {
                 "library/{id}/{kind}" ->
                     "library/${source.arguments?.getString("id")}/${source.arguments?.getString("kind")}"
+                "person/{id}",
+                "remote/{kind}/{id}",
+                "episode/{id}/{number}",
                 "item/{id}",
                 "file/{id}" -> source.savedStateHandle.get<String>("origin")
                 else -> source?.destination?.route
             }
-        if (card.int("item_id") != null) nav.navigate("item/${card.int("item_id")}")
-        else if (card.str("kind").isEmpty()) nav.navigate("file/${card.int("id")}")
-        else nav.navigate("item/${card.int("id")}")
+        if (card.str("kind") == "shelf") {
+            val library = card.int("library_id")
+            val kind = source?.arguments?.getString("kind") ?: card.str("library_kind")
+            nav.navigate("library/$library/$kind")
+            nav.currentBackStackEntry?.savedStateHandle?.set("shelf", card.toString())
+        } else nav.navigate(card.destination())
+        card.int("selected_season")?.let {
+            nav.currentBackStackEntry?.savedStateHandle?.set("season", it)
+        }
         nav.currentBackStackEntry?.savedStateHandle?.set("origin", origin)
     }
     val go: (String) -> Unit = { route ->
@@ -321,7 +355,7 @@ fun Catalogue(api: Api, logout: () -> Unit) {
     fun Page(
         entry: androidx.navigation.NavBackStackEntry,
         route: String,
-        body: @Composable () -> Unit,
+        body: @Composable (List<Obj>) -> Unit,
     ) {
         val home = remember(entry) { nav.getBackStackEntry("home") }
         val model: HomeModel = androidx.lifecycle.viewmodel.compose.viewModel(home)
@@ -331,32 +365,64 @@ fun Catalogue(api: Api, logout: () -> Unit) {
                 state.libraries,
                 account,
                 route.ifEmpty { entry.savedStateHandle.get<String>("origin").orEmpty() },
+                initial = if (route == "watchlist") route else "",
             ) {
                 if (it != route) go(it)
             }
-            body()
+            SelectablePage(api) { body(state.libraries) }
         }
     }
     NavHost(nav, startDestination = "home") {
-        composable("home") { Home(api, account, go, open) }
+        composable("profile") { entry ->
+            Page(entry, "profile") {
+                ReaderProfile(api, account.username, open) { nav.navigate("favorites") }
+            }
+        }
+        composable("favorites") { entry ->
+            Page(entry, "favorites") { FavoriteEditor(api) { nav.popBackStack() } }
+        }
+        composable("home") { SelectablePage(api) { Home(api, account, go, open) } }
         composable("library/{id}/{kind}") { entry ->
             val library = entry.arguments?.getString("id")
             val kind = entry.arguments?.getString("kind")
-            Page(entry, "library/$library/$kind") { Grid(api, library, kind, open) }
+            Page(entry, "library/$library/$kind") { libraries ->
+                val name = libraries.firstOrNull { it.str("id") == library }?.str("name").orEmpty()
+                val row =
+                    remember(entry) {
+                        entry.savedStateHandle.get<String>("shelf")?.let {
+                            kotlinx.serialization.json.Json.parseToJsonElement(it) as Obj
+                        }
+                    }
+                Library(api, requireNotNull(library), requireNotNull(kind), name, open, row)
+            }
         }
-        composable("search") { entry -> Page(entry, "search") { Grid(api, null, null, open) } }
+        composable("search") { entry -> Page(entry, "search") { SearchGrid(api, open) } }
         composable("watchlist") { entry -> Page(entry, "watchlist") { Watchlist(api, open) } }
         fun playRoute(item: Int, file: Int, at: Long, audio: Int, subtitle: Int, from: Int = 0) =
             "play/$item/$file/$at/$audio/$subtitle/$from"
-        for (type in listOf("item", "file")) composable("$type/{id}") { entry ->
+        composable("person/{id}") { entry ->
+            Page(entry, "") { PersonPage(api, entry.arguments!!.getString("id")!!.toInt(), open) }
+        }
+        for (route in
+            listOf(
+                "item/{id}",
+                "file/{id}",
+                "remote/{kind}/{id}",
+                "episode/{id}/{number}",
+            )) composable(route) { entry ->
+            val type = route.substringBefore('/')
             val id = entry.arguments!!.getString("id")!!.toInt()
             Page(entry, "") {
-                Detail(api, id, type == "file", open, { nav.popBackStack() }) {
-                    item,
-                    file,
-                    pos,
-                    audio,
-                    sub ->
+                Detail(
+                    api,
+                    id,
+                    type == "file",
+                    open,
+                    { nav.popBackStack() },
+                    entry.savedStateHandle.get<Int>("season"),
+                    entry.arguments?.getString("kind"),
+                    entry.arguments?.getString("number")?.toInt(),
+                ) { item, file, pos, audio, sub ->
                     nav.navigate(playRoute(item, file, pos, audio, sub))
                 }
             }

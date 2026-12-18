@@ -32,6 +32,10 @@ export interface ResolutionOption {
     is_original: boolean;
 }
 
+export function resolutionLabel(option: ResolutionOption, original: string): string {
+    return option.is_original ? `${original} (${option.width}x${option.height})` : option.label;
+}
+
 export interface BufferedPercentage {
     start: number;
     width: number;

@@ -3,6 +3,7 @@
 package com.ferelix.tv
 
 import android.view.KeyEvent
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
@@ -85,6 +86,10 @@ internal fun InfoWindow(close: () -> Unit, content: @Composable ColumnScope.() -
         properties = PopupProperties(focusable = true),
     ) {
         val scroll = rememberScrollState()
+        var target by remember { mutableIntStateOf(0) }
+        LaunchedEffect(target) {
+            scroll.animateScrollTo(target, tween(150))
+        }
         val step = with(density) { 64.dp.toPx() }
         Column(
             Modifier.width(320.dp)
@@ -97,9 +102,12 @@ internal fun InfoWindow(close: () -> Unit, content: @Composable ColumnScope.() -
                         KeyEvent.KEYCODE_DPAD_UP,
                         KeyEvent.KEYCODE_DPAD_DOWN -> {
                             if (event.action == KeyEvent.ACTION_DOWN)
-                                scroll.dispatchRawDelta(
-                                    if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) step else -step
-                                )
+                                target =
+                                    (target +
+                                            if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)
+                                                step.toInt()
+                                            else -step.toInt())
+                                        .coerceIn(0, scroll.maxValue)
                             true
                         }
                         KeyEvent.KEYCODE_DPAD_LEFT,

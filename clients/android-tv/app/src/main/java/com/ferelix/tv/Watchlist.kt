@@ -1,6 +1,5 @@
 package com.ferelix.tv
 
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
@@ -44,14 +43,24 @@ fun Watchlist(api: Api, open: (Obj) -> Unit) {
     var data by remember { mutableStateOf<Obj?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf(false) }
-    var remove by remember { mutableStateOf<Obj?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(page, retry) {
+    val sorts =
+        listOf(
+            "added" to tr(R.string.added),
+            "added_asc" to tr(R.string.old_added),
+            "release" to tr(R.string.release),
+            "release_asc" to tr(R.string.old_release),
+            "title" to tr(R.string.title),
+            "title_desc" to tr(R.string.title_desc),
+        )
+    var sort by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(page, retry, sort, api.catalogueRevision) {
         error = false
         data = null
         try {
-            data = api.get("users/me/watchlist-page?skip=${page*48}&limit=48")
+            data =
+                api.get(
+                    "users/me/watchlist-page?sort=${sorts[sort].first}&skip=${page*48}&limit=48"
+                )
             if (
                 page > 0 &&
                     data!!.list("available").isEmpty() &&
@@ -65,7 +74,7 @@ fun Watchlist(api: Api, open: (Obj) -> Unit) {
         }
     }
     if (error) return Failure { retry++ }
-    val result = data ?: return Busy()
+    val result = data ?: return CatalogueSkeleton()
     val available =
         result.list("available").mapNotNull { it.obj("card") }.map { it.obj("item") ?: it }
     val unavailable = result.list("unavailable").mapNotNull { it.obj("card") }
@@ -83,6 +92,25 @@ fun Watchlist(api: Api, open: (Obj) -> Unit) {
                     fontWeight = FontWeight.Bold,
                 )
             }
+            item {
+                Row(
+                    Modifier.padding(start = 34.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(tr(R.string.sort), color = Muted, fontSize = 13.sp)
+                    ChoiceMenu(
+                        sorts[sort].second,
+                        null,
+                        sorts.mapIndexed { i, s -> i to s.second },
+                        sort,
+                        field = true,
+                        menuWidth = 220.dp,
+                    ) {
+                        sort = it
+                        page = 0
+                    }
+                }
+            }
             if (available.isNotEmpty())
                 item { Shelf(api, tr(R.string.available), available, true, open = open) }
             if (unavailable.isNotEmpty())
@@ -94,14 +122,14 @@ fun Watchlist(api: Api, open: (Obj) -> Unit) {
                         available.isEmpty(),
                         restore = available.isEmpty(),
                     ) {
-                        remove = it
+                        open(it)
                     }
                 }
             if (available.isEmpty() && unavailable.isEmpty())
                 item {
                     Text(
                         tr(R.string.empty_list),
-                        Modifier.padding(start = 34.dp).initialFocus().focusable(),
+                        Modifier.padding(start = 34.dp),
                         color = Muted,
                     )
                 }
@@ -116,46 +144,5 @@ fun Watchlist(api: Api, open: (Obj) -> Unit) {
                 }
             }
         }
-    }
-    remove?.let { card ->
-        AlertDialog(
-            shape = Corners,
-            onDismissRequest = { remove = null },
-            title = { Text(card.str("title")) },
-            text = { Text(tr(R.string.remove_title)) },
-            dismissButton = {
-                TextButton({ remove = null }, Modifier.initialFocus(), shape = Corners) {
-                    Text(tr(R.string.cancel))
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    shape = Corners,
-                    onClick = {
-                        if (!busy)
-                            scope.launch {
-                                busy = true
-                                try {
-                                    api.updateWatchlist(
-                                        "users/me/followed/${card.str("kind")}/${card.int("tmdb_id")}",
-                                        false,
-                                        "",
-                                    )
-                                    retry++
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    error = true
-                                } finally {
-                                    busy = false
-                                    remove = null
-                                }
-                            }
-                    },
-                ) {
-                    Text(tr(R.string.confirm))
-                }
-            },
-        )
     }
 }

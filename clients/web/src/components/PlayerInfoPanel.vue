@@ -175,7 +175,9 @@ const formatChannels = (channels: number): string => {
 <style scoped>
 .info-panel {
   position: absolute;
-  bottom: 60px;
+  --controls-height: 68px;
+  bottom: var(--controls-height);
+  max-width: calc(100% - 40px);
   right: 20px;
   width: 320px;
   background: rgba(0, 0, 0, 0.9);
@@ -185,6 +187,12 @@ const formatChannels = (channels: number): string => {
   font-size: 12px;
   z-index: 40;
   backdrop-filter: blur(10px);
+}
+
+@media (width < 960px) {
+  .info-panel {
+    --controls-height: 114px;
+  }
 }
 
 .info-panel-header {
@@ -218,7 +226,7 @@ const formatChannels = (channels: number): string => {
 
 .info-panel-content {
   padding: 16px;
-  max-height: 400px;
+  max-height: min(400px, 100dvh - var(--controls-height) - 78px);
   overflow-y: auto;
 }
 

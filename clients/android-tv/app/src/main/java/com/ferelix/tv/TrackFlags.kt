@@ -71,12 +71,12 @@ fun rememberFlagSheet(): FlagSheet {
 
 class FlagSheet(private val sheet: ImageBitmap, private val regions: List<String>) {
     @Composable
-    fun Flag(region: String) {
+    fun Flag(region: String, endPadding: androidx.compose.ui.unit.Dp = 8.dp) {
         val index = regions.binarySearch(region)
         if (index < 0) return
         val shape = RoundedCornerShape(2.dp)
         Canvas(
-            Modifier.padding(end = 8.dp)
+            Modifier.padding(end = endPadding)
                 .size(16.dp, 12.dp)
                 .clip(shape)
                 .border(0.5.dp, Color.White.copy(.15f), shape)

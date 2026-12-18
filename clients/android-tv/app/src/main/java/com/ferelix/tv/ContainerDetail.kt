@@ -123,7 +123,7 @@ fun ContainerGrid(
     var failed by remember { mutableStateOf(false) }
     var cards by remember { mutableStateOf<List<Obj>?>(null) }
     var pageChanged by remember { mutableStateOf(false) }
-    LaunchedEffect(parent, page, revision, retry) {
+    LaunchedEffect(parent, page, revision, retry, api.catalogueRevision) {
         failed = false
         val filter = if (collection) "collection_id=$parent" else "parent_id=$parent&kind=episode"
         try {

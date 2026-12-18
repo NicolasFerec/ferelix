@@ -521,6 +521,7 @@ async def test_virtual_gap_blocks_autoplay_and_preserves_resume(client, db_sessi
     assert [(card["episode_number"], card["remote"]) for card in response.json()] == [(3, True), (4, False)]
     detail = await client.get(f"/api/v1/items/{season.id}/episodes/3", headers=auth_headers)
     assert detail.json()["title"] == "Part 3"
+    assert detail.json()["series_preview"]["title"] == root.title
     from app.services.item_discovery import attach_file
 
     library = await db_session.get(Library, root.metadata_library_id)

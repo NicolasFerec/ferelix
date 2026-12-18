@@ -59,7 +59,7 @@ it("debounces global server search and finds a film outside a loaded library pag
     await vi.advanceTimersByTimeAsync(1);
     await flushPromises();
     expect(items.list).toHaveBeenCalledOnce();
-    expect(items.list).toHaveBeenCalledWith({ q: "Matrix", skip: 0, limit: 49 }, expect.any(AbortSignal));
+    expect(items.list).toHaveBeenCalledWith({ q: "Matrix", available_titles: true, skip: 0, limit: 49 }, expect.any(AbortSignal));
     expect(router.currentRoute.value.query.q).toBe("Matrix");
     expect(wrapper.findAll("input")).toHaveLength(1);
     expect(wrapper.get("h1").text()).toBe("Results for “Matrix”");
@@ -85,13 +85,13 @@ it("appends full rows from the catalogue without changing the URL", async () => 
         Array.from({ length: 43 }, (_, id) => ({ id: id + 1, ...localMovie, title: "Movie" })) as never,
     ).mockResolvedValueOnce([{ id: 43, ...localMovie, title: "Last" }] as never);
     const { router, wrapper } = await open("/search?q=film");
-    expect(items.list).toHaveBeenCalledWith({ q: "film", skip: 0, limit: 43 }, expect.any(AbortSignal));
+    expect(items.list).toHaveBeenCalledWith({ q: "film", available_titles: true, skip: 0, limit: 43 }, expect.any(AbortSignal));
     expect(wrapper.findAll(".item-card")).toHaveLength(42);
     scroll();
     scroll();
     await flushPromises();
     expect(wrapper.findAll(".item-card")).toHaveLength(43);
-    expect(items.list).toHaveBeenLastCalledWith({ q: "film", skip: 42, limit: 43 }, expect.any(AbortSignal));
+    expect(items.list).toHaveBeenLastCalledWith({ q: "film", available_titles: true, skip: 42, limit: 43 }, expect.any(AbortSignal));
     expect(router.currentRoute.value.fullPath).toBe("/search?q=film");
     vi.mocked(window.getComputedStyle).mockRestore();
 });

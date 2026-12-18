@@ -10,7 +10,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.focus.*
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -18,13 +20,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
-import java.net.URLEncoder
 import kotlinx.coroutines.*
 
 private val Obj.title
     get() = str("title").ifBlank { str("file_name") }
 private val Obj.identity
-    get() = str("kind") + str("id").ifBlank { str("tmdb_id") }
+    get() = destination()
 private val Obj.poster
     get() = str("poster_url").ifBlank { str("thumbnail_url") }
 
@@ -64,27 +65,69 @@ fun Poster(
     modifier: Modifier = Modifier,
     info: PosterInfo = item.posterInfo(),
     context: PosterContext = PosterContext.Catalogue,
+    selectOnly: Boolean = false,
     open: (Obj) -> Unit,
 ) {
     var focus by remember { mutableStateOf(false) }
+    val selection = LocalSelection.current
+    val selectionId =
+        if (!selectOnly && item.destination().startsWith("item/"))
+            item.int("item_id") ?: item.int("id")
+        else null
+    val selecting = selectionId != null && selection != null && selection.ids.isNotEmpty()
+    var menu by remember(item.destination()) { mutableStateOf(false) }
+    if (menu)
+        PosterMenu(api, item, { menu = false }) {
+            menu = false
+            open(item)
+        }
     Column(
         modifier
             .onFocusChanged { focus = it.isFocused }
-            .scale(if (focus) 1.035f else 1f)
-            .clickable(interactionSource = null, indication = null) { open(item) }
+            .graphicsLayer {
+                scaleX = if (focus) 1.035f else 1f
+                scaleY = scaleX
+            }
+            .combinedClickable(
+                interactionSource = null,
+                indication = null,
+                onLongClick =
+                    if (selectOnly) null
+                    else
+                        ({
+                            if (selecting) selection.showActions = true else menu = true
+                        }),
+                onClick = {
+                    if (selecting) selection.toggle(selectionId) else open(item)
+                },
+            )
             .padding(3.dp)
     ) {
         Box(
             Modifier.fillMaxWidth()
-                .aspectRatio(if (info.landscape) 16f / 9 else 2f / 3)
-                .border(2.dp, if (focus) Highlight else Color.Transparent, Corners)
+                .aspectRatio(info.aspect)
+                .drawWithContent {
+                    drawContent()
+                    if (focus) {
+                        val inset = 1.dp.toPx()
+                        drawRoundRect(
+                            Highlight,
+                            androidx.compose.ui.geometry.Offset(inset, inset),
+                            androidx.compose.ui.geometry.Size(
+                                size.width - 2 * inset,
+                                size.height - 2 * inset,
+                            ),
+                            CornerRadius(5.dp.toPx()),
+                            style = Stroke(2 * inset),
+                        )
+                    }
+                }
                 .clip(Corners)
                 .background(Panel)
         ) {
             Text(info.title, Modifier.padding(10.dp), fontSize = 14.sp, maxLines = 4, color = Muted)
             AsyncImage(
-                api.image(info.url)
-                    ?: item.str("poster").takeIf { it.startsWith("https://image.tmdb.org/t/p/") },
+                item.posterUrl(api, info),
                 null,
                 Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
@@ -104,6 +147,11 @@ fun Poster(
                     lineHeight = 16.sp,
                     letterSpacing = .05.em,
                 )
+            if (!missing) StatusRibbon(item)
+            if (selecting && selectionId in selection.ids)
+                Box(Modifier.align(Alignment.TopStart).background(Blue, Corners).padding(4.dp)) {
+                    Symbol(Glyph.Check, Color.White)
+                }
             if (item.str("watched") == "true")
                 Text(
                     "✓",
@@ -135,20 +183,36 @@ fun Shelf(
     items: List<Obj>,
     focusFirst: Boolean = false,
     restore: Boolean = true,
+    browse: Obj? = null,
     context: PosterContext = PosterContext.Catalogue,
+    selectOnly: Boolean = false,
     open: (Obj) -> Unit,
 ) {
-    if (title.isNotEmpty())
-        Text(title, Modifier.padding(start = 34.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+    if (title.isNotEmpty()) {
+        val link = if (browse == null) Modifier else Modifier.clickable { open(browse) }
+        Text(
+            title + if (browse != null) "  ›" else "",
+            Modifier.padding(start = 34.dp).then(link),
+            fontWeight = FontWeight.Bold,
+            fontSize = 18.sp,
+        )
+    }
     var selected by rememberSaveable { mutableStateOf("") }
+    val row = rememberLazyListState()
+    val active = remember { mutableStateOf(false) }
+    ShelfPrefetch(api, items, row, active)
     LazyRow(
-        Modifier.fillMaxWidth().focusRestorer().focusGroup(),
+        Modifier.fillMaxWidth()
+            .onFocusChanged { active.value = it.hasFocus }
+            .focusRestorer()
+            .focusGroup(),
+        state = row,
         horizontalArrangement = Arrangement.spacedBy(9.dp),
         contentPadding = PaddingValues(horizontal = 32.dp, vertical = 10.dp),
     ) {
         items(items, key = { it.identity }) { card ->
             val info = card.posterInfo()
-            var mod = Modifier.width(if (info.landscape) 207.dp else 175.dp)
+            var mod = Modifier.width(info.cardWidth)
             if (
                 restore &&
                     (selected == card.identity ||
@@ -157,7 +221,7 @@ fun Shelf(
                             items.none { it.identity == selected }))
             )
                 mod = mod.initialFocus()
-            Poster(api, card, mod, info, context) {
+            Poster(api, card, mod, info, context, selectOnly) {
                 selected = it.identity
                 open(it)
             }
@@ -172,7 +236,7 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
     var retry by remember { mutableIntStateOf(0) }
     var last by rememberSaveable { mutableStateOf("home") }
     val state = rememberLazyListState()
-    LaunchedEffect(retry) {
+    LaunchedEffect(retry, api.catalogueRevision) {
         model.refresh(api)
         if (last.startsWith("row:") || last in setOf("resume", "next", "recent")) {
             if (model.state.value.shelves.none { it.key == last }) last = "home"
@@ -184,8 +248,8 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
             if (it == "home") retry++ else go(it)
         }
         when {
-            error -> Failure { retry++ }
-            !loaded -> Busy()
+            error && !loaded -> Failure { retry++ }
+            !loaded -> CatalogueSkeleton()
             shelves.isEmpty() -> Text(tr(R.string.empty), Modifier.padding(36.dp), color = Muted)
             else ->
                 LazyColumn(
@@ -196,8 +260,28 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
                 ) {
                     items(shelves, key = { it.key }) { row ->
                         Shelf(
-                            api, row.name, row.cards, restore = last == row.key,
-                            context = if (row.key == "resume") PosterContext.Resume else PosterContext.Catalogue,
+                            api,
+                            row.name,
+                            row.cards,
+                            restore = last == row.key,
+                            browse =
+                                row.browse?.let { rowLink ->
+                                    val library = libraries.firstOrNull {
+                                        it.int("id") == rowLink.int("library_id")
+                                    }
+                                    Obj(
+                                        rowLink +
+                                            json(
+                                                "library_kind" to
+                                                    if (library?.str("library_type") == "movie")
+                                                        "movie"
+                                                    else "series"
+                                            )
+                                    )
+                                },
+                            context =
+                                if (row.key == "resume") PosterContext.Resume
+                                else PosterContext.Catalogue,
                         ) {
                             last = row.key
                             open(it)
@@ -205,120 +289,6 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
                     }
                 }
         }
-    }
-}
-
-@Composable
-fun Grid(api: Api, library: String?, kind: String?, open: (Obj) -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var sort by rememberSaveable { mutableIntStateOf(0) }
-    var unwatched by rememberSaveable { mutableStateOf(false) }
-    var data by remember { mutableStateOf(listOf<Obj>()) }
-    var limit by rememberSaveable { mutableIntStateOf(48) }
-    var error by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
-    var retry by remember { mutableIntStateOf(0) }
-    var selected by rememberSaveable { mutableStateOf("") }
-    val state = rememberLazyGridState()
-    val filters = "$query/$sort/$unwatched"
-    val order = listOf("title", "added", "release")
-    val names = listOf(R.string.title, R.string.added, R.string.release)
-    LaunchedEffect(filters, limit, retry) {
-        error = false
-        loading = true
-        try {
-            val params =
-                if (library != null)
-                    "library_id=$library&kind=$kind&sort=${order[sort]}" +
-                        if (unwatched) "&watched=false" else ""
-                else "q=" + URLEncoder.encode(query, "UTF-8")
-            if (library == null) delay(300)
-            if (library == null && query.isBlank()) data = emptyList()
-            else
-                while (data.size < limit) {
-                    val page = api.rows("items?$params&skip=${data.size}&limit=48")
-                    val previous = data.size
-                    data = (data + page).distinctBy { it.identity }
-                    if (data.size == previous) break
-                    if (page.size < 48) break
-                }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = true
-        } finally {
-            loading = false
-        }
-    }
-    fun reset() {
-        selected = ""
-        data = emptyList()
-        limit = 48
-    }
-    Column(Modifier.fillMaxSize().padding(horizontal = 32.dp)) {
-        Row(
-            Modifier.padding(vertical = 15.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val initial = if (selected.isBlank()) Modifier.initialFocus() else Modifier
-            if (library == null)
-                OutlinedTextField(
-                    query,
-                    {
-                        query = it.take(200)
-                        reset()
-                    },
-                    initial.weight(1f).remoteInput(),
-                    shape = Corners,
-                    singleLine = true,
-                    placeholder = { Text(tr(R.string.search)) },
-                )
-            else {
-                CatalogueButton(tr(R.string.sort) + " · " + tr(names[sort]), initial) {
-                    sort = (sort + 1) % 3
-                    reset()
-                }
-                CatalogueButton(tr(if (unwatched) R.string.unwatched else R.string.all)) {
-                    unwatched = !unwatched
-                    reset()
-                }
-            }
-        }
-        if (error) Failure { retry++ }
-        else if (data.isEmpty() && !loading) Text(tr(R.string.empty), color = Muted)
-        else
-            LazyVerticalGrid(
-                GridCells.Fixed(6),
-                state = state,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(vertical = 10.dp),
-            ) {
-                itemsIndexed(data, key = { _, it -> it.identity }) { index, card ->
-                    if (index >= data.size - 8 && data.size == limit)
-                        LaunchedEffect(limit) { limit += 48 }
-                    Poster(
-                        api,
-                        card,
-                        if (card.identity == selected) Modifier.initialFocus() else Modifier,
-                    ) {
-                        selected = it.identity
-                        open(it)
-                    }
-                }
-            }
-    }
-}
-
-// Keep the full heading visible on entry. Scroll only when the focused control needs room.
-@OptIn(ExperimentalFoundationApi::class)
-private object DetailScroll : androidx.compose.foundation.gestures.BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        // Leave space for the focused poster's scale and its last metadata line.
-        val bottom = containerSize * .94f
-        if (offset >= 0 && offset + size <= bottom) return 0f
-        return offset - minOf(containerSize * .32f, (bottom - size).coerceAtLeast(0f))
     }
 }
 
@@ -340,6 +310,9 @@ fun Detail(
     isFile: Boolean,
     open: (Obj) -> Unit,
     back: () -> Unit,
+    initialSeason: Int? = null,
+    remoteKind: String? = null,
+    remoteNumber: Int? = null,
     play: (Int, Int, Long, Int, Int) -> Unit,
 ) {
     var item by remember { mutableStateOf<Obj?>(null) }
@@ -349,7 +322,7 @@ fun Detail(
     var retry by remember { mutableIntStateOf(0) }
     var audio by rememberSaveable { mutableIntStateOf(-2) }
     var sub by rememberSaveable { mutableIntStateOf(-2) }
-    var season by rememberSaveable { mutableStateOf<Int?>(null) }
+    var season by rememberSaveable { mutableStateOf(initialSeason) }
     var seasons by remember { mutableStateOf(listOf<Obj>()) }
     var seasonLimit by rememberSaveable { mutableIntStateOf(48) }
     var related by remember { mutableStateOf(listOf<Obj>()) }
@@ -357,16 +330,26 @@ fun Detail(
     val state = rememberScrollState()
     val tabsFocus = remember { FocusRequester() }
     var optionsFile by rememberSaveable { mutableStateOf<Int?>(null) }
-    LaunchedEffect(retry, seasonLimit) {
+    LaunchedEffect(retry, seasonLimit, api.catalogueRevision) {
         error = false
         try {
-            val detail = api.get(if (isFile) "media/$id" else "items/$id")
+            val detail =
+                when {
+                    remoteKind != null -> api.remoteTitle(remoteKind, id)
+                    remoteNumber != null -> api.get("items/$id/episodes/$remoteNumber")
+                    isFile -> api.get("media/$id")
+                    else -> api.get("items/$id")
+                }
             val type = detail.str("kind")
             val next =
-                if (detail.isContainer) api.get("items/$id/continuation?mode=continue") else null
+                if (remoteKind == null && detail.isContainer)
+                    api.get("items/$id/continuation?mode=continue")
+                else null
             val choice = detail.playbackTarget(next, isFile)
             val media = if (isFile) detail else choice?.let { api.get("media/${it.fileId}") }
-            if (type == "series" && detail.str("episode_layout") != "direct") {
+            if (
+                remoteKind == null && type == "series" && detail.str("episode_layout") != "direct"
+            ) {
                 val loaded = api.detailRows("parent_id=$id&kind=season", seasonLimit)
                 val preferred = season ?: next?.obj("item")?.int("parent_id")
                 val extra =
@@ -405,14 +388,14 @@ fun Detail(
         Failure { retry++ }
         return
     }
-    val d = item ?: return Busy()
+    val d = item ?: return DetailSkeleton()
     val f = file
     val playback = d.playbackTarget(continuation, isFile)
     val pos = playback?.positionMs ?: 0L
-    val container = d.isContainer
+    val container = d.isContainer && remoteKind == null
     val isCollection = d.str("kind") == "collection"
     val collection = d.list("collections").firstOrNull()
-    LaunchedEffect(collection) {
+    LaunchedEffect(collection, api.catalogueRevision) {
         if (collection != null && d.str("kind") == "movie") {
             try {
                 related = api.rows("items?collection_id=${collection.int("id")}&limit=24")
@@ -431,10 +414,7 @@ fun Detail(
         ratingPending = true
         scope.launch {
             try {
-                val value =
-                    if (stars == 0) kotlinx.serialization.json.JsonNull
-                    else kotlinx.serialization.json.JsonPrimitive(stars)
-                val result = api.call("profile/ratings/$id", json("stars" to value), "PUT") as Obj
+                val result = api.call(d.ratingPath(), ratingPayload(stars), "PUT") as Obj
                 item = Obj((item ?: d) + ("my_rating" to result.getValue("stars")))
             } catch (e: CancellationException) {
                 throw e
@@ -457,198 +437,192 @@ fun Detail(
             play(if (isFile) 0 else choice.item.int("id")!!, choice.fileId, at, audio, sub)
         }
     }
-    CompositionLocalProvider(
-        androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides DetailScroll
+    Column(
+        Modifier.fillMaxSize().verticalScroll(state).padding(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(state).padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
-        ) {
-            DetailIntro(api, d) {
-                Box(Modifier.padding(start = 24.dp)) {
-                    CatalogueButton(
-                        tr(R.string.back),
-                        if (f == null && !childSelected) Modifier.initialFocus() else Modifier,
-                        icon = Glyph.Arrow,
-                        tab = true,
-                        onClick = back,
-                    )
-                }
-                Row(
-                    Modifier.padding(horizontal = 34.dp),
-                    horizontalArrangement = Arrangement.spacedBy(32.dp),
+        DetailIntro(api, d) {
+            Box(Modifier.padding(start = 24.dp)) {
+                CatalogueButton(
+                    tr(R.string.back),
+                    if (f == null && !childSelected) Modifier.initialFocus() else Modifier,
+                    icon = Glyph.Arrow,
+                    tab = true,
+                    onClick = back,
+                )
+            }
+            Row(
+                Modifier.padding(horizontal = 34.dp),
+                horizontalArrangement = Arrangement.spacedBy(32.dp),
+            ) {
+                Box(
+                    Modifier.width(186.dp)
+                        .aspectRatio(if (d.str("kind") == "episode") 16f / 9 else 2f / 3)
+                        .clip(Corners)
+                        .background(Panel)
                 ) {
-                    Box(
-                        Modifier.width(186.dp)
-                            .aspectRatio(if (d.str("kind") == "episode") 16f / 9 else 2f / 3)
-                            .clip(Corners)
-                            .background(Panel)
-                    ) {
-                        AsyncImage(
-                            api.image(d.poster),
-                            null,
-                            Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
-                        if (d.str("watched") == "true")
-                            Box(
-                                Modifier.align(Alignment.TopEnd)
-                                    .padding(7.dp)
-                                    .background(Blue, Corners)
-                                    .padding(3.dp)
-                            ) {
-                                Symbol(Glyph.Check, Color.White)
-                            }
-                        PosterProgress(d)
-                    }
-                    Column(
-                        Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        DetailHeading(d, f, isFile, ::rate)
-                        DetailActions(
-                            api,
-                            d,
-                            isFile,
-                            pos,
-                            !childSelected,
-                            start,
-                            { play(0, it, 0, -2, -2) },
+                    AsyncImage(
+                        api.art(d.poster),
+                        null,
+                        Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                    StatusRibbon(d)
+                    if (d.str("watched") == "true")
+                        Box(
+                            Modifier.align(Alignment.TopEnd)
+                                .padding(7.dp)
+                                .background(Blue, Corners)
+                                .padding(3.dp)
                         ) {
-                            retry++
+                            Symbol(Glyph.Check, Color.White)
                         }
-                        if (d.str("tagline").isNotBlank())
-                            Text(
-                                d.str("tagline"),
-                                fontSize = 15.sp,
-                                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                                color = Color(0xffd1d5db),
-                            )
-                        if (d.str("overview").isNotBlank())
-                            Text(
-                                d.str("overview"),
-                                Modifier.widthIn(max = 768.dp),
-                                color = Color(0xffd1d5db),
-                                fontSize = 14.sp,
-                                lineHeight = 28.sp,
-                            )
-                        if (container)
-                            ContainerOptions(
-                                continuation,
-                                playback,
-                                f,
-                                audio,
-                                sub,
-                                { audio = it },
-                                { sub = it },
-                                tabsFocus.takeIf { seasons.isNotEmpty() },
-                                open,
-                            )
-                        else if (f != null)
-                            TrackButtons(f, audio, sub, { audio = it }, { sub = it })
-                        d.int("series_id")
-                            ?.takeIf { it != id }
-                            ?.let { series ->
-                                CatalogueButton(tr(R.string.series_link), tab = true) {
-                                    open(json("item_id" to series))
-                                }
-                            }
+                    PosterProgress(d)
+                }
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    DetailHeading(d, f, isFile, ::rate, open)
+                    DetailActions(
+                        api,
+                        d,
+                        isFile,
+                        pos,
+                        !childSelected,
+                        start,
+                        { play(0, it, 0, -2, -2) },
+                    ) {
+                        retry++
                     }
+                    if (d.str("tagline").isNotBlank())
+                        Text(
+                            d.str("tagline"),
+                            fontSize = 15.sp,
+                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                            color = Color(0xffd1d5db),
+                        )
+                    if (d.str("overview").isNotBlank())
+                        Text(
+                            d.str("overview"),
+                            Modifier.widthIn(max = 768.dp),
+                            color = Color(0xffd1d5db),
+                            fontSize = 14.sp,
+                            lineHeight = 28.sp,
+                        )
+                    if (container)
+                        ContainerOptions(
+                            continuation,
+                            playback,
+                            f,
+                            audio,
+                            sub,
+                            { audio = it },
+                            { sub = it },
+                            tabsFocus.takeIf { seasons.isNotEmpty() },
+                            open,
+                        )
+                    else if (f != null) TrackButtons(f, audio, sub, { audio = it }, { sub = it })
+                    d.int("series_id")
+                        ?.takeIf { it != id && d.str("kind") != "episode" }
+                        ?.let { series ->
+                            CatalogueButton(tr(R.string.series_link), tab = true) {
+                                open(json("item_id" to series))
+                            }
+                        }
                 }
             }
-            if (container)
-                Column(
-                    Modifier.padding(horizontal = 34.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    Text(
-                        tr(if (isCollection) R.string.collection_titles else R.string.episode),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                    )
-                    if (seasons.isNotEmpty())
-                        LazyRow(
-                            Modifier.fillMaxWidth()
-                                .focusRequester(tabsFocus)
-                                .focusRestorer()
-                                .focusGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            val tabs =
-                                seasons.map { it.int("id")!! to it.title } +
-                                    if (d.str("episode_layout") == "mixed")
-                                        listOf(
-                                            id to api.context.getString(R.string.direct_episodes)
-                                        )
-                                    else emptyList()
-                            items(tabs) { (value, label) ->
-                                CatalogueButton(
-                                    label,
-                                    Modifier,
-                                    tab = true,
-                                    active = selectedSeason == value,
-                                ) {
-                                    if (selectedSeason != value) {
-                                        season = value
-                                        childSelected = false
-                                    }
+        }
+        if (container)
+            Column(
+                Modifier.padding(horizontal = 34.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                Text(
+                    tr(if (isCollection) R.string.collection_titles else R.string.episode),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                )
+                if (seasons.isNotEmpty())
+                    LazyRow(
+                        Modifier.fillMaxWidth()
+                            .focusRequester(tabsFocus)
+                            .focusRestorer()
+                            .focusGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val tabs =
+                            seasons.map { it.int("id")!! to it.title } +
+                                if (d.str("episode_layout") == "mixed")
+                                    listOf(id to api.context.getString(R.string.direct_episodes))
+                                else emptyList()
+                        items(tabs) { (value, label) ->
+                            CatalogueButton(
+                                label,
+                                Modifier,
+                                tab = true,
+                                active = selectedSeason == value,
+                            ) {
+                                if (selectedSeason != value) {
+                                    season = value
+                                    childSelected = false
                                 }
                             }
-                            if (seasons.size >= seasonLimit)
-                                item {
-                                    CatalogueButton(tr(R.string.more)) { seasonLimit += 48 }
-                                }
                         }
+                        if (seasons.size >= seasonLimit)
+                            item {
+                                CatalogueButton(tr(R.string.more)) { seasonLimit += 48 }
+                            }
+                    }
+            }
+        if (container && selectedSeason != null)
+            key(selectedSeason) {
+                ContainerGrid(
+                    api,
+                    selectedSeason,
+                    isCollection,
+                    retry,
+                    tabsFocus.takeIf { seasons.isNotEmpty() },
+                    childSelected,
+                ) {
+                    childSelected = true
+                    open(it)
                 }
-            if (container && selectedSeason != null)
-                key(selectedSeason) {
-                    ContainerGrid(
-                        api,
-                        selectedSeason,
-                        isCollection,
-                        retry,
-                        tabsFocus.takeIf { seasons.isNotEmpty() },
-                        childSelected,
-                    ) {
+            }
+        if (cast.isNotEmpty()) CastRow(api, cast, open)
+        if (related.isNotEmpty() && collection != null)
+            Column {
+                var titleFocused by remember { mutableStateOf(false) }
+                val tint = if (titleFocused) Highlight else Color.White
+                Row(
+                    Modifier.padding(start = 26.dp)
+                        .onFocusChanged { titleFocused = it.isFocused }
+                        .border(
+                            2.dp,
+                            if (titleFocused) Highlight else Color.Transparent,
+                            Corners,
+                        )
+                        .clip(Corners)
+                        .clickable { open(json("item_id" to collection.int("id"))) }
+                        .padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        collection.title,
+                        color = tint,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Symbol(Glyph.Right, tint, 16.dp)
+                }
+                Shelf(api, "", related, restore = childSelected) {
+                    if (it.int("id") != d.int("id")) {
                         childSelected = true
                         open(it)
                     }
                 }
-            if (cast.isNotEmpty()) CastRow(api, cast)
-            if (related.isNotEmpty() && collection != null)
-                Column {
-                    var titleFocused by remember { mutableStateOf(false) }
-                    val tint = if (titleFocused) Highlight else Color.White
-                    Row(
-                        Modifier.padding(start = 26.dp)
-                            .onFocusChanged { titleFocused = it.isFocused }
-                            .border(
-                                2.dp,
-                                if (titleFocused) Highlight else Color.Transparent,
-                                Corners,
-                            )
-                            .clip(Corners)
-                            .clickable { open(json("item_id" to collection.int("id"))) }
-                            .padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            collection.title,
-                            color = tint,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Symbol(Glyph.Right, tint, 16.dp)
-                    }
-                    Shelf(api, "", related, restore = childSelected) {
-                        if (it.int("id") != d.int("id")) {
-                            childSelected = true
-                            open(it)
-                        }
-                    }
-                }
-        }
+            }
     }
 }
 
@@ -656,7 +630,7 @@ fun Detail(
 private fun DetailIntro(api: Api, item: Obj, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxWidth()) {
         AsyncImage(
-            api.image(item.str("backdrop_url")),
+            api.art(item.str("backdrop_url")),
             null,
             Modifier.matchParentSize().alpha(.2f),
             alignment = Alignment.TopCenter,
@@ -684,11 +658,12 @@ fun TrackButtons(
     pickAudio: (Int) -> Unit,
     pickSub: (Int) -> Unit,
     compact: Boolean = false,
+    modifier: Modifier = Modifier,
     nextFocus: FocusRequester? = null,
     onMenuHeight: (Int) -> Unit = {},
 ) {
     @Composable
-    fun Options() {
+    fun Options(buttonModifier: Modifier = Modifier) {
         if (!compact)
             TrackLine(Glyph.VideoTrack, tr(R.string.info_video)) {
                 TrackField(
@@ -732,9 +707,14 @@ fun TrackButtons(
                     else -> value
                 }
             val label =
-                if (compact)
-                    tr(if (isAudio) R.string.audio else R.string.subtitles) + "  (${ids.size})"
-                else choices.firstOrNull { it.first == selected }?.second ?: tr(R.string.off)
+                remember(choices, selected, compact, locale, tracks) {
+                    val summary =
+                        if (compact && isAudio)
+                            file.track("audio", selected)?.audioLabel(locale, compact = true)
+                        else null
+                    summary?.takeIf { it.isNotBlank() }
+                        ?: choices.firstOrNull { it.first == selected }?.second
+                } ?: if (isAudio) unknown else tr(R.string.off)
             val icon = if (isAudio) Glyph.Audio else Glyph.Captions
             @Composable
             fun Menu() {
@@ -743,7 +723,7 @@ fun TrackButtons(
                     icon,
                     choices,
                     selected,
-                    if (compact) Modifier.widthIn(max = 150.dp)
+                    if (compact) buttonModifier
                     else
                         Modifier.focusProperties {
                             if (
@@ -768,7 +748,10 @@ fun TrackButtons(
                 }
         }
     }
-    if (compact) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { Options() }
+    if (compact)
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Options(Modifier.weight(1f, fill = false))
+        }
     else
         Column(Modifier.widthIn(max = 672.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Options()

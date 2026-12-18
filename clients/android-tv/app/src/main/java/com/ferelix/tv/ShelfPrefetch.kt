@@ -1,0 +1,70 @@
+package com.ferelix.tv
+
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.size.Scale
+import kotlinx.coroutines.*
+
+internal val PosterInfo.cardWidth
+    get() = if (landscape) 207.dp else 175.dp
+internal val PosterInfo.aspect
+    get() = if (landscape) 16f / 9 else 2f / 3
+
+internal fun Obj.posterUrl(api: Api, info: PosterInfo) = api.art(info.url.ifBlank { str("poster") })
+
+internal fun ahead(first: Int, last: Int, count: Int, backwards: Boolean): IntProgression =
+    if (backwards) first - 1 downTo maxOf(0, first - 4) else last + 1 until minOf(count, last + 5)
+
+// Prepare only the active shelf. Scrolling by one card keeps the overlapping requests alive.
+@Composable
+internal fun ShelfPrefetch(
+    api: Api,
+    cards: List<Obj>,
+    state: LazyListState,
+    active: State<Boolean>,
+) {
+    val density = LocalDensity.current
+    LaunchedEffect(api, cards, state, density, active.value) {
+        if (!active.value) return@LaunchedEffect
+        val pending = mutableMapOf<Int, Job>()
+        snapshotFlow {
+            val visible = state.layoutInfo.visibleItemsInfo
+            if (visible.isEmpty()) null
+            else
+                ahead(
+                    visible.first().index,
+                    visible.last().index,
+                    cards.size,
+                    state.lastScrolledBackward,
+                )
+        }
+            .collect { indices ->
+                if (indices == null) return@collect
+                for (index in pending.keys.toList()) {
+                    if (index !in indices) pending.remove(index)?.cancel()
+                }
+                for (index in indices) {
+                    if (index in pending) continue
+                    val card = cards.getOrNull(index) ?: continue
+                    pending[index] =
+                        launch(Dispatchers.IO) {
+                            val info = card.posterInfo()
+                            val url = card.posterUrl(api, info) ?: return@launch
+                            val width =
+                                with(density) { info.cardWidth.roundToPx() - 2 * 3.dp.roundToPx() }
+                            val request =
+                                ImageRequest.Builder(api.context)
+                                    .data(url)
+                                    .size(width, kotlin.math.round(width / info.aspect).toInt())
+                                    .scale(Scale.FILL)
+                                    .build()
+                            api.context.imageLoader.execute(request)
+                        }
+                }
+            }
+    }
+}

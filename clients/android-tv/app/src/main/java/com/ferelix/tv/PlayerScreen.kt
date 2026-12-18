@@ -14,6 +14,9 @@ import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.*
@@ -75,6 +78,32 @@ fun PlayerScreen(
             .also { ass.init(it) }
     }
     val session = remember { Playback(api, player, ass, prefs, item, file, at, audio, sub, from) }
+    val media = session.file
+    val detailId = item.takeIf { it > 0 } ?: media?.int("item_id")
+    val detail by
+        produceState<Obj?>(null, detailId) {
+            if (detailId != null) {
+                try {
+                    val entry = api.get("items/$detailId")
+                    value = entry
+                    // Older servers only include series_preview in Continue Watching.
+                    val parent = entry.int("series_id")
+                    if (
+                        entry.str("kind") == "episode" &&
+                            parent != null &&
+                            entry.obj("series_preview") == null
+                    ) {
+                        val series = api.get("items/$parent")
+                        value =
+                            Obj(entry + ("series_preview" to json("title" to series.str("title"))))
+                    }
+                } catch (_: IllegalArgumentException) {
+                    // Invalid optional detail response. Keep the file title.
+                } catch (_: java.io.IOException) {
+                    // Optional heading metadata must never delay or interrupt playback.
+                }
+            }
+        }
     var menuHeight by remember { mutableIntStateOf(0) }
     var timeline by remember { mutableStateOf(false) }
     var controls by remember { mutableStateOf(false) }
@@ -231,6 +260,7 @@ fun PlayerScreen(
                 Action(tr(R.string.back), Modifier.initialFocus()) { exit() }
             }
         } else if (controls) {
+            PlayerHeading(detail, media)
             Column(
                 Modifier.align(Alignment.BottomCenter)
                     .fillMaxWidth()
@@ -249,31 +279,7 @@ fun PlayerScreen(
                             1f,
                         )
                     else progress
-                Box(
-                    Modifier.fillMaxWidth()
-                        .height(if (timeline) 5.dp else 3.dp)
-                        .background(Color(0xff535c69), Corners)
-                        .clip(Corners)
-                ) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(loaded).background(Color(0xffa4acb7)))
-                    Box(
-                        Modifier.fillMaxHeight()
-                            .fillMaxWidth(progress)
-                            .background(if (timeline) Highlight else Blue)
-                    )
-                    if (timeline)
-                        Canvas(Modifier.fillMaxSize()) {
-                            drawCircle(
-                                Color.White,
-                                radius = size.height / 2,
-                                center =
-                                    androidx.compose.ui.geometry.Offset(
-                                        size.width * progress,
-                                        size.height / 2,
-                                    ),
-                            )
-                        }
-                }
+                PlaybackTimeline(progress, loaded, timeline)
                 Row(
                     Modifier.fillMaxWidth().graphicsLayer { alpha = if (timeline) .55f else 1f },
                     verticalAlignment = Alignment.CenterVertically,
@@ -304,33 +310,24 @@ fun PlayerScreen(
                                 session.restart(session.position)
                             },
                             compact = true,
+                            modifier = Modifier.weight(1f),
                             onMenuHeight = { menuHeight = it },
                         )
                     }
-                    val values =
-                        listOf(0 to tr(R.string.auto)) +
-                            session.plan
-                                ?.list("AvailableResolutions")
-                                .orEmpty()
-                                .filter { it.str("is_original") != "true" }
-                                .mapNotNull { it.int("height") }
-                                .distinct()
-                                .map { it to "${it}p" }
-                    if (values.size > 1)
-                        ChoiceMenu(
-                            tr(R.string.quality) +
-                                if (session.height > 0) "  ${session.height}p" else "",
-                            Glyph.Quality,
-                            values,
+                    if (session.file == null) Spacer(Modifier.weight(1f))
+                    val resolutions = session.plan?.list("AvailableResolutions").orEmpty()
+                    if (resolutions.isNotEmpty())
+                        QualityMenu(
+                            resolutions,
                             session.height,
-                            onMenuHeight = { menuHeight = it },
+                            session.videoSize,
+                            { menuHeight = it },
                         ) {
                             session.height = it
                             session.restart(session.position)
                         }
+                    Spacer(Modifier.width(4.dp))
                     Action(tr(R.string.info), icon = Glyph.Info, iconOnly = true) { info = !info }
-                    Spacer(Modifier.weight(1f))
-                    Action(tr(R.string.back), icon = Glyph.Close, iconOnly = true) { exit() }
                 }
             }
         }
@@ -338,4 +335,129 @@ fun PlayerScreen(
             PlaybackInfoPanel(session) { info = false }
         }
     }
+}
+
+@Composable
+internal fun PlaybackTimeline(progress: Float, loaded: Float, focused: Boolean) {
+    // Reserve room for the thumb even when unfocused so the timeline stays put.
+    val radius = 7.dp
+    Box(Modifier.fillMaxWidth().height(radius * 2), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = radius)
+                .height(if (focused) 5.dp else 3.dp)
+                .clip(Corners)
+                .background(Color(0xff535c69))
+        ) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(loaded).background(Color(0xffa4acb7)))
+            Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Blue))
+        }
+        if (focused)
+            Canvas(Modifier.matchParentSize()) {
+                val r = radius.toPx()
+                drawCircle(
+                    Color.White,
+                    radius = r,
+                    center =
+                        androidx.compose.ui.geometry.Offset(
+                            r + (size.width - 2 * r) * progress,
+                            center.y,
+                        ),
+                )
+            }
+    }
+}
+
+@Composable
+internal fun PlayerHeading(detail: Obj?, file: Obj?) {
+    val episode = detail?.takeIf { it.str("kind") == "episode" }
+    val series = episode?.obj("series_preview")?.str("title").orEmpty()
+    val title =
+        series
+            .ifBlank { detail?.str("title").orEmpty() }
+            .ifBlank { file?.str("title").orEmpty() }
+            .ifBlank { file?.str("file_name").orEmpty() }
+    if (title.isBlank()) return
+    Column(
+        Modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Black.copy(.8f), Color.Transparent)))
+            .padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 46.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text(
+            title,
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 22.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (episode != null) {
+            val line =
+                listOfNotNull(
+                        episode.int("season_number")?.let { tr(R.string.card_season) + " $it" },
+                        episode.int("episode_number")?.let {
+                            stringResource(R.string.card_episode_number, it.toString())
+                        },
+                        episode.str("title").takeIf { series.isNotBlank() && it.isNotBlank() },
+                    )
+                    .joinToString(" · ")
+            if (line.isNotEmpty())
+                Text(
+                    line,
+                    color = Color.White.copy(.86f),
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+        }
+    }
+}
+
+@Composable
+internal fun QualityMenu(
+    resolutions: List<Obj>,
+    height: Int,
+    size: VideoSize,
+    onMenuHeight: (Int) -> Unit,
+    choose: (Int) -> Unit,
+) {
+    val original = resolutions.firstOrNull { it.str("is_original") == "true" }
+    val w = original?.int("width")
+    val h = original?.int("height")
+    val auto =
+        when {
+            height == 0 &&
+                size.width > 0 &&
+                size.height > 0 &&
+                (w != size.width || h != size.height) ->
+                tr(R.string.auto) + " (${size.width}x${size.height})"
+            w != null && h != null -> tr(R.string.original_quality) + " (${w}x${h})"
+            else -> tr(R.string.auto)
+        }
+    val values =
+        listOf(0 to auto) +
+            resolutions
+                .filter { it.str("is_original") != "true" }
+                .mapNotNull { it.int("height") }
+                .distinct()
+                .map { it to "${it}p" }
+    val label = if (height > 0) "${height}p" else auto
+    if (values.size > 1)
+        ChoiceMenu(
+            label,
+            Glyph.Quality,
+            values,
+            height,
+            onMenuHeight = onMenuHeight,
+            choose = choose,
+        )
+    else
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Symbol(Glyph.Quality, Color.White, 17.dp)
+            Text(label, fontSize = 14.sp, maxLines = 1)
+        }
 }

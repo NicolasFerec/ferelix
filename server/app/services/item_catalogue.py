@@ -237,7 +237,7 @@ async def _container_states(session: AsyncSession, user_id: int, ids: Sequence[i
     return {row[0]: (row[1], row[2], row[3]) for row in rows}
 
 
-async def add_resume_series(session: AsyncSession, cards: list[ItemCardSchema]) -> None:
+async def add_series_previews(session: AsyncSession, cards: list[ItemCardSchema]) -> None:
     series_ids = {card.series_id for card in cards if card.kind == "episode" and card.series_id}
     if not series_ids:
         return
@@ -490,6 +490,7 @@ async def get_item_detail(session: AsyncSession, user_id: int, item_id: int) -> 
     item = await require_item(session, item_id)
     prioritize_item(item.series_id or item.id)
     cards = await item_cards(session, user_id, [item_id])
+    await add_series_previews(session, cards)
     file_ids = list(
         await session.scalars(
             select(MediaItemFile.media_file_id)

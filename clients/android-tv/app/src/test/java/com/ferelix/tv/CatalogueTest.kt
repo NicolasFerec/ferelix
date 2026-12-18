@@ -6,10 +6,137 @@ import org.junit.Test
 
 class CatalogueTest {
     @Test
+    fun resolvedEpisodeRatingTargetsTheEpisodeNotTheSeason() {
+        val detail = json("kind" to "episode", "parent_id" to 6, "episode_number" to 12, "id" to 81)
+        assertEquals("profile/ratings/81", detail.ratingPath())
+    }
+
+    @Test
+    fun clearingARatingSendsExplicitNullFromProfileAndDetails() {
+        assertEquals("{\"stars\":null}", ratingPayload(null).toString())
+        assertEquals(ratingPayload(null), ratingPayload(0))
+        assertEquals(json("stars" to 4), ratingPayload(4))
+    }
+
+    @Test
+    fun shelfLinksKeepFiltersAndLegacyRowIds() {
+        val filters =
+            json(
+                "genres" to JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("A & B"))),
+                "available_titles" to true,
+            )
+        val row = json("browse" to json("catalogue" to filters))
+        assertEquals("&genres=A+%26+B&available_titles=true", row.rowCriteria())
+        assertEquals("&row_id=24", json("playlist_id" to 24).rowCriteria())
+    }
+
+    @Test
+    fun separatesProviderAndLocalIds() {
+        assertEquals("remote/movie/81", json("key" to "tmdb:movie:81").workCard()!!.destination())
+        assertEquals(
+            "item/6",
+            json("key" to "tmdb:movie:81", "item_id" to 6).workCard()!!.destination(),
+        )
+        assertEquals(
+            "episode/6/12",
+            json("remote" to true, "kind" to "episode", "parent_id" to 6, "episode_number" to 12)
+                .destination(),
+        )
+        assertEquals("person/12", personCard(12).destination())
+        assertNull(json("source" to "local", "id" to 12).personId())
+    }
+
+    @Test
+    fun filtersUseTypedServerFields() {
+        assertEquals("&year_from=1990&year_to=1999", facetQuery("decade", "1990"))
+        assertEquals("&actor=A+%26+B", facetQuery("actor", "A & B"))
+        assertNull(FilterRule("score", "gt", "101").payload())
+        assertEquals(
+            json("field" to "year", "op" to "lt", "other" to "added_year"),
+            FilterRule("year", "lt", other = "added_year").payload(),
+        )
+        assertEquals(
+            json("field" to "watched", "op" to "eq", "value" to false),
+            FilterRule("watched", "eq", "false").payload(),
+        )
+    }
+
+    @Test
     fun minutesLeftUseEpisodeBoundsAndRoundUp() {
-        assertEquals(45, remainingMinutes(json("duration_seconds" to 6000, "remaining_seconds" to 2690)))
+        assertEquals(
+            45,
+            remainingMinutes(json("duration_seconds" to 6000, "remaining_seconds" to 2690)),
+        )
         assertEquals(1, remainingMinutes(json("duration_seconds" to 120, "position_seconds" to 61)))
-        assertEquals(0, remainingMinutes(json("duration_seconds" to 120, "position_seconds" to 121)))
+        assertEquals(
+            0,
+            remainingMinutes(json("duration_seconds" to 120, "position_seconds" to 121)),
+        )
+    }
+
+    @Test
+    fun prefetchStaysBeyondVisibleCardsAndWithinTheShelf() {
+        assertEquals(listOf(8, 9, 10, 11), ahead(3, 7, 20, false).toList())
+        assertEquals(listOf(2, 1, 0), ahead(3, 7, 20, true).toList())
+        assertEquals(listOf(9, 8, 7, 6), ahead(10, 15, 20, true).toList())
+        assertTrue(ahead(0, 3, 4, false).isEmpty())
+        assertTrue(ahead(0, 3, 4, true).isEmpty())
+    }
+
+    @Test
+    fun alphabetSkipsEmptyLettersAndCountsFromEitherEnd() {
+        val counts = json("#" to 3, "B" to 104, "Z" to 2)
+        val forward = alphabet(counts, false)
+        assertEquals(27, forward.size)
+        assertEquals(Letter("A", 3, 0), forward[1])
+        assertEquals(Letter("Z", 107, 2), forward.last())
+        val reverse = alphabet(counts, true)
+        assertEquals(Letter("B", 2, 104), reverse.first { it.label == "B" })
+        assertEquals(Letter("#", 106, 3), reverse.last())
+    }
+
+    @Test
+    fun collectionsAreNotFilteredAsPlayableFiles() {
+        assertEquals("library_id=4&kind=collection", libraryScope("4", "collection", 0))
+        assertTrue("watched=true" in libraryScope("4", "movie", 2))
+    }
+
+    @Test
+    fun homeSnapshotLimitsRowsAndOmitsLibraryPaths() {
+        val cards = (1..30).map { json("id" to it) }
+        val state =
+            HomeState(
+                listOf(
+                    json(
+                        "id" to 5,
+                        "name" to "Shows",
+                        "path" to "/private",
+                        "library_type" to "tv_show",
+                    )
+                ),
+                (1..14).map { ShelfData("row:$it", "Shows", cards) },
+                loaded = true,
+            )
+        val snapshot = state.snapshot("en")
+        assertFalse(snapshot.toString().contains("/private"))
+        assertNull(snapshot.homeState("fr"))
+        val restored = requireNotNull(snapshot.homeState("en"))
+        assertTrue(restored.loaded)
+        assertEquals(12, restored.shelves.size)
+        assertEquals(cards.take(20), restored.shelves.first().cards)
+        assertEquals("Shows", restored.libraries.first().str("name"))
+    }
+
+    @Test
+    fun libraryGridsOnlyQueryAvailableTitles() {
+        for (kind in listOf("movie", "series")) {
+            for (unwatched in listOf(true, false)) {
+                val params = libraryScope("3", kind, if (unwatched) 1 else 0).split("&")
+                assertTrue("available_titles=true" in params)
+                assertTrue("kind=$kind" in params)
+                assertEquals(unwatched, "watched=false" in params)
+            }
+        }
     }
 
     @Test

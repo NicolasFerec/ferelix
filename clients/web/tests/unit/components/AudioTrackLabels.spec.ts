@@ -89,8 +89,12 @@ it("uses identical labels in file details and in the player while keeping the se
     expect(buttons.map((b) => b.text())).toEqual(labels);
     expect(buttons[0].get("img").attributes("src")).toContain("/fr.svg");
     const trigger = player.get("button[aria-expanded=true]");
-    expect(trigger.find("img").exists()).toBe(false);
+    expect(trigger.get("img").attributes("src")).toContain("/gb.svg");
     expect(trigger.getComponent(TrackIcon).props("kind")).toBe("audio");
+    expect(trigger.text()).toBe("English · DTS 5.1");
+    await player.setProps({ selectedAudioTrack: tracks[0] });
+    expect(trigger.text()).toBe("French (VFF) · AC3 5.1");
+    expect(trigger.get("img").attributes("src")).toContain("/fr.svg");
     await buttons[0].trigger("click");
     expect(player.emitted("select-audio-track")).toEqual([[tracks[0]]]);
     player.unmount();

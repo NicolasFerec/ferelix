@@ -26,7 +26,7 @@ vi.mock("@/components/CustomVideoPlayer.vue", () => ({
             "initialSubtitleStreamIndex",
         ],
         emits: ["ended", "activity", "close", "restore"],
-        template: '<div class="fake-player"><slot name="overlay" /></div>',
+        template: '<div class="fake-player"><slot name="heading" /><slot name="overlay" /></div>',
     },
 }));
 let wrapper: VueWrapper | undefined;
@@ -41,6 +41,9 @@ beforeEach(() => {
                 id,
                 kind: "episode",
                 title: `Episode ${id}`,
+                series_preview: { title: "Happy!" },
+                season_number: 1,
+                episode_number: id - 10,
                 playable_file_id: id === 11 ? 1 : 2,
                 series_id: 10,
                 parent_id: 20,
@@ -72,6 +75,19 @@ async function open() {
     await flushPromises();
     return { view, router };
 }
+it("shows the series and episode in the player heading", async () => {
+    const { view } = await open();
+    expect(view.get("h1").text()).toBe("Happy!");
+    expect(view.get("p").text()).toContain("Episode 11");
+});
+
+it("shows the film title without an episode line", async () => {
+    vi.mocked(items.get).mockResolvedValueOnce({ id: 11, kind: "movie", title: "Matrix" } as never);
+    const { view } = await open();
+    expect(view.get("h1").text()).toBe("Matrix");
+    expect(view.find("p").exists()).toBe(false);
+});
+
 it("does not request a successor until actual ended and waits ten seconds", async () => {
     const { view, router } = await open();
     await vi.advanceTimersByTimeAsync(20000);

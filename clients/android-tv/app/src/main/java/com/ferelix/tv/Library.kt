@@ -1,0 +1,565 @@
+package com.ferelix.tv
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import kotlin.random.Random
+import kotlinx.coroutines.*
+
+internal data class Letter(val label: String, val offset: Int, val count: Int)
+
+internal fun alphabet(counts: Obj, descending: Boolean): List<Letter> {
+    val letters = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    var offset = 0
+    return (if (descending) letters.reversed() else letters).map {
+        val label = it.toString()
+        val count = counts.int(label) ?: 0
+        Letter(label, offset, count).also { offset += count }
+    }
+}
+
+internal fun libraryScope(library: String, kind: String, filter: Int): String {
+    val scope = "library_id=$library&kind=$kind"
+    if (kind == "collection") return scope
+    return scope +
+        "&available_titles=true" +
+        when (filter) {
+            1 -> "&watched=false"
+            2 -> "&watched=true"
+            3 -> "&preset=duplicates"
+            4 -> "&preset=unmatched"
+            else -> ""
+        }
+}
+
+@Composable
+fun Library(
+    api: Api,
+    id: String,
+    kind: String,
+    name: String,
+    open: (Obj) -> Unit,
+    row: Obj? = null,
+) {
+    val prefs = remember(api) { api.context.getSharedPreferences("library-tabs", 0) }
+    val pref = "${api.sessionId}:$id"
+    val tabs = listOf(R.string.recommended, R.string.library, R.string.collections)
+    var tab by
+        rememberSaveable(id) {
+            mutableIntStateOf(if (row != null) 1 else prefs.getInt(pref, 0).coerceIn(tabs.indices))
+        }
+    val controls = remember { FocusRequester() }
+    val activeTab = remember { FocusRequester() }
+    var inGrid by remember { mutableStateOf(false) }
+    BackHandler(inGrid) { activeTab.requestFocus() }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 8.dp)) {
+            Text(
+                name,
+                Modifier.align(Alignment.CenterEnd).fillMaxWidth(.26f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                Modifier.align(Alignment.Center).focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(22.dp),
+            ) {
+                tabs.forEachIndexed { index, label ->
+                    val active = index == tab
+                    val mod =
+                        if (active) Modifier.focusRequester(activeTab).initialFocus() else Modifier
+                    LibraryTab(
+                        tr(label),
+                        active,
+                        mod.focusProperties { if (tab != 0) down = controls },
+                    ) {
+                        tab = index
+                        prefs.edit().putInt(pref, index).apply()
+                    }
+                }
+            }
+        }
+        key(id, tab) {
+            if (tab == 0) Recommendations(api, id, open)
+            else
+                Column(
+                    Modifier.fillMaxSize().onFocusChanged { inGrid = it.hasFocus }.focusGroup()
+                ) {
+                    LibraryGrid(
+                        api,
+                        id,
+                        if (tab == 2) "collection" else kind,
+                        controls,
+                        activeTab,
+                        if (tab == 1) row else null,
+                        open,
+                    )
+                }
+        }
+    }
+}
+
+@Composable
+internal fun LibraryTab(
+    label: String,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    select: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    Column(
+        modifier
+            .width(IntrinsicSize.Max)
+            .onFocusChanged { focused = it.isFocused }
+            .semantics { selected = active }
+            .clickable(
+                interactionSource = null,
+                indication = null,
+                role = Role.Tab,
+                onClick = select,
+            )
+    ) {
+        Text(
+            label,
+            Modifier.padding(vertical = 7.dp),
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            color =
+                when {
+                    focused -> Highlight
+                    active -> Color.White
+                    else -> Muted
+                },
+        )
+        Spacer(
+            Modifier.fillMaxWidth().height(2.dp).background(if (active) Blue else Color.Transparent)
+        )
+    }
+}
+
+@Composable
+private fun Recommendations(api: Api, id: String, open: (Obj) -> Unit) {
+    var rows by remember { mutableStateOf<List<ShelfData>?>(null) }
+    var error by remember { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    val seed = rememberSaveable { Random.nextInt(Int.MAX_VALUE) }
+    var last by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(retry, api.catalogueRevision) {
+        error = false
+        try {
+            rows =
+                api.rows("libraries/$id/rows?seed=$seed")
+                    .map { it.shelf(api) }
+                    .filter { it.cards.isNotEmpty() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            error = true
+        }
+    }
+    val shelves = rows
+    when {
+        error -> Failure { retry++ }
+        shelves == null -> CatalogueSkeleton()
+        shelves.isEmpty() -> Text(tr(R.string.empty), Modifier.padding(32.dp), color = Muted)
+        else ->
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(shelves, key = { it.key }) { row ->
+                    Shelf(
+                        api,
+                        row.name,
+                        row.cards,
+                        restore = last == row.key,
+                        browse = row.browse,
+                    ) {
+                        last = row.key
+                        open(it)
+                    }
+                }
+            }
+    }
+}
+
+@Composable
+private fun LibraryGrid(
+    api: Api,
+    id: String,
+    kind: String,
+    controls: FocusRequester,
+    activeTab: FocusRequester,
+    row: Obj?,
+    open: (Obj) -> Unit,
+) {
+    val collections = kind == "collection"
+    val sorts = buildList {
+        add("title" to tr(R.string.title))
+        add("title_desc" to tr(R.string.title_desc))
+        add("added" to tr(R.string.added))
+        if (collections) {
+            add("count" to tr(R.string.item_count))
+            add("latest_release" to tr(R.string.latest_release))
+            add("latest_added" to tr(R.string.latest_added))
+            add("progress" to tr(R.string.progress_sort))
+        } else {
+            add("release" to tr(R.string.release))
+            add("duration" to tr(R.string.duration))
+            add("score" to tr(R.string.score))
+            add("bitrate" to tr(R.string.bitrate_sort))
+            add("resolution" to tr(R.string.resolution_sort))
+            if (row != null && row.obj("browse") == null) add("row" to tr(R.string.row_order))
+        }
+        add("random" to tr(R.string.random_sort))
+    }
+    val prefs = remember(api) { api.context.getSharedPreferences("library-sort", 0) }
+    val keyName = "${api.sessionId}:$id:$kind"
+    val rowSort = row?.obj("browse")?.str("sort") ?: "row"
+    var sort by rememberSaveable {
+        mutableIntStateOf(
+            if (row == null)
+                sorts
+                    .indexOfFirst { it.first == prefs.getString(keyName, "title") }
+                    .coerceAtLeast(0)
+            else sorts.indexOfFirst { it.first == rowSort.removeSuffix("_asc") }.coerceAtLeast(0)
+        )
+    }
+    var reverse by rememberSaveable {
+        mutableStateOf(
+            if (row == null) prefs.getBoolean("$keyName:reverse", false)
+            else rowSort.endsWith("_asc")
+        )
+    }
+    var seed by rememberSaveable {
+        mutableLongStateOf(row?.str("seed")?.toLongOrNull() ?: Random.nextLong(4294967296L))
+    }
+    val order = sorts[sort].first
+    val sortKey =
+        if (reverse && order == "row") "row_reverse"
+        else if (reverse && order !in listOf("title", "title_desc", "random")) order + "_asc"
+        else order
+    var filter by rememberSaveable { mutableIntStateOf(0) }
+    var field by rememberSaveable { mutableStateOf("") }
+    var value by rememberSaveable { mutableStateOf("") }
+    var choosing by remember { mutableIntStateOf(-1) }
+    var rowActive by rememberSaveable { mutableStateOf(row != null) }
+    val params =
+        if (rowActive && row != null) "library_id=$id&kind=$kind" + row.rowCriteria()
+        else
+            libraryScope(id, kind, filter) +
+                when (field) {
+                    "advanced" -> "&advanced=" + encode(value)
+                    else -> facetQuery(field, value)
+                }
+    var counts by remember(params) { mutableStateOf<Obj?>(null) }
+    LaunchedEffect(params, api.catalogueRevision) {
+        try {
+            counts = api.get("items/alphabet?$params")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            /* Sequential browsing still works without an index. */
+        }
+    }
+    val letters =
+        remember(counts, sort) {
+            counts?.let { alphabet(it, sorts[sort].first == "title_desc") }.orEmpty()
+        }
+    val total = remember(letters) { letters.takeIf { it.isNotEmpty() }?.sumOf { it.count } }
+    val control = Modifier.focusProperties { up = activeTab }
+    Row(
+        Modifier.padding(horizontal = 32.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (!collections) {
+            val filters =
+                listOf(
+                    tr(R.string.all),
+                    tr(R.string.unwatched),
+                    tr(R.string.watched),
+                    tr(R.string.duplicates),
+                    tr(R.string.unmatched),
+                    tr(R.string.genre),
+                    tr(R.string.year),
+                    tr(R.string.decade),
+                    tr(R.string.film_director),
+                    tr(R.string.actor),
+                    tr(R.string.advanced),
+                )
+            val fields = listOf("genre", "year", "decade", "director", "actor", "advanced")
+            if (choosing >= 5) {
+                val picked = fields[choosing - 5]
+                val submit: (String) -> Unit = {
+                    rowActive = false
+                    if (order == "row") sort = 0
+                    filter = choosing
+                    field = picked
+                    value = it
+                    choosing = -1
+                }
+                if (picked == "advanced")
+                    AdvancedFilters(
+                        if (field == "advanced") value else "",
+                        { choosing = -1 },
+                        submit,
+                    )
+                else
+                    FacetPicker(api, id, kind, picked, filters[choosing], { choosing = -1 }, submit)
+            }
+            ChoiceMenu(
+                if (rowActive && row != null) row.str("title").take(26)
+                else if (filter in 5..9) value else filters[filter],
+                null,
+                filters.mapIndexed { i, s -> i to s },
+                filter,
+                modifier = control.focusRequester(controls),
+                field = true,
+                menuWidth = 180.dp,
+            ) {
+                if (it < 5) {
+                    rowActive = false
+                    if (order == "row") sort = 0
+                    filter = it
+                    field = ""
+                    value = ""
+                } else choosing = it
+            }
+        }
+        Text(tr(R.string.sort), color = Muted, fontSize = 13.sp)
+        ChoiceMenu(
+            sorts[sort].second +
+                (if (order == "random" || order.startsWith("title")) ""
+                else if (reverse) " ↑" else " ↓"),
+            null,
+            sorts.mapIndexedNotNull { i, s ->
+                if (!rowActive && s.first == "row") null else i to s.second
+            },
+            sort,
+            modifier = if (collections) control.focusRequester(controls) else control,
+            field = true,
+            menuWidth = 220.dp,
+            allowReselect = true,
+        ) {
+            reverse =
+                it == sort &&
+                    !reverse &&
+                    sorts[it].first !in listOf("title", "title_desc", "random")
+            sort = when {
+                it == sort && order == "title" -> sorts.indexOfFirst { it.first == "title_desc" }
+                it == sort && order == "title_desc" -> sorts.indexOfFirst { it.first == "title" }
+                else -> it
+            }
+            if (sorts[it].first == "random") seed = Random.nextLong(4294967296L)
+            if (row == null)
+                prefs
+                    .edit()
+                    .putString(keyName, sorts[sort].first)
+                    .putBoolean("$keyName:reverse", reverse)
+                    .apply()
+        }
+        if (total != null) {
+            val label = if (collections) R.plurals.collection_count else R.plurals.title_count
+            Text(
+                pluralStringResource(label, total, total),
+                Modifier.background(Color.White.copy(.1f), Corners)
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                color = Color(0xffd1d5db),
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        key(sortKey, params, seed) {
+            PagedLibrary(api, params + "&seed=$seed", sortKey, letters, total, open)
+        }
+    }
+}
+
+private const val PAGE = 48
+
+@Composable
+private fun PagedLibrary(
+    api: Api,
+    params: String,
+    sort: String,
+    letters: List<Letter>,
+    indexedTotal: Int?,
+    open: (Obj) -> Unit,
+) {
+    val state = rememberLazyGridState()
+    val pages = remember(api.catalogueRevision) { mutableStateMapOf<Int, List<Obj>>() }
+    var end by remember(api.catalogueRevision) { mutableStateOf<Int?>(null) }
+    var selected by rememberSaveable { mutableIntStateOf(-1) }
+    var jump by remember { mutableIntStateOf(-1) }
+    var focusedIndex by remember { mutableIntStateOf(-1) }
+    val rail = remember { List(27) { FocusRequester() } }
+    var failed by remember { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    var destination by remember { mutableIntStateOf(-1) }
+    val targetIndex = destination
+    val transition = remember(targetIndex) { Animatable(0f) }
+    LaunchedEffect(targetIndex) {
+        if (targetIndex < 0) return@LaunchedEffect
+        try {
+            val delta = targetIndex - state.firstVisibleItemIndex
+            if (kotlin.math.abs(delta) <= 12) {
+                state.animateScrollToItem(targetIndex)
+            } else {
+                // Fade through a short slide instead of requesting every intervening page.
+                val direction = if (delta > 0) 1f else -1f
+                transition.animateTo(-direction, tween(90))
+                state.scrollToItem(targetIndex)
+                transition.snapTo(direction)
+                transition.animateTo(0f, tween(160))
+            }
+            jump = targetIndex
+        } finally {
+            if (destination == targetIndex) destination = -1
+        }
+    }
+    val alphabetical = sort == "title" || sort == "title_desc"
+    val first by remember { derivedStateOf { state.firstVisibleItemIndex } }
+    val page = first / PAGE
+    val total = end ?: indexedTotal
+    // Load only the viewport and its neighbours, including after a jump to a distant letter.
+    LaunchedEffect(page, retry, api.catalogueRevision) {
+        failed = false
+        try {
+            for (p in listOf(page, page + 1, page - 1)) {
+                if (p < 0 || p in pages || p * PAGE >= (end ?: indexedTotal ?: Int.MAX_VALUE))
+                    continue
+                val result = api.rows("items?$params&sort=$sort&skip=${p*PAGE}&limit=$PAGE")
+                pages[p] = result
+                if (result.size < PAGE) end = p * PAGE + result.size
+            }
+            pages.keys
+                .toList()
+                .filter { kotlin.math.abs(it - page) > 2 }
+                .forEach { pages.remove(it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+    when {
+        failed -> Failure { retry++ }
+        total == 0 -> Text(tr(R.string.empty), Modifier.padding(32.dp), color = Muted)
+        else ->
+            Row(Modifier.fillMaxSize().padding(start = 32.dp, end = 12.dp, bottom = 12.dp)) {
+                LazyVerticalGrid(
+                    GridCells.Fixed(6),
+                    Modifier.weight(1f).fillMaxHeight().graphicsLayer {
+                        translationY = size.height * .09f * transition.value
+                        alpha = 1f - kotlin.math.abs(transition.value)
+                    },
+                    state = state,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                ) {
+                    items(total ?: ((page + 2) * PAGE)) { index ->
+                        val card = pages[index / PAGE]?.getOrNull(index % PAGE)
+                        if (card == null) PosterSkeleton()
+                        else
+                            key(card.str("id")) {
+                                val target = index == jump || (jump < 0 && index == selected)
+                                val mod = if (target) Modifier.initialFocus() else Modifier
+                                Poster(
+                                    api,
+                                    card,
+                                    mod.onFocusChanged {
+                                            if (it.isFocused) {
+                                                focusedIndex = index
+                                                jump = -1
+                                                selected = -1
+                                            }
+                                        }
+                                        .focusProperties {
+                                            if (
+                                                alphabetical &&
+                                                    (index % 6 == 5 || index == total?.minus(1))
+                                            ) {
+                                                val pos = letters.indexOfFirst {
+                                                    index in it.offset until it.offset + it.count
+                                                }
+                                                if (pos >= 0) right = rail[pos]
+                                            }
+                                        },
+                                ) {
+                                    selected = index
+                                    jump = -1
+                                    open(it)
+                                }
+                            }
+                    }
+                }
+                if (alphabetical)
+                    Column(
+                        Modifier.padding(start = 8.dp).width(28.dp).fillMaxHeight().focusGroup()
+                    ) {
+                        for ((position, letter) in letters.withIndex()) {
+                            var focused by remember { mutableStateOf(false) }
+                            val current =
+                                (if (focusedIndex >= 0) focusedIndex else first) in
+                                    letter.offset until letter.offset + letter.count
+                            Box(
+                                Modifier.weight(1f)
+                                    .fillMaxWidth()
+                                    .focusRequester(rail[position])
+                                    .onFocusChanged { focused = it.isFocused }
+                                    .background(if (focused) Blue else Color.Transparent, Corners)
+                                    .clickable(
+                                        enabled = letter.count > 0,
+                                        interactionSource = null,
+                                        indication = null,
+                                    ) {
+                                        selected = -1
+                                        jump = -1
+                                        destination = letter.offset
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    letter.label,
+                                    fontSize = 11.sp,
+                                    lineHeight = 12.sp,
+                                    color =
+                                        when {
+                                            focused -> Color.White
+                                            current -> Highlight
+                                            letter.count == 0 -> Muted.copy(.3f)
+                                            else -> Muted
+                                        },
+                                )
+                            }
+                        }
+                    }
+            }
+    }
+}

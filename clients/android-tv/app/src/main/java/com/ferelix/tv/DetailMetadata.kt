@@ -29,7 +29,12 @@ fun Obj.directors() =
         .filter { it.isNotBlank() }
         .distinct()
 
-data class Actor(val name: String, val roles: String, val portrait: String)
+data class Actor(
+    val name: String,
+    val roles: String,
+    val portrait: String,
+    val personId: Int? = null,
+)
 
 fun Obj.cast() =
     list("credits")
@@ -62,14 +67,16 @@ fun Obj.cast() =
                     .firstNotNullOfOrNull {
                         it.str("portrait_url").takeIf { path -> path.startsWith("/api/v1/items/") }
                     }
-                    .orEmpty(),
+                    .orEmpty()
+                    .ifEmpty { credits.first().str("portrait") },
+                credits.first().personId(),
             )
         }
 
 @Composable
-fun CastRow(api: Api, cast: List<Actor>) {
+fun CastRow(api: Api, cast: List<Actor>, open: (Obj) -> Unit, label: String = tr(R.string.cast)) {
     Text(
-        tr(R.string.cast),
+        label,
         Modifier.padding(start = 34.dp),
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
@@ -85,7 +92,11 @@ fun CastRow(api: Api, cast: List<Actor>) {
                 Modifier.width(116.dp)
                     .onFocusChanged { focus = it.isFocused }
                     .border(2.dp, if (focus) Highlight else Color.Transparent, Corners)
-                    .focusable()
+                    .then(
+                        if (person.personId != null)
+                            Modifier.clickable { open(personCard(person.personId)) }
+                        else Modifier
+                    )
                     .padding(5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -98,7 +109,7 @@ fun CastRow(api: Api, cast: List<Actor>) {
                 ) {
                     Symbol(Glyph.Person, Color.White.copy(.24f), 55.dp)
                     AsyncImage(
-                        api.image(person.portrait),
+                        api.art(person.portrait),
                         null,
                         Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
@@ -140,33 +151,55 @@ internal fun Modifier.detailSeparator(gap: Dp = detailGap) = drawBehind {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DetailHeading(d: Obj, file: Obj?, isFile: Boolean, rate: (Int) -> Unit) {
+fun DetailHeading(d: Obj, file: Obj?, isFile: Boolean, rate: (Int) -> Unit, open: (Obj) -> Unit) {
     val directors = remember(d) { d.directors() }
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        if (d.int("episode_number") != null)
-            Text(
-                "S${d.int("season_number")?:"?"} · E${d.int("episode_number")}",
-                fontSize = 12.sp,
-                letterSpacing = 1.sp,
-                color = Muted,
-            )
+        val episode = d.str("kind") == "episode"
+        val series = d.obj("series_preview")?.str("title").orEmpty()
+        val title = d.str("title").ifBlank { d.str("file_name") }
         Text(
-            d.str("title").ifBlank { d.str("file_name") },
+            if (episode && series.isNotBlank()) series else title,
             fontSize = 29.sp,
             lineHeight = 32.sp,
             fontWeight = FontWeight.Bold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
         )
+        if (episode) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val season = d.int("season_number")?.let { tr(R.string.card_season) + " " + it }
+                val id = d.int("series_id")
+                if (id != null)
+                    TextLink(season ?: tr(R.string.series_link)) {
+                        open(json("item_id" to id, "selected_season" to d.int("parent_id")))
+                    }
+                else if (season != null) Text(season, color = Muted)
+                Text(
+                    (if (id != null || season != null) " · " else "") +
+                        stringResource(
+                            R.string.card_episode_number,
+                            d.str("episode_number").ifBlank { "?" },
+                        ),
+                    color = Muted,
+                    fontSize = 14.sp,
+                )
+            }
+            if (series.isNotBlank()) Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        }
         if (directors.isNotEmpty())
-            Text(
-                stringResource(
-                    R.string.director,
-                    android.icu.text.ListFormatter.getInstance().format(directors),
-                ),
-                fontSize = 14.sp,
-                color = Muted,
-            )
+            FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.director, ""), color = Muted, fontSize = 14.sp)
+                directors.forEachIndexed { index, name ->
+                    if (index > 0) Text(", ", color = Muted)
+                    val id =
+                        d.list("credits")
+                            .firstOrNull {
+                                it.str("name").trim() == name &&
+                                    it.str("job").ifBlank { it.str("role") } == "Director"
+                            }
+                            ?.personId()
+                    if (id != null) TextLink(name) { open(personCard(id)) }
+                    else Text(name, color = Muted, fontSize = 14.sp)
+                }
+            }
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FlowRow(
@@ -224,13 +257,13 @@ fun DetailHeading(d: Obj, file: Obj?, isFile: Boolean, rate: (Int) -> Unit) {
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-                if (!isFile && d.str("kind") != "collection")
+                if (!isFile && d.str("remote") != "true" && d.str("kind") != "collection")
                     Spacer(
                         Modifier.size(2.dp)
                             .background(Muted, androidx.compose.foundation.shape.CircleShape)
                     )
             }
-            if (!isFile && d.str("kind") != "collection")
+            if (!isFile && d.str("remote") != "true" && d.str("kind") != "collection")
                 Stars(d.num("my_rating").roundToInt(), rate)
         }
     }

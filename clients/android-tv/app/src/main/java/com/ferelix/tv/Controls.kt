@@ -86,6 +86,7 @@ fun Action(
     primary: Boolean = false,
     icon: Glyph? = null,
     iconOnly: Boolean = false,
+    flag: String? = null,
     click: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -123,6 +124,7 @@ fun Action(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (icon != null) Symbol(icon, tint, if (iconOnly) 22.dp else 17.dp)
+        if (flag != null) rememberFlagSheet().Flag(flag, 0.dp)
         if (!iconOnly)
             Text(
                 label,
@@ -135,7 +137,7 @@ fun Action(
     }
 }
 
-private object AboveControl : PopupPositionProvider {
+private object ControlMenuPosition : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
         windowSize: IntSize,
@@ -150,7 +152,7 @@ private object AboveControl : PopupPositionProvider {
         val above = anchorBounds.top - popupContentSize.height - anchorBounds.height / 2
         return IntOffset(
             x,
-            if (above >= 0) above
+            if (above >= 0 && anchorBounds.top > windowSize.height / 2) above
             else
                 anchorBounds.bottom.coerceAtMost(
                     (windowSize.height - popupContentSize.height).coerceAtLeast(0)
@@ -162,32 +164,44 @@ private object AboveControl : PopupPositionProvider {
 @Composable
 fun ChoiceMenu(
     label: String,
-    icon: Glyph,
+    icon: Glyph?,
     values: List<Pair<Int, String>>,
     selected: Int,
     modifier: Modifier = Modifier,
     onMenuHeight: (Int) -> Unit = {},
     flags: Map<Int, String?> = emptyMap(),
     field: Boolean = false,
+    menuWidth: Dp = if (field) 430.dp else 262.dp,
+    allowReselect: Boolean = false,
     choose: (Int) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val opener = remember { FocusRequester() }
+    var restoreFocus by remember { mutableStateOf(false) }
     fun show(value: Boolean) {
         expanded = value
+        restoreFocus = field && !value
     }
-    Box {
+    LaunchedEffect(restoreFocus) {
+        if (restoreFocus) {
+            withFrameNanos {}
+            if (values.size > 1) opener.requestFocus()
+            restoreFocus = false
+        }
+    }
+    Box(if (field) Modifier else modifier) {
         if (field)
             TrackField(
                 label,
-                modifier,
+                modifier.focusRequester(opener),
                 flags[selected],
                 expanded,
                 if (values.size > 1) ({ show(true) }) else null,
             )
-        else Action(label, modifier, icon = icon) { show(true) }
+        else Action(label, icon = icon, flag = flags[selected]) { show(true) }
         if (expanded)
             Popup(
-                popupPositionProvider = AboveControl,
+                popupPositionProvider = ControlMenuPosition,
                 onDismissRequest = { show(false) },
                 properties = PopupProperties(focusable = true),
             ) {
@@ -200,7 +214,7 @@ fun ChoiceMenu(
                 val current = values.indexOfFirst { it.first == selected }.coerceAtLeast(0)
                 val sheet = if (flags.isEmpty()) null else rememberFlagSheet()
                 LazyColumn(
-                    Modifier.width(if (field) 430.dp else 262.dp)
+                    Modifier.width(menuWidth)
                         .heightIn(max = 228.dp)
                         .onSizeChanged { onMenuHeight(it.height) }
                         .clip(Corners)
@@ -225,7 +239,7 @@ fun ChoiceMenu(
                                 )
                                 .clickable(interactionSource = null, indication = null) {
                                     show(false)
-                                    if (value != selected) choose(value)
+                                    if (allowReselect || value != selected) choose(value)
                                 }
                                 .padding(
                                     horizontal = if (field) 8.dp else 11.dp,

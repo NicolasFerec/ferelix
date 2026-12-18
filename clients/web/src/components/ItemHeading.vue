@@ -2,10 +2,10 @@
 import { computed, toRef, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ItemDetail } from "@/api/client";
-import { directorNames, directorParts, formatRuntime, formatReleaseDate, formatVoteCount } from "@/services/mediaDisplay";
+import { directorNames, directorParts, formatReleaseDate, formatRuntime, formatVoteCount } from "@/services/mediaDisplay";
 import CardDetails from "./CardDetails.vue";
 
-type Heading = Pick<ItemDetail, "title" | "kind" | "credits" | "age_rating" | "metadata_locale" | "release_date" | "year" | "duration_seconds" | "genres" | "tmdb_score" | "tmdb_vote_count">;
+type Heading = Partial<Pick<ItemDetail, "series_preview" | "series_id" | "season_number" | "episode_number" | "parent_id">> & Pick<ItemDetail, "title" | "kind" | "credits" | "age_rating" | "metadata_locale" | "release_date" | "year" | "duration_seconds" | "genres" | "tmdb_score" | "tmdb_vote_count">;
 const props = defineProps<{ item: Heading }>();
 const item = toRef(props, "item");
 const { t, locale } = useI18n();
@@ -35,7 +35,20 @@ const genres = computed(() => item.value?.genres
 
 <template>
   <header>
-    <h1 class="page-heading">{{ item.title }}</h1>
+    <template v-if="item.kind === 'episode'">
+      <h1 class="page-heading">{{ item.series_preview?.title || item.title }}</h1>
+      <div class="mt-2 flex items-center gap-2 text-sm text-muted">
+        <RouterLink v-if="item.series_id" class="text-primary-300 hover:underline"
+          :to="{ path: `/items/${item.series_id}`, query: { season: item.parent_id === item.series_id ? 'direct' : item.parent_id ? String(item.parent_id) : undefined } }">
+          {{ item.season_number == null ? t('items.viewSeries') : t('items.seasonNumber', { number: item.season_number }) }}
+        </RouterLink>
+        <span v-else-if="item.season_number != null">{{ t('items.seasonNumber', { number: item.season_number }) }}</span>
+        <span v-if="item.series_id || item.season_number != null" aria-hidden="true">·</span>
+        {{ t('items.episodeLabel', { episode: item.episode_number ?? '?' }) }}
+      </div>
+      <h2 v-if="item.series_preview?.title" class="mt-2 text-xl font-semibold">{{ item.title }}</h2>
+    </template>
+    <h1 v-else class="page-heading">{{ item.title }}</h1>
     <i18n-t scope="global" v-if="directors.length" keypath="metadata.directedBy" tag="p" class="mt-1 text-sm text-muted">
       <template #names><template v-for="(part,index) in directors" :key="index"><RouterLink v-if="part.url" :to="part.url" :aria-label="part.name" class="hover:text-white hover:underline" :title="part.name">{{ part.text }}</RouterLink><template v-else>{{ part.text }}</template></template></template>
     </i18n-t>

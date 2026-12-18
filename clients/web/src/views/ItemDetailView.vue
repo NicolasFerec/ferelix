@@ -235,7 +235,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                 </div>
               </div>
               <div class="min-w-0 flex-1 space-y-5">
-                <p v-if="item.kind === 'season' || item.kind === 'episode'" class="text-xs uppercase tracking-widest text-muted">{{ $t(`items.kind.${item.kind}`) }}<span v-if="item.kind==='episode'"> · {{ $t(item.season_number == null ? 'items.episodeLabel' : 'items.episodeNumber',{season:item.season_number ?? '?',episode:item.episode_number ?? '?'}) }}</span></p>
+                <p v-if="item.kind === 'season'" class="text-xs uppercase tracking-widest text-muted">{{ $t('items.kind.season') }}</p>
                 <ItemHeading :item="item">
                   <template v-if="!item.remote && item.kind !== 'collection'" #default>
                     <StarRating :key="item.id" :item-id="item.id" :title="item.title" :stars="item.my_rating" @saved="item.my_rating=$event" />
@@ -274,7 +274,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                 <p v-else-if="continuation && continuation.status!=='ready'" class="text-sm text-muted">{{ $t(`items.${item.kind === 'collection' ? 'collectionContinuation' : 'continuation'}.${continuation.status}`) }}<span v-if="continuation.item"> · {{ continuation.item.title }}</span></p>
                 <p v-else-if="!playable && item.availability !== 'available' && (item.availability !== 'missing' || item.kind === 'collection')" class="text-sm text-muted">{{ $t(`items.availability.${item.availability}`) }}</p>
                 <p v-if="item.multi_episode_file" class="max-w-2xl text-xs leading-5 text-muted">{{ $t('items.multiEpisode') }}</p>
-                <RouterLink v-if="item.series_id && item.series_id!==item.id" class="inline-block text-sm text-primary-300 hover:underline" :to="`/items/${item.series_id}`">{{ $t('items.viewSeries') }}</RouterLink>
+                <RouterLink v-if="item.kind!=='episode' && item.series_id && item.series_id!==item.id" class="inline-block text-sm text-primary-300 hover:underline" :to="`/items/${item.series_id}`">{{ $t('items.viewSeries') }}</RouterLink>
               </div>
             </div>
           </div>

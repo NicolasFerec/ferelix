@@ -364,6 +364,61 @@ it("coalesces 20 seeks during a slow job startup into only two replacement jobs"
     expect(controls.props("displayCurrentTime")).toBe(600);
 });
 
+it("toggles playback on video clicks, but lets an open menu dismiss first", async () => {
+    vi.useFakeTimers();
+    const player = await openPlayer({}, undefined, false, undefined, undefined, true);
+    const video = player.get("video");
+    await video.trigger("play");
+    vi.mocked(HTMLMediaElement.prototype.pause).mockClear();
+    await player.get('button[aria-label^="player.audio_tracks"]').trigger("click");
+    await video.trigger("click");
+    await vi.advanceTimersByTimeAsync(350);
+    expect(player.find("fieldset").exists()).toBe(false);
+    expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
+    await player.trigger("mouseleave");
+    expect(player.getComponent(PlayerControls).props("visible")).toBe(false);
+    await video.trigger("click");
+    await vi.advanceTimersByTimeAsync(350);
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalledOnce();
+    await video.trigger("pause");
+    vi.mocked(HTMLMediaElement.prototype.play).mockClear();
+    await video.trigger("click");
+    await vi.advanceTimersByTimeAsync(350);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce();
+});
+
+it("toggles fullscreen on video double-clicks without changing playback", async () => {
+    vi.useFakeTimers();
+    const player = await openPlayer();
+    const video = player.get("video");
+    const container = player.get<HTMLElement>(".custom-video-player").element;
+    container.requestFullscreen = vi.fn().mockResolvedValue(undefined);
+    await video.trigger("play");
+    vi.mocked(HTMLMediaElement.prototype.play).mockClear();
+    vi.mocked(HTMLMediaElement.prototype.pause).mockClear();
+    const doubleClick = async () => {
+        await video.trigger("click", { detail: 1 });
+        await vi.advanceTimersByTimeAsync(120);
+        await video.trigger("click", { detail: 2 });
+        await video.trigger("dblclick");
+        await vi.advanceTimersByTimeAsync(500);
+    };
+    await doubleClick();
+    expect(container.requestFullscreen).toHaveBeenCalledOnce();
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, value: container });
+    Object.defineProperty(document, "exitFullscreen", { configurable: true, value: vi.fn() });
+    try {
+        await video.trigger("pause");
+        await doubleClick();
+        expect(document.exitFullscreen).toHaveBeenCalledOnce();
+        expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+        expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
+    } finally {
+        Reflect.deleteProperty(document, "fullscreenElement");
+        Reflect.deleteProperty(document, "exitFullscreen");
+    }
+});
+
 it("keeps controls visible while a track or quality menu is open", async () => {
     vi.useFakeTimers();
     const player = await openPlayer();
@@ -404,6 +459,28 @@ it("renegotiates pending audio selection when a seek supersedes the audio reques
         1,
         expect.objectContaining({ audioStreamIndex: 2, startTime: 30 }),
     );
+});
+
+it("groups fullscreen and close in the heading and leaves info at the end of the bar", async () => {
+    const player = await openPlayer({}, undefined, false, undefined, undefined, true);
+    const controls = player.getComponent(PlayerControls);
+    const fullscreen = controls.get('button[aria-label="player.fullscreen"]');
+    expect(fullscreen.element.nextElementSibling?.getAttribute("aria-label")).toBe("player.close");
+    expect(controls.find(".control-bar [aria-label='player.fullscreen']").exists()).toBe(false);
+    expect(controls.get(".control-bar > button:last-child").attributes("aria-label")).toBe("player.toggle_info_panel");
+    const container = player.get<HTMLElement>(".custom-video-player").element;
+    container.requestFullscreen = vi.fn().mockResolvedValue(undefined);
+    await fullscreen.trigger("click");
+    expect(controls.emitted("toggle-fullscreen")).toHaveLength(1);
+});
+
+it("identifies the original resolution in both the control and the quality menu", async () => {
+    const player = await openPlayer({}, undefined, false, undefined, undefined, true);
+    const controls = player.getComponent(PlayerControls);
+    const trigger = controls.get('button[aria-label^="player.quality"]');
+    expect(trigger.text()).toBe("Original (1920x1080)");
+    await trigger.trigger("click");
+    expect(controls.get("fieldset button").text()).toBe(trigger.text());
 });
 
 it("preserves a pending quality selection when seeking before negotiation completes", async () => {

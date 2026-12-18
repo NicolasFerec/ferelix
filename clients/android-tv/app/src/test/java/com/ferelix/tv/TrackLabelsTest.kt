@@ -44,6 +44,7 @@ class TrackLabelsTest {
             "Français (VFF) · AC3 5.1 · 640 Kbps · 48 kHz",
             french.audioLabel(Locale.FRANCE),
         )
+        assertEquals("Français (VFF) · AC3 5.1", french.audioLabel(Locale.FRANCE, compact = true))
         val english =
             json(
                 "language" to "fre",

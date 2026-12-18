@@ -30,6 +30,7 @@ from app.services.catalogue_filters import (
 from app.services.collections import member_filter
 from app.services.item_catalogue import (
     CollectionSort,
+    add_series_previews,
     collection_metric,
     get_item_detail,
     item_cards,
@@ -310,6 +311,7 @@ async def season_episode(season_id: int, number: int, session: Session, user: Cu
     for entry in season.provider_data.get("remote_members", []):
         if entry["episode_number"] == number:
             card = member_card(season, entry)
+            await add_series_previews(session, [card])
             return ItemDetailSchema(
                 **card.model_dump(),
                 metadata_locale=season.metadata_locale,

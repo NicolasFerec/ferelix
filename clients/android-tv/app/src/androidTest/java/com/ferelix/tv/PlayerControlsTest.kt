@@ -1,0 +1,157 @@
+package com.ferelix.tv
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.VideoSize
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.serialization.json.JsonArray
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+@OptIn(ExperimentalTestApi::class)
+class PlayerControlsTest {
+    @get:Rule val rule = createComposeRule()
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test
+    fun timelineKeepsBlueAndShowsTheWholeThumbAtBothEnds() {
+        var focused by mutableStateOf(false)
+        var progress by mutableFloatStateOf(.5f)
+        rule.setContent {
+            Box(Modifier.width(240.dp).testTag("timeline")) {
+                PlaybackTimeline(progress, 1f, focused)
+            }
+        }
+        val bar = rule.onNodeWithTag("timeline")
+        fun pixels() = bar.captureToImage().toPixelMap()
+        val normal = pixels()
+        val x = normal.width / 4
+        val y = normal.height / 2
+        assertEquals(Blue, normal[x, y])
+        rule.runOnIdle { focused = true }
+        val active = pixels()
+        assertEquals(Blue, active[x, y])
+        assertEquals(normal.height, active.height)
+        for (position in listOf(0f, .5f, 1f)) {
+            rule.runOnIdle { progress = position }
+            val image = pixels()
+            val diameter = (0 until image.width).count { image[it, y] == Color.White }
+            assertEquals(image.height.toFloat(), diameter.toFloat(), 2f)
+        }
+    }
+
+    @Test
+    fun headingFollowsEpisodeAndFallsBackToFile() {
+        var item by
+            mutableStateOf<Obj?>(
+                json(
+                    "kind" to "episode",
+                    "series_preview" to json("title" to "Happy!"),
+                    "season_number" to 1,
+                    "episode_number" to 2,
+                    "title" to "Pilot",
+                )
+            )
+        rule.setContent { PlayerHeading(item, json("file_name" to "Movie.mkv")) }
+        rule.onNodeWithText("Happy!").assertIsDisplayed()
+        val number = context.getString(R.string.card_episode_number, "2")
+        rule
+            .onNodeWithText(context.getString(R.string.card_season) + " 1 · $number · Pilot")
+            .assertIsDisplayed()
+        rule.runOnIdle {
+            item = json("kind" to "episode", "episode_number" to 2, "title" to "Pilot")
+        }
+        rule.onNodeWithText(number).assertIsDisplayed()
+        rule.runOnIdle { item = json("kind" to "movie", "title" to "Matrix") }
+        rule.onNodeWithText("Matrix").assertIsDisplayed()
+        rule.onNodeWithText(number).assertDoesNotExist()
+        rule.runOnIdle { item = null }
+        rule.onNodeWithText("Movie.mkv").assertIsDisplayed()
+    }
+
+    @Test
+    fun tracksAndQualityFollowRemoteSelection() {
+        val file =
+            json(
+                "audio_tracks" to
+                    JsonArray(
+                        listOf(
+                            json(
+                                "language" to "fr",
+                                "codec" to "ac3",
+                                "channels" to 6,
+                                "stream_index" to 1,
+                                "bitrate" to 640000,
+                            ),
+                            json("language" to "en", "codec" to "dts", "stream_index" to 2),
+                        )
+                    ),
+                "subtitle_tracks" to
+                    JsonArray(
+                        listOf(json("language" to "fr", "codec" to "subrip", "stream_index" to 3))
+                    ),
+            )
+        val choices =
+            listOf(
+                json("width" to 3840, "height" to 1600, "is_original" to true),
+                json("height" to 720),
+            )
+        var size by mutableStateOf(VideoSize(3840, 1600))
+        rule.setContent {
+            var audio by remember { mutableIntStateOf(1) }
+            var sub by remember { mutableIntStateOf(-1) }
+            var height by remember { mutableIntStateOf(0) }
+            Row(Modifier.fillMaxWidth()) {
+                Action("Play", Modifier.initialFocus()) {}
+                TrackButtons(
+                    file,
+                    audio,
+                    sub,
+                    { audio = it },
+                    { sub = it },
+                    compact = true,
+                    modifier = Modifier.weight(1f),
+                )
+                QualityMenu(choices, height, size, {}) { height = it }
+                Action("Info") {}
+            }
+        }
+        fun key(label: String, key: Key) {
+            rule.onNodeWithText(label, substring = true).assertIsFocused().performKeyInput {
+                pressKey(key)
+            }
+        }
+        val original = context.getString(R.string.original_quality) + " (3840x1600)"
+        rule.onNodeWithText(original).assertIsDisplayed()
+        rule.runOnIdle { size = VideoSize(1280, 720) }
+        rule.onNodeWithText(context.getString(R.string.auto) + " (1280x720)").assertIsDisplayed()
+        rule.runOnIdle { size = VideoSize(3840, 1600) }
+        key("Play", Key.DirectionRight)
+        key("AC3 5.1", Key.DirectionCenter)
+        key("640 Kbps", Key.DirectionDown)
+        key("DTS", Key.DirectionCenter)
+        key("DTS", Key.DirectionRight)
+        key(context.getString(R.string.off), Key.DirectionCenter)
+        rule.onNode(isFocused() and hasAnyAncestor(isPopup())).performKeyInput {
+            pressKey(Key.DirectionDown)
+        }
+        key("SRT", Key.DirectionCenter)
+        key("SRT", Key.DirectionRight)
+        key(original, Key.DirectionCenter)
+        rule.onNode(isFocused() and hasAnyAncestor(isPopup())).performKeyInput {
+            pressKey(Key.DirectionDown)
+        }
+        key("720p", Key.DirectionCenter)
+        key("720p", Key.DirectionRight)
+        rule.onNodeWithText("Info").assertIsFocused()
+    }
+}
