@@ -2,7 +2,7 @@
 
 from itertools import batched
 
-from sqlalchemy import and_, insert, or_, select, tuple_, update
+from sqlalchemy import and_, func, insert, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -76,11 +76,13 @@ async def queue_nfo_export(session: AsyncSession, item: MediaItem) -> MetadataJo
 
 
 def _unmatched(library_id: int):
+    locks = func.json_each(MediaItem.locked_fields).table_valued("value")
     return and_(
         MediaItem.metadata_library_id == library_id,
         MediaItem.kind.in_(("movie", "series")),
         MediaItem.metadata_status == "needs_identification",
         MediaItem.locked.is_(False),
+        ~select(locks.c.value).where(locks.c.value == "provider_ids").exists(),
         MediaItem.provider_data["detached"].as_boolean().is_not(True),
         MediaItem.provider_ids == {},
         ~select(MetadataJob.id)

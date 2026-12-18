@@ -19,6 +19,10 @@ En développement, le répertoire par défaut est `server/metadata`. Dans Docker
 
 TMDB fournit les films, séries, saisons, épisodes et collections explicites. Le scan donne priorité au format S02E03 et reconnaît aussi les numéros absolus comme « Série - 013 ». Ces épisodes restent directement sous la série. Ferelix utilise une saison régulière unique ou un groupe absolu TMDB non ambigu pour enrichir les épisodes. Un numéro manquant interrompt la lecture automatique. Une correspondance ambiguë ne déclenche pas d'association automatique. L'éditeur permet de choisir une identité fournisseur ou d'associer un fichier d'épisode non identifié à un épisode existant du catalogue.
 
+Pour les films et séries, une année entre parenthèses ou crochets reste une date explicite. Face à un nombre ambigu, le scan compare le titre complet (`Paris Police 1900`) avec le titre raccourci et son année supposée (`Paris Police`, 1900). Les homonymes sans preuve suffisante restent à identifier. Le prochain scan réessaie les fiches en attente d’identification, sauf si elles ont été dissociées ou si leur identité est verrouillée.
+
+Dans l’éditeur, si la recherche filtrée par année ne donne aucun résultat, Ferelix relance la recherche une fois sans cette restriction et le signale dans les résultats. Le choix reste manuel.
+
 Les IDs IMDb explicites dans les noms/NFO sont résolus par identifiant via TMDB. Une absence de correspondance ou une contradiction exige une identification manuelle, sans repli silencieux vers un titre ressemblant.
 
 Les NFO externes sont lus à côté des médias (`movie.nfo`, nom du fichier `.nfo`, `tvshow.nfo`, `season.nfo`). L'export est désactivé par défaut ; l'activer autorise les écritures de NFO à côté des fichiers. Les exports Ferelix inchangés sont reconnus par leur empreinte pour ne pas remplacer ensuite des métadonnées fournisseur plus récentes par leurs propres anciennes valeurs. Une modification extérieure du NFO le rend à nouveau prioritaire. Les images sont validées puis écrites atomiquement en local.

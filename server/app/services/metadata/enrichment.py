@@ -4,7 +4,7 @@ from pathlib import Path
 
 from app.models.library import Library
 from app.models.metadata import MediaItem
-from app.services.media_names import movie_name, tag_year
+from app.services.media_names import movie_literal, movie_name, series_source, tag_year
 from app.services.scan_workers import video_budget
 
 from .files import find_nfo, metadata_directory, read_nfo
@@ -46,8 +46,12 @@ async def _fetch(
         ids = {**ids, **(item.provider_ids or {})}
     data = item.provider_data or {}
     year = (data.get("discovery") or {}).get("year") or data.get("year")
-    if not ids and not year and path and library and item.kind == "movie":
-        _, year, _ = movie_name(path, library.root_for(path))
+    literal = None
+    if not ids and path and library and item.kind == "movie":
+        root = library.root_for(path)
+        if not year:
+            _, year, _ = movie_name(path, root)
+        literal = movie_literal(path, root, item.title, year)
     if not year and local:
         year = local.release_year
     if not year and item.release_date:
@@ -62,6 +66,8 @@ async def _fetch(
             absolute_numbers or [],
             duration,
             year,
+            literal=literal,
+            library_paths=library.paths if library else [],
             child_files=child_files,
             episode_durations=episode_durations,
             include_collection=include_collection,
@@ -99,6 +105,8 @@ async def _fetch_remote(
     duration: float | None = None,
     year: int | None = None,
     *,
+    literal: str | None = None,
+    library_paths: list[str] | None = None,
     episode_durations: Durations | None = None,
     child_files: dict[tuple[int, int], Path] | None = None,
     include_collection: bool = True,
@@ -118,7 +126,13 @@ async def _fetch_remote(
                 year,
                 child_files or {},
                 episode_durations or {},
-                data.get("directory"),
+                series_source(
+                    data.get("directory"), library_paths or [], next(iter((child_files or {}).values()), None)
+                ),
+            )
+        elif literal:
+            ids["tmdb"] = await tmdb.identify(
+                item.title, item.kind, item.metadata_locale, year, duration, literal=literal
             )
         else:
             ids["tmdb"] = await tmdb.identify(item.title, item.kind, item.metadata_locale, year, duration)

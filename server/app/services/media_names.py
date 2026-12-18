@@ -76,6 +76,62 @@ def parse_series_name(value: str) -> tuple[str, int | None, dict[str, str]]:
     return (f"{title} ({country})" if country else title), year, ids
 
 
+def literal_title(source: str, title: str, year: int | None, *, series: bool = False) -> str | None:
+    """Only reconstruct a bare number actually present in the original release name."""
+    if not year or not title:
+        return None
+    raw = _PROVIDER_ID.sub("", clean_release_name(source)).strip()
+    raw = _RELEASE_SUFFIX.sub("", raw).strip(" ._-")
+    if series:
+        raw, _ = split_series_country(raw)
+    match = next(
+        (
+            m
+            for m in _YEAR.finditer(raw)
+            if int(m[1]) == year and (not raw[m.end() :].strip(" ._-") or _RELEASE_LANGUAGE.match(raw[m.end() :]))
+        ),
+        None,
+    )
+    if not match or match[0][0] in "([":
+        return None
+    prefix = raw[: match.start()].strip(" ._-")
+    if series:
+        prefix, _ = split_series_country(prefix)
+    if re.sub(r"[._]+", " ", prefix).casefold() != title.casefold():
+        return None
+    return f"{title} {year}"
+
+
+def movie_literal(path: Path, root: Path, title: str, year: int | None, *, bare_only: bool = False) -> str | None:
+    """Explicit dates in either matching source take precedence over a bare suffix."""
+    sources = [path.stem]
+    if path.parent != root and path.is_relative_to(root):
+        sources.append(path.parent.name)
+    literal = None
+    bare = False
+    for source in sources:
+        name, date_hint, _ = parse_name(clean_release_name(source))
+        if date_hint == year and name.casefold() == title.casefold():
+            bare |= source.rstrip(" ._-").endswith(str(year))
+            literal = literal_title(source, title, year)
+            if not literal:
+                return None
+    return literal if bare or not bare_only else None
+
+
+def series_source(directory: str | None, library_paths: list[str], episode: Path | None) -> str | None:
+    """Recover the name for older scans of episodes stored directly at the library root."""
+    if directory and Path(directory) not in map(Path, library_paths):
+        return directory
+    if episode and (match := EPISODES.search(episode.stem)):
+        return episode.stem[: match.start()].strip(" ._-")
+    return None
+
+
+def numeric_title(title: str) -> bool:
+    return bool(re.search(r"(?:^|\s)\d{4}$", title))
+
+
 def absolute_episode(value: str) -> tuple[str, int | None]:
     clean = clean_release_name(value)
     if EPISODES.search(clean):

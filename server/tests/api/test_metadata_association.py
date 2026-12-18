@@ -127,3 +127,21 @@ async def test_manual_search_enriches_only_movies_and_keeps_partial_results(monk
     series = await engine.search_metadata("Title", "series", "fr-FR")
     assert series[0].runtime is None
     assert get.await_count == 5
+
+
+@pytest.mark.parametrize(("kind", "title", "year"), [("movie", "Class of", 1999), ("series", "Paris Police", 1900)])
+async def test_ambiguous_search_hint(client, db_session, admin_auth_headers, test_library, kind, title, year):
+    name = f"{title} {year}"
+    data = {"discovery": {"title": title, "year": year}, "directory": f"{test_library.path}/{name}"}
+    item = MediaItem(kind=kind, title=title, metadata_library_id=test_library.id, provider_data=data)
+    db_session.add(item)
+    if kind == "movie":
+        file = MediaFile(
+            file_path=f"{test_library.path}/{name}.mkv", file_name=f"{name}.mkv", file_size=20, file_extension="mkv"
+        )
+        db_session.add(file)
+        await db_session.flush()
+        db_session.add(MediaItemFile(item_id=item.id, media_file_id=file.id))
+    await db_session.commit()
+    result = (await client.get(f"{ROOT}/items/{item.id}", headers=admin_auth_headers)).json()
+    assert (result["search_title"], result["search_year"]) == (name, None)

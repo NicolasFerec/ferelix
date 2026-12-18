@@ -346,7 +346,18 @@ async def test_scan_retries_only_still_unmatched_movies_once(db_session, tmp_pat
     library.metadata_refresh_days = days
     nested = await _create_library(db_session, tmp_path / "nested")
     items = {}
-    for name in ("Show.S01E01", "ready", "locked", "detached", "pending", "running", "missing", "nested", "identified"):
+    for name in (
+        "Show.S01E01",
+        "ready",
+        "locked",
+        "identity_locked",
+        "detached",
+        "pending",
+        "running",
+        "missing",
+        "nested",
+        "identified",
+    ):
         path = (tmp_path / "nested" if name == "nested" else tmp_path) / f"{name}.mkv"
         path.parent.mkdir(exist_ok=True)
         _write_media_file(path)
@@ -358,6 +369,7 @@ async def test_scan_retries_only_still_unmatched_movies_once(db_session, tmp_pat
             title=name,
             metadata_library_id=nested.id if name == "nested" else library.id,
             locked=name == "locked",
+            locked_fields=["provider_ids"] if name == "identity_locked" else [],
             provider_data={"detached": name == "detached"},
             provider_ids={"tmdb": "1"} if name == "identified" else {},
             metadata_status="ready" if name == "ready" else "needs_identification",

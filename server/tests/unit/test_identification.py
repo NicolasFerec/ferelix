@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app.models import MediaItem
-from app.services.media_names import absolute_episode, movie_name, parse_name, tag_year
+from app.models import Library, MediaItem
+from app.services.media_names import absolute_episode, movie_literal, movie_name, parse_name, series_source, tag_year
 from app.services.metadata.enrichment import _fetch
 from app.services.metadata.providers import TMDB
 from app.services.metadata.series_matching import identify_series, series_query
@@ -298,3 +298,107 @@ async def test_numeric_title_retried_without_year():
         )
         == "1"
     )
+
+
+@pytest.mark.parametrize(
+    "source", ["Paris Police 1900", "Paris.Police.1900.1080p", "Paris Police 1900 (FR)", "Paris Police (FR) 1900"]
+)
+async def test_exact_numeric_series_before_probe(source):
+    row = {"id": 1, "name": "Paris Police 1900", "first_air_date": "2021-02-08", "origin_country": ["FR"]}
+    tmdb = series_provider([row], {1: row})
+    files = {(1, 1): Path("S01E01.mkv")}
+    assert await identify_series(tmdb, "Paris Police", "en-US", 1900, files, {}, source) == "1"
+    assert isinstance(tmdb.get, AsyncMock)
+    assert tmdb.get.await_args_list[0].kwargs["query"] == "Paris Police 1900"
+    assert "first_air_date_year" not in tmdb.get.await_args_list[0].kwargs
+
+
+@pytest.mark.parametrize("mode", ["competing", "homonym", "duration", "structure", "wrong year"])
+async def test_numeric_series_conflicts(mode):
+    rows = [{"id": 1, "name": "Paris Police 1900"}]
+    if mode == "competing":
+        rows.append({"id": 2, "name": "Paris Police", "first_air_date": "1900-01-01"})
+    elif mode == "homonym":
+        rows.append({"id": 2, "name": "Paris Police 1900"})
+    elif mode == "wrong year":
+        rows = [{"id": 1, "name": "Paris Police", "first_air_date": "2021-01-01", "origin_country": ["FR"]}]
+    details = {"seasons": [{"season_number": 2, "episode_count": 3}]} if mode == "structure" else {}
+    tmdb = series_provider(rows, {1: details, 2: {}}, {1: [{"episode_number": 1, "runtime": 50}]})
+    durations = {(1, 1): 600.0} if mode == "duration" else {}
+    with pytest.raises(IdentificationRequired):
+        await identify_series(
+            tmdb,
+            "Paris Police",
+            "en-US",
+            1900,
+            {(1, 1): Path("S01E01.mkv")},
+            durations,
+            "Paris Police 1900 (FR)" if mode == "wrong year" else "Paris Police 1900",
+        )
+
+
+@pytest.mark.parametrize("short_runtime,expected", [(None, None), (99, None), (60, "1")])
+async def test_numeric_movie_competition(monkeypatch, short_runtime, expected):
+    tmdb = TMDB(AsyncMock())
+    search = AsyncMock(side_effect=[[film(1, 1990, "Class of 1999")], [film(2, 1999, "Class of")]])
+    monkeypatch.setattr(tmdb, "search", search)
+    monkeypatch.setattr(
+        tmdb, "get", AsyncMock(side_effect=[{"id": 2, "runtime": short_runtime}, {"id": 1, "runtime": 100}])
+    )
+    result = tmdb.identify("Class of", "movie", "en-US", 1999, 6000, literal="Class of 1999")
+    if expected:
+        assert await result == expected
+    else:
+        with pytest.raises(IdentificationRequired):
+            await result
+
+
+async def test_numeric_movie_from_legacy_discovery(tmp_path, monkeypatch):
+    item = MediaItem(
+        title="Class of",
+        kind="movie",
+        metadata_locale="en-US",
+        provider_data={"discovery": {"title": "Class of", "year": 1999}},
+    )
+    search = AsyncMock(side_effect=[[film(1, 1990, "Class of 1999")], []])
+    monkeypatch.setattr(TMDB, "search", search)
+    fetch = AsyncMock(return_value=MetadataProposal("movie"))
+    monkeypatch.setattr(TMDB, "fetch", fetch)
+    await _fetch(item, Library(path=str(tmp_path)), tmp_path / "Class.of.1999.mkv", AsyncMock())
+    search.assert_any_await("Class of 1999", "movie", "en-US", year=None)
+    fetch.assert_awaited_once()
+
+
+def test_literal_confidence_and_flat_series():
+    root = Path("/media")
+    for date in ("(1999)", "[1999]"):
+        assert movie_literal(root / f"Matrix {date}" / "Matrix.1999.mkv", root, "Matrix", 1999) is None
+        assert series_query("Matrix", 1999, f"Matrix {date}") == ("Matrix", None, None)
+    assert movie_literal(root / "Matrix.1999.1080p.mkv", root, "Matrix", 1999) == "Matrix 1999"
+    assert movie_literal(root / "Matrix.1999.1080p.mkv", root, "Matrix", 1999, bare_only=True) is None
+    source = series_source(str(root), [str(root)], root / "Paris.Police.1900.S01E01.mkv")
+    assert series_query("Paris Police", 1900, source) == ("Paris Police", None, "Paris Police 1900")
+
+
+@pytest.mark.parametrize("title", ["1917", "Blade Runner 2049"])
+async def test_numeric_movie_without_year(monkeypatch, title):
+    tmdb = TMDB(AsyncMock())
+    search = AsyncMock(return_value=[film(1, 2019, title)])
+    monkeypatch.setattr(tmdb, "search", search)
+    assert await tmdb.identify(title, "movie", "en-US", None, None) == "1"
+    search.assert_awaited_once_with(title, "movie", "en-US", year=None)
+
+
+async def test_numeric_series_wrong_date_needs_episode_evidence():
+    row = {"id": 1, "name": "Ghosts", "first_air_date": "2021-10-07"}
+    files = {(1, i): Path(f"S01E0{i}.mkv") for i in range(1, 4)}
+    tmdb = series_provider(
+        [row],
+        {1: {"seasons": [{"season_number": 1, "episode_count": 3}]}},
+        {1: [{"episode_number": i, "runtime": 50} for i in range(1, 4)]},
+    )
+    assert (
+        await identify_series(tmdb, "Ghosts", "en-US", 2020, files, dict.fromkeys(files, 3000.0), "Ghosts 2020") == "1"
+    )
+    with pytest.raises(IdentificationRequired):
+        await identify_series(tmdb, "Ghosts", "en-US", 2020, files, dict.fromkeys(files, 3000.0), "Ghosts (2020)")

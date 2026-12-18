@@ -296,7 +296,6 @@ it.each([{ numberingLocks: [] }, { numberingLocks: ["season_number", "episode_nu
     },
 );
 
-
 it("ranks matching years and original titles without dropping alternatives", async () => {
     vi.mocked(metadata.get).mockResolvedValue({ ...item, provider_data: { discovery: { year: 2020 } } } as never);
     vi.mocked(metadata.search).mockResolvedValue([
@@ -360,7 +359,14 @@ it("matches collections through TMDB", async () => {
     await view.get("#metadata-query").setValue("Matrix");
     await view.get("form").trigger("submit");
     await flushPromises();
-    expect(metadata.search).toHaveBeenCalledWith("Matrix", "collection", "fr-FR", "tmdb", expect.any(AbortSignal), undefined);
+    expect(metadata.search).toHaveBeenCalledWith(
+        "Matrix",
+        "collection",
+        "fr-FR",
+        "tmdb",
+        expect.any(AbortSignal),
+        undefined,
+    );
     const action = view.findAll("button").find((b) => b.text() === "metadata.identifyAction");
     if (!action) throw new Error("Missing collection match");
     await action.trigger("click");
@@ -384,7 +390,8 @@ it("previews the current match, searches from local hints and loads film details
     vi.mocked(metadata.get).mockResolvedValue({ ...item, search_title: "Matrix", search_year: 1999 } as never);
     const remote = { title: "Remote", provider: "tmdb", provider_id: "10", year: 2001, poster_url: "/old.jpg" };
     const movie = { title: "Matrix", provider: "tmdb", provider_id: "603", year: 1999, poster_url: "/matrix.jpg" };
-    vi.mocked(metadata.preview).mockResolvedValueOnce(remote as never)
+    vi.mocked(metadata.preview)
+        .mockResolvedValueOnce(remote as never)
         .mockResolvedValueOnce({ ...movie, directors: ["Lana", "Lilly"], runtime: 136 } as never);
     vi.mocked(metadata.search).mockResolvedValue([remote, movie] as never);
     const view = await open(true);
@@ -409,21 +416,36 @@ it("previews the current match, searches from local hints and loads film details
     await view.get("#metadata-year").setValue("");
     await view.get("form").trigger("submit");
     await flushPromises();
-    expect(metadata.search).toHaveBeenLastCalledWith("Matrix", "movie", "fr-FR", "tmdb", expect.any(AbortSignal), undefined);
+    expect(metadata.search).toHaveBeenLastCalledWith(
+        "Matrix",
+        "movie",
+        "fr-FR",
+        "tmdb",
+        expect.any(AbortSignal),
+        undefined,
+    );
 });
 
 it("ranks movies by proximity to the file duration without hiding unknown or longer cuts", async () => {
     vi.mocked(metadata.get).mockResolvedValue({ ...item, provider_ids: {} } as never);
-    vi.mocked(metadata.search).mockResolvedValue([null, 90, 126, 118].map((runtime, index) => ({
-        title: "Original", provider: "tmdb", provider_id: String(index), runtime,
-    })) as never);
+    vi.mocked(metadata.search).mockResolvedValue(
+        [null, 90, 126, 118].map((runtime, index) => ({
+            title: "Original",
+            provider: "tmdb",
+            provider_id: String(index),
+            runtime,
+        })) as never,
+    );
     const view = await open(true);
     await view.setProps({ durationSeconds: 120 * 60 });
     await view.get("form").trigger("submit");
     await flushPromises();
     expect(view.text()).toContain("metadata.fileRuntime");
-    expect(view.findAll("li").map(row => row.get(".text-xs").text())).toEqual([
-        "TMDB · 3", "TMDB · 2", "TMDB · 0", "TMDB · 1",
+    expect(view.findAll("li").map((row) => row.get(".text-xs").text())).toEqual([
+        "TMDB · 3",
+        "TMDB · 2",
+        "TMDB · 0",
+        "TMDB · 1",
     ]);
     expect(view.get("li").text()).toContain("metadata.durationMinutes");
     await view.setProps({ durationSeconds: null });
@@ -460,7 +482,50 @@ it("accepts accent-insensitive genre matches and rejects duplicate entries", asy
     await input.setValue("comedie");
     await input.trigger("keydown", { key: "Enter" });
     await view.get("form").trigger("submit");
-    expect(metadata.update).toHaveBeenCalledWith(1, expect.objectContaining({
-        changes: { genres: [{ name: "Drama" }, { name: "Comédie" }] },
-    }));
+    expect(metadata.update).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+            changes: { genres: [{ name: "Drama" }, { name: "Comédie" }] },
+        }),
+    );
+});
+
+it("keeps a numeric title intact when the server clears a guessed year", async () => {
+    vi.mocked(metadata.get).mockResolvedValue({
+        ...item,
+        kind: "series",
+        provider_ids: {},
+        provider_data: { discovery: { title: "Paris Police", year: 1900 } },
+        search_title: "Paris Police 1900",
+        search_year: null,
+    } as never);
+    vi.mocked(metadata.search).mockResolvedValue([]);
+    const view = await open(true);
+    expect((view.get("#metadata-year").element as HTMLInputElement).value).toBe("");
+    await view.get("form").trigger("submit");
+    await flushPromises();
+    expect(metadata.search).toHaveBeenCalledTimes(1);
+    expect(metadata.search).toHaveBeenCalledWith(
+        "Paris Police 1900",
+        "series",
+        "fr-FR",
+        "tmdb",
+        expect.any(AbortSignal),
+        undefined,
+    );
+});
+
+it("retries an empty manual search once without its year and discloses the fallback", async () => {
+    vi.mocked(metadata.get).mockResolvedValue({ ...item, search_title: "Matrix", search_year: 1998 } as never);
+    vi.mocked(metadata.search)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ title: "Matrix", year: 1999, provider: "tmdb", provider_id: "603" }] as never);
+    const view = await open(true);
+    await view.get("form").trigger("submit");
+    await flushPromises();
+    expect(vi.mocked(metadata.search).mock.calls.map((call) => call[5])).toEqual([1998, undefined]);
+    expect(view.text()).toContain("metadata.widenedSearch");
+    expect(view.get("li").text()).toContain("Matrix 1999");
+    await view.get("#metadata-query").setValue("Other");
+    expect(view.text()).not.toContain("metadata.widenedSearch");
 });

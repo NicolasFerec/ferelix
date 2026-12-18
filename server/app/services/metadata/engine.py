@@ -702,7 +702,9 @@ async def _record_failure(
             if item.kind == "series":
                 item.hierarchy_complete = False
         await session.commit()
-        logger.info("Metadata job %s: %s", job_id, job.error)
+        logger.info(
+            "Metadata job %s (%s id=%s, status=%s): %s", job_id, snapshot.kind, snapshot.id, job.status, job.error
+        )
 
 
 def _same_image_job(job: EpisodeArtworkJob):
