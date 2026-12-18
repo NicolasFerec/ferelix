@@ -1,5 +1,6 @@
 """Bounded catalogue queries, independent from playback detail loading."""
 
+import os
 import secrets
 from collections.abc import Sequence
 
@@ -35,7 +36,7 @@ def watchlist_membership(user_id: int) -> ColumnElement[bool]:
 def available_file_filter(library_id: int | None = None) -> ColumnElement[bool]:
     """Match an enabled library by a literal directory prefix, never a LIKE pattern."""
     roots = library_roots()
-    prefix = func.rtrim(roots.c.path, "/").concat("/")
+    prefix = func.rtrim(roots.c.path, os.sep).concat(os.sep)
     library = select(roots.c.id).where(
         roots.c.enabled.is_(True),
         func.substr(MediaFile.file_path, 1, func.length(prefix)) == prefix,

@@ -14,6 +14,8 @@ try {
     if ($remove.ExitCode -or (Get-Service Ferelix -ErrorAction SilentlyContinue)) { throw 'Uninstall failed' }
     if (!(Test-Path "$env:ProgramData\Ferelix\database\ferelix.db")) { throw 'Missing persistent data' }
 } catch {
+    sc.exe query Ferelix
+    Get-WinEvent -FilterHashtable @{LogName="Application"; StartTime=(Get-Date).AddMinutes(-4)} -ErrorAction SilentlyContinue | Where-Object { $_.Message -match "Ferelix" } | Select-Object -First 2 -ExpandProperty Message
     Get-Content "$env:TEMP\install.log" -Tail 10 -ErrorAction SilentlyContinue
     Get-Content "$env:ProgramData\Ferelix\logs\service.log" -Tail 25 -ErrorAction SilentlyContinue
     throw

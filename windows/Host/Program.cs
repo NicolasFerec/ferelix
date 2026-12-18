@@ -24,6 +24,7 @@ internal static class Program
     internal static void Log(string text)
     {
         try {
+            Directory.CreateDirectory(Path.Combine(Data,"logs"));
             var path = Path.Combine(Data, "logs", "service.log");
             if (new FileInfo(path) is { Exists: true, Length: > 4_000_000 })
                 File.Move(path, path + ".old", true);

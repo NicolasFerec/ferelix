@@ -73,17 +73,20 @@ async def _missing(session: AsyncSession, removed: set[Path]) -> list[MediaFile]
     missing = {}
     for group in batched(removed, 100):
         # A directory move may only emit a single event for the directory itself.
-        # Range comparisons use the existing path index. "0" immediately
-        # follows "/" in binary order, including for names with SQL wildcards.
+        # Range comparisons use the existing path index. Use the character that immediately
+        # follows the native separator in binary order, including for names with SQL wildcards.
         prefixes = [str(p) for p in group]
         query = select(MediaFile).where(
             MediaFile.deleted_at.is_(None),
             or_(
                 MediaFile.file_path.in_([str(p) for p in group]),
-                *(and_(MediaFile.file_path >= prefix + "/", MediaFile.file_path < prefix + "0") for prefix in prefixes),
+                *(
+                    and_(MediaFile.file_path >= prefix + os.sep, MediaFile.file_path < prefix + chr(ord(os.sep) + 1))
+                    for prefix in prefixes
+                ),
             ),
         )
-        folders = tuple(prefix + "/" for prefix in prefixes)
+        folders = tuple(prefix + os.sep for prefix in prefixes)
         for row in await session.scalars(query):
             # A locale-aware database collation can match extra paths.
             if Path(row.file_path) in removed or row.file_path.startswith(folders):

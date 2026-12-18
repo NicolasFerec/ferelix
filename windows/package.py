@@ -41,7 +41,7 @@ def assemble(version: str):
     subprocess.run(["uv", "pip", "install", "--no-build", "--require-hashes", "--python-platform", "windows",
                     "--python-version", "3.15.3", "--target", str(DIST / "python/packages"),
                     "-r", str(requirements)], check=True)
-    (DIST / "python/python315._pth").write_text("python315.zip\n.\npackages\n../server\n", encoding="ascii")
+    (DIST / "python/python315._pth").write_text("python315.zip\n.\npackages\npackages/win32\npackages/win32/lib\n../server\n", encoding="ascii")
     for folder in ("app", "alembic"):
         shutil.copytree(ROOT / "server" / folder, DIST / "server" / folder,
                         ignore=shutil.ignore_patterns("__pycache__", "static", "*.pyc", ".env*"))

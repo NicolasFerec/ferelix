@@ -1777,3 +1777,23 @@ export const tvPairing = {
         if (!response.ok) throw new Error("Could not revoke device");
     },
 };
+
+export type WindowsStatus = components["schemas"]["WindowsStatus"];
+export const windowsApi = {
+    async status() {
+        const { data, error } = await client.GET("/api/v1/dashboard/windows");
+        if (error) throw new Error("Cannot read Windows integration status");
+        return data;
+    },
+    async configure(body: components["schemas"]["WindowsSettings"], action: "save" | "check" | "install") {
+        const { error } = await client.PUT("/api/v1/dashboard/windows", {
+            body,
+            params: { query: { check: action === "check", install: action === "install" } },
+        });
+        if (error) throw new Error("Cannot configure updates");
+    },
+    async connect(body: components["schemas"]["Share"], save: boolean) {
+        const { error } = await client.POST("/api/v1/dashboard/windows/shares", { body, params: { query: { save } } });
+        if (error) throw new Error("Cannot access network share");
+    },
+};

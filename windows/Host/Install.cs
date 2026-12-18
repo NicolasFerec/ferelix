@@ -88,7 +88,7 @@ internal static class Install
             Require("sc", "create", Program.Name, "binPath=", $"\"{Current}\" service", "start=", "demand",
                 "obj=", @"NT SERVICE\Ferelix", "DisplayName=", "Ferelix Server");
             Require("sc", "sidtype", Program.Name, "unrestricted");
-            Require("sc", "failure", Program.Name, "reset=", "86400", "actions=", "restart/10000/restart/60000/none/0");
+            Require("sc", "failure", Program.Name, "reset=", "86400", "actions=", "restart/10000/restart/60000");
         } else {
             using var svc = new ServiceController(Program.Name);
             if (svc.Status == ServiceControllerStatus.Running && Request("drain") != "idle") return 2;

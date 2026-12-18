@@ -1,5 +1,6 @@
 """Directory membership shared by the scanner, discovery, catalogue and playback."""
 
+import os
 from pathlib import Path
 
 from sqlalchemy import ColumnElement, func, or_, select, union_all
@@ -19,7 +20,7 @@ def library_roots():
 
 def library_file_filter(library_path: str | list[str]) -> ColumnElement[bool]:
     paths = [library_path] if isinstance(library_path, str) else library_path
-    prefixes = [path.rstrip("/") + "/" for path in paths]
+    prefixes = [path.rstrip(os.sep) + os.sep for path in paths]
     return or_(*(func.substr(MediaFile.file_path, 1, len(prefix)) == prefix for prefix in prefixes))
 
 
@@ -33,7 +34,7 @@ def normalized_paths(paths: list[str]) -> list[str]:
     resolved: list[Path] = []
     for value in paths:
         path = Path(value.strip())
-        if not value.strip() or ".." in path.parts:
+        if not value.strip() or ".." in path.parts or (os.name == "nt" and not path.is_absolute()):
             raise ValueError("Invalid library path")
         root = path.resolve()
         if any(root.is_relative_to(other) or other.is_relative_to(root) for other in resolved):

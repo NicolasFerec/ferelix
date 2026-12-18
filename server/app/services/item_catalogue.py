@@ -1,5 +1,6 @@
 """Bounded editorial projections; physical playback continues to use file IDs."""
 
+import os
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Literal, cast
@@ -81,7 +82,7 @@ def collection_sizes():
 def _base_visible(library_id: int | None = None) -> ColumnElement[bool]:
     """Metadata ownership never changes the existing nested-directory visibility rules."""
     owner, visible = library_roots(), library_roots()
-    prefix = func.rtrim(visible.c.path, "/").concat("/")
+    prefix = func.rtrim(visible.c.path, os.sep).concat(os.sep)
     libraries = (
         select(visible.c.id)
         .select_from(visible)

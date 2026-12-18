@@ -53,6 +53,13 @@ Name: "{autoprograms}\Ferelix"; Filename: "{app}\{#Host}"
 [Run]
 Filename: "{app}\{#Host}"; Description: "{cm:Open}"; Flags: postinstall nowait skipifsilent runasoriginaluser
 [Code]
+var Failed: Boolean;
+function GetCustomSetupExitCode: Integer;
+begin
+  Result := 0;
+  if Failed then Result := 1;
+end;
+
 var
   Network: TInputQueryWizardPage;
   Allow: TNewCheckBox;
@@ -90,9 +97,11 @@ procedure CurStepChanged(Step: TSetupStep);
 var Code: Integer;
 begin
   if Step = ssPostInstall then begin
+    Failed := True;
     if not Exec(ExpandConstant('{app}\{#Host}'), 'apply ' + IntToStr(StrToInt(Network.Values[0])) +
         ' ' + IntToStr(Ord(Allow.Checked)), '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
       RaiseException(CustomMessage('Error'));
+    Failed := False;
   end;
 end;
 

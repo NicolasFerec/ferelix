@@ -10,6 +10,7 @@ import {
 } from "@/api/client";
 import { useToast } from "@/composables/useToast";
 import GpuSettings from "./GpuSettings.vue";
+import WindowsUpdates from "./WindowsUpdates.vue";
 import ManagerSettings from "./ManagerSettings.vue";
 import ImageStorage from "./ImageStorage.vue";
 
@@ -469,6 +470,7 @@ onMounted(() => {
                     {{ saving ? $t("settings.saving") : $t("common.save") }}
                 </button>
             </div>
+            <WindowsUpdates v-if="!section || section === 'settings'" />
             <ManagerSettings v-if="!section || section === 'settings'" />
         </div>
     </div>

@@ -5,7 +5,23 @@ import contextlib
 import os
 import signal
 from dataclasses import dataclass, field
+from importlib import import_module
 from time import monotonic
+
+
+def pause_encoder(process: asyncio.subprocess.Process, pause: bool) -> None:
+    if os.name == "nt":
+        psutil = import_module("psutil")
+        try:
+            child = psutil.Process(process.pid)
+            if pause:
+                child.suspend()
+            else:
+                child.resume()
+        except psutil.Error as error:
+            raise ProcessLookupError from error
+    else:
+        process.send_signal(signal.SIGSTOP if pause else signal.SIGCONT)
 
 
 @dataclass(slots=True)
@@ -33,13 +49,13 @@ class PlaybackBuffer:
 
     def reconcile(self, process: asyncio.subprocess.Process) -> bool:
         """Pause/resume all FFmpeg threads; return whether its state changed."""
-        if self.moving or not self.ready or os.name != "posix" or process.returncode is not None:
+        if self.moving or not self.ready or os.name not in {"posix", "nt"} or process.returncode is not None:
             return False
         should_pause = self.ahead_seconds >= self.high_water
         should_resume = self.ahead_seconds <= self.low_water
         if (not self.paused and should_pause) or (self.paused and should_resume):
             try:
-                process.send_signal(signal.SIGCONT if self.paused else signal.SIGSTOP)
+                pause_encoder(process, not self.paused)
             except ProcessLookupError:
                 return False
             self.paused = not self.paused
@@ -49,6 +65,6 @@ class PlaybackBuffer:
 
 def resume_before_stop(process: asyncio.subprocess.Process) -> None:
     """A stopped encoder cannot read quit or handle SIGTERM until resumed."""
-    if os.name == "posix" and process.returncode is None:
+    if os.name in {"posix", "nt"} and process.returncode is None:
         with contextlib.suppress(ProcessLookupError):
-            process.send_signal(signal.SIGCONT)
+            pause_encoder(process, False)

@@ -14,6 +14,7 @@ PORT = int(sys.argv[2])
 LAN = sys.argv[3] == "lan"
 DB = DATA / "database/ferelix.db"
 os.chdir(SERVER)
+dll_directory = os.add_dll_directory(str(BUNDLE / "python/packages/pywin32_system32"))
 for folder in ("database", "config", "backups", "logs", "runtime", "transcode"):
     (DATA / folder).mkdir(parents=True, exist_ok=True)
 build = json.loads((BUNDLE / "build.json").read_text())
@@ -22,6 +23,7 @@ os.environ.update(
     FERELIX_REVISION=build["revision"],
     FERELIX_REF="refs/tags/server/v" + build["version"],
     FERELIX_WINDOWS_DATA=str(DATA),
+    FERELIX_UPDATE_STATE=str(BUNDLE.parent.parent / "updates/status.json"),
     FERELIX_GPU_CACHE=str(DATA / "config/gpu.json"),
     FERELIX_SECRET_KEY_FILE=str(DATA / "config/.secret_key"),
     FERELIX_PROFILE_IMAGE_DIR=str(DATA / "images"),
@@ -52,6 +54,8 @@ async def serve():
     from app.models import PlaybackSession
     from app.services.setup import is_setup_complete
     from app.services.discovery import discoverable
+    from app.services.windows_native import reconnect
+    nas = asyncio.create_task(reconnect())
 
     initialized = await is_setup_complete()
     draining = False
@@ -123,7 +127,8 @@ async def serve():
         await server.serve()
     finally:
         task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        nas.cancel()
+        await asyncio.gather(task, nas, return_exceptions=True)
 
 
 if __name__ == "__main__":
