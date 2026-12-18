@@ -19,8 +19,6 @@ Docker users can pin a version or follow a channel.
 
 For Android, find the newest stable release starting with **Ferelix Android TV**. Verify the downloaded APK with `sha256sum -c ferelix-android-tv-VERSION.apk.sha256`. Locally built test APKs use a different key and may need to be uninstalled first, which removes local app data.
 
-Existing Windows Rolling installations need a [one-time switch to Latest in the old interface](../windows/README.md#migrating-from-windows-rolling) to receive stable updates.
-
 ## Publishing
 
 1. Merge the changes and check CI. Open **Actions → Publish release → Run workflow** on **main**. Only main can publish. The workflow uses the commit selected at dispatch time.
