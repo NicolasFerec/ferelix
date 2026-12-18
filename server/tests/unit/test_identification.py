@@ -256,12 +256,13 @@ async def test_generic_titles_rely_on_runtime_and_season_structure():
         await identify_series(tmdb, "The Boys", "en-US", None, files, {})
 
 
-async def test_translation_and_legacy_directory_hint(monkeypatch):
+@pytest.mark.parametrize("folder", ["Other (FR) (2021)", "Other (FR) 2021"])
+async def test_translation_and_legacy_directory_hint(monkeypatch, folder):
     item = MediaItem(
         kind="series",
         title="Other",
         metadata_locale="fr-FR",
-        provider_data={"directory": "/shows/Other (FR) (2021)", "discovery": {"year": 2021}},
+        provider_data={"directory": f"/shows/{folder}", "discovery": {"year": 2021}},
     )
     tmdb = series_provider(
         [{"id": 1, "name": "Autre", "origin_country": ["FR"], "first_air_date": "2021-01-01"}],
@@ -402,3 +403,23 @@ async def test_numeric_series_wrong_date_needs_episode_evidence():
     )
     with pytest.raises(IdentificationRequired):
         await identify_series(tmdb, "Ghosts", "en-US", 2020, files, dict.fromkeys(files, 3000.0), "Ghosts (2020)")
+
+
+@pytest.mark.parametrize("release", [2019, 2020])
+async def test_numeric_movie_rejected_by_runtime_checks_recorded_releases(monkeypatch, release):
+    tmdb = TMDB(AsyncMock())
+    search = AsyncMock(side_effect=[[film(1, 2001, "Moon 2020")], [], [film(2, 2019)], []])
+    monkeypatch.setattr(tmdb, "search", search)
+    dates = {"results": [{"release_dates": [{"release_date": f"{release}-01-01"}]}]}
+    monkeypatch.setattr(
+        tmdb,
+        "get",
+        AsyncMock(side_effect=[{"id": 1, "runtime": 20}, {"id": 2, "runtime": 100, "release_dates": dates}]),
+    )
+    result = tmdb.identify("Moon", "movie", "en-US", 2020, 6000, literal="Moon 2020")
+    if release == 2020:
+        assert await result == "2"
+    else:
+        with pytest.raises(IdentificationRequired):
+            await result
+    assert [call.kwargs["year"] for call in search.await_args_list] == [None, 2020, 2019, 2021]

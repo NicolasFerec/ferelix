@@ -136,12 +136,11 @@ class TMDB:
         pool = {**dated, **full}
         if len(pool) == 1 and not duration:
             return next(iter(pool))
-        if (
-            duration
-            and duration > 0
-            and (winner := await self._match_runtime(list(pool.values()), None, duration, locale))
-        ):
-            return winner
+        if duration and duration > 0:
+            winner = await self._match_runtime(list(pool.values()), None, duration, locale)
+            if winner or not year:
+                return winner
+            return await self._adjacent_movie(title, year, duration, locale)
         raise IdentificationRequired("No unique numeric movie title compatible with the file")
 
     async def identify(
@@ -176,11 +175,15 @@ class TMDB:
         if kind != "movie" or not duration or duration <= 0:
             raise IdentificationRequired("No matching title and release year")
 
+        return await self._adjacent_movie(title, year, duration, locale)
+
+    async def _adjacent_movie(self, title: str, year: int, duration: float, locale: str) -> str:
+        languages = (locale,) if locale.lower().startswith("en") else (locale, "en-US")
         # A festival premiere and the main theatrical release may straddle years.
         adjacent = {}
         for nearby in (year - 1, year + 1):
             for language in languages:
-                rows = await self.search(title, kind, language, year=nearby)
+                rows = await self.search(title, "movie", language, year=nearby)
                 for row in _exact_titles(rows, title):
                     if row.year == nearby:
                         adjacent[row.provider_id] = row

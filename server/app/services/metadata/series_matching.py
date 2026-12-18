@@ -60,6 +60,23 @@ class Candidate:
     countries: set[str] = field(default_factory=set)
     year: int | None = None
     votes: int = 0
+    details: dict[str, Any] | None = None
+
+    async def load_details(self, tmdb: TMDB, locale: str) -> dict[str, Any]:
+        if self.details is not None:
+            return self.details
+        details = await tmdb.series_evidence(self.identifier, locale)
+        self.add(details)
+        self.names.update(
+            row["title"] for row in details.get("alternative_titles", {}).get("results", []) if row.get("title")
+        )
+        self.names.update(
+            tr["data"]["name"]
+            for tr in details.get("translations", {}).get("translations", [])
+            if tr.get("data", {}).get("name")
+        )
+        self.details = details
+        return details
 
     def add(self, data: dict[str, Any]) -> None:
         self.names.update(filter(None, (data.get("name"), data.get("original_name"))))
@@ -170,10 +187,16 @@ async def _numeric_candidates(
     full = await _search(tmdb, literal, locale, None)
     candidates = await _search(tmdb, title, locale, year)
     exact_full = [c for c in full if c.title_score(literal) == 50]
-    dated = [c for c in candidates if c.title_score(title) == 50 and c.year == year]
     if origin:
         exact_full = [c for c in exact_full if not c.countries or origin in c.countries]
-        dated = [c for c in dated if not c.countries or origin in c.countries]
+        candidates = [c for c in candidates if not c.countries or origin in c.countries]
+    candidates = [c for c in candidates if not c.year or c.year == year]
+    # As in the regular search, inspect the top results for aliases missing from search rows.
+    candidates.sort(key=lambda c: c.title_score(title), reverse=True)
+    for candidate in candidates[:3]:
+        if candidate.title_score(title) < 50 or not candidate.year:
+            await candidate.load_details(tmdb, locale)
+    dated = [c for c in candidates if c.title_score(title) == 50 and c.year == year]
     if exact_full:
         if dated and {c.identifier for c in dated + exact_full} != {exact_full[0].identifier}:
             raise IdentificationRequired("Both the full series title and the dated title match")
@@ -213,20 +236,11 @@ async def identify_series(
         similarity = candidate.title_score(title)
         if not similarity and (index >= 3 or (scores and scores[0][0] >= 68)):
             break
-        details = await tmdb.series_evidence(candidate.identifier, locale)
-        candidate.add(details)
+        details = await candidate.load_details(tmdb, locale)
         if origin and origin not in (details.get("origin_country") or candidate.countries):
             continue
         if year and candidate.year != year:
             continue
-        candidate.names.update(
-            row["title"] for row in details.get("alternative_titles", {}).get("results", []) if row.get("title")
-        )
-        candidate.names.update(
-            tr["data"]["name"]
-            for tr in details.get("translations", {}).get("translations", [])
-            if tr.get("data", {}).get("name")
-        )
         similarity = candidate.title_score(title)
         if not similarity:
             continue
