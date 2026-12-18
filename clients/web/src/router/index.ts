@@ -53,6 +53,11 @@ const routes: RouteRecordRaw[] = [
         component: () => import("../views/UserSettingsView.vue"),
     },
     {
+        path: "/dashboard/onboarding",
+        name: "onboarding",
+        component: () => import("../views/OnboardingView.vue"),
+    },
+    {
         path: "/dashboard/:section?",
         name: "dashboard",
         component: () => import("../views/DashboardView.vue"),

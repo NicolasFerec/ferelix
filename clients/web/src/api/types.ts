@@ -1788,6 +1788,46 @@ export interface paths {
         patch: operations["update_library_recommendation_row_api_v1_dashboard_libraries__library_id__recommendation_rows__row_id__patch"];
         trace?: never;
     };
+    "/api/v1/dashboard/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Storage
+         * @description Read capacity and any recent measurements without writing to disk.
+         */
+        get: operations["get_storage_api_v1_dashboard_storage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/storage/measure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Measure Storage
+         * @description Sample each distinct server volume once per cache period.
+         */
+        post: operations["measure_storage_api_v1_dashboard_storage_measure_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/hardware-transcoding": {
         parameters: {
             query?: never;
@@ -4409,6 +4449,8 @@ export interface components {
             /** Watched */
             watched?: boolean | null;
         };
+        /** @enum {string} */
+        Medium: "rotating" | "solid" | "unknown";
         /** MetadataItemSchema */
         MetadataItemSchema: {
             /** Collections */
@@ -5073,6 +5115,8 @@ export interface components {
             /** Expected Revision */
             expected_revision: number;
         };
+        /** @enum {string} */
+        Role: "server" | "database" | "metadata" | "thumbnails" | "transcode";
         /** RunningTask */
         RunningTask: {
             /** Id */
@@ -5262,6 +5306,22 @@ export interface components {
             watched_threshold_percent?: number | null;
             /** Next Up Retention Days */
             next_up_retention_days?: number | null;
+        };
+        /** StorageVolume */
+        StorageVolume: {
+            /** Locations */
+            locations: {
+                [key: string]: string;
+            };
+            /** Total */
+            total: number | null;
+            /** Free */
+            free: number | null;
+            medium: components["schemas"]["Medium"];
+            /** Iops */
+            iops: number | null;
+            /** Slow */
+            slow: boolean;
         };
         /**
          * StreamAccelerationSchema
@@ -8862,6 +8922,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecommendationRowSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_storage_api_v1_dashboard_storage_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageVolume"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    measure_storage_api_v1_dashboard_storage_measure_post: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageVolume"][];
                 };
             };
             /** @description Validation Error */

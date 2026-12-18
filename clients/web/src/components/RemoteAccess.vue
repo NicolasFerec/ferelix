@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { type RemoteConfig, type RemoteSettings, remoteAccess } from "@/api/client";
 
@@ -9,6 +9,8 @@ const draft = ref<RemoteConfig>();
 const busy = ref(false);
 const failed = ref(false);
 const changed = computed(() => JSON.stringify(saved.value?.config) !== JSON.stringify(draft.value));
+const emit = defineEmits<{ dirty: [value: boolean] }>();
+watch(changed, value => emit("dirty", value), { immediate: true });
 const status = computed(() => saved.value?.status);
 let timer: ReturnType<typeof setTimeout>;
 let disposed = false;

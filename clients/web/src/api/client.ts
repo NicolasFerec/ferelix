@@ -1792,3 +1792,13 @@ export const remoteAccess = {
         return (await client.POST("/api/v1/remote/test")).data;
     },
 };
+
+export type StorageVolume = components["schemas"]["StorageVolume"];
+
+export async function serverStorage(measure = false): Promise<StorageVolume[]> {
+    const { data, error } = measure
+        ? await client.POST("/api/v1/dashboard/storage/measure")
+        : await client.GET("/api/v1/dashboard/storage");
+    if (error || !data) throw new Error("Storage diagnostics unavailable");
+    return data;
+}

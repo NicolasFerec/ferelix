@@ -6191,6 +6191,124 @@
         }
       }
     },
+    "/api/v1/dashboard/storage": {
+      "get": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Get Storage",
+        "description": "Read capacity and any recent measurements without writing to disk.",
+        "operationId": "get_storage_api_v1_dashboard_storage_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StorageVolume"
+                  },
+                  "title": "Response Get Storage Api V1 Dashboard Storage Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/storage/measure": {
+      "post": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Measure Storage",
+        "description": "Sample each distinct server volume once per cache period.",
+        "operationId": "measure_storage_api_v1_dashboard_storage_measure_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StorageVolume"
+                  },
+                  "title": "Response Measure Storage Api V1 Dashboard Storage Measure Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard/hardware-transcoding": {
       "get": {
         "tags": [
@@ -15930,6 +16048,14 @@
         "title": "MediaViewUpdate",
         "description": "Manual watch-state update payload."
       },
+      "Medium": {
+        "type": "string",
+        "enum": [
+          "rotating",
+          "solid",
+          "unknown"
+        ]
+      },
       "MetadataItemSchema": {
         "properties": {
           "collections": {
@@ -17755,6 +17881,16 @@
         ],
         "title": "RevisionRequest"
       },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "server",
+          "database",
+          "metadata",
+          "thumbnails",
+          "transcode"
+        ]
+      },
       "RunningTask": {
         "properties": {
           "id": {
@@ -18336,6 +18472,70 @@
         "type": "object",
         "title": "SettingsUpdate",
         "description": "Schema for updating settings."
+      },
+      "StorageVolume": {
+        "properties": {
+          "locations": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/Role"
+            },
+            "type": "object",
+            "title": "Locations"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "free": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free"
+          },
+          "medium": {
+            "$ref": "#/components/schemas/Medium"
+          },
+          "iops": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iops"
+          },
+          "slow": {
+            "type": "boolean",
+            "title": "Slow"
+          }
+        },
+        "type": "object",
+        "required": [
+          "locations",
+          "total",
+          "free",
+          "medium",
+          "iops",
+          "slow"
+        ],
+        "title": "StorageVolume"
       },
       "StreamAccelerationSchema": {
         "properties": {
