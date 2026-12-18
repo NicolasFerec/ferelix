@@ -251,8 +251,34 @@ p {
 [hidden] {
   display: none !important;
 }
-.products:has(#android[hidden]) {
-  grid-template-columns: 1fr;
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+#apk-status {
+  margin-top: 12px;
+  color: #a7b0c1;
+}
+dialog ol {
+  padding-left: 20px;
+}
+dialog li {
+  margin-top: 16px;
+}
+dialog code {
+  overflow-wrap: anywhere;
+}
+dialog h3 {
+  padding-right: 26px;
+}
+@media (max-width: 520px) {
+  dialog {
+    padding: 20px;
+  }
+  .products .choices .btn {
+    padding-inline: 13px;
+  }
 }
 .actions:has(.apk[hidden]) {
   display: flex;

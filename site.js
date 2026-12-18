@@ -28,7 +28,7 @@ function download(url, label, description) {
     badge.textContent = label;
     a.append(badge);
   });
-  $("#android").hidden = false;
+  $("#apk-status").hidden = false;
 }
 async function releases() {
   try {
@@ -77,21 +77,31 @@ async function releases() {
   }
 }
 releases();
-$("#install-more").onclick = $("#install").onclick = () =>
-  $("#docker").showModal();
+all("[data-dialog]").forEach((button) => {
+  const modal = document.getElementById(button.dataset.dialog);
+  button.setAttribute("aria-haspopup", "dialog");
+  button.onclick = () => {
+    modal.showModal();
+    modal.scrollTop = 0;
+  };
+});
 all("dialog").forEach((d) => {
   d.querySelector(".close").onclick = () => d.close();
   d.onclick = (e) => {
     if (e.target === d) d.close();
   };
 });
-$("#copy").onclick = async () => {
-  try {
-    await navigator.clipboard.writeText($("#cmd").textContent);
-    $("#copy span").textContent = "Commande copiée";
-  } catch {
-    getSelection().selectAllChildren($("#cmd"));
-    $("#copy span").textContent = "Sélection prête à copier";
-  }
-  setTimeout(() => ($("#copy span").textContent = "Copier la commande"), 2200);
-};
+all("[data-copy]").forEach((button) => {
+  const command = document.getElementById(button.dataset.copy);
+  const label = button.querySelector("span");
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(command.textContent);
+      label.textContent = "Commande copiée";
+    } catch {
+      getSelection().selectAllChildren(command);
+      label.textContent = "Sélection prête à copier";
+    }
+    setTimeout(() => (label.textContent = "Copier la commande"), 2200);
+  };
+});
