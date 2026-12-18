@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.dependencies import require_admin
+from app.services.gateway import preview_address
 from app.services.remote_access import (
     RemoteAccess,
     RemoteConfig,
@@ -53,6 +54,11 @@ async def set_remote(config: RemoteConfig, request: Request, session: Session) -
         )
         service.wake.set()
         return RemoteSettings(config=config, status=service.snapshot())
+
+
+@router.post("/preview", dependencies=admin)
+def preview_remote_address() -> str | None:
+    return preview_address()
 
 
 @router.post("/test", dependencies=admin)

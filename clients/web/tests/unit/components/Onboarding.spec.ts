@@ -15,7 +15,7 @@ vi.mock("@/api/client", () => ({
     libraries: { getAllLibraries: vi.fn() },
     serverStorage: vi.fn(),
     settings: { getHardwareTranscodingStatus: vi.fn() },
-    remoteAccess: { read: vi.fn(), save: vi.fn() },
+    remoteAccess: { read: vi.fn(), save: vi.fn(), preview: vi.fn() },
 }));
 const global = {
     plugins: [createI18n({ legacy: false, locale: "fr", messages: { fr } })],
@@ -107,7 +107,7 @@ it("shows slow volumes, presets a TV library and keeps Internet access opt-in", 
     await wrapper.get('input[value="true"]').setValue();
     expect(wrapper.get("select").element.value).toBe("ip");
     expect(wrapper.get("aside h4").text()).toBe("Adresse du serveur");
-    expect(wrapper.text()).toContain(fr.remote.serverAddress.after);
+    expect(wrapper.text()).toContain(fr.remote.serverAddress.detecting);
     expect(wrapper.find("code").exists()).toBe(false);
     expect(wrapper.findAll("option").map((option) => option.element.value)).toEqual([
         "ip",
@@ -229,6 +229,15 @@ it("waits for the automatic IP and copies the full public URL without another sa
         await advance();
         await advance();
         await wrapper.get('input[value="true"]').setValue();
+        expect(remoteAccess.preview).not.toHaveBeenCalled();
+        vi.mocked(remoteAccess.preview).mockResolvedValueOnce("1.2.3.4");
+        await vi.advanceTimersByTimeAsync(400);
+        await flushPromises();
+        expect(wrapper.get("aside code").text()).toBe("https://1.2.3.4");
+        expect(wrapper.text()).toContain(fr.remote.serverAddress.preview);
+        expect(remoteAccess.save).not.toHaveBeenCalled();
+        await wrapper.get("aside button").trigger("click");
+        expect(writeText).toHaveBeenCalledWith("https://1.2.3.4");
         await wrapper.get('input[required][type="checkbox"]').setValue(true);
         await advance();
         expect(wrapper.text()).toContain(fr.remote.serverAddress.pending);
@@ -258,5 +267,36 @@ it("waits for the automatic IP and copies the full public URL without another sa
         vi.useRealTimers();
         if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
         else Reflect.deleteProperty(navigator, "clipboard");
+    }
+});
+
+it("ignores late address previews after switching to an external proxy and handles unavailable previews", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const wrapper = mount(OnboardingView, { global, attachTo: document.body });
+    try {
+        for (let step = 0; step < 2; step++) {
+            await wrapper.get("footer button.button-primary").trigger("click");
+            await flushPromises();
+        }
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(remoteAccess.preview).not.toHaveBeenCalled();
+        const response = Promise.withResolvers<string>();
+        vi.mocked(remoteAccess.preview).mockReturnValueOnce(response.promise).mockResolvedValueOnce(null);
+        await wrapper.get('input[value="true"]').setValue();
+        await vi.advanceTimersByTimeAsync(400);
+        await wrapper.get("select").setValue("external");
+        expect(vi.mocked(remoteAccess.preview).mock.calls[0][0].aborted).toBe(true);
+        response.resolve("1.2.3.4");
+        await flushPromises();
+        expect(wrapper.find("aside code").exists()).toBe(false);
+        await wrapper.get("select").setValue("ip");
+        await vi.advanceTimersByTimeAsync(400);
+        await flushPromises();
+        expect(wrapper.text()).toContain(fr.remote.serverAddress.after);
+        expect(wrapper.find("aside button").exists()).toBe(false);
+        expect(remoteAccess.save).not.toHaveBeenCalled();
+    } finally {
+        wrapper.unmount();
+        vi.useRealTimers();
     }
 });

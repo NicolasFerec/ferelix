@@ -1801,6 +1801,9 @@ export type RemoteConfig = components["schemas"]["RemoteConfig"];
 export type RemoteSettings = components["schemas"]["RemoteSettings"];
 
 export const remoteAccess = {
+    async preview(signal: AbortSignal) {
+        return (await client.POST("/api/v1/remote/preview", { signal })).data;
+    },
     async read() {
         return (await client.GET("/api/v1/remote")).data;
     },

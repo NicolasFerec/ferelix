@@ -49,11 +49,31 @@ const wantsRemote = computed({
 });
 const showStatus = computed(() => !props.wizardFormId || (wantsRemote.value && !changed.value));
 const native = computed(() => mode.value === "ip" || mode.value === "domain");
+const previewIp = ref<string | null>();
+const previewing = computed(() => !!props.wizardFormId && !props.complete && changed.value
+    && mode.value === "ip" && draft.value?.automatic === true);
+watch(previewing, (enabled, _, onCleanup) => {
+    previewIp.value = undefined;
+    if (!enabled) return;
+    const controller = new AbortController();
+    const delay = setTimeout(async () => {
+        try {
+            const ip = await remoteAccess.preview(controller.signal);
+            if (!controller.signal.aborted) previewIp.value = ip || null;
+        } catch {
+            if (!controller.signal.aborted) previewIp.value = null;
+        }
+    }, 400);
+    onCleanup(() => {
+        clearTimeout(delay);
+        controller.abort();
+    });
+});
 const serverUrl = computed(() => {
     const config = draft.value;
     if (!config?.enabled || config.mode === "external") return "";
     const host = config.mode === "ip"
-        ? (config.automatic ? (!changed.value && status.value?.hostname) : config.public_ip)
+        ? (config.automatic ? (previewing.value ? previewIp.value : !changed.value && status.value?.hostname) : config.public_ip)
         : config.domain;
     if (!host || !config.public_port || config.public_port < 1 || config.public_port > 65535) return "";
     if (config.mode === "ip" ? !/^(?:\d{1,3}\.){3}\d{1,3}$/.test(host) : !/^[a-z0-9.-]+\.[a-z]{2,63}$/i.test(host)) return "";
@@ -171,12 +191,15 @@ onUnmounted(() => { disposed = true; clearTimeout(timer); });
                     <h4 class="font-semibold">{{ t("remote.serverAddress.title") }}</h4>
                     <p v-if="!wantsRemote">{{ t(address ? "remote.serverAddress.current" : "remote.serverAddress.local") }}</p>
                     <p v-else-if="mode === 'external'">{{ t(address ? "remote.serverAddress.proxy" : "remote.serverAddress.external") }}</p>
+                    <p v-else-if="previewing" aria-live="polite">
+                        {{ t(previewIp === undefined ? "remote.serverAddress.detecting" : previewIp ? "remote.serverAddress.preview" : "remote.serverAddress.after") }}
+                    </p>
                     <p v-else-if="serverUrl">{{ t("remote.serverAddress.enter") }}</p>
                     <p v-else-if="mode === 'ip' && draft.automatic">
-                        {{ t(wizardFormId && !complete ? "remote.serverAddress.after" : "remote.serverAddress.pending") }}
+                        {{ t("remote.serverAddress.pending") }}
                     </p>
                     <p v-else>{{ t(mode === "ip" ? "remote.serverAddress.ip" : "remote.serverAddress.domain") }}</p>
-                    <CopyAddress v-if="complete && address" :key="address" :address="address" />
+                    <CopyAddress v-if="(complete || previewing) && address" :key="address" :address="address" />
                     <code v-else-if="serverUrl" class="block select-all break-all text-base text-primary-300">{{ serverUrl }}</code>
                     <p v-if="native && !complete" class="text-muted">{{ t("remote.serverAddress.port", { port: draft.tls_port }) }}</p>
                 </aside>

@@ -269,10 +269,32 @@ def select_gateway(target: Target) -> IGD | PCP:
             return PCP(target)
     except OSError:
         pass
+    if address := nat_pmp_address(target):
+        raise Problem("pmp" if public_ip(address) else "nat")
+    raise Problem("unsupported")
+
+
+def nat_pmp_address(target: Target) -> str | None:
     try:
         reply = target.request(5351, b"\0\0")
         if len(reply) == 12 and reply[:4] == b"\0\x80\0\0":
-            raise Problem("pmp" if public_ip(socket.inet_ntoa(reply[8:])) else "nat")
+            return socket.inet_ntoa(reply[8:])
     except OSError:
         pass
-    raise Problem("unsupported")
+    return None
+
+
+def preview_address() -> str | None:
+    """Read the gateway WAN address without requesting or changing a lease."""
+    try:
+        target = Target(*network(), port=0, public=0)
+    except Problem, OSError, ValueError, KeyError, subprocess.SubprocessError:
+        return None
+    try:
+        if igd := discover(target):
+            address = igd.call("GetExternalIPAddress")["NewExternalIPAddress"]
+            return address if public_ip(address) else None
+    except Problem, OSError, ValueError, KeyError, ET.ParseError, http.client.HTTPException:
+        pass
+    address = nat_pmp_address(target)
+    return address if address and public_ip(address) else None
