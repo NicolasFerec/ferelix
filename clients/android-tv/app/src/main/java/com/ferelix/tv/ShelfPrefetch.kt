@@ -10,10 +10,14 @@ import coil3.request.ImageRequest
 import coil3.size.Scale
 import kotlinx.coroutines.*
 
+internal val PosterWidth = 175.dp
+internal const val PosterAspect = 2f / 3
+internal const val StillAspect = 16f / 9
+
 internal val PosterInfo.cardWidth
-    get() = if (landscape) 207.dp else 175.dp
+    get() = if (landscape) 207.dp else PosterWidth
 internal val PosterInfo.aspect
-    get() = if (landscape) 16f / 9 else 2f / 3
+    get() = if (landscape) StillAspect else PosterAspect
 
 internal fun Density.posterWidth(info: PosterInfo) =
     info.cardWidth.roundToPx() - 2 * 3.dp.roundToPx()

@@ -218,8 +218,8 @@ fun Shelf(
             .focusRestorer()
             .focusGroup(),
         state = row,
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
-        contentPadding = PaddingValues(horizontal = 32.dp, vertical = 10.dp),
+        horizontalArrangement = shelfSpacing,
+        contentPadding = shelfPadding,
     ) {
         items(items, key = { it.identity }) { card ->
             val info = card.posterInfo()
@@ -266,8 +266,8 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
                 LazyColumn(
                     Modifier.fillMaxSize().revealTopOnFocus(state),
                     state = state,
-                    contentPadding = PaddingValues(top = 22.dp, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = homePadding,
+                    verticalArrangement = shelfRowSpacing,
                 ) {
                     items(shelves, key = { it.key }) { row ->
                         Shelf(
@@ -324,6 +324,7 @@ fun Detail(
     initialSeason: Int? = null,
     remoteKind: String? = null,
     remoteNumber: Int? = null,
+    previewKind: String? = null,
     play: (Int, Int, Long, Int, Int) -> Unit,
 ) {
     var item by remember { mutableStateOf<Obj?>(null) }
@@ -410,7 +411,12 @@ fun Detail(
         Failure { retry++ }
         return
     }
-    val d = item ?: return DetailSkeleton()
+    val d =
+        item
+            ?: return DetailSkeleton(
+                if (remoteNumber != null) "episode" else remoteKind ?: previewKind,
+                back,
+            )
     val f = file
     val playback = d.playbackTarget(continuation, isFile)
     val pos = playback?.positionMs ?: 0L
@@ -463,26 +469,13 @@ fun Detail(
         Modifier.fillMaxSize().verticalScroll(state).padding(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        DetailIntro(api, d) {
-            Box(Modifier.padding(start = 24.dp)) {
-                CatalogueButton(
-                    tr(R.string.back),
-                    if (f == null && !childSelected) Modifier.initialFocus() else Modifier,
-                    icon = Glyph.Arrow,
-                    tab = true,
-                    onClick = back,
-                )
-            }
-            Row(
-                Modifier.padding(horizontal = 34.dp),
-                horizontalArrangement = Arrangement.spacedBy(32.dp),
-            ) {
-                Box(
-                    Modifier.width(186.dp)
-                        .aspectRatio(if (d.str("kind") == "episode") 16f / 9 else 2f / 3)
-                        .clip(Corners)
-                        .background(Panel)
-                ) {
+        DetailIntro(
+            api.art(d.str("backdrop_url")),
+            d.str("kind") == "episode",
+            if (f == null && !childSelected) Modifier.initialFocus() else Modifier,
+            back,
+            { modifier ->
+                Box(modifier) {
                     AsyncImage(
                         api.art(d.poster),
                         null,
@@ -501,59 +494,55 @@ fun Detail(
                         }
                     PosterProgress(d)
                 }
-                Column(
-                    Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    DetailHeading(d, f, isFile, ::rate, open)
-                    DetailActions(
-                        api,
-                        d,
-                        isFile,
-                        pos,
-                        !childSelected,
-                        start,
-                        { play(0, it, 0, -2, -2) },
-                    ) {
-                        retry++
-                    }
-                    if (d.str("tagline").isNotBlank())
-                        Text(
-                            d.str("tagline"),
-                            fontSize = 15.sp,
-                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                            color = Color(0xffd1d5db),
-                        )
-                    if (d.str("overview").isNotBlank())
-                        Text(
-                            d.str("overview"),
-                            Modifier.widthIn(max = 768.dp),
-                            color = Color(0xffd1d5db),
-                            fontSize = 14.sp,
-                            lineHeight = 28.sp,
-                        )
-                    if (container)
-                        ContainerOptions(
-                            continuation,
-                            playback,
-                            f,
-                            audio,
-                            sub,
-                            { audio = it },
-                            { sub = it },
-                            tabsFocus.takeIf { seasons.isNotEmpty() },
-                            open,
-                        )
-                    else if (f != null) TrackButtons(f, audio, sub, { audio = it }, { sub = it })
-                    d.int("series_id")
-                        ?.takeIf { it != id && d.str("kind") != "episode" }
-                        ?.let { series ->
-                            CatalogueButton(tr(R.string.series_link), tab = true) {
-                                open(json("item_id" to series))
-                            }
-                        }
-                }
+            },
+        ) {
+            DetailHeading(d, f, isFile, ::rate, open)
+            DetailActions(
+                api,
+                d,
+                isFile,
+                pos,
+                !childSelected,
+                start,
+                { play(0, it, 0, -2, -2) },
+            ) {
+                retry++
             }
+            if (d.str("tagline").isNotBlank())
+                Text(
+                    d.str("tagline"),
+                    fontSize = 15.sp,
+                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                    color = Color(0xffd1d5db),
+                )
+            if (d.str("overview").isNotBlank())
+                Text(
+                    d.str("overview"),
+                    Modifier.widthIn(max = 768.dp),
+                    color = Color(0xffd1d5db),
+                    fontSize = 14.sp,
+                    lineHeight = 28.sp,
+                )
+            if (container)
+                ContainerOptions(
+                    continuation,
+                    playback,
+                    f,
+                    audio,
+                    sub,
+                    { audio = it },
+                    { sub = it },
+                    tabsFocus.takeIf { seasons.isNotEmpty() },
+                    open,
+                )
+            else if (f != null) TrackButtons(f, audio, sub, { audio = it }, { sub = it })
+            d.int("series_id")
+                ?.takeIf { it != id && d.str("kind") != "episode" }
+                ?.let { series ->
+                    CatalogueButton(tr(R.string.series_link), tab = true) {
+                        open(json("item_id" to series))
+                    }
+                }
         }
         if (container)
             Column(
@@ -649,15 +638,23 @@ fun Detail(
 }
 
 @Composable
-private fun DetailIntro(api: Api, item: Obj, content: @Composable ColumnScope.() -> Unit) {
+internal fun DetailIntro(
+    backdrop: String?,
+    episode: Boolean,
+    backModifier: Modifier,
+    back: () -> Unit,
+    poster: @Composable (Modifier) -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Box(Modifier.fillMaxWidth()) {
-        AsyncImage(
-            api.art(item.str("backdrop_url")),
-            null,
-            Modifier.matchParentSize().alpha(.2f),
-            alignment = Alignment.TopCenter,
-            contentScale = ContentScale.Crop,
-        )
+        if (!backdrop.isNullOrBlank())
+            AsyncImage(
+                backdrop,
+                null,
+                Modifier.matchParentSize().alpha(.2f),
+                alignment = Alignment.TopCenter,
+                contentScale = ContentScale.Crop,
+            )
         Box(
             Modifier.matchParentSize()
                 .background(
@@ -667,8 +664,33 @@ private fun DetailIntro(api: Api, item: Obj, content: @Composable ColumnScope.()
         Column(
             Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            content = content,
-        )
+        ) {
+            Box(Modifier.padding(start = 24.dp)) {
+                CatalogueButton(
+                    tr(R.string.back),
+                    backModifier,
+                    icon = Glyph.Arrow,
+                    tab = true,
+                    onClick = back,
+                )
+            }
+            Row(
+                Modifier.padding(horizontal = 34.dp),
+                horizontalArrangement = Arrangement.spacedBy(32.dp),
+            ) {
+                poster(
+                    Modifier.width(186.dp)
+                        .aspectRatio(if (episode) StillAspect else PosterAspect)
+                        .clip(Corners)
+                        .background(Panel)
+                )
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    content = content,
+                )
+            }
+        }
     }
 }
 

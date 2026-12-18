@@ -8,7 +8,7 @@ const { t, locale } = useI18n();
 
 <template>
   <p class="card-details flex flex-wrap items-center gap-y-1 overflow-hidden text-muted"
-    :class="expanded ? 'text-sm empty:hidden' : 'mt-1 text-xs @max-[170px]:text-[11px]'">
+    :class="expanded ? 'text-sm empty:hidden' : 'mt-1 min-h-4 text-xs @max-[170px]:text-[11px]'">
     <slot />
     <span v-if="duration">{{ formatRuntime(duration, t) }}</span>
     <span v-if="score" class="inline-flex items-center gap-1 @max-[170px]:gap-0.5 whitespace-nowrap">

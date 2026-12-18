@@ -35,6 +35,14 @@ const router=useRouter();
 const {isAdmin}=useUser();
 const item=ref<ItemDetail|null>(null);
 const loading=ref(true);
+// The originating card knows the aspect ratio before the detail request finishes.
+const previewKind = computed(() => {
+  if (route.params.number != null) return "episode";
+  if (item.value?.id === Number(route.params.id)) return item.value.kind;
+  const state = router.options?.history.state;
+  if (state?.previewId === Number(route.params.id) && typeof state.previewKind === "string") return state.previewKind;
+  return undefined;
+});
 const error=ref("");
 const revision=ref(0);
 const editing=ref(false);
@@ -212,7 +220,10 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
   <div class="min-h-screen bg-background">
     <MenuBar />
     <main id="main-content">
-      <LoadingSkeleton v-if="loading" layout="detail" class="page-shell" />
+      <div v-if="loading" class="page-shell">
+        <BackLink class="mb-5" />
+        <LoadingSkeleton layout="detail" :kind="previewKind" />
+      </div>
       <div v-else-if="error" role="alert" class="page-shell empty-state"><p class="mb-4 text-red-200">{{ error }}</p><button type="button" class="button-secondary" @click="revision++">{{ $t('common.retry') }}</button></div>
       <template v-else-if="item">
         <div class="relative overflow-hidden">
@@ -220,8 +231,8 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
           <div class="pointer-events-none absolute inset-0 bg-linear-to-t from-background via-background/60 to-transparent"></div>
           <div class="page-shell relative">
             <BackLink class="mb-5" :fallback="item.parent_id ? '/items/' + item.parent_id : '/'" />
-            <div class="flex flex-col gap-8 md:flex-row">
-              <div class="w-40 shrink-0 sm:w-48 md:w-56">
+            <div class="detail-intro">
+              <div class="detail-poster">
                 <div class="group/poster relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
                   <PosterImage eager v-if="!covers.length" :src="poster" :alt="item.title" />
                   <div v-else class="grid size-full gap-0.5" :class="covers.length>=4?'grid-cols-2 grid-rows-2':'grid-cols-1'">
@@ -259,7 +270,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                 <p v-if="item.overview" class="max-w-3xl whitespace-pre-line text-sm leading-7 text-gray-300">{{ item.overview }}</p>
                 <section v-if="playableFileId" class="max-w-2xl" :aria-label="$t('items.playbackOptions')">
                   <RouterLink v-if="playable && playable.id !== item.id"
-                    :to="{ name: 'item-detail', params: { id: playable.id }, query: { returnTo: route.fullPath } }"
+                    :to="{ name: 'item-detail', params: { id: playable.id }, state: {previewId:playable.id,previewKind:playable.kind}, query: { returnTo: route.fullPath } }"
                     class="mb-2 inline-block text-sm font-medium hover:underline">
                     <span v-if="playable.episode_number != null">{{ $t(playable.season_number == null ? 'items.episodeLabel' : 'items.episodeNumber', { season: playable.season_number, episode: playable.episode_number }) }} · </span>{{ playable.title }}
                   </RouterLink>
@@ -268,7 +279,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                     {{ $t('mediaDetail.loadFailed') }}
                     <button type="button" class="ml-2 underline" @click="tracksRetry++">{{ $t('common.retry') }}</button>
                   </p>
-                  <p v-else role="status" class="text-sm text-muted">{{ $t('common.loading') }}</p>
+                  <LoadingSkeleton v-else layout="tracks" />
                 </section>
                 <p v-if="continuationError" role="alert" class="text-sm text-red-200">{{ continuationError }}</p>
                 <p v-else-if="continuation && continuation.status!=='ready'" class="text-sm text-muted">{{ $t(`items.${item.kind === 'collection' ? 'collectionContinuation' : 'continuation'}.${continuation.status}`) }}<span v-if="continuation.item"> · {{ continuation.item.title }}</span></p>
@@ -287,13 +298,13 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
             <button v-if="seasonsMore" type="button" :disabled="seasonsLoading" class="button-secondary" @click="loadSeasons(true)">{{ $t('items.moreSeasons') }}</button>
           </nav>
           <p v-if="seasonsError || childrenError" role="alert" class="form-error">{{ seasonsError || childrenError }}<button type="button" class="ml-3 underline" @click="revision++">{{ $t('common.retry') }}</button></p>
-          <LoadingSkeleton v-else-if="showChildrenSkeleton" />
+          <LoadingSkeleton v-else-if="showChildrenSkeleton" :kind="item.kind === 'collection' ? 'movie' : 'episode'" />
           <div v-else-if="children.length" :inert="childrenLoading" class="grid poster-grid"><MediaList :items="children" :season-context="item.kind==='series' || item.kind==='season'" :show-kind="item.kind==='collection'" @changed="revision++" /></div>
           <p v-else class="empty-state">{{ $t(item.hierarchy_complete ? 'items.noChildren' : 'items.hierarchyPending') }}</p>
-          <nav v-if="page>1 || hasNext" class="mt-8 flex justify-between gap-4" :aria-label="$t('library.pagination')"><RouterLink v-if="page>1" :to="{query:{...route.query,page:String(page-1)}}" class="button-secondary">← {{ $t('common.previous') }}</RouterLink><span v-else></span><RouterLink v-if="hasNext" :to="{query:{...route.query,page:String(page+1)}}" class="button-secondary">{{ $t('common.next') }} →</RouterLink></nav>
+          <nav v-if="!showChildrenSkeleton && (page>1 || hasNext)" class="mt-8 flex justify-between gap-4" :aria-label="$t('library.pagination')"><RouterLink v-if="page>1" :to="{query:{...route.query,page:String(page-1)}}" class="button-secondary">← {{ $t('common.previous') }}</RouterLink><span v-else></span><RouterLink v-if="hasNext" :to="{query:{...route.query,page:String(page+1)}}" class="button-secondary">{{ $t('common.next') }} →</RouterLink></nav>
         </section>
-        <ItemCredits v-if="item.credits.length" :key="item.id" :credits="item.credits" />
-        <div v-if="firstCollection?.id" class="page-shell pt-0">
+        <ItemCredits v-if="item.credits.length && !showChildrenSkeleton" :key="item.id" :credits="item.credits" />
+        <div v-if="firstCollection?.id && !showChildrenSkeleton" class="page-shell pt-0">
           <MediaRow v-if="collectionItems.length"
             :key="firstCollection.id"
             :display-name="firstCollection.title"

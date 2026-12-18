@@ -94,7 +94,7 @@ function thumbnailUrl(): string | null {
 <template>
   <div class="media-detail-view min-h-screen bg-background">
     <MenuBar />
-    <LoadingSkeleton v-if="loading" layout="detail" class="page-shell" />
+    <LoadingSkeleton v-if="loading" layout="file" />
 
     <div v-else-if="error" role="alert" class="container mx-auto px-6 py-8 text-center">
       <p class="text-red-400 mb-4">{{ error }}</p>

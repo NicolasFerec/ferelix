@@ -41,6 +41,8 @@ const remote = shallowRef<Results>(saved?.remote ?? { has_more: props.page <= 50
 const moreLocal = ref(saved?.moreLocal ?? true);
 let offset = saved?.offset ?? start;
 let next = saved?.next ?? props.page;
+// Do not insert a late local section above results the user may already be browsing.
+const firstLocalPending = ref(!saved);
 const localBusy = ref(false);
 const remoteBusy = ref(false);
 const localFailed = ref(false);
@@ -84,6 +86,7 @@ async function loadLocal(refresh = false) {
     if (!signal.aborted) localFailed.value = true;
   } finally {
     localBusy.value = false;
+    firstLocalPending.value = false;
   }
 }
 
@@ -138,32 +141,34 @@ onBeforeUnmount(() => {
       <button type="button" class="text-primary-300 hover:underline" @click="loadLocal()">{{ $t('common.retry') }}</button>
     </div>
     <div v-else-if="moreLocal && !localBusy" ref="localEnd" class="h-px" aria-hidden="true"></div>
-    <HorizontalRow v-if="people.length" class="mt-9" :display-name="$t('discovery.people')" :count="people.length">
-      <RouterLink v-for="person in people" :key="person.id" :to="{ name: 'person', params: { id: person.id } }"
-        class="group w-28 shrink-0 snap-start text-center sm:w-32">
-        <div class="mx-auto grid aspect-2/3 w-24 place-items-center overflow-hidden rounded-sm bg-surface sm:w-28">
-          <img v-if="person.portrait" :src="person.portrait" alt="" referrerpolicy="no-referrer" loading="lazy" class="size-full object-cover" />
-          <svg v-else aria-hidden="true" class="w-3/5 text-white/25" viewBox="0 0 24 24" fill="currentColor">
-            <circle cx="12" cy="8" r="5" /><path d="M2 22a10 8 0 0 1 20 0Z" />
-          </svg>
+    <LoadingSkeleton v-if="firstLocalPending || (empty && remoteBusy)" heading />
+    <template v-else>
+      <HorizontalRow v-if="people.length" :class="{ 'mt-9': localCards.length }" :display-name="$t('discovery.people')" :count="people.length">
+        <RouterLink v-for="person in people" :key="person.id" :to="{ name: 'person', params: { id: person.id } }"
+          class="group w-28 shrink-0 snap-start text-center sm:w-32">
+          <div class="mx-auto grid aspect-2/3 w-24 place-items-center overflow-hidden rounded-sm bg-surface sm:w-28">
+            <img v-if="person.portrait" :src="person.portrait" alt="" referrerpolicy="no-referrer" loading="lazy" class="size-full object-cover" />
+            <svg v-else aria-hidden="true" class="w-3/5 text-white/25" viewBox="0 0 24 24" fill="currentColor">
+              <circle cx="12" cy="8" r="5" /><path d="M2 22a10 8 0 0 1 20 0Z" />
+            </svg>
+          </div>
+          <h3 class="mt-3 text-sm font-semibold group-hover:underline underline-offset-4">{{ person.name }}</h3>
+        </RouterLink>
+        <div v-if="canLoadRemote && !titles.length" ref="remoteEnd" class="w-px shrink-0" aria-hidden="true"></div>
+      </HorizontalRow>
+      <section v-if="titles.length" :class="{ 'mt-9': people.length || localCards.length }">
+        <h2 v-if="remoteCards.length" class="mb-4 text-xl font-semibold">{{ $t('discovery.remote') }}</h2>
+        <div ref="remoteGrid" class="grid poster-grid">
+          <DiscoveryResults :results="remoteCards" />
         </div>
-        <h3 class="mt-3 text-sm font-semibold group-hover:underline underline-offset-4">{{ person.name }}</h3>
-      </RouterLink>
-      <div v-if="canLoadRemote && !titles.length" ref="remoteEnd" class="w-px shrink-0" aria-hidden="true"></div>
-    </HorizontalRow>
-    <section v-if="titles.length" class="mt-9">
-      <h2 v-if="remoteCards.length" class="mb-4 text-xl font-semibold">{{ $t('discovery.remote') }}</h2>
-      <div ref="remoteGrid" class="grid poster-grid">
-        <DiscoveryResults :results="remoteCards" />
+      </section>
+      <div v-if="remoteFailed" role="alert" class="mt-8 flex items-center gap-4 text-sm text-muted">
+        {{ $t('discovery.offline') }}
+        <button type="button" class="text-primary-300 hover:underline" @click="loadRemote">{{ $t('common.retry') }}</button>
       </div>
-    </section>
-    <div v-if="remoteFailed" role="alert" class="mt-8 flex items-center gap-4 text-sm text-muted">
-      {{ $t('discovery.offline') }}
-      <button type="button" class="text-primary-300 hover:underline" @click="loadRemote">{{ $t('common.retry') }}</button>
-    </div>
-    <div v-else-if="canLoadRemote && (!people.length || titles.length)" ref="remoteEnd" class="h-px" aria-hidden="true"></div>
-    <LoadingSkeleton v-if="empty && (localBusy || remoteBusy)" />
-    <p v-else-if="localBusy || remoteBusy" role="status" class="sr-only">{{ $t('common.loading') }}</p>
-    <p v-else-if="empty && !localFailed && !remoteFailed && !remote.has_more" role="status" class="empty-state">{{ $t('discovery.noResults', {query}) }}</p>
+      <div v-else-if="canLoadRemote && (!people.length || titles.length)" ref="remoteEnd" class="h-px" aria-hidden="true"></div>
+      <p v-if="localBusy || remoteBusy" role="status" class="sr-only">{{ $t('common.loading') }}</p>
+      <p v-else-if="empty && !localFailed && !remoteFailed && !remote.has_more" role="status" class="empty-state">{{ $t('discovery.noResults', {query}) }}</p>
+    </template>
   </div>
 </template>

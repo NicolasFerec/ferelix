@@ -140,21 +140,27 @@ fun ContainerGrid(
         return
     }
     val rows = cards
-    if (rows == null) {
-        LinearProgressIndicator(Modifier.padding(horizontal = 34.dp))
-        return
-    }
-    if (rows.isEmpty()) {
+    if (rows != null && rows.isEmpty()) {
         Text(tr(R.string.empty), Modifier.padding(start = 34.dp), color = Muted)
         return
     }
-    val columns = if (collection) 6 else 4
-    val focusId =
-        selected?.takeIf { id -> rows.take(48).any { it.int("id") == id } }
-            ?: rows.first().int("id")
+    val columns = if (collection) GRID_COLUMNS else 4
+    val context = if (collection) PosterContext.Collection else PosterContext.Season
     Column(Modifier.padding(horizontal = 29.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val spacing = Arrangement.spacedBy(9.dp)
+        if (rows == null) {
+            repeat(2) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = spacing) {
+                    repeat(columns) { PosterSkeleton(Modifier.weight(1f), context = context) }
+                }
+            }
+            return@Column
+        }
+        val focusId =
+            selected?.takeIf { id -> rows.take(48).any { it.int("id") == id } }
+                ?: rows.first().int("id")
         rows.take(48).chunked(columns).forEachIndexed { index, row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = spacing) {
                 row.forEach { card ->
                     key(card.int("id")) {
                         var mod = Modifier.weight(1f)
@@ -165,8 +171,7 @@ fun ContainerGrid(
                             api,
                             card,
                             mod,
-                            context =
-                                if (collection) PosterContext.Collection else PosterContext.Season,
+                            context = context,
                         ) {
                             selected = it.int("id")
                             open(it)

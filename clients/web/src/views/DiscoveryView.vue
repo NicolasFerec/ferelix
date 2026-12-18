@@ -107,7 +107,7 @@ watch(() => [route.name, query.value, page.value, revision.value, sort.value, li
         <CatalogueSort :options="options" :model-value="sort" @update:model-value="changeSort" />
       </div>
       <SearchResults v-if="isSearch && query" :key="JSON.stringify([query, locale, page])" :query="query" :language="locale" :page="page" />
-      <LoadingSkeleton v-if="showSkeleton" />
+      <LoadingSkeleton v-if="showSkeleton" heading :caption="!sort.startsWith('title')" />
       <div v-else-if="error" role="alert" class="empty-state"><p class="mb-5 text-red-200">{{ error }}</p><button type="button" class="button-secondary" @click="revision++">{{ $t('common.retry') }}</button></div>
       <div v-else-if="isSearch && !query" class="empty-state"><p>{{ $t('discovery.fullPlaceholder') }}</p></div>
       <template v-else-if="!isSearch">
