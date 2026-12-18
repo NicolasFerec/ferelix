@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.models import Library, MediaFile, MediaItem, MediaItemFile, MediaView, MetadataJob, UserItemState
 from app.models.media_file import MediaCardSchema
-from app.services.item_catalogue import enrich_file_cards, item_cards
+from app.services.item_catalogue import enrich_file_cards, item_cards, visible_item_filter
 from app.services.item_discovery import attach_file, discover_items, parse_name, recover_absolute_numbers
 
 
@@ -487,3 +487,44 @@ async def test_original_title_for_existing_blank_cards(client, db_session, test_
     assert [card["title"] for card in cards.json()] == ["Matrix", "Wicked"]
     detail = await client.get(f"/api/v1/items/{movie.id}", headers=auth_headers)
     assert detail.json()["title"] == "Wicked"
+
+
+async def test_unowned_titles_require_a_visible_direct_or_related_file(db_session, test_library):
+    collection = MediaItem(kind="collection", title="Saga")
+    series = MediaItem(kind="series", title="Show")
+    orphan = MediaItem(kind="movie", title="No file")
+    db_session.add_all([collection, series, orphan])
+    await db_session.flush()
+    movie = MediaItem(kind="movie", collection_id=collection.id)
+    sibling = MediaItem(kind="movie", collection_id=collection.id)
+    episode = MediaItem(kind="episode", series_id=series.id)
+    season = MediaItem(kind="season", series_id=series.id)
+    standalone = MediaItem(kind="movie")
+    db_session.add_all([movie, sibling, episode, season, standalone])
+    await db_session.flush()
+    for item in (movie, episode, standalone):
+        name = f"{item.id}.mkv"
+        file = MediaFile(file_path=f"{test_library.path}/{name}", file_name=name, file_size=1, file_extension="mkv")
+        db_session.add(file)
+        await db_session.flush()
+        db_session.add(MediaItemFile(item_id=item.id, media_file_id=file.id))
+    await db_session.flush()
+    query = select(MediaItem.id).where(visible_item_filter(test_library.id))
+    expected = {collection.id, series.id, movie.id, sibling.id, episode.id, season.id, standalone.id}
+    assert set(await db_session.scalars(query)) == expected
+    test_library.enabled = False
+    await db_session.flush()
+    assert not list(await db_session.scalars(query))
+
+
+async def test_visibility_does_not_rescan_every_file_link_for_each_unowned_movie(db_session):
+    # A one-time scan for legacy trailers is fine. A scan inside a correlated
+    # subquery repeats for every missing film on a person's filmography.
+    query = select(MediaItem.id).where(MediaItem.kind == "movie", visible_item_filter())
+    connection = await db_session.connection()
+    sql = query.compile(dialect=connection.dialect, compile_kwargs={"literal_binds": True})
+    plan = (await connection.exec_driver_sql(f"EXPLAIN QUERY PLAN {sql}")).all()
+    operations = {node: detail for node, _, _, detail in plan}
+    for _, parent, _, detail in plan:
+        if detail.startswith("SCAN media_item_file "):
+            assert "CORRELATED" not in operations.get(parent, ""), plan

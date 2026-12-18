@@ -1,19 +1,48 @@
 """Database configuration and session management."""
 
 import hashlib
+import logging
 import os
+import sqlite3
 import unicodedata
 from collections.abc import AsyncGenerator
 from typing import Any
 
 from sqlalchemy import event
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+
+from app.sql_logging import install_slow_query_logging
+
+logger = logging.getLogger(__name__)
 
 # Get database URL from environment variable or default to SQLite
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./ferelix.db")
 
 # Create async engine
 engine = create_async_engine(DATABASE_URL)
+install_slow_query_logging(engine.sync_engine)
+
+
+async def enable_sqlite_wal(database: AsyncEngine) -> None:
+    """Switch once before workers start. Journal mode persists across connections."""
+    if database.dialect.name != "sqlite" or database.url.query.get("mode") == "ro":
+        return
+    async with database.connect() as conn:
+        await conn.execution_options(isolation_level="AUTOCOMMIT")
+        files = await conn.exec_driver_sql("SELECT file FROM pragma_database_list WHERE name = 'main'")
+        if not files.scalar_one():
+            return  # In-memory database
+        # https://sqlite.org/wal.html#walresetbug
+        version = sqlite3.sqlite_version_info
+        if version < (3, 51, 3) and version not in {(3, 44, 6), (3, 50, 7)}:
+            logger.warning(
+                "SQLite %s predates the WAL-reset fix. Leaving journal mode unchanged.", sqlite3.sqlite_version
+            )
+            return
+        mode = (await conn.exec_driver_sql("PRAGMA journal_mode=WAL")).scalar_one()
+        if mode != "wal":
+            raise RuntimeError(f"SQLite could not enable WAL (journal mode: {mode})")
+        logger.info("SQLite %s journal_mode=wal", sqlite3.sqlite_version)
 
 
 def _search_key(value: str | None) -> str:

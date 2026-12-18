@@ -17,8 +17,20 @@ RUN pnpm install --frozen-lockfile
 COPY clients/web/ ./
 RUN pnpm build
 
+# Trixie's SQLite 3.46.1 predates the WAL-reset fix. Build only the shared
+# library for the target architecture, leaving the compiler out of the image.
+FROM debian:trixie-slim AS sqlite-builder
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev unzip curl ca-certificates
+RUN set -eu; \
+    curl -fsSL --retry 3 https://sqlite.org/2026/sqlite-amalgamation-3550000.zip -o sqlite.zip; \
+    echo "c3408626159420e3096ff78825648787eb92e3e1250ecbae1ea096cfeb1fd782  sqlite.zip" | sha256sum -c -; \
+    unzip -q sqlite.zip; \
+    gcc -O2 -fPIC -shared -Wl,-soname,libsqlite3.so.0 -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_RTREE \
+        -DSQLITE_ENABLE_COLUMN_METADATA -DSQLITE_MAX_VARIABLE_NUMBER=250000 \
+        sqlite-amalgamation-3550000/sqlite3.c -o /libsqlite3.so.0 -lm -ldl -pthread
+
 # =============================================================================
-# Stage 2: Build backend
+# Stage 3: Build backend
 # =============================================================================
 FROM python:3.15.3-slim-trixie
 
@@ -65,6 +77,9 @@ ENV AMD_DEBUG=noefc
 
 # Install uv
 COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /uvx /bin/
+
+COPY --from=sqlite-builder /libsqlite3.so.0 /usr/local/lib/libsqlite3.so.0
+RUN ldconfig && python -c "import sqlite3; assert sqlite3.sqlite_version_info == (3, 55, 0)"
 
 # Create app user and directories
 RUN useradd -m ferelix && \

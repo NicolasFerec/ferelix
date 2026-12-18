@@ -289,7 +289,7 @@ async def person_detail(session: AsyncSession, user_id: int, person_id: int, lan
             func.json_extract(credits.c.value, "$.id").cast(MediaItem.id.type) == person_id,
         )
     )
-    names = list(await session.execute(local))
+    names = list(await session.execute(local.execution_options(query_name="person.credits")))
     name = data.get("name") or next((r.name for r in names if r.name), None)
     if not name:
         raise HTTPException(503 if offline else 404, "Person unavailable")
@@ -316,6 +316,7 @@ async def person_detail(session: AsyncSession, user_id: int, person_id: int, lan
             ),
         )
         .order_by(MediaItem.release_date.desc(), MediaItem.id)
+        .execution_options(query_name="person.matches")
     )
     keys = {}
     statuses = {}

@@ -91,20 +91,30 @@ def _base_visible(library_id: int | None = None) -> ColumnElement[bool]:
     if library_id is not None:
         libraries = libraries.where(visible.c.id == library_id)
     # An explicitly removed owner must not destroy the metadata of a still-visible physical file.
-    linked = aliased(MediaItem)
-    group = or_(
-        linked.series_id == case((MediaItem.kind == "series", MediaItem.id), else_=MediaItem.series_id),
-        linked.collection_id == case((MediaItem.kind == "collection", MediaItem.id), else_=MediaItem.collection_id),
-    )
-    physical = (
+    # Keep the direct lookup on the item_id index. Combining it with the group
+    # fallback in one join makes SQLite scan every file link for each unowned title.
+    files = (
         select(MediaItemFile.item_id)
-        .join(linked, linked.id == MediaItemFile.item_id)
         .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
-        .where(
-            or_(linked.id == MediaItem.id, and_(MediaItem.metadata_library_id.is_(None), group)),
-            visible_media_filter(library_id),
-        )
-        .exists()
+        .where(visible_media_filter(library_id))
+        .correlate(MediaItem)
+    )
+    direct = files.where(MediaItemFile.item_id == MediaItem.id).exists()
+    linked = aliased(MediaItem)
+    series = case((MediaItem.kind == "series", MediaItem.id), else_=MediaItem.series_id)
+    collection = case((MediaItem.kind == "collection", MediaItem.id), else_=MediaItem.collection_id)
+    relatives = (
+        select(linked.id)
+        .where(or_(linked.series_id == series, linked.collection_id == collection))
+        .correlate(MediaItem)
+    )
+    physical = or_(
+        direct,
+        and_(
+            MediaItem.metadata_library_id.is_(None),
+            or_(series.is_not(None), collection.is_not(None)),
+            files.where(MediaItemFile.item_id.in_(relatives)).exists(),
+        ),
     )
     # Older scans may have created standalone catalogue entries for extras.
     # Preserve their metadata and any other versions while excluding trailer-only entries.
