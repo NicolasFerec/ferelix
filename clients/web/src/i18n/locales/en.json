@@ -16,7 +16,6 @@
         "librariesHelp": "Choose a type and select one or more folders the server can access. Scanning starts when you save. You can also skip this step.",
         "remoteTitle": "Watch away from home",
         "remoteHelp": "Choose how to reach your server. You can change this later in general settings.",
-        "unsaved": "Save the settings above before finishing. Exiting setup discards unsaved changes.",
         "finish": "Finish"
     },
     "storage": {

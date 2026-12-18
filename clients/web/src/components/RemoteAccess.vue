@@ -9,8 +9,9 @@ const draft = ref<RemoteConfig>();
 const busy = ref(false);
 const failed = ref(false);
 const changed = computed(() => JSON.stringify(saved.value?.config) !== JSON.stringify(draft.value));
-const emit = defineEmits<{ dirty: [value: boolean] }>();
-watch(changed, value => emit("dirty", value), { immediate: true });
+const props = defineProps<{ wizardFormId?: string }>();
+const emit = defineEmits<{ finished: []; busy: [value: boolean] }>();
+watch(busy, value => emit("busy", value));
 const status = computed(() => saved.value?.status);
 const modes = ["local", "external", "ip", "domain", "proxy"] as const;
 const mode = computed<typeof modes[number]>({
@@ -36,6 +37,11 @@ let timer: ReturnType<typeof setTimeout>;
 let disposed = false;
 
 async function update(action: "read" | "save" | "test") {
+    if (busy.value) return;
+    if (action === "save" && !changed.value) {
+        if (props.wizardFormId) emit("finished");
+        return;
+    }
     clearTimeout(timer);
     busy.value = true;
     failed.value = false;
@@ -50,6 +56,7 @@ async function update(action: "read" | "save" | "test") {
         if (!data) throw new Error();
         if (!changed.value || action === "save") draft.value = { ...data.config };
         saved.value = data;
+        if (action === "save" && props.wizardFormId) emit("finished");
         if (data.config.enabled && data.config.mode !== "external" && !disposed) {
             timer = setTimeout(() => update("read"), ["checking", "issuing"].includes(data.status.state) ? 3000 : 60000);
         }
@@ -70,8 +77,8 @@ onUnmounted(() => { disposed = true; clearTimeout(timer); });
         <p v-if="failed" role="alert" class="text-amber-400">{{ t("remote.error") }}
             <button type="button" class="underline" @click="update('read')">{{ t("remote.reload") }}</button>
         </p>
-        <form v-if="draft && saved && status" class="space-y-4" @submit.prevent="update('save')">
-            <fieldset :disabled="busy" class="space-y-4">
+        <form :id="wizardFormId" class="space-y-4" @submit.prevent="update('save')">
+            <fieldset v-if="draft && saved && status" :disabled="busy" class="space-y-4">
                 <label class="field-label">{{ t("remote.mode") }}
                     <select class="field-input mt-2" v-model="mode">
                         <option v-for="value in modes" :key="value" :value="value">{{ t(`remote.modes.${value}`) }}</option>
@@ -116,7 +123,7 @@ onUnmounted(() => { disposed = true; clearTimeout(timer); });
                     </template>
                 </div>
                 <div class="flex flex-wrap gap-3">
-                    <button class="rounded-md bg-primary-600 px-4 py-2 text-white disabled:opacity-50" :disabled="!changed" type="submit">{{ t("common.save") }}</button>
+                    <button v-if="!wizardFormId" class="rounded-md bg-primary-600 px-4 py-2 text-white disabled:opacity-50" :disabled="!changed" type="submit">{{ t("common.save") }}</button>
                     <button v-if="saved.config.enabled && saved.config.mode !== 'external'" class="rounded-md border border-gray-600 px-4 py-2 disabled:opacity-50" type="button" :disabled="changed || !saved.config.enabled" @click="update('test')">{{ t("remote.test") }}</button>
                 </div>
             </fieldset>

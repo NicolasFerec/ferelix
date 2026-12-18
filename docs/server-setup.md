@@ -4,7 +4,7 @@ La création du premier compte administrateur ouvre un assistant facultatif. Pou
 
 1. Consultez les GPU et les codecs détectés par Ferelix. L’assistant ne change pas la stratégie de transcodage. Le diagnostic du stockage démarre en parallèle.
 2. Choisissez Films ou Séries TV, puis sélectionnez les dossiers accessibles au serveur. Dans Docker, indiquez les chemins internes des volumes montés. Chaque enregistrement démarre l’analyse de la bibliothèque. Vous pouvez ajouter plusieurs bibliothèques ou continuer sans en créer.
-3. Pour un usage local, conservez le mode Réseau local. Si un proxy sert déjà Ferelix, choisissez Reverse proxy externe. Consultez le [guide de l’accès distant](remote-access.md) pour le HTTPS automatique sur IPv4 publique ou domaine personnalisé. Les modifications de cette étape demandent un enregistrement explicite.
+3. Pour un usage local, conservez le mode Réseau local. Si un proxy sert déjà Ferelix, choisissez Reverse proxy externe. Consultez le [guide de l’accès distant](remote-access.md) pour le HTTPS automatique sur IPv4 publique ou domaine personnalisé. Le bouton **Terminer** enregistre vos modifications et ouvre Ferelix. En cas d’erreur, vous restez sur cette étape avec vos choix.
 
 Quitter l’assistant conserve les bibliothèques et les réglages déjà enregistrés.
 

@@ -16,7 +16,6 @@
         "librariesHelp": "Choisissez un type, puis indiquez un ou plusieurs dossiers visibles par le serveur. L’analyse démarre dès l’enregistrement. Vous pouvez aussi passer cette étape.",
         "remoteTitle": "Regarder depuis l’extérieur",
         "remoteHelp": "Choisissez comment accéder au serveur. Vous pourrez modifier ce choix dans les paramètres généraux.",
-        "unsaved": "Enregistrez les réglages ci-dessus avant de terminer. Quitter l’assistant abandonne les changements non enregistrés.",
         "finish": "Terminer"
     },
     "storage": {

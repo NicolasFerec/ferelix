@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref } from "vue";
+import { nextTick, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { type Library, libraries } from "@/api/client";
@@ -18,14 +18,11 @@ const preset = ref<"movie" | "tv_show">();
 const items = ref<Pick<Library, "id" | "name" | "path">[]>([]);
 const listFailed = ref(false);
 const loading = ref(false);
-const remoteChanged = ref(false);
+const remoteFormId = useId();
+const remoteBusy = ref(false);
 const visitedRemote = ref(false);
 
 async function move(to: number) {
-    if (to === stages.length) {
-        await router.replace("/");
-        return;
-    }
     step.value = to;
     void nextTick().then(() => title.value?.focus());
     if (to === 2) visitedRemote.value = true;
@@ -51,7 +48,7 @@ function saved(library: Library) {
         <div class="mx-auto max-w-3xl space-y-6">
             <header class="flex items-center justify-between gap-4">
                 <img src="/assets/brand/ferelix-wordmark.svg" alt="Ferelix" width="146" height="46" />
-                <button type="button" class="text-sm text-muted hover:text-white" @click="router.replace('/')">{{ t("onboarding.skip") }}</button>
+                <button type="button" class="text-sm text-muted hover:text-white" :disabled="step === 2 && remoteBusy" @click="router.replace('/')">{{ t("onboarding.skip") }}</button>
             </header>
             <ol class="grid grid-cols-3 gap-2 text-xs sm:gap-3 sm:text-sm">
                 <li v-for="(stage, index) in stages" :key="stage" :aria-current="index === step ? 'step' : undefined"
@@ -86,13 +83,15 @@ function saved(library: Library) {
                 </ul>
                 <LibraryForm v-if="preset" :preset="preset" @close="preset = undefined" @saved="saved" />
             </section>
-            <div v-if="visitedRemote" v-show="step === 2"><RemoteAccess @dirty="remoteChanged = $event" /></div>
-            <p v-if="step === 2 && remoteChanged" class="text-sm text-amber-200">{{ t("onboarding.unsaved") }}</p>
+            <div v-if="visitedRemote" v-show="step === 2">
+                <RemoteAccess :wizard-form-id="remoteFormId" @busy="remoteBusy = $event" @finished="router.replace('/')" />
+            </div>
             <footer class="flex items-center justify-between gap-4">
-                <button v-if="step" class="button-secondary" type="button" @click="move(step - 1)">{{ t("common.back") }}</button>
-                <button type="button" class="button-primary ml-auto" :disabled="step === 2 && remoteChanged" @click="move(step + 1)">
-                    {{ t(step === 2 ? "onboarding.finish" : "common.next") }}
+                <button v-if="step" class="button-secondary" type="button" :disabled="step === 2 && remoteBusy" @click="move(step - 1)">{{ t("common.back") }}</button>
+                <button v-if="step === 2" type="submit" :form="remoteFormId" class="button-primary ml-auto" :disabled="remoteBusy">
+                    {{ t("onboarding.finish") }}
                 </button>
+                <button v-else type="button" class="button-primary ml-auto" @click="move(step + 1)">{{ t("common.next") }}</button>
             </footer>
         </div>
     </main>

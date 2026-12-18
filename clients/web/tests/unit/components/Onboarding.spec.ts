@@ -81,7 +81,7 @@ it("shows slow volumes, presets a TV library and keeps Internet access opt-in", 
     vi.mocked(serverStorage)
         .mockResolvedValueOnce([volume])
         .mockResolvedValueOnce([{ ...volume, slow: true, iops: 62 }]);
-    const wrapper = mount(OnboardingView, { global });
+    const wrapper = mount(OnboardingView, { global, attachTo: document.body });
     await flushPromises();
     expect(wrapper.text()).toContain(fr.onboarding.cpu);
     expect(wrapper.text()).toContain(fr.storage.slow);
@@ -104,10 +104,52 @@ it("shows slow volumes, presets a TV library and keeps Internet access opt-in", 
     expect(wrapper.get("footer button.button-primary").text()).toBe(fr.onboarding.finish);
     const toggle = wrapper.get("select");
     await toggle.setValue("ip");
-    expect(wrapper.get("footer button.button-primary").attributes("disabled")).toBeDefined();
+    expect(wrapper.get("footer button.button-primary").attributes("disabled")).toBeUndefined();
+    await next();
+    expect(remoteAccess.save).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
     await toggle.setValue("local");
     await next();
     expect(remoteAccess.save).not.toHaveBeenCalled();
     expect(replace).toHaveBeenCalledWith("/");
+    wrapper.unmount();
+});
+
+it("finishes only after saving, retaining the chosen mode on failure", async () => {
+    const wrapper = mount(OnboardingView, { global, attachTo: document.body });
+    const advance = async () => {
+        await wrapper.get("footer button.button-primary").trigger("click");
+        await flushPromises();
+    };
+    await advance();
+    await advance();
+    await wrapper.get("select").setValue("external");
+    expect(wrapper.find("form button[type=submit]").exists()).toBe(false);
+    vi.mocked(remoteAccess.save).mockRejectedValueOnce(new Error("offline"));
+    await advance();
+    expect(wrapper.get('[role="alert"]').text()).toContain(fr.remote.error);
+    expect(wrapper.get("select").element.value).toBe("external");
+    expect(replace).not.toHaveBeenCalled();
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof remoteAccess.save>>>();
+    vi.mocked(remoteAccess.save).mockReturnValueOnce(pending.promise);
+    await advance();
+    expect(wrapper.get("footer button.button-primary").attributes("disabled")).toBeDefined();
+    expect(replace).not.toHaveBeenCalled();
+    const config = vi.mocked(remoteAccess.save).mock.calls[1][0];
+    expect(config).toMatchObject({ enabled: true, mode: "external", automatic: false });
+    pending.resolve({
+        config,
+        status: {
+            state: "externalProxy",
+            hostname: "",
+            protocol: "",
+            local: "",
+            external: "",
+            gateway: "",
+            cleanup_failed: false,
+        },
+    });
+    await flushPromises();
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/");
     wrapper.unmount();
 });
