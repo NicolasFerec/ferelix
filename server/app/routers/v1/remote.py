@@ -1,0 +1,64 @@
+"""Admin settings and a stateless per-process HTTPS challenge."""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import PlainTextResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_session
+from app.dependencies import require_admin
+from app.services.remote_access import (
+    RemoteAccess,
+    RemoteConfig,
+    RemoteSettings,
+    RemoteStatus,
+    active_admin,
+    proof,
+    read_config,
+)
+from app.services.settings import get_or_create_settings
+
+router = APIRouter(prefix="/api/v1/remote", tags=["remote"])
+admin = [Depends(require_admin)]
+Session = Annotated[AsyncSession, Depends(get_session)]
+
+
+@router.get("/probe/{nonce}", response_class=PlainTextResponse)
+def probe(nonce: str):
+    return PlainTextResponse(proof(nonce), headers={"Cache-Control": "no-store"})
+
+
+def controller(request: Request) -> RemoteAccess:
+    return request.app.state.remote
+
+
+@router.get("", dependencies=admin)
+async def get_remote(request: Request, session: Session) -> RemoteSettings:
+    return RemoteSettings(config=await read_config(session), status=controller(request).status)
+
+
+@router.put("", dependencies=admin)
+async def set_remote(config: RemoteConfig, request: Request, session: Session) -> RemoteSettings:
+    service = controller(request)
+    async with service.lock:
+        settings = await get_or_create_settings(session)
+        settings.remote_access = config.model_dump()
+        await session.commit()
+        await service.release()
+        service.status = RemoteStatus(
+            state="checking" if config.enabled else "disabled", cleanup_failed=service.status.cleanup_failed
+        )
+        service.wake.set()
+        return RemoteSettings(config=config, status=service.status)
+
+
+@router.post("/test", dependencies=admin)
+async def test_remote(request: Request, session: Session) -> RemoteSettings:
+    service = controller(request)
+    async with service.lock:
+        config = await read_config(session)
+        admin_exists = await active_admin(session)
+        await session.rollback()
+        await service.reconcile(config, admin_exists)
+        return RemoteSettings(config=config, status=service.status)

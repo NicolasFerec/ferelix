@@ -34,7 +34,7 @@ async function handleSetup() {
     const language = navigator.language.toLowerCase().startsWith("fr") ? "fr" : "en";
     await auth.createAdmin(username.value.trim(), password.value, language);
     await loadUser();
-    await router.replace("/");
+    await router.replace("/dashboard/onboarding");
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : t("setup.failed");
   } finally { loading.value = false; }

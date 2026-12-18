@@ -11,7 +11,9 @@ import {
 import { useToast } from "@/composables/useToast";
 import GpuSettings from "./GpuSettings.vue";
 import ManagerSettings from "./ManagerSettings.vue";
+import RemoteAccess from "./RemoteAccess.vue";
 import ImageStorage from "./ImageStorage.vue";
+import StorageOverview from "./StorageOverview.vue";
 
 const props = defineProps<{ section?: "settings" | "playback" | "transcoding"; target?: string }>();
 const { t } = useI18n();
@@ -236,6 +238,9 @@ onMounted(() => {
         <!-- Settings form -->
         <div v-else class="space-y-8">
             <template v-if="!section || section === 'settings'">
+                <StorageOverview>
+                    <RouterLink class="text-sm font-medium text-primary-300 hover:underline" to="/dashboard/onboarding">{{ t("onboarding.reopen") }}</RouterLink>
+                </StorageOverview>
                 <div class="surface-panel p-5 sm:p-6">
                     <h3 class="text-xl font-semibold text-white mb-2">
                         {{ $t("settings.libraryScanner.title") }}
@@ -469,6 +474,7 @@ onMounted(() => {
                     {{ saving ? $t("settings.saving") : $t("common.save") }}
                 </button>
             </div>
+            <RemoteAccess v-if="!section || section === 'settings'" />
             <ManagerSettings v-if="!section || section === 'settings'" />
         </div>
     </div>

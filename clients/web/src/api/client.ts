@@ -1777,3 +1777,28 @@ export const tvPairing = {
         if (!response.ok) throw new Error("Could not revoke device");
     },
 };
+
+export type RemoteConfig = components["schemas"]["RemoteConfig"];
+export type RemoteSettings = components["schemas"]["RemoteSettings"];
+
+export const remoteAccess = {
+    async read() {
+        return (await client.GET("/api/v1/remote")).data;
+    },
+    async save(body: RemoteConfig) {
+        return (await client.PUT("/api/v1/remote", { body })).data;
+    },
+    async test() {
+        return (await client.POST("/api/v1/remote/test")).data;
+    },
+};
+
+export type StorageVolume = components["schemas"]["StorageVolume"];
+
+export async function serverStorage(measure = false): Promise<StorageVolume[]> {
+    const { data, error } = measure
+        ? await client.POST("/api/v1/dashboard/storage/measure")
+        : await client.GET("/api/v1/dashboard/storage");
+    if (error || !data) throw new Error("Storage diagnostics unavailable");
+    return data;
+}

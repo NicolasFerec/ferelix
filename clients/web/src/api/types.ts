@@ -1788,6 +1788,46 @@ export interface paths {
         patch: operations["update_library_recommendation_row_api_v1_dashboard_libraries__library_id__recommendation_rows__row_id__patch"];
         trace?: never;
     };
+    "/api/v1/dashboard/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Storage
+         * @description Read capacity and any recent measurements without writing to disk.
+         */
+        get: operations["get_storage_api_v1_dashboard_storage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/storage/measure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Measure Storage
+         * @description Sample each distinct server volume once per cache period.
+         */
+        post: operations["measure_storage_api_v1_dashboard_storage_measure_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/hardware-transcoding": {
         parameters: {
             query?: never;
@@ -2100,6 +2140,58 @@ export interface paths {
         get: operations["get_watchlist_page_api_v1_users_me_watchlist_page_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/probe/{nonce}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Probe */
+        get: operations["probe_api_v1_remote_probe__nonce__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Remote */
+        get: operations["get_remote_api_v1_remote_get"];
+        /** Set Remote */
+        put: operations["set_remote_api_v1_remote_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Remote */
+        post: operations["test_remote_api_v1_remote_test_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4357,6 +4449,8 @@ export interface components {
             /** Watched */
             watched?: boolean | null;
         };
+        /** @enum {string} */
+        Medium: "rotating" | "solid" | "unknown";
         /** MetadataItemSchema */
         MetadataItemSchema: {
             /** Collections */
@@ -4897,6 +4991,34 @@ export interface components {
             /** Visible On Recommend */
             visible_on_recommend?: boolean | null;
         };
+        /** RemoteConfig */
+        RemoteConfig: {
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Automatic
+             * @default false
+             */
+            automatic: boolean;
+            /**
+             * Domain
+             * @default
+             */
+            domain: string;
+            /**
+             * Proxy Port
+             * @default 443
+             */
+            proxy_port: number;
+            /**
+             * Public Port
+             * @default 443
+             */
+            public_port: number;
+        };
         /** RemoteDetail */
         RemoteDetail: {
             /** Release Date */
@@ -4942,6 +5064,45 @@ export interface components {
         };
         /** @enum {string} */
         RemoteKind: "movie" | "series";
+        /** RemoteSettings */
+        RemoteSettings: {
+            config: components["schemas"]["RemoteConfig"];
+            status: components["schemas"]["RemoteStatus"];
+        };
+        /** RemoteStatus */
+        RemoteStatus: {
+            /**
+             * State
+             * @default disabled
+             */
+            state: string;
+            /**
+             * Local
+             * @default
+             */
+            local: string;
+            /**
+             * Gateway
+             * @default
+             */
+            gateway: string;
+            /**
+             * External
+             * @default
+             */
+            external: string;
+            /**
+             * Protocol
+             * @default
+             * @enum {string}
+             */
+            protocol: "UPnP" | "PCP" | "";
+            /**
+             * Cleanup Failed
+             * @default false
+             */
+            cleanup_failed: boolean;
+        };
         /** RestoreRequest */
         RestoreRequest: {
             /** Expected Revision */
@@ -4954,6 +5115,8 @@ export interface components {
             /** Expected Revision */
             expected_revision: number;
         };
+        /** @enum {string} */
+        Role: "server" | "database" | "metadata" | "thumbnails" | "transcode";
         /** RunningTask */
         RunningTask: {
             /** Id */
@@ -5143,6 +5306,22 @@ export interface components {
             watched_threshold_percent?: number | null;
             /** Next Up Retention Days */
             next_up_retention_days?: number | null;
+        };
+        /** StorageVolume */
+        StorageVolume: {
+            /** Locations */
+            locations: {
+                [key: string]: string;
+            };
+            /** Total */
+            total: number | null;
+            /** Free */
+            free: number | null;
+            medium: components["schemas"]["Medium"];
+            /** Iops */
+            iops: number | null;
+            /** Slow */
+            slow: boolean;
         };
         /**
          * StreamAccelerationSchema
@@ -8756,6 +8935,68 @@ export interface operations {
             };
         };
     };
+    get_storage_api_v1_dashboard_storage_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageVolume"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    measure_storage_api_v1_dashboard_storage_measure_post: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageVolume"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_hardware_transcoding_status_api_v1_dashboard_hardware_transcoding_get: {
         parameters: {
             query?: {
@@ -9416,6 +9657,134 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WatchlistPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    probe_api_v1_remote_probe__nonce__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nonce: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_remote_api_v1_remote_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_remote_api_v1_remote_put: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoteConfig"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_remote_api_v1_remote_test_post: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteSettings"];
                 };
             };
             /** @description Validation Error */
