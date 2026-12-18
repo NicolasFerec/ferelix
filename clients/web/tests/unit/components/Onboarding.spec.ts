@@ -102,13 +102,23 @@ it("shows slow volumes, presets a TV library and keeps Internet access opt-in", 
     await next();
     expect(remoteAccess.read).toHaveBeenCalledOnce();
     expect(wrapper.get("footer button.button-primary").text()).toBe(fr.onboarding.finish);
-    const toggle = wrapper.get("select");
-    await toggle.setValue("ip");
+    expect(wrapper.get<HTMLInputElement>('input[value="false"]').element.checked).toBe(true);
+    expect(wrapper.find("select").exists()).toBe(false);
+    await wrapper.get('input[value="true"]').setValue();
+    expect(wrapper.get("select").element.value).toBe("ip");
+    expect(wrapper.findAll("option").map((option) => option.element.value)).toEqual([
+        "ip",
+        "domain",
+        "external",
+        "proxy",
+    ]);
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
     expect(wrapper.get("footer button.button-primary").attributes("disabled")).toBeUndefined();
     await next();
     expect(remoteAccess.save).not.toHaveBeenCalled();
     expect(replace).not.toHaveBeenCalled();
-    await toggle.setValue("local");
+    await wrapper.get('input[value="false"]').setValue();
+    expect(wrapper.find("select").exists()).toBe(false);
     await next();
     expect(remoteAccess.save).not.toHaveBeenCalled();
     expect(replace).toHaveBeenCalledWith("/");
@@ -123,7 +133,12 @@ it("finishes only after saving, retaining the chosen mode on failure", async () 
     };
     await advance();
     await advance();
+    await wrapper.get('input[value="true"]').setValue();
     await wrapper.get("select").setValue("external");
+    await wrapper.get('input[value="false"]').setValue();
+    await wrapper.get('input[value="true"]').setValue();
+    expect(wrapper.get("select").element.value).toBe("external");
+    expect(remoteAccess.save).not.toHaveBeenCalled();
     expect(wrapper.find("form button[type=submit]").exists()).toBe(false);
     vi.mocked(remoteAccess.save).mockRejectedValueOnce(new Error("offline"));
     await advance();
@@ -151,5 +166,36 @@ it("finishes only after saving, retaining the chosen mode on failure", async () 
     });
     await flushPromises();
     expect(replace).toHaveBeenCalledExactlyOnceWith("/");
+    wrapper.unmount();
+});
+
+it("reflects existing remote access and disables it only on Finish", async () => {
+    const current = await remoteAccess.read();
+    current.config = {
+        ...current.config,
+        enabled: true,
+        mode: "domain",
+        domain: "media.example.org",
+        automatic: true,
+        accept_terms: true,
+    };
+    vi.mocked(remoteAccess.save).mockResolvedValueOnce(current);
+    const wrapper = mount(OnboardingView, { global, attachTo: document.body });
+    const advance = async () => {
+        await wrapper.get("footer button.button-primary").trigger("click");
+        await flushPromises();
+    };
+    await advance();
+    await advance();
+    expect(wrapper.get<HTMLInputElement>('input[value="true"]').element.checked).toBe(true);
+    expect(wrapper.get("select").element.value).toBe("domain");
+    await wrapper.get('input[value="false"]').setValue();
+    expect(wrapper.text()).toContain(fr.onboarding.remoteDisable);
+    expect(remoteAccess.save).not.toHaveBeenCalled();
+    await advance();
+    expect(remoteAccess.save).toHaveBeenCalledWith(
+        expect.objectContaining({ enabled: false, automatic: false, accept_terms: false }),
+    );
+    expect(replace).toHaveBeenCalledWith("/");
     wrapper.unmount();
 });

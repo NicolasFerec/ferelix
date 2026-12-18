@@ -14,8 +14,15 @@
         "offline": "Indisponible",
         "librariesTitle": "Ajoutez vos premiers médias",
         "librariesHelp": "Choisissez un type, puis indiquez un ou plusieurs dossiers visibles par le serveur. L’analyse démarre dès l’enregistrement. Vous pouvez aussi passer cette étape.",
-        "remoteTitle": "Regarder depuis l’extérieur",
-        "remoteHelp": "Choisissez comment accéder au serveur. Vous pourrez modifier ce choix dans les paramètres généraux.",
+        "remoteTitle": "Voulez-vous accéder à vos médias hors de chez vous ?",
+        "remoteHelp": "Vous pourrez modifier ce choix à tout moment dans les paramètres généraux.",
+        "remoteNo": "Non, uniquement chez moi",
+        "remoteHome": "Ferelix n’ouvrira aucun port sur votre routeur.",
+        "remoteYes": "Oui, aussi à distance",
+        "remoteAway": "Choisissez comment vous connecter depuis un autre réseau.",
+        "remoteDisable": "En cliquant sur « Terminer », vous désactiverez l’accès distant géré par Ferelix. Un reverse proxy externe restera indépendant de ce réglage.",
+        "remoteMethod": "Comment souhaitez-vous vous connecter ?",
+        "remoteGuide": "Sans nom de domaine, choisissez « IPv4 publique ». Si votre reverse proxy donne déjà accès à Ferelix, choisissez « Reverse proxy externe » pour conserver votre configuration.",
         "finish": "Terminer"
     },
     "storage": {

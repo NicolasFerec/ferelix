@@ -14,8 +14,15 @@
         "offline": "Unavailable",
         "librariesTitle": "Add your first media",
         "librariesHelp": "Choose a type and select one or more folders the server can access. Scanning starts when you save. You can also skip this step.",
-        "remoteTitle": "Watch away from home",
-        "remoteHelp": "Choose how to reach your server. You can change this later in general settings.",
+        "remoteTitle": "Do you want to access your media away from home?",
+        "remoteHelp": "You can change this choice at any time in General settings.",
+        "remoteNo": "No, only at home",
+        "remoteHome": "Ferelix won’t open any ports on your router.",
+        "remoteYes": "Yes, away from home too",
+        "remoteAway": "Choose how to connect from another network.",
+        "remoteDisable": "Selecting Finish will disable remote access managed by Ferelix. An external reverse proxy is unaffected by this setting.",
+        "remoteMethod": "How would you like to connect?",
+        "remoteGuide": "If you don’t have a domain name, choose “Public IPv4”. If your reverse proxy already provides access to Ferelix, choose “External reverse proxy” to keep your current setup.",
         "finish": "Finish"
     },
     "storage": {

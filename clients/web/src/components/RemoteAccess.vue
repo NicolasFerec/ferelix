@@ -31,6 +31,22 @@ const mode = computed<typeof modes[number]>({
         }
     },
 });
+const remoteModes = ["ip", "domain", "external", "proxy"] as const;
+const previousRemote = ref<RemoteConfig>();
+const wantsRemote = computed({
+    get: () => mode.value !== "local",
+    set: (enabled: boolean) => {
+        if (!enabled) {
+            previousRemote.value = draft.value;
+            mode.value = "local";
+        } else if (previousRemote.value) {
+            draft.value = previousRemote.value;
+        } else {
+            mode.value = "ip";
+        }
+    },
+});
+const showStatus = computed(() => !props.wizardFormId || (wantsRemote.value && !changed.value));
 const native = computed(() => mode.value === "ip" || mode.value === "domain");
 const savedHost = computed(() => saved.value?.config.mode === "proxy" ? saved.value.config.domain : status.value?.hostname);
 let timer: ReturnType<typeof setTimeout>;
@@ -72,19 +88,37 @@ onUnmounted(() => { disposed = true; clearTimeout(timer); });
 
 <template>
     <section class="surface-panel space-y-4 p-5 sm:p-6">
-        <h3 class="text-lg font-semibold">{{ t("remote.title") }}</h3>
-        <p class="text-sm text-gray-400">{{ t("remote.help") }}</p>
+        <h3 v-if="!wizardFormId" class="text-lg font-semibold">{{ t("remote.title") }}</h3>
+        <p v-if="!wizardFormId" class="text-sm text-gray-400">{{ t("remote.help") }}</p>
         <p v-if="failed" role="alert" class="text-amber-400">{{ t("remote.error") }}
             <button type="button" class="underline" @click="update('read')">{{ t("remote.reload") }}</button>
         </p>
         <form :id="wizardFormId" class="space-y-4" @submit.prevent="update('save')">
             <fieldset v-if="draft && saved && status" :disabled="busy" class="space-y-4">
-                <label class="field-label">{{ t("remote.mode") }}
-                    <select class="field-input mt-2" v-model="mode">
-                        <option v-for="value in modes" :key="value" :value="value">{{ t(`remote.modes.${value}`) }}</option>
-                    </select>
-                </label>
-                <p class="text-sm text-muted">{{ t(`remote.hints.${mode}`) }}</p>
+                <fieldset v-if="wizardFormId" class="grid gap-3 sm:grid-cols-2">
+                    <legend class="sr-only">{{ t("onboarding.remoteTitle") }}</legend>
+                    <label v-for="choice in [false, true]" :key="String(choice)"
+                        class="flex cursor-pointer items-start gap-3 rounded-lg border p-4 focus-within:ring-2 focus-within:ring-primary-400"
+                        :class="wantsRemote === choice ? 'border-primary-500 bg-primary-600/10' : 'border-gray-700 hover:border-gray-500'">
+                        <input type="radio" name="remote-access" :value="choice" v-model="wantsRemote" class="mt-1 accent-primary-500" />
+                        <span>
+                            <span class="block font-semibold">{{ t(choice ? "onboarding.remoteYes" : "onboarding.remoteNo") }}</span>
+                            <span class="mt-1 block text-sm text-muted">{{ t(choice ? "onboarding.remoteAway" : "onboarding.remoteHome") }}</span>
+                        </span>
+                    </label>
+                </fieldset>
+                <p v-if="wizardFormId && !wantsRemote && saved.config.enabled" class="text-sm text-amber-400">
+                    {{ t("onboarding.remoteDisable") }}
+                </p>
+                <template v-if="!wizardFormId || wantsRemote">
+                    <p v-if="wizardFormId" class="text-sm text-muted">{{ t("onboarding.remoteGuide") }}</p>
+                    <label class="field-label">{{ t(wizardFormId ? "onboarding.remoteMethod" : "remote.mode") }}
+                        <select class="field-input mt-2" v-model="mode">
+                            <option v-for="value in wizardFormId ? remoteModes : modes" :key="value" :value="value">{{ t(`remote.modes.${value}`) }}</option>
+                        </select>
+                    </label>
+                    <p class="text-sm text-muted">{{ t(`remote.hints.${mode}`) }}</p>
+                </template>
                 <template v-if="native || mode === 'proxy'">
                     <div class="grid gap-4 sm:grid-cols-2">
                         <label v-if="mode !== 'ip'" class="field-label">{{ t("remote.domain") }}
@@ -112,9 +146,9 @@ onUnmounted(() => { disposed = true; clearTimeout(timer); });
                     </template>
                     <p v-else class="text-sm text-muted">{{ t("remote.manualHelp") }}</p>
                 </template>
-                <div class="rounded-md bg-black/20 p-3 text-sm space-y-1" role="status">
+                <p v-if="status.cleanup_failed" role="alert" class="text-amber-400">{{ t("remote.cleanup") }}</p>
+                <div v-if="showStatus" class="rounded-md bg-black/20 p-3 text-sm space-y-1" role="status">
                     <p>{{ t("remote.status") }} · {{ t(`remote.${status.state}`) }} {{ status.protocol }}</p>
-                    <p v-if="status.cleanup_failed" class="text-amber-400">{{ t("remote.cleanup") }}</p>
                     <template v-if="saved.config.enabled && saved.config.mode !== 'external'">
                         <p v-if="savedHost" class="break-all">https://{{ savedHost }}{{ saved.config.public_port === 443 ? "" : `:${saved.config.public_port}` }}</p>
                         <p v-if="status.expires">{{ t("remote.expires", { date: new Date(status.expires).toLocaleString(locale) }) }}</p>
@@ -122,7 +156,7 @@ onUnmounted(() => { disposed = true; clearTimeout(timer); });
                         <p class="text-gray-400">{{ t("remote.external") }}</p>
                     </template>
                 </div>
-                <div class="flex flex-wrap gap-3">
+                <div v-if="showStatus" class="flex flex-wrap gap-3">
                     <button v-if="!wizardFormId" class="rounded-md bg-primary-600 px-4 py-2 text-white disabled:opacity-50" :disabled="!changed" type="submit">{{ t("common.save") }}</button>
                     <button v-if="saved.config.enabled && saved.config.mode !== 'external'" class="rounded-md border border-gray-600 px-4 py-2 disabled:opacity-50" type="button" :disabled="changed || !saved.config.enabled" @click="update('test')">{{ t("remote.test") }}</button>
                 </div>
