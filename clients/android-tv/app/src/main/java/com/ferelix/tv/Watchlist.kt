@@ -74,10 +74,14 @@ fun Watchlist(api: Api, open: (Obj) -> Unit) {
         }
     }
     if (error) return Failure { retry++ }
-    val result = data ?: return CatalogueSkeleton()
+    val result = data
     val available =
-        result.list("available").mapNotNull { it.obj("card") }.map { it.obj("item") ?: it }
-    val unavailable = result.list("unavailable").mapNotNull { it.obj("card") }
+        result
+            ?.list("available")
+            .orEmpty()
+            .mapNotNull { it.obj("card") }
+            .map { it.obj("item") ?: it }
+    val unavailable = result?.list("unavailable").orEmpty().mapNotNull { it.obj("card") }
     key(page) {
         val list = rememberLazyListState()
         LazyColumn(
@@ -112,6 +116,10 @@ fun Watchlist(api: Api, open: (Obj) -> Unit) {
                         page = 0
                     }
                 }
+            }
+            if (result == null) {
+                items(2) { ShelfSkeleton() }
+                return@LazyColumn
             }
             if (available.isNotEmpty())
                 item { Shelf(api, tr(R.string.available), available, true, open = open) }

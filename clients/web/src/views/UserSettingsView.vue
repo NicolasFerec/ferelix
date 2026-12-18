@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
@@ -90,8 +89,9 @@ onMounted(load);
     <MenuBar />
     <main id="main-content" class="page-shell max-w-5xl">
       <h1 class="page-heading mb-8">{{ $t('settings.title') }}</h1>
-      <LoadingSkeleton v-if="loading" layout="lines" />
-      <div v-else class="grid gap-8 lg:grid-cols-2 lg:items-start">
+      <p v-if="loading" role="status" class="sr-only">{{ $t('common.loading') }}</p>
+      <div class="grid gap-8 lg:grid-cols-2 lg:items-start" :inert="loading" :aria-busy="loading"
+        :class="{ 'settings-pending motion-safe:animate-pulse': loading }">
         <form class="surface-panel space-y-6 p-6 sm:p-8" :aria-busy="submitting" @submit.prevent="saveProfile">
           <h2 class="text-xl font-semibold">{{ $t('settings.profile') }}</h2>
           <p v-if="error" role="alert" class="form-error">{{ error }}</p>
@@ -105,7 +105,7 @@ onMounted(load);
           <button type="submit" :disabled="submitting" class="button-primary w-full">{{ submitting ? $t('common.loading') : $t('common.save') }}</button>
         </form>
         <div class="space-y-8">
-        <PlaybackPreferencesForm v-if="user" :user="user" @saved="updateUser" />
+        <PlaybackPreferencesForm v-if="user || loading" :key="Number(loading)" :user="user" @saved="updateUser" />
         <form class="surface-panel space-y-6 p-6 sm:p-8" :aria-busy="changingPassword" @submit.prevent="changePassword">
           <div><h2 class="text-xl font-semibold">{{ $t('auth.security') }}</h2><p class="mt-2 text-sm leading-6 text-muted">{{ $t('auth.securityDescription') }}</p></div>
           <p v-if="passwordError" role="alert" class="form-error">{{ passwordError }}</p>
@@ -119,3 +119,14 @@ onMounted(load);
     </main>
   </div>
 </template>
+
+<style scoped>
+/* Use the forms themselves to reserve translated labels, controls and responsive panels. */
+.settings-pending :deep(:is(input, select, button)) {
+  pointer-events: none;
+  color: transparent;
+  background: rgb(255 255 255 / 5%);
+  border-color: transparent;
+}
+.settings-pending :deep(button > *) { visibility: hidden; }
+</style>

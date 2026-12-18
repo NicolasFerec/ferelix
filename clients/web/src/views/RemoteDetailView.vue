@@ -44,9 +44,9 @@ watch([() => route.params.kind, () => route.params.id, locale, revision], async 
       <div class="page-shell relative">
         <BackLink class="mb-5" />
         <p v-if="failed" role="alert">{{ $t('reader.failed') }} <button class="button-secondary" @click="revision++">{{ $t('common.retry') }}</button></p>
-        <LoadingSkeleton v-else-if="!item" layout="detail" />
-        <div v-else class="flex flex-col gap-8 md:flex-row">
-          <div class="relative aspect-2/3 w-40 shrink-0 self-start overflow-hidden rounded-sm bg-surface sm:w-48 md:w-56">
+        <LoadingSkeleton v-else-if="!item" layout="detail" :kind="String(route.params.kind)" />
+        <div v-else class="detail-intro">
+          <div class="detail-poster relative aspect-2/3 self-start overflow-hidden rounded-sm bg-surface">
             <PosterImage eager :src="item.poster_url" alt="" />
             <SeriesStatusBanner v-if="item.kind === 'series'" :status="item.series_status" />
           </div>

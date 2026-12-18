@@ -3,20 +3,21 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { auth, type User } from "@/api/client";
 
-const props = defineProps<{user:User}>();
+const props = defineProps<{ user: User | null }>();
 const emit = defineEmits<{saved:[user:User]}>();
 const { t, locale } = useI18n();
-const audioLanguage = ref(props.user.preferred_audio_language || "");
-const subtitleLanguage = ref(props.user.preferred_subtitle_language || "");
-const preferSdh = ref(props.user.prefer_sdh ?? false);
-const subtitleMode = ref<User["subtitle_mode"]>(props.user.subtitle_mode || "off");
-const autoplayNext=ref(props.user.autoplay_next_episode ?? true);
+const audioLanguage = ref(props.user?.preferred_audio_language || "");
+const subtitleLanguage = ref(props.user?.preferred_subtitle_language || "");
+const preferSdh = ref(props.user?.prefer_sdh ?? false);
+const subtitleMode = ref<User["subtitle_mode"]>(props.user?.subtitle_mode || "off");
+const autoplayNext=ref(props.user?.autoplay_next_episode ?? true);
 const pending = ref(false);
 const error = ref("");
 const saved = ref(false);
 const languageCodes = "aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br bs ca ce ch co cr cs cu cv cy da de dv dz ee el en eo es et eu fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho hr ht hu hy hz ia id ie ig ii ik io is it iu ja jv ka kg ki kj kk kl km kn ko kr ks ku kv kw ky la lb lg li ln lo lt lu lv mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om or os pa pi pl ps pt qu rm rn ro ru rw sa sc sd se sg si sk sl sm sn so sq sr ss st su sv sw ta te tg th ti tk tl tn to tr ts tt tw ty ug uk ur uz ve vi vo wa wo xh yi yo za zh zu".split(" ");
 const subtitleRegions = ["fr-fr", "fr-ca", "en-us", "en-gb", "es-es", "es-mx", "pt-br", "pt-pt", "zh-cn", "zh-tw"];
 const languages = computed(() => {
+  if (!props.user) return [];
   const names = new Intl.DisplayNames([locale.value], {type:"language",languageDisplay:"standard"});
   const codes = new Set([...languageCodes, ...subtitleRegions, audioLanguage.value, subtitleLanguage.value].filter(Boolean));
   return [...codes].map(value => {
@@ -27,7 +28,7 @@ const languages = computed(() => {
 });
 const audioLanguages = computed(() => languages.value.filter(({value}) => !value.includes("-") || value === audioLanguage.value));
 async function save() {
-  if (pending.value) return;
+  if (!props.user || pending.value) return;
   pending.value = true;
   saved.value = false;
   error.value = "";

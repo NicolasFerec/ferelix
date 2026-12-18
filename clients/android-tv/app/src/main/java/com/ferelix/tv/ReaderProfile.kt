@@ -20,7 +20,7 @@ import kotlinx.serialization.json.*
 internal fun ReaderProfile(api: Api, username: String, open: (Obj) -> Unit, edit: () -> Unit) {
     var page by remember { mutableIntStateOf(0) }
     var entries by remember { mutableStateOf(emptyList<Obj>()) }
-    var favorites by remember { mutableStateOf(emptyList<Obj>()) }
+    var favorites by remember { mutableStateOf<List<Obj>?>(null) }
     var more by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Obj?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -150,8 +150,14 @@ internal fun ReaderProfile(api: Api, username: String, open: (Obj) -> Unit, edit
                 )
             }
         }
-        if (favorites.isNotEmpty())
-            item { Shelf(api, tr(R.string.favorites), favorites, open = open) }
+        val saved = favorites
+        if (saved == null && !failed) {
+            item { ShelfSkeleton() }
+            item { SkeletonLine(.25f, 24.sp, Modifier.padding(start = 32.dp)) }
+            items(4) { SkeletonLine(.44f, 32.sp, Modifier.padding(start = 32.dp)) }
+            return@LazyColumn
+        }
+        if (!saved.isNullOrEmpty()) item { Shelf(api, tr(R.string.favorites), saved, open = open) }
         item {
             Text(
                 tr(R.string.activity),
@@ -218,6 +224,7 @@ internal fun FavoriteEditor(api: Api, close: () -> Unit) {
     val selected = remember { mutableStateMapOf<String, Obj>() }
     var query by remember { mutableStateOf("") }
     var kind by remember { mutableIntStateOf(0) }
+    var pending by remember(query, kind) { mutableStateOf(true) }
     var results by remember(query, kind) { mutableStateOf(emptyList<Obj>()) }
     var page by remember(query, kind) { mutableIntStateOf(1) }
     var more by remember(query, kind) { mutableStateOf(false) }
@@ -244,6 +251,8 @@ internal fun FavoriteEditor(api: Api, close: () -> Unit) {
             throw e
         } catch (_: Exception) {
             failed = true
+        } finally {
+            pending = false
         }
     }
     Column(
@@ -298,11 +307,11 @@ internal fun FavoriteEditor(api: Api, close: () -> Unit) {
             }
         }
         if (failed) Text(tr(R.string.error), color = Muted)
-        if (saving || revision == null) LinearProgressIndicator()
+        if (saving) LinearProgressIndicator()
         else
             key(query, kind) {
                 LazyVerticalGrid(
-                    GridCells.Fixed(6),
+                    GridCells.Fixed(GRID_COLUMNS),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -317,6 +326,7 @@ internal fun FavoriteEditor(api: Api, close: () -> Unit) {
                                 selected.remove(it.str("key"))
                             }
                         }
+                    if (pending && results.isEmpty()) items(GRID_COLUMNS * 3) { PosterSkeleton() }
                     items(results, key = { it.str("key") }) { row ->
                         val id = row.str("key")
                         val card = row.workCard() ?: return@items

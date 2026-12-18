@@ -296,3 +296,20 @@ it("applies release sorting to both watchlist grids and resets the page when rev
     expect(router.currentRoute.value.query).toEqual({sort:"release_asc"});
     expect(watchlist.page).toHaveBeenLastCalledWith(0, 48, "release_asc", expect.any(AbortSignal));
 });
+
+it("waits for the local section before revealing faster remote matches", async () => {
+    let finish!: (cards: Awaited<ReturnType<typeof items.list>>) => void;
+    vi.mocked(items.list).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    vi.mocked(reader.discover).mockResolvedValueOnce({
+        results: [{ kind: "person", id: 33, name: "Ada", portrait: null }],
+        has_more: false, offline: false,
+    });
+    const { wrapper } = await open("/search?q=Ada");
+    expect(reader.discover).toHaveBeenCalledOnce();
+    expect(wrapper.find("main [role=status] .poster-grid").exists()).toBe(true);
+    expect(wrapper.find('a[href="/people/33"]').exists()).toBe(false);
+    finish([{ id: 8, ...localMovie, title: "Ada film" }] as never);
+    await flushPromises();
+    expect(wrapper.findAll("h2").map(h => h.text())).toEqual(["discovery.local", "discovery.people"]);
+    expect(wrapper.find("main [role=status] .poster-grid").exists()).toBe(false);
+});

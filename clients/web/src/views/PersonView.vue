@@ -68,10 +68,13 @@ watch([() => route.params.id, locale, reload], async ([id, language], old, clean
   <main id="main-content" class="page-shell space-y-9">
     <BackLink />
     <p v-if="failed" role="alert">{{ $t('reader.failed') }} <button class="underline" @click="reload++">{{ $t('common.retry') }}</button></p>
-    <LoadingSkeleton v-else-if="!person" layout="detail" />
+    <LoadingSkeleton v-else-if="!person" layout="person" />
     <template v-if="person">
-      <header class="flex flex-col items-start gap-6 sm:flex-row sm:gap-8">
-        <img v-if="person.portrait" :src="person.portrait" referrerpolicy="no-referrer" alt="" class="w-32 rounded-sm sm:w-48" />
+      <header class="person-intro">
+        <img v-if="person.portrait" :src="person.portrait" referrerpolicy="no-referrer" alt="" width="192" height="288" class="person-portrait" />
+        <div v-else aria-hidden="true" class="person-portrait grid place-items-center">
+          <svg class="w-3/5 text-white/25" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="5"/><path d="M2 22a10 8 0 0 1 20 0Z"/></svg>
+        </div>
         <div class="max-w-3xl space-y-3">
           <div>
             <h1 class="page-heading">{{ person.name }}</h1>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import PosterImage from "@/components/PosterImage.vue";
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -75,18 +76,19 @@ onMounted(() => load());
         {{ $t('reader.editProfile') }}
       </RouterLink>
     </header>
-    <section v-if="tastes" class="surface-panel space-y-4 p-5 sm:p-6">
+    <section v-if="tastes || !failed" class="surface-panel space-y-4 overflow-hidden p-5 sm:p-6">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 class="text-xl font-semibold">{{ $t('reader.tastes') }}</h2>
-          <template v-if="!tastes.titles.length">
+          <template v-if="tastes && !tastes.titles.length">
             <p class="mt-1 text-sm">{{ $t('reader.recommendations') }}</p>
             <p class="mt-1 text-sm text-muted">{{ $t('reader.hint') }}</p>
           </template>
         </div>
-        <button class="button-primary" :disabled="busy" @click="editing=true">{{ $t(tastes.titles.length?'reader.edit':'reader.choose') }}</button>
+        <button class="button-primary" :disabled="busy || !tastes" @click="editing=true">{{ $t(tastes && !tastes.titles.length ? 'reader.choose' : 'reader.edit') }}</button>
       </div>
-      <ul v-if="tastes.titles.length" class="flex gap-4 overflow-x-auto pb-2">
+      <LoadingSkeleton v-if="!tastes" layout="favorites" />
+      <ul v-else-if="tastes.titles.length" class="flex gap-4 overflow-x-auto pb-2">
         <li v-for="taste in tastes.titles" :key="taste.key" class="poster-tile">
           <div class="grid aspect-2/3 place-items-center overflow-hidden rounded-sm bg-black/40 text-3xl text-muted"><PosterImage :src="taste.poster ? reader.posterUrl(taste.poster) : null" /></div>
           <p class="mt-2 truncate text-sm font-medium" :title="taste.title">{{ taste.title }}</p>
@@ -94,18 +96,18 @@ onMounted(() => load());
         </li>
       </ul>
     </section>
-    <section>
+    <section v-if="tastes || failed">
       <h2 class="mb-4 text-xl font-semibold">{{ $t('reader.activity') }}</h2>
       <p v-if="failed" role="alert">{{ $t('reader.failed') }} <button class="underline" @click="load()">{{ $t('common.retry') }}</button></p>
       <p v-else-if="!busy && !activity.length" class="text-sm text-muted">{{ $t('reader.empty') }}</p>
       <ul>
         <li v-for="entry in activity" :key="entry.kind+entry.item.id" class="flex items-center gap-4 border-t border-outline py-4">
-          <RouterLink :to="'/items/'+entry.item.id" tabindex="-1" aria-hidden="true" class="w-14 shrink-0 overflow-hidden rounded-sm bg-black" :class="entry.item.kind==='episode'?'aspect-video sm:w-24':'aspect-2/3'">
+          <RouterLink :to="{ path:'/items/'+entry.item.id, state:{previewId:entry.item.id,previewKind:entry.item.kind} }" tabindex="-1" aria-hidden="true" class="w-14 shrink-0 overflow-hidden rounded-sm bg-black" :class="entry.item.kind==='episode'?'aspect-video sm:w-24':'aspect-2/3'">
             <PosterImage :src="items.artworkUrl(entry.item.poster_url)" />
           </RouterLink>
           <div class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
             <div class="min-w-0">
-              <RouterLink class="font-semibold hover:underline" :to="'/items/'+entry.item.id">{{ title(entry) }}</RouterLink>
+              <RouterLink class="font-semibold hover:underline" :to="{ path:'/items/'+entry.item.id, state:{previewId:entry.item.id,previewKind:entry.item.kind} }">{{ title(entry) }}</RouterLink>
               <p class="mt-1 text-sm text-muted">{{ $t('reader.'+entry.kind) }} · <time :datetime="entry.date">{{ new Date(entry.date).toLocaleString(locale,{dateStyle:'medium',timeStyle:'short'}) }}</time></p>
             </div>
             <StarRating v-if="entry.kind==='rating'" :item-id="entry.item.id" :stars="entry.stars" :title="title(entry)" @saved="load()" />

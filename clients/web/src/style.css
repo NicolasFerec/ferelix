@@ -171,6 +171,24 @@
             --poster-columns: 7;
         }
     }
+    .shelf-heading {
+        @apply min-h-9 [@media(pointer:coarse)]:min-h-11;
+    }
+    .shelf-strip {
+        @apply flex gap-4 pb-3 pt-1;
+    }
+    .detail-intro {
+        @apply flex flex-col gap-8 md:flex-row;
+    }
+    .detail-poster {
+        @apply w-40 shrink-0 sm:w-48 md:w-56;
+    }
+    .person-intro {
+        @apply flex flex-col items-start gap-6 sm:min-h-80 sm:flex-row sm:gap-8;
+    }
+    .person-portrait {
+        @apply aspect-2/3 w-32 shrink-0 rounded-sm bg-white/5 object-cover sm:w-48;
+    }
     .poster-banner {
         @apply pointer-events-none absolute inset-x-0 top-0 bg-black/75 px-2 py-2 text-center text-xs font-semibold tracking-wider uppercase;
     }
