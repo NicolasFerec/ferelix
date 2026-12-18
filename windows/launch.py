@@ -13,7 +13,6 @@ DATA = Path(sys.argv[1]).resolve()
 PORT = int(sys.argv[2])
 LAN = sys.argv[3] == "lan"
 DB = DATA / "database/ferelix.db"
-STATE = DATA / "runtime"
 os.chdir(SERVER)
 for folder in ("database", "config", "backups", "logs", "runtime", "transcode"):
     (DATA / folder).mkdir(parents=True, exist_ok=True)
@@ -40,7 +39,9 @@ def migrate():
     from alembic import command
     from alembic.config import Config
 
-    command.upgrade(Config(str(SERVER / "alembic.ini")), "head")
+    config = Config(str(SERVER / "alembic.ini"))
+    config.set_main_option("script_location", "alembic")
+    command.upgrade(config, "head")
 
 
 async def serve():
