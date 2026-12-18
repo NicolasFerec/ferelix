@@ -1,5 +1,7 @@
 # Ferelix Server
 
+Licensed under the [GNU Affero General Public License v3.0 only](LICENSE).
+
 A self-hosted media server with JWT-based authentication, role-based access control, and HTTP streaming support. Built with FastAPI and designed for personal or family use.
 
 ## Features

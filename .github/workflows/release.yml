@@ -111,6 +111,7 @@ jobs:
             FERELIX_REF=refs/tags/${{ steps.plan.outputs.tag }}
             FERELIX_REPOSITORY=${{ github.repository }}
           labels: |
+            org.opencontainers.image.licenses=AGPL-3.0-only AND GPL-3.0-only
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ inputs.version }}

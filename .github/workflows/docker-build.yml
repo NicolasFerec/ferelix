@@ -74,7 +74,8 @@ jobs:
             type=raw,value=rolling,enable=${{ github.ref == 'refs/heads/main' }}
             type=sha
           labels: |
-            org.opencontainers.image.source=${{ github.repository }}
+            org.opencontainers.image.licenses=AGPL-3.0-only AND GPL-3.0-only
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
 
       # --- Build and push Docker image ---
       - name: Build and push
