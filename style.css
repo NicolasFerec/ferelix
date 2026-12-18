@@ -632,9 +632,10 @@ pre {
   }
 
   .perspective {
-    top: auto;
-    height: calc(50vw + 100px);
-    mask-image: linear-gradient(transparent, black 22%, black 80%, transparent);
+    mask-image:
+      radial-gradient(ellipse 85% 55% at 20% 49%, #00000005 18%, #00000012 60%, #00000055 100%),
+      linear-gradient(transparent, black 27%, black 75%, transparent);
+    mask-composite: intersect;
   }
   .catalogue {
     left: -32%;
@@ -644,15 +645,12 @@ pre {
     transform-origin: center;
     transform: translateY(-50%) perspective(125vw) rotateZ(9deg) rotateY(-5deg);
   }
-  .catalogue strong {
-    font-size: 12px;
-    margin-top: 6px;
-  }
+  .catalogue strong,
   .catalogue small {
-    font-size: 11px;
+    display: none;
   }
   .heroText {
-    padding: 48px 0 calc(50vw + 108px);
+    padding: 48px 0 64px;
   }
   .heroText p {
     max-width: 100%;
@@ -722,5 +720,103 @@ pre {
   }
   * {
     transition: none !important;
+  }
+}
+
+.demo {
+  padding: clamp(16px, 2.5vw, 36px);
+  border: 1px solid #293142;
+  border-radius: var(--radius);
+  background:
+    radial-gradient(ellipse at top right, #142849, transparent 70%), #101620;
+}
+.demo fieldset {
+  margin: 0 0 24px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.demo legend {
+  padding: 0;
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+.modes {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius);
+  background: #080e18;
+}
+.modes label {
+  position: relative;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 9px 3px;
+  text-align: center;
+  border-radius: 4px;
+  color: #b1bac9;
+  font-size: 14px;
+}
+.modes input {
+  position: absolute;
+  opacity: 0;
+}
+.modes label:has(:checked) {
+  background: #1b3864;
+  color: white;
+}
+.modes label:has(:focus-visible) {
+  outline: 2px solid #75afff;
+}
+.chip {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 17px 0;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+.chip:last-child {
+  padding-bottom: 0;
+}
+.chip svg {
+  width: 24px;
+  height: 24px;
+  color: #70aaff;
+}
+.chip strong {
+  margin-left: auto;
+  color: #53d9aa;
+  font-weight: 550;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chip strong:before {
+  content: "";
+  background: currentColor;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+}
+.demo:has(label:first-child input:checked) .dedicated :is(strong, svg) {
+  color: #a7b0c1;
+}
+.demo:has(label:first-child input:checked) .busy,
+.demo:has(label:last-child input:checked) .idle {
+  display: none;
+}
+@media (max-width: 480px) {
+  .chip,
+  .chip strong,
+  .modes label {
+    font-size: 13px;
+  }
+  .chip {
+    gap: 7px;
   }
 }
