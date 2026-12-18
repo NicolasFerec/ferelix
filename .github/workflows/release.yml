@@ -175,15 +175,7 @@ jobs:
             printf 'Docker (amd64, arm64)\n\n`docker pull %s:%s`\n\nDigest `%s`\n\n' "$IMAGE" "$VERSION" "$DIGEST" > notes.md
           else
             printf 'Download the signed APK and verify its SHA-256 checksum below.\n\n' > notes.md
-            args+=(ferelix-android-tv-"$VERSION".apk{,.sha256} android-tv.json --latest=false)
+            args+=(ferelix-android-tv-"$VERSION".apk{,.sha256} android-tv.json)
           fi
           cat "$RUNNER_TEMP/changes.md" >> notes.md
-          if [[ "$PRERELEASE" == true ]]; then
-            args+=(--prerelease)
-          elif [[ "$PRODUCT" == server ]]; then
-            args+=(--latest)
-          fi
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TITLE" --notes-file notes.md "${args[@]}"
-          if [[ "$PRODUCT" == server && "$PRERELEASE" == false ]]; then
-            docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE@$DIGEST"
-          fi
+          bash .github/scripts/publish.sh "${args[@]}"

@@ -17,6 +17,10 @@ internal record ServerRelease(NuGetVersion Current, long Sequence)
         return version;
     }
 
+    internal static bool CanReuseStatus(JsonElement status) =>
+        !status.TryGetProperty("available", out var value) ||
+        Match($"server/v{value.GetString()}", false) != null;
+
     internal bool IsUpgrade(NuGetVersion candidate, long sequence) =>
         sequence >= Sequence && candidate > Current;
 }

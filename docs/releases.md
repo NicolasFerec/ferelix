@@ -25,7 +25,7 @@ For Android, find the newest stable release starting with **Ferelix Android TV**
 2. Select `server` or `android-tv` and enter a version without a leading v. Use e.g. `0.1.0-alpha.1`, `0.1.0-beta.1`, `0.1.0-rc.1`, then `0.1.0`. Versions must increase within each product, including previews. Finish a stable release before starting previews of the next minor version if you need that stable release.
 3. The workflow runs product checks, builds the artifact and creates the prefixed tag and release. Notes cover first-parent commits touching product paths since the previous tag of that product. For a coordinated launch, run once per product. Publish the compatible server first.
 
-Never pre-create tags. Pushing a tag alone does not publish. If updating Docker `latest` fails after GitHub publication, verify the release is still the newest stable server release, then promote the recorded digest with `docker buildx imagetools create -t ghcr.io/nicolasferec/ferelix-server:latest ghcr.io/nicolasferec/ferelix-server@sha256:DIGEST`. Do not reuse a published version.
+Never pre-create tags. Pushing a tag alone does not publish. Stable server releases stay in draft until Docker `latest` is promoted. If promotion fails, verify no newer stable release exists, then promote the digest recorded in the draft with `docker buildx imagetools create -t ghcr.io/nicolasferec/ferelix-server:latest ghcr.io/nicolasferec/ferelix-server@sha256:DIGEST`. Once promotion succeeds, publish the existing draft with `gh release edit server/vVERSION --draft=false --latest`. Do not reuse a published version.
 
 ## Android signing
 

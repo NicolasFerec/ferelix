@@ -97,3 +97,23 @@ def test_legacy_update_settings_preserve_automatic_only(tmp_path, monkeypatch, l
     data = json.loads(config.read_bytes())
     assert data.pop("request") != "old"
     assert data == {"automatic": False, "install": False}
+
+
+@pytest.mark.parametrize("version", ["1.1.0-beta.1", "0.0.0-rolling.51", "1.1.0"])
+def test_cached_update_visibility(tmp_path, monkeypatch, version):
+    state = tmp_path / "status.json"
+    state.write_text(json.dumps({"status": "available", "available": version, "notes": "release", "request": "old"}))
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config/updates.json").write_text('{"automatic":false,"channel":"preview","request":"old"}')
+    env = {
+        "FERELIX_WINDOWS_DATA": str(tmp_path),
+        "FERELIX_UPDATE_STATE": str(state),
+        "FERELIX_WINDOWS_VERSION": "1.0.0",
+    }
+    monkeypatch.setattr(windows, "os", SimpleNamespace(name="nt", environ=env, getenv=env.get))
+    info = windows.windows_status(request())
+    assert info and not info.automatic
+    if version == "1.1.0":
+        assert info.status == "available" and info.available == version
+    else:
+        assert info.status == "checking" and info.available is None and info.notes is None

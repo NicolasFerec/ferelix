@@ -17,6 +17,11 @@ Check(!latest.IsUpgrade(NuGetVersion.Parse("1.2.0"), 41), "prevent rollback");
 Check(!latest.IsUpgrade(NuGetVersion.Parse("0.9.0"), 43), "prevent version downgrade");
 Check(latest.IsUpgrade(NuGetVersion.Parse("1.2.0"), 42), "stable caught up");
 
+Check(ServerRelease.CanReuseStatus(JsonSerializer.SerializeToElement(new { status = "current" })), "cache current");
+Check(ServerRelease.CanReuseStatus(JsonSerializer.SerializeToElement(new { available = "1.1.0" })), "cache stable");
+foreach (var version in new[] { "1.1.0-beta.1", "0.0.0-rolling.51" })
+    Check(!ServerRelease.CanReuseStatus(JsonSerializer.SerializeToElement(new { available = version })), "discard old preview");
+
 // Exercise the actual updater against Inno Setup output on the Windows runner.
 if (args.Length == 4) {
     var (cache, installer, recipe, destination) = (args[0], args[1], args[2], args[3]);
