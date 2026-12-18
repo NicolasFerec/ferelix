@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 PRODUCTS = {
-    "server": ("Ferelix Server", ["server", "clients/web", "docker", ".dockerignore"]),
+    "server": ("Ferelix Server", ["server", "clients/web", "windows", "docker", ".dockerignore"]),
     "android-tv": ("Ferelix Android TV", ["clients/android-tv"]),
 }
 VERSION = re.compile(

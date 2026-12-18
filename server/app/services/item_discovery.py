@@ -201,7 +201,7 @@ def _file_owner(file: MediaFile, libraries: list[Library]) -> tuple[Library, Pat
         (library, Path(root))
         for library in libraries
         for root in library.paths
-        if file.file_path.startswith(root.rstrip("/") + "/")
+        if Path(file.file_path).is_relative_to(root)
     ]
     return max(owners, key=lambda entry: len(entry[1].parts), default=None)
 

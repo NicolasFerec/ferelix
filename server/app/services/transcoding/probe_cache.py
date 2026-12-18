@@ -64,7 +64,10 @@ def fingerprint(ffmpeg: str) -> str:
     digest = hashlib.sha256(platform.release().encode())
     for name in ("hardware", "hdr", "profiles", "commands", "scheduling", "codecs", "probe_cache"):
         digest.update(Path(__file__).with_name(f"{name}.py").read_bytes())
-    for binary in (ffmpeg, str(Path(ffmpeg).with_name("ffprobe"))):
+    for binary in (
+        ffmpeg,
+        str(Path(ffmpeg).with_name("ffprobe.exe" if Path(ffmpeg).suffix.lower() == ".exe" else "ffprobe")),
+    ):
         path = Path(shutil.which(binary) or binary).resolve(strict=True)
         digest.update(str(path).encode())
         digest.update(_query(str(path), "-version"))
@@ -75,6 +78,15 @@ def fingerprint(ffmpeg: str) -> str:
         digest.update(repr((key, os.getenv(key))).encode())
     if shutil.which("nvidia-smi") or Path("/dev/nvidiactl").exists():
         digest.update(_query("nvidia-smi", "--query-gpu=index,uuid,pci.bus_id,driver_version", "--format=csv,noheader"))
+    if os.name == "nt":
+        digest.update(
+            _query(
+                "powershell.exe",
+                "-NoProfile",
+                "-Command",
+                "Get-CimInstance Win32_VideoController | Select-Object Name,PNPDeviceID,DriverVersion | ConvertTo-Json -Compress",
+            )
+        )
     nodes = sorted(Path("/dev/dri").glob("renderD*"))
     for node in nodes:
         device = Path("/sys/class/drm") / node.name / "device"

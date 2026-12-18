@@ -9,6 +9,10 @@ on:
         type: choice
         options: [server, android-tv]
         required: true
+      windows:
+        description: Include Windows x64 installer and signed update manifest (server only)
+        type: boolean
+        default: false
       version:
         description: Version without v (e.g. 0.1.0-alpha.1 or 0.1.0)
         type: string
@@ -26,11 +30,18 @@ jobs:
     if: github.ref == 'refs/heads/main' && inputs.product == 'server'
     uses: ./.github/workflows/ci.yml
 
-  publish:
+  windows:
     needs: checks
+    if: github.ref == 'refs/heads/main' && inputs.product == 'server' && inputs.windows
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ inputs.version }}
+
+  publish:
+    needs: [checks, windows]
     if: >-
       always() && !cancelled() && github.ref == 'refs/heads/main' &&
-      (inputs.product == 'android-tv' || needs.checks.result == 'success')
+      (inputs.product == 'android-tv' || (needs.checks.result == 'success' && (!inputs.windows || needs.windows.result == 'success')))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -121,16 +132,25 @@ jobs:
           provenance: true
           sbom: true
 
+      - if: inputs.product == 'server' && inputs.windows
+        uses: actions/download-artifact@v7
+        with:
+          name: windows-signed
+          path: signed
       - name: Create product tag and GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.plan.outputs.tag }}
           TITLE: ${{ steps.plan.outputs.title }}
           CHANNEL: ${{ steps.plan.outputs.channel }}
+          WINDOWS: ${{ inputs.windows }}
           DIGEST: ${{ steps.docker.outputs.digest }}
         run: |
           args=()
           if [[ "$PRODUCT" == server ]]; then
+            if [[ "$WINDOWS" == true ]]; then
+              args+=(signed/Ferelix-Server-"$VERSION"-win-x64.exe{,.sha256} signed/windows-x64.json{,.sig} signed/windows-x64-*.bin)
+            fi
             printf 'Docker (amd64, arm64)\n\n`docker pull %s:%s`\n\nDigest `%s`\n\n' "$IMAGE" "$VERSION" "$DIGEST" > notes.md
           else
             printf 'Download the signed APK and verify its SHA-256 checksum below.\n\n' > notes.md

@@ -105,7 +105,7 @@ class Splice:
         if not segments or list(map(int, segments)) != list(range(len(durations))) or "#EXT-X-ENDLIST" in prefix:
             raise ValueError("Not a continuing MPEG-TS event")
         start = (o.start_time or 0) + sum(map(float, durations))
-        sibling = Path(ffmpeg).with_name("ffprobe")
+        sibling = Path(ffmpeg).with_name("ffprobe.exe" if Path(ffmpeg).suffix.lower() == ".exe" else "ffprobe")
         probe = str(sibling) if sibling.exists() else "ffprobe"
         before = inspect_segment(public.parent / f"segment_{len(segments) - 1:03d}.ts", probe)
         # The TS muxer cuts on video DTS. B frames can leave audio ending
