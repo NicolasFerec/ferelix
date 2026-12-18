@@ -1,0 +1,53 @@
+package app.ferelix
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class GridArtworkTest {
+    @Test
+    fun onlySmallLocalPostersOptIntoTheCardCache() {
+        val path = "/api/v1/items/123/images/poster?v=a"
+        val movie = json("poster_url" to path)
+        assertEquals("$path&card=true", movie.cardPath(movie.posterInfo(), 300))
+        assertEquals(path, movie.cardPath(movie.posterInfo(), 301))
+        val episode = json("kind" to "episode", "poster_url" to path)
+        assertEquals(path, episode.cardPath(episode.posterInfo(), 250))
+        for (src in
+            listOf(
+                "https://image.tmdb.org/t/p/w342/demo.jpg",
+                "/api/v1/items/12/images/still?v=b",
+                "",
+            )) {
+            val card = json("poster_url" to src)
+            assertEquals(src, card.cardPath(card.posterInfo(), 200))
+        }
+    }
+
+    @Test
+    fun resumeUsesTheSeriesVariantWithoutChangingTheEpisodeIdentity() {
+        val src = "/api/v1/items/19/images/poster?v=new"
+        val card =
+            json(
+                "id" to 51,
+                "kind" to "episode",
+                "series_preview" to json("title" to "Show", "poster_url" to src),
+            )
+        assertEquals("$src&card=true", card.cardPath(card.posterInfo(), 250))
+        assertEquals("item/51", card.destination())
+    }
+
+    @Test
+    fun loadsVisiblePostersFirstAndPrioritizesTravelDirection() {
+        val visible = (18..29).toList()
+        assertEquals(visible + (30..41) + (17 downTo 12), gridWindow(18, 29, 1000, false))
+        assertEquals(visible + (17 downTo 6) + (30..35), gridWindow(18, 29, 1000, true))
+    }
+
+    @Test
+    fun neverPrefetchesOutsideTheLibraryOrThroughAWholeAlphabetJump() {
+        assertEquals((0..17).toList(), gridWindow(0, 5, 8000, false))
+        assertEquals((72..74) + (71 downTo 60), gridWindow(72, 74, 75, true))
+        assertEquals(listOf(0), gridWindow(0, 0, 1, true))
+        assertTrue(gridWindow(100, 105, 50, false).isEmpty())
+    }
+}

@@ -25,10 +25,10 @@ Une case cochée indique une vérification terminée. Ajouter à côté la date,
 
 ## 2. Android TV et Google Play
 
-**Existant.** Le [workflow de release](../.github/workflows/release.yml) produit un APK signé pour GitHub. L’identifiant actuel est `com.ferelix.tv`. Le parcours Google Play reste à mettre en place.
+**Existant.** Le [workflow de release](../.github/workflows/release.yml) produit un APK signé pour GitHub. L’identifiant actuel est `app.ferelix`. Le parcours Google Play reste à mettre en place.
 
 - [ ] Créer le [compte développeur Play Console](https://support.google.com/googleplay/android-developer/answer/13628312?hl=fr), régler les frais et valider l’identité. Pour une organisation, anticiper la demande de numéro D‑U‑N‑S si nécessaire.
-- [ ] **Avant le premier APK public**, confirmer l’identifiant et la stratégie de signature. Pour autoriser les mises à jour entre GitHub et Google Play, conserver la même identité de signature. Préparer sa propre clé de signature d’application, en fournir une copie à [Play App Signing](https://developer.android.com/studio/publish/app-signing) et utiliser une clé d’import distincte pour les AAB. Tester le passage d’un canal à l’autre sans désinstallation.
+- [ ] **Avant le premier APK public**, confirmer la stratégie de signature. Pour autoriser les mises à jour entre GitHub et Google Play, conserver la même identité de signature. Préparer sa propre clé de signature d’application, en fournir une copie à [Play App Signing](https://developer.android.com/studio/publish/app-signing) et utiliser une clé d’import distincte pour les AAB. Tester le passage d’un canal à l’autre sans désinstallation.
 - [ ] Configurer les [quatre secrets Android](releases.md#android-signing). Produire aussi un Android App Bundle avec `bundleRelease`. Vérifier que les versions GitHub et Play utilisent une même séquence croissante de `versionCode`, y compris entre préversion et stable.
 - [ ] Préparer la fiche FR/EN, la bannière, l’icône, les captures TV, la classification et les pays de diffusion. Contrôler les [critères TV](https://developer.android.com/develop/adaptive-apps/quality-guidelines/tv-app-quality) et le niveau d’API exigé au moment du dépôt.
 - [ ] Publier la politique de confidentialité et compléter la [fiche Sécurité des données](https://support.google.com/googleplay/android-developer/answer/10787469?hl=fr) après inventaire des échanges réels, y compris les bibliothèques tierces.

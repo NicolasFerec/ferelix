@@ -104,7 +104,7 @@ jobs:
             clients/android-tv/app/build/outputs/apk/release/app-release-unsigned.apk
           "$signer" verify --verbose --print-certs "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/package.txt"
-          grep -F "package: name='com.ferelix.tv' versionCode='${{ steps.plan.outputs.code }}' versionName='$VERSION'" "$RUNNER_TEMP/package.txt"
+          grep -F "package: name='app.ferelix' versionCode='${{ steps.plan.outputs.code }}' versionName='$VERSION'" "$RUNNER_TEMP/package.txt"
           sha256sum "$apk" > "$apk.sha256"
           jq -n --arg version "$VERSION" --argjson versionCode '${{ steps.plan.outputs.code }}' \
             --arg sha256 "$(cut -d' ' -f1 "$apk.sha256")" \

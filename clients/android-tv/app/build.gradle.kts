@@ -4,10 +4,10 @@ plugins {
 }
 
 android {
-    namespace = "com.ferelix.tv"
+    namespace = "app.ferelix"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.ferelix.tv"
+        applicationId = "app.ferelix"
         minSdk = 28
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

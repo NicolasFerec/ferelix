@@ -17,7 +17,7 @@ Use JDK 21, the Android SDK with platform 36, and platform-tools. From this dire
 adb devices
 adb shell getprop ro.build.version.sdk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.ferelix.tv/.MainActivity
+adb shell am start -n app.ferelix/.MainActivity
 ```
 
 For performance measurements, use the non-debuggable, R8-optimized test APK.
