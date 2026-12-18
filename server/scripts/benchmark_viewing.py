@@ -244,6 +244,18 @@ async def benchmark(args) -> dict:
                     "http_resume_50": lambda: get("/api/v1/items/resume?limit=50"),
                     "http_next_up_50": lambda: get("/api/v1/items/next-up?limit=50"),
                     "http_heartbeat": heartbeat,
+                    "http_series_grid": lambda: get(
+                        "/api/v1/items?library_id=1&kind=series&sort=title&limit=48&available_titles=true"
+                    ),
+                    "http_movie_grid": lambda: get(
+                        "/api/v1/items?library_id=1&kind=movie&sort=title&limit=48&available_titles=true"
+                    ),
+                    "http_movie_index": lambda: get(
+                        "/api/v1/items/alphabet?library_id=1&kind=movie&available_titles=true"
+                    ),
+                    "http_inline_search": lambda: get("/api/v1/items?q=000&limit=5&available_titles=true"),
+                    "http_series_detail": lambda: get("/api/v1/items/1"),
+                    "http_recent": lambda: get("/api/v1/items?available_titles=true&sort=added&limit=18"),
                     "http_alphabet": lambda: get("/api/v1/items/alphabet?library_id=1&kind=movie"),
                     "http_movies": lambda: get("/api/v1/items?library_id=1&kind=movie&sort=title&limit=50"),
                     "item_cards_1": lambda: cards(1),

@@ -3,7 +3,7 @@ import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import { provideSeriesStatuses } from "@/composables/useSeriesStatuses";
 import { newSeed, rowDestination } from "@/composables/useCatalogueFilters";
 import { useCatalogueRefresh } from "@/composables/useActivity";
-import { onMounted, onUnmounted, type Ref, ref } from "vue";
+import { onMounted, onUnmounted, type Ref, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { type FollowedCard, type HomepageRow, type ItemCard, items, libraries as libraryApi, type MediaCardInfo, watchlist } from "@/api/client";
 import FollowedTitleCard from "@/components/FollowedTitleCard.vue";
@@ -16,11 +16,11 @@ provideSeriesStatuses();
 const { t } = useI18n();
 
 const recommendationSeed = newSeed();
-const rows: Ref<HomepageRow[]> = ref([]);
-const followed = ref<FollowedCard[]>([]);
-const watchlistItems = ref<MediaCardInfo[]>([]);
-const continueWatchingItems=ref<ItemCard[]>([]);
-const nextUpItems=ref<ItemCard[]>([]);
+const rows = shallowRef<HomepageRow[]>([]);
+const followed = shallowRef<FollowedCard[]>([]);
+const watchlistItems = shallowRef<MediaCardInfo[]>([]);
+const continueWatchingItems=shallowRef<ItemCard[]>([]);
+const nextUpItems=shallowRef<ItemCard[]>([]);
 const requestBusy = ref(false);
 const loading: Ref<boolean> = ref(true);
 const error: Ref<string> = ref("");
@@ -53,7 +53,12 @@ async function loadRows(background=false): Promise<void> {
   try {
     const [homepageRows, continueItems, savedItems,nextItems,tracked] = await Promise.all([
       libraryApi.getHomepageRows(controller.signal, recommendationSeed),
-      items.resume(24,controller.signal),
+      items.resume(24, controller.signal).then(result => {
+        // The first row can paint without waiting for recommendations. Keep
+        // subsequent background refreshes atomic to avoid moving existing rows.
+        if (loading.value && !controller.signal.aborted) continueWatchingItems.value = result;
+        return result;
+      }),
       watchlist.list(0, 12,controller.signal).catch(() => []),
       items.nextUp(24,controller.signal),
       watchlist.followed(0, 12, controller.signal, { availableOnly: true }).catch(() => null),
@@ -86,6 +91,11 @@ onMounted(async () => {
 
     <main id="main-content" class="page-shell">
       <h1 class="sr-only">{{ $t('common.homepage') }}</h1>
+      <MediaRow hide-watch-actions
+        v-if="continueWatchingItems.length > 0"
+        :display-name="$t('home.continueWatching')"
+        resume-row :items="continueWatchingItems" @changed="loadRows"
+      />
       <LoadingSkeleton v-if="loading" layout="rows" />
 
       <div v-else-if="error" role="alert" class="text-center py-12">
@@ -104,11 +114,6 @@ onMounted(async () => {
           <p>{{ $t('home.noRows') }}</p>
         </div>
         <div v-else>
-          <MediaRow hide-watch-actions
-            v-if="continueWatchingItems.length > 0"
-            :display-name="$t('home.continueWatching')"
-            resume-row :items="continueWatchingItems" @changed="loadRows"
-          />
           <MediaRow hide-watch-actions v-if="nextUpItems.length" :display-name="$t('items.nextUp')" :items="nextUpItems" @changed="loadRows" />
           <HorizontalRow v-if="watchlistItems.length || followed.length" title-to="/watchlist"
             :display-name="$t('watchlist.title')" :count="watchlistItems.length + followed.length">

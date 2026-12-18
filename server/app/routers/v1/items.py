@@ -38,9 +38,10 @@ from app.services.item_catalogue import (
     require_item,
     visible_item_filter,
 )
-from app.services.metadata import ProviderUnavailable, artwork_path
+from app.services.metadata import ProviderUnavailable
 from app.services.metadata.engine import load_portrait
 from app.services.metadata.portraits import portrait_key, portrait_source
+from app.services.poster_cards import resolve_artwork
 from app.services.remote_members import member_card
 from app.services.titles import display_title_sql, sort_title_sql
 
@@ -356,15 +357,24 @@ async def item_detail(item_id: int, session: Session, user: CurrentUser) -> Item
 
 
 @router.get("/{item_id}/images/{role}")
-async def item_image(item_id: int, role: str, session: Session, _user: CurrentUser) -> FileResponse:
-    await require_item(session, item_id)
-    artwork = await session.scalar(select(Artwork).where(Artwork.item_id == item_id, Artwork.role == role))
+async def item_image(item_id: int, role: str, session: Session, _user: CurrentUser, card: bool = False) -> FileResponse:
+    artwork = (
+        await session.execute(
+            select(Artwork.path, Artwork.sha256)
+            .join(MediaItem, MediaItem.id == Artwork.item_id)
+            .where(Artwork.item_id == item_id, Artwork.role == role, visible_item_filter())
+        )
+    ).one_or_none()
     if artwork is None:
         raise HTTPException(404, "Artwork not found")
-    path = artwork_path(artwork.path)
-    if not path.is_file():
+    # Release the SQLite connection before waiting for disk, resizing or a slow client.
+    await session.commit()
+    result = await resolve_artwork(artwork.path, card and role == "poster")
+    if result is None:
         raise HTTPException(404, "Artwork file is unavailable")
-    return FileResponse(path, headers={"Cache-Control": "private, max-age=86400", "ETag": f'"{artwork.sha256}"'})
+    path, resized = result
+    digest = artwork.sha256 + ("-w300" if resized else "")
+    return FileResponse(path, headers={"Cache-Control": "private, max-age=86400", "ETag": f'"{digest}"'})
 
 
 @router.get("/{item_id}/portraits/{key}")

@@ -22,6 +22,7 @@ from app.services.thumbnails import DEFAULT_THUMBNAIL_DIR
 
 logger = logging.getLogger(__name__)
 _THUMBNAIL = re.compile(r"(?:v2-)?[0-9a-f]{64}\.webp")
+_CARD = re.compile(r"[0-9a-f]{64}\.w300\.webp")
 _HASH = re.compile(r"[0-9a-f]{64}\.webp")
 
 
@@ -45,7 +46,11 @@ def _size(directory: Path, *, sharded: bool = False) -> int:
             try:
                 if sharded and re.fullmatch(r"[0-9a-f]{2}", entry.name) and entry.is_dir(follow_symlinks=False):
                     size += _size(Path(entry.path))
-                elif not sharded and _THUMBNAIL.fullmatch(entry.name) and entry.is_file(follow_symlinks=False):
+                elif (
+                    not sharded
+                    and (_THUMBNAIL.fullmatch(entry.name) or _CARD.fullmatch(entry.name))
+                    and entry.is_file(follow_symlinks=False)
+                ):
                     size += entry.stat(follow_symlinks=False).st_size
             except FileNotFoundError:
                 continue
@@ -70,6 +75,10 @@ def _discard(path: Path, libraries: list[Path], cutoff: float) -> bool:
         with image_lock:
             if path.stat().st_mtime >= cutoff or not path.is_file() or path.is_symlink():
                 return False
+            if path.parent == art / path.name[:2]:
+                card = path.with_suffix(".w300.webp")
+                if not card.is_symlink() and card.is_file():
+                    card.unlink()
             path.unlink()
     except FileNotFoundError:
         pass

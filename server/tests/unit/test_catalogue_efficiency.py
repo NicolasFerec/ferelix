@@ -8,12 +8,13 @@ from datetime import timedelta
 from unittest.mock import AsyncMock
 
 import pytest
+from PIL import Image
 from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models import Artwork, Base, Library, MediaFile, MediaItem, MediaItemFile, MetadataCache, MetadataJob
 from app.models.metadata import EpisodeArtworkJob, ManagedImage
-from app.services import item_discovery, library_storage, metadata_jobs
+from app.services import item_discovery, library_storage, metadata_jobs, poster_cards
 from app.services.metadata import engine, enrichment, http, queue
 from app.services.metadata.http import utcnow
 from app.services.metadata.merge import _save_children
@@ -364,3 +365,42 @@ async def test_collection_discovered_during_download_requeues_full_movie(catalog
     assert await engine.process_metadata_jobs(session_factory=factory) == 1
     await session.refresh(movie)
     assert movie.title == "Detailed film"
+
+
+def test_card_cache_is_counted_and_removed_with_original(tmp_path, monkeypatch):
+    monkeypatch.setenv("FERELIX_METADATA_DIR", str(tmp_path))
+    source = tmp_path / "artwork" / "ab" / ("ab" * 32 + ".webp")
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"original")
+    card = source.with_suffix(".w300.webp")
+    card.write_bytes(b"small")
+    os.utime(source, (1, 1))
+    assert library_storage.image_usage().artwork_bytes == 13
+    assert not library_storage._discard(source, [source.parent], 100)
+    assert card.exists()
+    assert library_storage._discard(source, [], 100)
+    assert not source.exists() and not card.exists()
+
+
+async def test_card_cache_failure_and_symlink_fall_back_to_original(tmp_path, monkeypatch):
+    monkeypatch.setenv("FERELIX_METADATA_DIR", str(tmp_path))
+    relative = "artwork/ab/" + "ab" * 32 + ".webp"
+    source = tmp_path / relative
+    source.parent.mkdir(parents=True)
+    Image.new("RGB", (400, 600)).save(source)
+    card = source.with_suffix(".w300.webp")
+    foreign = tmp_path / "private"
+    foreign.write_bytes(b"private")
+    card.symlink_to(foreign)
+    assert await poster_cards.resolve_artwork(relative, True) == (source, False)
+    assert foreign.read_bytes() == b"private"
+    card.unlink()
+
+    def read_only(*args):
+        raise PermissionError
+
+    monkeypatch.setattr(poster_cards, "atomic_write", read_only)
+    assert await poster_cards.resolve_artwork(relative, True) == (source, False)
+    assert not card.exists()
+    source.unlink()
+    assert await poster_cards.resolve_artwork(relative, True) is None

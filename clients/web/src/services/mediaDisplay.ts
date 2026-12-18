@@ -45,12 +45,29 @@ function splitTitleAndYear(stem: string): MediaTitleInfo {
     return { title: cleanTitle(stem), year: null };
 }
 
+// These formatters are shared across cards. Keep only the active UI locale.
+let scores: Intl.NumberFormat | undefined;
+let scoreLocale = "";
+let releases: Intl.DateTimeFormat | undefined;
+let releaseLocale = "";
+
+export function formatTmdbScore(score: number, locale: string): string {
+    if (!scores || scoreLocale !== locale) {
+        scores = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 });
+        scoreLocale = locale;
+    }
+    return scores.format(score / 10);
+}
+
 /** Provider dates have no time zone; format them without shifting the calendar day. */
 export function formatReleaseDate(value: string, locale: string): string {
     const date = new Date(`${value}T12:00:00Z`);
-    return Number.isNaN(date.valueOf())
-        ? value
-        : new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(date);
+    if (Number.isNaN(date.valueOf())) return value;
+    if (!releases || releaseLocale !== locale) {
+        releases = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
+        releaseLocale = locale;
+    }
+    return releases.format(date);
 }
 
 export function formatVoteCount(count: number, locale: string): string {

@@ -37,15 +37,18 @@ from app.services.titles import display_title, display_title_sql
 
 def playable_title_filter(library_id: int | None = None) -> ColumnElement[bool]:
     """A visible file for the movie itself or at least one episode of a series."""
-    leaf = aliased(MediaItem)
-    playable = (
-        select(func.coalesce(leaf.series_id, leaf.id))
-        .select_from(MediaItemFile)
-        .join(leaf, leaf.id == MediaItemFile.item_id)
+    # Probe the candidate's file links and stop at the first playable edition.
+    # Materializing all playable IDs would read every episode even for one search hit.
+    files = (
+        select(MediaItemFile.item_id)
         .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
         .where(visible_media_filter(library_id))
+        .correlate(MediaItem)
     )
-    return MediaItem.id.in_(playable)
+    direct = files.where(MediaItemFile.item_id == MediaItem.id).exists()
+    leaf = aliased(MediaItem)
+    children = files.join(leaf, leaf.id == MediaItemFile.item_id).where(leaf.series_id == MediaItem.id)
+    return or_(and_(MediaItem.series_id.is_(None), direct), children.exists())
 
 
 def visible_item_filter(library_id: int | None = None) -> ColumnElement[bool]:
@@ -118,10 +121,10 @@ def _base_visible(library_id: int | None = None) -> ColumnElement[bool]:
     )
     # Older scans may have created standalone catalogue entries for extras.
     # Preserve their metadata and any other versions while excluding trailer-only entries.
+    # Start with the partial trailer index, even when requesting a single poster.
     legacy_extras = (
         select(MediaItemFile.item_id)
-        .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
-        .where(MediaFile.trailer_for.is_not(None))
+        .where(MediaItemFile.media_file_id.in_(select(MediaFile.id).where(MediaFile.trailer_for.is_not(None))))
         .correlate(None)
     )
     return or_(and_(libraries.exists(), MediaItem.id.not_in(legacy_extras)), physical)
@@ -158,11 +161,13 @@ def _container_children(ids: Sequence[int] | None, *, include_upcoming: bool = F
         if ids is not None
         else (MediaItem.collection_id,)
     )
+    # Most items are movies or episodes. Hint SQLite to start with the selective
+    # parent/series/collection index instead of walking the kind index per branch.
     children = union(
         *[
             select(column.label("container_id"), MediaItem.id.label("child_id")).where(
                 column.in_(ids) if ids is not None else column.is_not(None),
-                MediaItem.kind.in_(("movie", "episode")),
+                func.likely(MediaItem.kind.in_(("movie", "episode"))),
             )
             for column in columns
         ],

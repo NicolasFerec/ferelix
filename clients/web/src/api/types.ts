@@ -9815,6 +9815,7 @@ export interface operations {
     item_image_api_v1_items__item_id__images__role__get: {
         parameters: {
             query?: {
+                card?: boolean;
                 api_key?: string | null;
             };
             header?: never;

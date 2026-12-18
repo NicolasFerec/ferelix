@@ -1,7 +1,14 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 
 const props = defineProps<{ src?: string | null; alt?: string; eager?: boolean }>();
+// Let the browser use the original on high-density screens. Only Ferelix
+// item posters have a small variant, never rewrite remote or signed image URLs.
+const candidates = computed(() => {
+  const { src, eager } = props;
+  if (eager || !src || !/^\/api\/v1\/items\/\d+\/images\/poster\?[^,\s#]+$/.test(src)) return;
+  return `${src}&card=true 300w, ${src} 780w`;
+});
 const failed = ref(false);
 watch(() => props.src, () => {
   failed.value = false;
@@ -9,7 +16,8 @@ watch(() => props.src, () => {
 </script>
 
 <template>
-  <img v-if="src && !failed" :key="src" :src="src" :alt="alt ?? ''" :loading="eager ? 'eager' : 'lazy'" decoding="async" referrerpolicy="no-referrer"
+  <img v-if="src && !failed" :key="src" :sizes="candidates ? 'auto, 210px' : undefined"
+    :srcset="candidates" :src="src" :alt="alt ?? ''" :loading="eager ? 'eager' : 'lazy'" decoding="async" referrerpolicy="no-referrer"
     class="size-full object-cover" @error="failed = true" />
   <span v-else class="grid size-full place-items-center bg-surface text-muted/45" aria-hidden="true">
     <svg aria-hidden="true" class="w-2/5" viewBox="0 0 26 22" fill="currentColor">
