@@ -10,6 +10,7 @@ vi.mock("@/api/client", () => ({
         providers: vi.fn(),
         search: vi.fn(),
         identify: vi.fn(),
+        mapSeasons: vi.fn(),
         preview: vi.fn(),
         detach: vi.fn(),
         refresh: vi.fn(),
@@ -528,4 +529,23 @@ it("retries an empty manual search once without its year and discloses the fallb
     expect(view.get("li").text()).toContain("Matrix 1999");
     await view.get("#metadata-query").setValue("Other");
     expect(view.text()).not.toContain("metadata.widenedSearch");
+});
+
+it("shows numbering conflicts and submits the season source with the current revision", async () => {
+    vi.mocked(metadata.get).mockResolvedValue({
+        ...item,
+        kind: "series",
+        provider_ids: {},
+        provider_data: { match_issue: "numbering" },
+    } as never);
+    const view = await open(true);
+    expect(view.text()).toContain("matching.numbering");
+    const form = view.get("details form");
+    await form.get("button").trigger("click");
+    const inputs = form.findAll("input");
+    await inputs[0].setValue("2");
+    await inputs[1].setValue("42174");
+    await form.trigger("submit");
+    await flushPromises();
+    expect(metadata.mapSeasons).toHaveBeenCalledWith(1, 7, [{ local: 2, tmdb: "42174", season: 1 }]);
 });

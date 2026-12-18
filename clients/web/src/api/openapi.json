@@ -9353,6 +9353,272 @@
         }
       }
     },
+    "/api/v1/dashboard/metadata/managers": {
+      "get": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Get Managers",
+        "operationId": "get_managers_api_v1_dashboard_metadata_managers_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/Connection"
+                  },
+                  "title": "Response Get Managers Api V1 Dashboard Metadata Managers Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/metadata/managers/{manager}": {
+      "put": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Set Manager",
+        "operationId": "set_manager_api_v1_dashboard_metadata_managers__manager__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "manager",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "sonarr",
+                "radarr"
+              ],
+              "type": "string",
+              "title": "Manager"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Remove Manager",
+        "operationId": "remove_manager_api_v1_dashboard_metadata_managers__manager__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "manager",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "sonarr",
+                "radarr"
+              ],
+              "type": "string",
+              "title": "Manager"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/metadata/items/{item_id}/season-mappings": {
+      "put": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Set Season Mappings",
+        "operationId": "set_season_mappings_api_v1_dashboard_metadata_items__item_id__season_mappings_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeasonMappings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetadataJobSchema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard/metadata/providers": {
       "get": {
         "tags": [
@@ -12050,6 +12316,29 @@
         ],
         "title": "CollectionRef"
       },
+      "Connection": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "local_root": {
+            "type": "string",
+            "title": "Local Root"
+          },
+          "remote_root": {
+            "type": "string",
+            "title": "Remote Root"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "local_root",
+          "remote_root"
+        ],
+        "title": "Connection"
+      },
       "ContinuationResponse": {
         "properties": {
           "status": {
@@ -12095,6 +12384,36 @@
           "status"
         ],
         "title": "ContinuationResponse"
+      },
+      "Credentials": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "local_root": {
+            "type": "string",
+            "title": "Local Root"
+          },
+          "remote_root": {
+            "type": "string",
+            "title": "Remote Root"
+          },
+          "api_key": {
+            "type": "string",
+            "format": "password",
+            "title": "Api Key",
+            "writeOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "local_root",
+          "remote_root",
+          "api_key"
+        ],
+        "title": "Credentials"
       },
       "CreditGroup": {
         "type": "string",
@@ -17336,6 +17655,57 @@
           "tmdb_score"
         ],
         "title": "SearchTitle"
+      },
+      "SeasonMapping": {
+        "properties": {
+          "local": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Local"
+          },
+          "tmdb": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,11}$",
+            "title": "Tmdb"
+          },
+          "season": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Season"
+          }
+        },
+        "type": "object",
+        "required": [
+          "local",
+          "tmdb",
+          "season"
+        ],
+        "title": "SeasonMapping"
+      },
+      "SeasonMappings": {
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Revision"
+          },
+          "mappings": {
+            "items": {
+              "$ref": "#/components/schemas/SeasonMapping"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Mappings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "expected_revision",
+          "mappings"
+        ],
+        "title": "SeasonMappings"
       },
       "SelectionRefreshRequest": {
         "properties": {

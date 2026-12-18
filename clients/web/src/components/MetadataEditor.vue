@@ -9,6 +9,7 @@ import {
   type MetadataPatch,
   metadata,
 } from "@/api/client";
+import SeasonMappings from "./SeasonMappings.vue";
 import AssociationCandidate from "@/components/AssociationCandidate.vue";
 import EpisodeAssociationForm from "@/components/EpisodeAssociationForm.vue";
 import MetadataGallery from "@/components/MetadataGallery.vue";
@@ -322,6 +323,17 @@ async function search() {
     if (!controller.signal.aborted) searchLoading.value = false;
   }
 }
+async function saveMappings(mappings: Parameters<typeof metadata.mapSeasons>[2]) {
+  const item = value.value;
+  if (!item) return;
+  await mutate(async () => {
+    try {return await metadata.mapSeasons(item.id, item.revision, mappings);}
+    catch (cause) {
+      if (cause && typeof cause === "object" && "status" in cause && cause.status === 409) throw cause;
+      throw new Error(t("matching.invalid"));
+    }
+  });
+}
 async function identify(candidate: Awaited<ReturnType<typeof metadata.search>>[number]) {
   if (!value.value) return;
   const revision = value.value.revision;
@@ -373,6 +385,10 @@ onUnmounted(() => {
     <p v-if="loading" role="status">{{ $t("common.loading") }}</p>
     <button v-else-if="!value" type="button" class="button-secondary" @click="load">{{ $t("common.retry") }}</button>
     <template v-else>
+      <p v-if="value.provider_data?.match_issue" role="status" class="mb-4 text-sm text-amber-300">
+        {{ $t("matching." + value.provider_data.match_issue) }}
+      </p>
+      <p v-else-if="value.provider_data?.episode_order === 'alternate'" class="mb-4 text-sm text-muted">{{ $t("matching.alternate") }}</p>
       <fieldset v-if="association && value.can_associate_episode" :disabled="pending || reloadRequired">
         <EpisodeAssociationForm
           :key="value.revision"
@@ -634,6 +650,8 @@ onUnmounted(() => {
             </li>
           </ul>
         </section>
+        <SeasonMappings v-if="value.kind === 'series' && !value.locked && !value.provider_data?.detached" :key="value.revision"
+          :item="value" @save="saveMappings" />
         <div class="flex flex-wrap items-center gap-3">
           <RouterLink to="/dashboard/jobs" class="text-sm text-primary-300">{{ $t("metadata.viewJobs") }} →</RouterLink>
         </div>

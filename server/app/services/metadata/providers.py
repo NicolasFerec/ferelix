@@ -403,7 +403,7 @@ def series_certifications(rows: list[dict[str, Any]]) -> dict[str, str]:
 
 
 def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataProposal:  # ruff: ignore[complex-structure]
-    result = MetadataProposal(kind)
+    result = MetadataProposal(kind, origins=data.get("origin_country") or [])
     videos = data.get("videos")
     if kind in ("movie", "series") and isinstance(videos, dict) and isinstance(videos.get("results"), list):
         result.trailers = select_trailers(videos["results"], locale)
