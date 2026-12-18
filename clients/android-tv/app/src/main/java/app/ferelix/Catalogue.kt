@@ -125,7 +125,7 @@ internal fun Poster(
                     }
                 }
                 .clip(Corners)
-                .background(Panel)
+                .then(if (gridEntry == null) Modifier.background(Panel) else Modifier)
         ) {
             if (gridEntry != null) GridImage(gridEntry)
             else {
@@ -173,17 +173,23 @@ internal fun Poster(
                 )
             PosterProgress(item)
         }
-        Text(
-            info.title,
-            Modifier.padding(top = 12.dp),
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            color = Color.White,
-        )
-        PosterDetails(item, context)
+        val gridTitle =
+            if (gridEntry != null && item.str("kind").ifBlank { item.str("item_kind") } != "episode")
+                info.title
+            else null
+        if (gridTitle == null) {
+            Text(
+                info.title,
+                Modifier.padding(top = 12.dp),
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = Color.White,
+            )
+        }
+        PosterDetails(item, context, gridTitle)
     }
 }
 

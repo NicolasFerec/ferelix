@@ -82,3 +82,17 @@ private fun Modifier.revealTopOnFocus(
             }
         }
 }
+
+// A held D-pad key repeats every 50 ms on Android TV. Starting a new focus
+// search that often outruns row composition and the scroll animation.
+internal class GridRepeats {
+    private var direction = 0
+    private var lastMove = 0L
+
+    fun consume(key: Int, repeat: Int, time: Long): Boolean {
+        if (repeat > 0 && key == direction && time - lastMove < 185) return true
+        direction = key
+        lastMove = time
+        return false
+    }
+}
