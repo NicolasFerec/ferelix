@@ -1,0 +1,34 @@
+# Ferelix Server on Windows 11 x64
+
+This is a native, per-machine installation. Users do not need Docker, a separate Python environment, FFmpeg or a .NET SDK.
+
+## First use
+
+1. Run the installer as an administrator. Choose a dedicated directory under a protected local parent, the HTTP port (8659 by default) and private network access. The service runs automatically as `NT SERVICE\Ferelix`, even when nobody is logged in.
+2. Open Ferelix from Start or the notification area. Create the first administrator on the server PC at [the local address](http://127.0.0.1:8659/). Before setup, the server refuses remote requests. Private network mode adds an inbound Windows Firewall rule for the local subnet on private profiles and announces the server after setup. It does not configure your router.
+3. Grant the service account read and traverse permissions on media directories. Grant write access only where NFO export is desired. Keep libraries outside the installation and application-data directories. Use UNC paths such as `\\nas\video\Films` instead of mapped drives. To remember credentials, open the library directory browser on the server PC via localhost, enter the UNC path, test the connection and save it. Windows DPAPI protects saved credentials in the service account context. Use the same NAS identity across shares on a single server.
+4. Use **Open Ferelix** to open the browser. **Close Ferelix** stops the service and exits the tray after confirming any active sessions. Service control may require elevation. Reopen from Start to restart it.
+
+The database, settings, service logs and caches live under `%ProgramData%\Ferelix`. Uninstall keeps them by default. Interactive removal offers a separate purge. Back up these directories before testing pre-release builds. DPAPI-protected passwords are machine and identity specific.
+
+## Updates
+
+Administrators choose stable or preview updates under General settings. The privileged task checks for instructions every minute. Scheduled release checks are spaced 12 hours apart. Installing automatically is on by default and waits for idle playback. The service blocks new playback during handover. The updater considers only GitHub server tags with Windows assets. It verifies the manifest against the embedded RSA public key, then checks the exact file name, version, byte count, SHA-256 and Authenticode trust before starting the installer.
+
+Versioned folders allow the installer to switch back to the previous service if startup fails. After stopping the service it saves SQLite to `backups\pre-update.db`. The update task checks for an unfinished switch in `HKLM\Software\Ferelix` and retries recovery. Check `logs\service.log` and `logs\ferelix.log` in the data directory when investigating startup failures.
+
+## Build and verification
+
+Use a disposable elevated Windows x64 environment with the repository's pinned Node, pnpm, Python and uv, .NET SDK 10 and Inno Setup 6. See [the Windows workflow](../.github/workflows/windows.yml) for the exact commands. The test scripts create and remove a real service and require a clean machine. Do not run them on an existing Ferelix installation.
+
+The package uses the embedded CPython distribution, hash-checked Windows wheels from the server lockfile, the built web client and a pinned Jellyfin FFmpeg archive. Update archive checksums explicitly when changing versions. Keep the corresponding sources and licensing notices available alongside any public distribution.
+
+## Release gate
+
+The normal test workflow does not upload an installer. The optional Windows checkbox in **Publish release** applies only to a server release from main. Before enabling it, restrict the GitHub environment `windows-release` to approved main deployments. Configure its secrets:
+
+- `WINDOWS_PFX` holds a base64-encoded Authenticode signing identity with a publicly trusted chain.
+- `WINDOWS_PFX_PASSWORD` unlocks the PFX.
+- `WINDOWS_UPDATE_KEY` holds the independent RSA private key in PEM format (at least 3072 bits). Keep the key stable and backed up. Existing installations trust its public key.
+
+The signing step requires the Windows SDK, a trusted timestamp and a valid signature. If the certificate provider requires a hardware token or cloud signing, replace the PFX adapter before publication. Never upload an unsigned test build. Check the tray and UAC in an interactive Windows 11 session, SMB reconnection after reboot, hardware transcoding on Intel, NVIDIA and AMD, and a complete signed update from the previous release before general distribution.

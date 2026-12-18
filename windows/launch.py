@@ -54,7 +54,8 @@ async def serve():
     from app.models import PlaybackSession
     from app.services.setup import is_setup_complete
     from app.services.discovery import discoverable
-    from app.services.windows_native import reconnect
+    from app.services.windows_native import reconnect, local
+    from starlette.requests import HTTPConnection
     nas = asyncio.create_task(reconnect())
 
     initialized = await is_setup_complete()
@@ -65,7 +66,7 @@ async def serve():
         nonlocal pending
         if scope["type"] == "lifespan":
             return await app(scope, receive, send)
-        if draining or (not initialized and scope["client"][0] != "127.0.0.1"):
+        if draining or (not initialized and not local(HTTPConnection(scope))):
             if scope["type"] == "websocket":
                 return await send({"type": "websocket.close"})
             await send({"type": "http.response.start", "status": 503, "headers": []})
@@ -99,6 +100,7 @@ async def serve():
                     cmd = await asyncio.wait_for(requests.get(), 2)
                 except TimeoutError:
                     cmd = ""
+                cmd, _, ack = cmd.partition(" ")
                 if cmd == "stop":
                     server.should_exit = True
                     return
@@ -116,7 +118,7 @@ async def serve():
                         PlaybackSession.active_filter()))
                 if active or cmd == "cancel":
                     draining = False
-                print(f"FERELIX {active} {int(draining)}", flush=True)
+                print(f"FERELIX {active} {int(draining)} {ack or 0}", flush=True)
         finally:
             if discovery:
                 discovery.cancel()

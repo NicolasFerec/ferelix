@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using System.ServiceProcess;
 using System.Text.Json;
 using NuGet.Versioning;
@@ -41,7 +40,7 @@ internal static class Updates
         var last = previous.RootElement;
         bool manual = !string.IsNullOrEmpty(request) && (!last.TryGetProperty("request", out var prior) || prior.GetString() != request);
         bool waiting = last.TryGetProperty("status", out var status) && status.GetString() == "waiting";
-        bool install = manual && opts.TryGetProperty("install", out var flag) && flag.GetBoolean();
+        bool install = (manual || waiting) && opts.TryGetProperty("install", out var flag) && flag.GetBoolean();
         if (!manual && !waiting && File.GetLastWriteTimeUtc(State) > DateTime.UtcNow.AddHours(-12)) return 0;
         var now = DateTime.UtcNow;
         try {
@@ -88,7 +87,12 @@ internal static class Updates
                 Report("downloading");
                 using var download = Http.GetStreamAsync(prefix + file).Result;
                 using var target = File.Create(exe);
-                download.CopyTo(target);
+                byte[] buffer = new byte[81920];
+                int read;
+                while ((read = download.Read(buffer)) != 0) {
+                    if (target.Position + read > size) throw new InvalidDataException("Unexpected installer size");
+                    target.Write(buffer, 0, read);
+                }
             }
             if (!Valid()) throw new InvalidDataException("Invalid update hash");
             // Authenticode validation in addition to the signed release manifest.

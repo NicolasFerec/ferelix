@@ -12,6 +12,7 @@ sealed class Tray : ApplicationContext
     };
     readonly System.Windows.Forms.Timer timer = new() { Interval = 5000 };
     bool busy;
+    int stoppedTicks;
 
     static bool Running()
     {
@@ -72,7 +73,11 @@ sealed class Tray : ApplicationContext
                     ExitThread();
                     return;
                 }
-                if (!Running()) { ExitThread(); return; }
+                if (!Running()) {
+                    if (++stoppedTicks >= 12) ExitThread();
+                    return;
+                }
+                stoppedTicks = 0;
                 int n = await Count();
                 if (icon.Visible) icon.Text = $"Ferelix {Path.GetFileName(Bundle)} · " +
                     (n < 0 ? T("Démarrage…", "Starting…") : T($"Lectures en cours : {n}", $"Active streams: {n}"));

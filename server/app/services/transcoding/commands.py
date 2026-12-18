@@ -262,7 +262,12 @@ class HlsCommandBuilder:
             filters.append(software_tonemap(options.source_color_transfer))
 
         scale, fmt = "scale", ""
-        if "vaapi" in encoder:
+        if hardware_decode and "amf" in encoder:
+            pixel = (
+                "p010le" if options.depth == 10 or options.source_pixel_format in {"p010le", "yuv420p10le"} else "nv12"
+            )
+            filters.extend(["hwdownload", f"format={pixel}"])
+        elif "vaapi" in encoder:
             if not hardware_decode:
                 filters.extend(["format=nv12", "hwupload"])
             scale, fmt = "scale_vaapi", "format=nv12"
@@ -329,7 +334,16 @@ class HlsCommandBuilder:
             return args
         if active_device.type == "amf":
             # Use system-memory frames for scaling and the AMF encoder.
-            return ["-init_hw_device", "d3d11va=amd:,vendor_id=0x1002", "-hwaccel", "d3d11va", "-hwaccel_device", "amd"]
+            return [
+                "-init_hw_device",
+                "d3d11va=amd:,vendor_id=0x1002",
+                "-hwaccel",
+                "d3d11va",
+                "-hwaccel_device",
+                "amd",
+                "-hwaccel_output_format",
+                "d3d11",
+            ]
         backend = "cuda" if active_device.type == "nvidia" else active_device.type
         args.extend(["-hwaccel", backend, "-hwaccel_output_format", backend])
         if backend == "cuda" and active_device.index is not None:

@@ -12,6 +12,7 @@ from pathlib import Path, PureWindowsPath
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, SecretStr
+from starlette.requests import HTTPConnection
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/windows")
@@ -24,7 +25,7 @@ def data_root() -> Path:
     return Path(root)
 
 
-def local(request: Request) -> bool:
+def local(request: HTTPConnection) -> bool:
     return bool(
         request.client
         and request.client.host in {"127.0.0.1", "::1"}
@@ -123,7 +124,7 @@ def connect_share(request: Request, share: Share, save: bool = False) -> None:
         raise HTTPException(403, "Use the server's local interface")
     try:
         connect(share, save)
-    except Exception:  # noqa: BLE001 - never expose native credential errors
+    except Exception:  # ruff: ignore[catch-exception-or-base-exception] - never expose native credential errors
         raise HTTPException(422, "Unable to connect to the requested share") from None
 
 
@@ -133,7 +134,7 @@ def restore_connections() -> None:
             _, clear = import_module("win32crypt").CryptUnprotectData(secret.read_bytes(), None, None, None, 1)
             path, user, password = json.loads(clear)
             connect(Share(path=path, username=user, password=SecretStr(password)), False)
-        except Exception:  # noqa: BLE001 - never expose native credential errors
+        except Exception:  # ruff: ignore[catch-exception-or-base-exception] - never expose native credential errors
             logger.warning("NAS unavailable, will retry (%s)", secret.stem[:8])
 
 

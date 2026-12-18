@@ -109,6 +109,8 @@ sealed class Host : ServiceBase
     volatile int count = -1;
     volatile bool drained;
     long report;
+    long acknowledged;
+    long serial;
 
     public Host() { ServiceName = Program.Name; CanShutdown = true; }
 
@@ -116,10 +118,12 @@ sealed class Host : ServiceBase
     {
         Job.Bind();
         child.OutputDataReceived += (_, e) => {
-            if (e.Data?.Split(' ') is ["FERELIX", var sessions, var state] && int.TryParse(sessions, out int number)) {
+            if (e.Data?.Split(' ') is ["FERELIX", var sessions, var state, var acknowledgement] &&
+                int.TryParse(sessions, out int number) && long.TryParse(acknowledgement, out long id)) {
                 count = number;
                 drained = state == "1";
                 Interlocked.Exchange(ref report, Environment.TickCount64);
+                if (id > 0) Interlocked.Exchange(ref acknowledged, id);
             }
         };
         child.ErrorDataReceived += (_, e) => { if (e.Data != null) Program.Log(e.Data); };
@@ -150,12 +154,12 @@ sealed class Host : ServiceBase
                     bool allowed = false;
                     pipe.RunAsClient(() => allowed = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator));
                     if (!allowed) continue;
-                    if (input[0] == 2) child.StandardInput.WriteLine("cancel");
-                    else {
-                        long before = Interlocked.Read(ref report);
-                        child.StandardInput.WriteLine("drain");
-                        for (int i = 0; i < 50 && Interlocked.Read(ref report) == before; i++) await Task.Delay(100);
-                        if (!drained) child.StandardInput.WriteLine("cancel");
+                    long id = ++serial;
+                    child.StandardInput.WriteLine((input[0] == 2 ? "cancel " : "drain ") + id);
+                    for (int i = 0; i < 50 && Interlocked.Read(ref acknowledged) != id; i++) await Task.Delay(100);
+                    if (Interlocked.Read(ref acknowledged) != id) {
+                        child.StandardInput.WriteLine("cancel 0");
+                        continue;
                     }
                 }
                 string result = drained ? "idle" :

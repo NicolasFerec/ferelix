@@ -59,11 +59,10 @@ Name: "{autoprograms}\Ferelix"; Filename: "{app}\{#Host}"
 [Run]
 Filename: "{app}\{#Host}"; Description: "{cm:Open}"; Flags: postinstall nowait skipifsilent runasoriginaluser
 [Code]
-var Failed: Boolean;
+var Failure: Integer;
 function GetCustomSetupExitCode: Integer;
 begin
-  Result := 0;
-  if Failed then Result := 1;
+  Result := Failure;
 end;
 
 var
@@ -113,11 +112,13 @@ procedure CurStepChanged(Step: TSetupStep);
 var Code: Integer;
 begin
   if Step = ssPostInstall then begin
-    Failed := True;
+    Failure := 1;
     if not Exec(ExpandConstant('{app}\{#Host}'), 'apply ' + IntToStr(StrToInt(Network.Values[0])) +
-        ' ' + IntToStr(Ord(Allow.Checked)), '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+        ' ' + IntToStr(Ord(Allow.Checked)), '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then begin
+      if Code = 2 then Failure := 2;
       RaiseException(CustomMessage('Error'));
-    Failed := False;
+    end;
+    Failure := 0;
   end;
 end;
 
@@ -130,5 +131,16 @@ begin
       if not Exec(Exe, 'uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
         RaiseException(CustomMessage('Error'));
   end;
-  if (Step = usPostUninstall) and Purge then DelTree(ExpandConstant('{commonappdata}\Ferelix'), True, True, True);
+  if (Step = usPostUninstall) and Purge then begin
+    DeleteFile(ExpandConstant('{commonappdata}\Ferelix\database\ferelix.db'));
+    DeleteFile(ExpandConstant('{commonappdata}\Ferelix\database\ferelix.db-shm'));
+    DeleteFile(ExpandConstant('{commonappdata}\Ferelix\database\ferelix.db-wal'));
+    DeleteFile(ExpandConstant('{commonappdata}\Ferelix\backups\pre-update.db'));
+    DelTree(ExpandConstant('{commonappdata}\Ferelix\config'), True, True, True);
+    DelTree(ExpandConstant('{commonappdata}\Ferelix\images'), True, True, True);
+    DelTree(ExpandConstant('{commonappdata}\Ferelix\logs'), True, True, True);
+    DelTree(ExpandConstant('{commonappdata}\Ferelix\metadata'), True, True, True);
+    DelTree(ExpandConstant('{commonappdata}\Ferelix\thumbnails'), True, True, True);
+    DelTree(ExpandConstant('{commonappdata}\Ferelix\transcode'), True, True, True);
+  end;
 end;

@@ -44,9 +44,15 @@ internal static class Install
     {
         Require("sc", "config", Program.Name, "binPath=", $"\"{exe}\" service", "start=", "auto");
         Run("netsh", "advfirewall", "firewall", "delete", "rule", "name=Ferelix HTTP");
-        if (Lan) Require("netsh", "advfirewall", "firewall", "add", "rule", "name=Ferelix HTTP",
+        Run("netsh", "advfirewall", "firewall", "delete", "rule", "name=Ferelix mDNS");
+        if (!Lan) return;
+        var python = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(exe)!, "../python/python.exe"));
+        Require("netsh", "advfirewall", "firewall", "add", "rule", "name=Ferelix mDNS",
+            "dir=in", "action=allow", "protocol=UDP", "localport=5353", "profile=private", "remoteip=LocalSubnet",
+            "program=" + python);
+        Require("netsh", "advfirewall", "firewall", "add", "rule", "name=Ferelix HTTP",
             "dir=in", "action=allow", "protocol=TCP", "localport=" + Port, "profile=private", "remoteip=LocalSubnet",
-            "program=" + Path.GetFullPath(Path.Combine(Path.GetDirectoryName(exe)!, "../python/python.exe")));
+            "program=" + python);
     }
 
     static void Start()
@@ -168,6 +174,7 @@ internal static class Install
         }
         Run("schtasks", "/Delete", "/TN", TaskName, "/F");
         Run("netsh", "advfirewall", "firewall", "delete", "rule", "name=Ferelix HTTP");
+        Run("netsh", "advfirewall", "firewall", "delete", "rule", "name=Ferelix mDNS");
         using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true);
         key?.DeleteValue(Program.Name, false);
         Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Ferelix", false);
