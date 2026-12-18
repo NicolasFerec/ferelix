@@ -70,6 +70,26 @@ it("shows only active cards, scan progress and indeterminate work until completi
     wrapper.unmount();
 });
 
+it.each([0, 3])("replaces the spinner when progress becomes measurable at %i/10", async (processed) => {
+    const { wrapper, send } = setup();
+    const arc = () => wrapper.get("button [stroke-dasharray]");
+    const task = scan.tasks[0];
+    await send({ ...scan, tasks: [{ ...task, processed: null, total: null }] });
+    const spinner = arc().element;
+    expect(arc().classes()).toContain("motion-safe:animate-spin");
+
+    await send({ ...scan, revision: 2, tasks: [{ ...task, processed }] });
+    const progress = arc().element;
+    expect(arc().classes()).not.toContain("motion-safe:animate-spin");
+    expect(progress).not.toBe(spinner);
+    expect(arc().attributes("stroke-dasharray")).toBe(`${processed * 10} 100`);
+
+    await send({ ...scan, revision: 3, tasks: [{ ...task, processed: 5 }] });
+    expect(arc().element).toBe(progress);
+    expect(arc().attributes("stroke-dasharray")).toBe("50 100");
+    wrapper.unmount();
+});
+
 it("falls back to HTTP and discards late updates after logout", async () => {
     const { wrapper, socket, user, send } = setup();
     vi.mocked(activity.snapshot).mockResolvedValue(scan);
