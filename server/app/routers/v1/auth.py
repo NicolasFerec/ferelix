@@ -1,43 +1,33 @@
 """Authentication endpoints for user registration, login, and token refresh."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
-from app.dependencies import get_current_user, require_admin
+from app.dependencies import get_current_active_user, get_current_user, require_admin
 from app.models import RefreshToken, User, UserCreate, UserSchema
+from app.models.refresh_token import DeviceSession
 from app.services.accounts import commit_account_changes, ensure_identity_available
 from app.services.auth import (
-    REFRESH_TOKEN_EXPIRE_DAYS,
-    create_access_token,
-    create_refresh_token,
     hash_token,
     verify_token,
 )
+from app.services.devices import Installation, TokenResponse, issue_tokens, revoke_device
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
 
 
-class LoginRequest(BaseModel):
+class LoginRequest(Installation):
     """Request schema for user login."""
 
     username: str
     password: str
-    device_info: str | None = None
-
-
-class TokenResponse(BaseModel):
-    """Response schema for token endpoints."""
-
-    access_token: str
-    refresh_token: str
-    token_type: str = "bearer"
-    user: UserSchema
+    device_info: str | None = Field(default=None, max_length=128)
 
 
 class RefreshRequest(BaseModel):
@@ -122,32 +112,7 @@ async def login(
 
     if login_data.device_info and login_data.device_info.startswith("tv:"):
         raise HTTPException(422, "Reserved device identifier")
-    return await issue_tokens(user, session, login_data.device_info)
-
-
-async def issue_tokens(user: User, session: AsyncSession, device_info: str | None) -> TokenResponse:
-    claims = {"sub": str(user.id), "cv": user.credentials_version}
-    if device_info and device_info.startswith("tv:"):
-        claims["tv"] = device_info
-    # Create tokens
-    access_token = create_access_token(data=claims)
-    refresh_token_str = create_refresh_token(data=claims)
-
-    # Store refresh token in database
-    refresh_token = RefreshToken(
-        user_id=user.id,
-        token=hash_token(refresh_token_str),
-        expires_at=datetime.now(UTC) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
-        device_info=device_info,
-    )
-    session.add(refresh_token)
-    await session.commit()
-
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=refresh_token_str,
-        user=UserSchema.model_validate(user),
-    )
+    return await issue_tokens(user, session, login_data.device_info, login_data)
 
 
 @router.post("/refresh", response_model=TokenResponse)
@@ -217,7 +182,14 @@ async def refresh(
     if consumed.scalar_one_or_none() is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token already used")
 
-    return await issue_tokens(user, session, stored_token.device_info)
+    device = (
+        await session.get(DeviceSession, stored_token.device_session_id, populate_existing=True)
+        if stored_token.device_session_id
+        else None
+    )
+    if not device or device.revoked_at or device.user_id != user_id:
+        raise HTTPException(401, "Session revoked")
+    return await issue_tokens(user, session, None, Installation(), device=device)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -242,6 +214,64 @@ async def logout(
         )
     )
     token = result.scalar_one_or_none()
-    if token:
-        await session.delete(token)
-        await session.commit()
+    # Revoke the authenticated session even if another tab just rotated its refresh token.
+    if sid := session.info.get("sid"):
+        if token and token.device_session_id != sid:
+            raise HTTPException(403, "Different device")
+        await revoke_device(session, current_user.id, sid)
+    elif token and token.device_session_id:
+        await revoke_device(session, current_user.id, token.device_session_id)
+
+
+class ConnectedDevice(BaseModel):
+    id: str
+    name: str
+    device_type: str
+    last_seen_at: datetime
+    current: bool
+
+
+class Confirmation(BaseModel):
+    password: str
+
+
+@router.get("/devices")
+async def devices(
+    user: Annotated[User, Depends(get_current_active_user)], session: Annotated[AsyncSession, Depends(get_session)]
+) -> list[ConnectedDevice]:
+    rows = await session.scalars(
+        select(DeviceSession)
+        .join(RefreshToken, RefreshToken.device_session_id == DeviceSession.id)
+        .where(
+            DeviceSession.user_id == user.id,
+            DeviceSession.revoked_at.is_(None),
+            RefreshToken.expires_at > datetime.now(UTC),
+        )
+        .order_by(DeviceSession.last_seen_at.desc())
+    )
+    return [
+        ConnectedDevice(
+            id=d.id,
+            name=d.device_name,
+            device_type=d.device_type,
+            last_seen_at=d.last_seen_at.replace(tzinfo=UTC),
+            current=d.id == session.info.get("sid"),
+        )
+        for d in rows
+    ]
+
+
+@router.delete("/devices/{device_id}", status_code=204)
+async def remove_device(
+    device_id: str,
+    user: Annotated[User, Depends(get_current_active_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    confirmation: Confirmation | None = None,
+) -> None:
+    if (
+        session.info.get("viewer")
+        and device_id != session.info.get("sid")
+        and (not confirmation or user.password != confirmation.password)
+    ):
+        raise HTTPException(403, "Password required")
+    await revoke_device(session, user.id, device_id)

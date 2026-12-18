@@ -280,6 +280,137 @@
         }
       }
     },
+    "/api/v1/auth/devices": {
+      "get": {
+        "tags": [
+          "authentication"
+        ],
+        "summary": "Devices",
+        "operationId": "devices_api_v1_auth_devices_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectedDevice"
+                  },
+                  "title": "Response Devices Api V1 Auth Devices Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/devices/{device_id}": {
+      "delete": {
+        "tags": [
+          "authentication"
+        ],
+        "summary": "Remove Device",
+        "operationId": "remove_device_api_v1_auth_devices__device_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Confirmation"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Confirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/tv/start": {
       "post": {
         "tags": [
@@ -595,6 +726,221 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/pairing/start": {
+      "post": {
+        "tags": [
+          "Pairing"
+        ],
+        "summary": "Start",
+        "operationId": "start_api_v1_auth_pairing_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Device"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Start Api V1 Auth Pairing Start Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/pairing/preview": {
+      "post": {
+        "tags": [
+          "Pairing"
+        ],
+        "summary": "Preview",
+        "operationId": "preview_api_v1_auth_pairing_preview_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairCode"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/pairing/approve": {
+      "post": {
+        "tags": [
+          "Pairing"
+        ],
+        "summary": "Approve",
+        "operationId": "approve_api_v1_auth_pairing_approve_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairCode"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/pairing/poll": {
+      "post": {
+        "tags": [
+          "Pairing"
+        ],
+        "summary": "Poll",
+        "operationId": "poll_api_v1_auth_pairing_poll_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Poll"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TokenResponse"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Poll Api V1 Auth Pairing Poll Post"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -12041,6 +12387,40 @@
       },
       "AdminSetupRequest": {
         "properties": {
+          "device_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Id"
+          },
+          "device_type": {
+            "type": "string",
+            "enum": [
+              "web",
+              "android_tv"
+            ],
+            "title": "Device Type",
+            "default": "web"
+          },
+          "device_info": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Info"
+          },
           "username": {
             "type": "string",
             "maxLength": 255,
@@ -12922,6 +13302,53 @@
         ],
         "title": "CollectionRef"
       },
+      "Confirmation": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "title": "Confirmation"
+      },
+      "ConnectedDevice": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "device_type": {
+            "type": "string",
+            "title": "Device Type"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen At"
+          },
+          "current": {
+            "type": "boolean",
+            "title": "Current"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "device_type",
+          "last_seen_at",
+          "current"
+        ],
+        "title": "ConnectedDevice"
+      },
       "Connection": {
         "properties": {
           "url": {
@@ -13206,6 +13633,28 @@
       },
       "Device": {
         "properties": {
+          "device_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Id"
+          },
+          "device_type": {
+            "type": "string",
+            "enum": [
+              "web",
+              "android_tv"
+            ],
+            "title": "Device Type",
+            "default": "android_tv"
+          },
           "name": {
             "type": "string",
             "maxLength": 64,
@@ -15506,6 +15955,28 @@
       },
       "LoginRequest": {
         "properties": {
+          "device_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Id"
+          },
+          "device_type": {
+            "type": "string",
+            "enum": [
+              "web",
+              "android_tv"
+            ],
+            "title": "Device Type",
+            "default": "web"
+          },
           "username": {
             "type": "string",
             "title": "Username"
@@ -15517,7 +15988,8 @@
           "device_info": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 128
               },
               {
                 "type": "null"
@@ -16773,9 +17245,6 @@
         "properties": {
           "name": {
             "type": "string",
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[^\\x00-\\x1f]+$",
             "title": "Name"
           },
           "id": {
@@ -19529,16 +19998,25 @@
           },
           "user": {
             "$ref": "#/components/schemas/UserSchema"
+          },
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
           }
         },
         "type": "object",
         "required": [
           "access_token",
           "refresh_token",
-          "user"
+          "user",
+          "session_id",
+          "scope"
         ],
-        "title": "TokenResponse",
-        "description": "Response schema for token endpoints."
+        "title": "TokenResponse"
       },
       "TrailerSchema": {
         "properties": {

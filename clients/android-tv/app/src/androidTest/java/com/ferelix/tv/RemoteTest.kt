@@ -139,6 +139,17 @@ class RemoteTest {
     }
 
     @Test
+    fun passwordLoginMovesDownToConnect() {
+        val context =
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        rule.setContent { PasswordLogin("http://127.0.0.1", {}, {}) }
+        val fields = rule.onAllNodes(hasSetTextAction())
+        fields[0].assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        fields[1].assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        rule.onNodeWithText(context.getString(R.string.connect)).assertIsFocused()
+    }
+
+    @Test
     fun connectButtonKeepsItsLabelAndIsReachableFromAddress() {
         val context =
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
@@ -344,8 +355,12 @@ class RemoteTest {
             .onNodeWithText(context.getString(R.string.subtitles))
             .assertIsFocused()
             .performKeyInput {
-                repeat(4) { pressKey(Key.DirectionDown) }
+                repeat(3) { pressKey(Key.DirectionDown) }
             }
+        rule.onNodeWithText(context.getString(R.string.auto_login)).assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionDown)
+            pressKey(Key.DirectionDown)
+        }
         rule
             .onNodeWithText(context.getString(R.string.close_settings))
             .assertIsFocused()

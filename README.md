@@ -111,6 +111,18 @@ Run `pnpm run` at the repository root to list all commands.
 
 ## Discovery and personal playback
 
+### Shared devices
+
+Choose **Switch account** from the avatar menu, then **Add account** at the bottom of the screen. Sign in with a password or approve a QR code from a signed-in browser on the same Ferelix server. Anyone using the device can open a saved account. A Web password login retains the account’s full permissions, including administration. QR logins and Android TV sessions have viewer permissions.
+
+Each installation can save up to five accounts. They appear in the order you added them by default. Switching accounts preserves the order. Removing and adding an account again puts it last.
+
+On the account picker, press and hold a profile (hold **OK** on Android TV). On the Web, you can also right-click or press **Shift+F10**. Choose **Reorder** and use the left and right arrows to move the highlighted profile. Press **OK** or **Enter** to save the order on this device, or **Back** or **Escape** to cancel. Choose **Remove from this device** and confirm to sign out just that account here.
+
+A single account opens directly. With several accounts, **Automatic login** opens the last account used on this installation. The setting is off by default. Each browser tab can select its own account.
+
+Saved sessions have no inactivity timeout. Use **Connected devices** in your profile to remove your account from one installation and stop its playback. Viewer sessions require your password for remote removal. Signing out on a device removes the current account across its tabs. Other accounts stay signed in.
+
 Search finds titles across enabled libraries without downloading the entire catalogue. Search and **My List** use paginated cards; My List belongs to the signed-in account and can be changed from a film's detail page.
 
 Settings lets each account choose an audio language, a subtitle language, and a subtitle mode (off, forced only, or always when available). Automatic track selection happens on the server when playback opens; explicit selections in the player take priority. Matching uses language metadata and forced-track flags, not track titles. See the [playback preference contract](docs/playback-preferences.md) for client integration and fallback rules.

@@ -1,7 +1,7 @@
 """FastAPI dependencies for authentication and authorization."""
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -12,10 +12,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.models import RefreshToken, User
+from app.models.refresh_token import DeviceSession
 from app.services.auth import verify_token
 
 # HTTP Bearer scheme for JWT tokens
 security = HTTPBearer(auto_error=False)
+
+
+async def migrated_account(session: AsyncSession, user_id: int) -> bool:
+    # Old Web access tokens have no session ID. Force their first refresh
+    # even if the corresponding installation has since been revoked.
+    return (
+        await session.scalar(
+            select(DeviceSession.id).where(DeviceSession.user_id == user_id, DeviceSession.device_id.is_(None)).limit(1)
+        )
+        is not None
+    )
 
 
 async def get_current_user(
@@ -72,16 +84,44 @@ async def get_current_user(
     if user is None or payload.get("cv", 0) != user.credentials_version:
         raise credentials_exception
 
-    if "tv" in payload:
+    sid = payload.get("sid")
+    session.info.pop("sid", None)
+    session.info.pop("viewer", None)
+    web_viewer = False
+    if sid:
+        device = await session.get(DeviceSession, sid)
+        if not device or device.user_id != user_id or device.revoked_at or not user.is_active:
+            raise credentials_exception
+        now = datetime.now(UTC).replace(tzinfo=None)
+        if device.last_seen_at < now - timedelta(minutes=5):
+            device.last_seen_at = now
+            await session.commit()
+        session.info["sid"] = sid
+        session.info["viewer"] = device.scope == "viewer"
+        web_viewer = device.scope == "viewer" and device.device_type == "web"
+    elif "tv" not in payload and await migrated_account(session, user_id):
+        raise credentials_exception
+    if "tv" in payload or session.info.get("viewer"):
         # Only viewer endpoints. Never grant dashboard access via pairing.
         resource = request.url.path.removeprefix("/api/v1/").split("/")[0] if request else ""
         is_logout = request and request.method == "POST" and request.url.path == "/api/v1/auth/logout"
         # Allow viewing data, never account credentials or changes to the account itself.
         viewer_action = request and (
             (
+                web_viewer
+                and request.method == "GET"
+                and request.url.path in {"/api/v1/activity", "/api/v1/users/me/watchlist", "/api/v1/users/me/followed"}
+            )
+            or (
+                web_viewer
+                and request.method == "PUT"
+                and re.fullmatch(r"/api/v1/users/me/followed/(movie|series)/[0-9]+/seen", request.url.path)
+            )
+            or (
                 request.method == "GET"
                 and request.url.path
                 in {
+                    "/api/v1/auth/devices",
                     "/api/v1/users/me/watchlist-page",
                     "/api/v1/profile/activity",
                     "/api/v1/profile/search",
@@ -96,6 +136,7 @@ async def get_current_user(
                 request.method == "GET"
                 and re.fullmatch(r"/api/v1/(people|discovery/(movie|series))/[0-9]+", request.url.path)
             )
+            or (request.method == "DELETE" and re.fullmatch(r"/api/v1/auth/devices/[0-9a-f]{32}", request.url.path))
             or (request.method == "PUT" and request.url.path == "/api/v1/profile/tastes")
             or (request.method == "PUT" and re.fullmatch(r"/api/v1/profile/ratings/[0-9]+", request.url.path))
             or (
@@ -124,7 +165,7 @@ async def get_current_user(
             }
         ):
             raise HTTPException(403, "TV credentials are restricted to playback")
-        if not await session.scalar(
+        if "tv" in payload and not await session.scalar(
             select(RefreshToken.id).where(
                 RefreshToken.user_id == user_id,
                 RefreshToken.device_info == payload["tv"],
@@ -186,7 +227,7 @@ async def get_optional_user(
 
     # Verify token
     payload = verify_token(token, token_type="access")
-    if payload is None or "tv" in payload:
+    if payload is None or "tv" in payload or payload.get("viewer"):
         return None
 
     user_id_str = payload.get("sub")
@@ -194,6 +235,12 @@ async def get_optional_user(
         return None
 
     # Get user from database
+    if payload.get("sid"):
+        device = await session.get(DeviceSession, payload["sid"])
+        if not device or device.revoked_at or device.user_id != int(user_id_str) or device.scope != "full":
+            return None
+    elif await migrated_account(session, int(user_id_str)):
+        return None
     user = await session.get(User, int(user_id_str))
     return user if user is not None and payload.get("cv", 0) == user.credentials_version else None
 

@@ -77,15 +77,13 @@ def create_refresh_token(data: dict, expires_delta: timedelta | None = None) -> 
     """
     to_encode = data.copy()
     to_encode.setdefault("cv", 0)
-    if expires_delta:
-        expire = datetime.now(UTC) + expires_delta
-    else:
-        expire = datetime.now(UTC) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
-
-    # Add unique jti (JWT ID) to ensure token uniqueness
-    to_encode.update({"exp": expire, "type": "refresh", "jti": str(uuid.uuid4())})
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
+    # Persistent grants are single-use and require an active database session.
+    if expires_delta is not None or not data.get("sid"):
+        to_encode["exp"] = datetime.now(UTC) + (
+            expires_delta if expires_delta is not None else timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+        )
+    to_encode.update({"type": "refresh", "jti": str(uuid.uuid4())})
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
 def verify_token(token: str, token_type: str = "access") -> dict | None:
@@ -99,8 +97,10 @@ def verify_token(token: str, token_type: str = "access") -> dict | None:
         The decoded token payload if valid, None otherwise
     """
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM], options={"require_exp": True})
-        if payload.get("type") != token_type:
+        payload = jwt.decode(
+            token, SECRET_KEY, algorithms=[ALGORITHM], options={"require_exp": token_type != "refresh"}
+        )
+        if payload.get("type") != token_type or ("exp" not in payload and not payload.get("sid")):
             return None
         version = payload.get("cv", 0)
         if type(version) is not int or version < 0:

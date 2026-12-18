@@ -31,7 +31,11 @@ it("previews QR codes, requires confirmation, and revokes a paired TV", async ()
     await view.get("form").trigger("submit");
     await flushPromises();
     expect(tvPairing.approve).toHaveBeenCalledWith("EFGH6789");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     await view.get(".button-secondary").trigger("click");
+    expect(tvPairing.revoke).not.toHaveBeenCalled();
+    await view.get(".button-secondary").trigger("click");
+    confirm.mockRestore();
     expect(tvPairing.revoke).toHaveBeenCalledWith("tv");
     view.unmount();
 });

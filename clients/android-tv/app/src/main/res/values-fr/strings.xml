@@ -209,4 +209,18 @@
     <string name="reader_error">Indisponible pour le moment</string>
     <string name="edit_account">Modifier le compte sur le web</string>
     <string name="close">Fermer</string>
+    <string name="username">Identifiant</string>
+    <string name="password">Mot de passe</string>
+    <string name="this_device">Cet appareil</string>
+    <string name="devices">Appareils connectés</string>
+    <string name="switch_account">Changer de compte</string>
+    <string name="add_account">Ajouter un compte</string>
+    <string name="remove_account">Retirer</string>
+    <string name="who">Qui regarde Ferelix ?</string>
+    <string name="auto_login">Connexion automatique</string>
+    <string name="shared_warning">Toute personne utilisant cette TV pourra ouvrir ce compte sans mot de passe.</string>
+    <string name="reorder_account">Réordonner</string>
+    <string name="remove_local">Retirer de cet appareil</string>
+    <string name="move_hint">Déplacer avec ← → · OK pour valider</string>
+    <string name="confirm_local">Retirer ce compte de cette TV ? Il restera connecté sur les autres appareils.</string>
 </resources>

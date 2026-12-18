@@ -17,7 +17,13 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
 @Composable
-internal fun ReaderProfile(api: Api, username: String, open: (Obj) -> Unit, edit: () -> Unit) {
+internal fun ReaderProfile(
+    api: Api,
+    username: String,
+    open: (Obj) -> Unit,
+    devices: () -> Unit,
+    edit: () -> Unit,
+) {
     var page by remember { mutableIntStateOf(0) }
     var entries by remember { mutableStateOf(emptyList<Obj>()) }
     var favorites by remember { mutableStateOf<List<Obj>?>(null) }
@@ -61,11 +67,7 @@ internal fun ReaderProfile(api: Api, username: String, open: (Obj) -> Unit, edit
             try {
                 val id = card.int("id")
                 if (entry.str("kind") == "rating")
-                    api.call(
-                        card.ratingPath(),
-                        ratingPayload(stars),
-                        "PUT",
-                    )
+                    api.call(card.ratingPath(), ratingPayload(stars), "PUT")
                 else
                     api.call(
                         "items/$id/watch-state",
@@ -139,6 +141,11 @@ internal fun ReaderProfile(api: Api, username: String, open: (Obj) -> Unit, edit
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
+                )
+                CatalogueButton(
+                    tr(R.string.devices),
+                    Modifier.padding(end = 12.dp),
+                    onClick = devices,
                 )
                 CatalogueButton(tr(R.string.edit_account), Modifier.padding(end = 12.dp)) {
                     settings = true

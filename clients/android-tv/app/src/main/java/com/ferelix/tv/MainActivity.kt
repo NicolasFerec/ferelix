@@ -8,7 +8,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,36 +54,7 @@ class MainActivity : ComponentActivity() {
                     )
             ) {
                 Surface(Modifier.fillMaxSize(), color = Night, contentColor = Color.White) {
-                    var api by remember { mutableStateOf<Api?>(null) }
-                    var loaded by remember { mutableStateOf(false) }
-                    LaunchedEffect(Unit) {
-                        api = Api.restore(applicationContext)
-                        api?.let { restored ->
-                            val auth = launch {
-                                try {
-                                    restored.ensureAccess()
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    /* Home will offer a retry. */
-                                }
-                            }
-                            withTimeoutOrNull(1200) { auth.join() }
-                        }
-                        loaded = true
-                    }
-                    val current = api
-                    when {
-                        !loaded ->
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Logo(Modifier.size(320.dp, 102.dp))
-                            }
-                        current == null || current.expired -> Connect { api = it }
-                        else ->
-                            CompositionLocalProvider(LocalBringIntoViewSpec provides RemoteScroll) {
-                                Catalogue(current) { api = null }
-                            }
-                    }
+                    Accounts(applicationContext)
                 }
             }
         }
@@ -153,7 +123,7 @@ fun Modifier.remoteInput(): Modifier {
 }
 
 @Composable
-fun Connect(connected: (Api) -> Unit) {
+fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> Unit) {
     val context = LocalContext.current.applicationContext
     val hosts = remember { mutableStateMapOf<String, String>() }
     var searching by remember { mutableStateOf(true) }
@@ -162,9 +132,18 @@ fun Connect(connected: (Api) -> Unit) {
         searching = false
     }
     var address by rememberSaveable { mutableStateOf("") }
-    var server by remember { mutableStateOf("") }
+    var server by remember { mutableStateOf(fixed.orEmpty()) }
+    var passwordMode by remember { mutableStateOf(false) }
+    fun back() {
+        if (passwordMode) passwordMode = false else if (fixed != null) cancel() else server = ""
+    }
     var code by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
+    BackHandler(server.isNotEmpty()) { back() }
+    if (passwordMode) {
+        PasswordLogin(server, ::back, connected)
+        return
+    }
     LaunchedEffect(server) {
         code = ""
         if (server.isEmpty()) {
@@ -177,14 +156,18 @@ fun Connect(connected: (Api) -> Unit) {
                 val api = Api(context, normalizeServer(server))
                 val ticket =
                     api.publicPost(
-                            "auth/tv/start",
-                            json("name" to Build.MODEL.take(64).ifBlank { "Android TV" }),
+                            "auth/pairing/start",
+                            json(
+                                "name" to Build.MODEL.take(64).ifBlank { "Android TV" },
+                                "device_id" to installationId(context),
+                                "device_type" to "android_tv",
+                            ),
                         )
                         .jsonObject
                 code = ticket.str("code")
                 while (isActive) {
                     delay(2100)
-                    val response = api.publicPost("auth/tv/poll", ticket)
+                    val response = api.publicPost("auth/pairing/poll", ticket)
                     if (response is Obj) {
                         api.accept(response)
                         connected(api)
@@ -195,10 +178,9 @@ fun Connect(connected: (Api) -> Unit) {
                 throw e
             } catch (e: Exception) {
                 error = true
-                server = ""
+                if (fixed == null && runCatching { normalizeServer(server) }.isFailure) server = ""
             }
     }
-    BackHandler(server.isNotEmpty()) { server = "" }
     Column(
         Modifier.fillMaxSize()
             .background(Brush.linearGradient(listOf(Color(0xff10244b), Night, Night)))
@@ -245,7 +227,14 @@ fun Connect(connected: (Api) -> Unit) {
                         )
                         Text(tr(R.string.expiry), color = Muted)
                     }
-                    CatalogueButton(tr(R.string.cancel), Modifier.initialFocus()) { server = "" }
+                    if (error) Text(tr(R.string.error), color = Muted)
+                    Text(tr(R.string.shared_warning), color = Muted, fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CatalogueButton(tr(R.string.password), Modifier.initialFocus()) {
+                            passwordMode = true
+                        }
+                        CatalogueButton(tr(R.string.cancel)) { back() }
+                    }
                 }
             }
             Box(Modifier.width(310.dp), contentAlignment = Alignment.Center) {
@@ -280,7 +269,7 @@ fun Connect(connected: (Api) -> Unit) {
 }
 
 @Composable
-fun Catalogue(api: Api, logout: () -> Unit) {
+fun Catalogue(api: Api, switchAccount: () -> Unit, logout: () -> Unit) {
     val nav = rememberNavController()
     val prefs = remember { Options(api.context) }
     val scope = rememberCoroutineScope()
@@ -296,30 +285,38 @@ fun Catalogue(api: Api, logout: () -> Unit) {
         }
     var settingsOpen by remember { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf(false) }
+    var devices by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
     val account =
         AccountMenu(
             username = user?.str("username").orEmpty(),
             avatar = user?.let { api.image(it.str("profile_image_url")) },
             settings = { settingsOpen = true },
             profile = { nav.navigate("profile") { launchSingleTop = true } },
-            logout = {
-                if (!signingOut) {
-                    signingOut = true
-                    scope.launch {
-                        if (api.logout()) logout()
-                        else {
-                            signingOut = false
-                            android.widget.Toast.makeText(
-                                    api.context,
-                                    R.string.error,
-                                    android.widget.Toast.LENGTH_LONG,
-                                )
-                                .show()
-                        }
+            switchAccount = switchAccount,
+            devices = { devices = true },
+            logout = { confirm = true },
+        )
+    if (devices) Devices(api, { devices = false }, logout)
+    if (confirm)
+        RemoveDialog(user?.str("username").orEmpty(), false, { confirm = false }) {
+            if (!signingOut) {
+                signingOut = true
+                scope.launch {
+                    if (api.logout()) logout()
+                    else {
+                        signingOut = false
+                        confirm = false
+                        android.widget.Toast.makeText(
+                                api.context,
+                                R.string.error,
+                                android.widget.Toast.LENGTH_LONG,
+                            )
+                            .show()
                     }
                 }
-            },
-        )
+            }
+        }
     if (settingsOpen) Settings(prefs) { settingsOpen = false }
     val open: (Obj) -> Unit = { card ->
         val source = nav.currentBackStackEntry
@@ -380,7 +377,9 @@ fun Catalogue(api: Api, logout: () -> Unit) {
     NavHost(nav, startDestination = "home") {
         composable("profile") { entry ->
             Page(entry, "profile") {
-                ReaderProfile(api, account.username, open) { nav.navigate("favorites") }
+                ReaderProfile(api, account.username, open, { devices = true }) {
+                    nav.navigate("favorites")
+                }
             }
         }
         composable("favorites") { entry ->

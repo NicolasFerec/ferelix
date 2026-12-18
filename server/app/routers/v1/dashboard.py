@@ -9,7 +9,7 @@ from typing import Annotated
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
@@ -30,6 +30,7 @@ from app.models import (
     RecommendationRowCreate,
     RecommendationRowSchema,
     RecommendationRowUpdate,
+    RefreshToken,
     Settings,
     SettingsSchema,
     SettingsUpdate,
@@ -1245,6 +1246,9 @@ async def update_user(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Cannot deactivate your own account",
             )
+        if user.is_active and not user_update.is_active:
+            user.credentials_version += 1
+            await session.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
         user.is_active = user_update.is_active
 
     await ensure_active_admin_remains(session, user, was_active_admin=was_active_admin)

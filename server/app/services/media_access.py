@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_session
 from app.dependencies import get_current_user, security
 from app.models import PlaybackSession, PlaybackSessionStatus, TranscodingJob, User
+from app.models.refresh_token import DeviceSession
 
 MEDIA_ACCESS_IDLE_TIMEOUT = timedelta(minutes=10)
 
@@ -52,6 +53,10 @@ async def get_playback_media_session(
     if user is None or not user.is_active or playback.credentials_version != user.credentials_version:
         raise HTTPException(status_code=401, detail="Playback credentials have been revoked")
 
+    if playback.device_session_id:
+        device = await session.get(DeviceSession, playback.device_session_id)
+        if not device or device.revoked_at:
+            raise HTTPException(401, "Session revoked")
     if media_token:
         authorized = bool(
             playback.media_token_hash
@@ -59,7 +64,7 @@ async def get_playback_media_session(
         )
     elif credentials:
         requesting_user = await get_current_user(session, credentials, None)
-        authorized = requesting_user.id == playback.user_id
+        authorized = requesting_user.id == playback.user_id and playback.device_session_id == session.info.get("sid")
     else:
         authorized = False
     if not authorized:
@@ -82,7 +87,7 @@ async def require_owned_playback_session(
     session: AsyncSession, session_id: str, media_id: int, user: User
 ) -> PlaybackSession:
     playback = await session.get(PlaybackSession, session_id)
-    if playback is None or playback.user_id != user.id:
+    if playback is None or playback.user_id != user.id or playback.device_session_id != session.info.get("sid"):
         raise HTTPException(status_code=404, detail="Playback session not found")
     if playback.media_file_id != media_id:
         raise HTTPException(status_code=400, detail="Session belongs to another media file")

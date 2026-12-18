@@ -31,6 +31,7 @@ from app.models.transcoding import TranscodingJobStatus, TranscodingJobType
 from app.services.activity import playback_changed
 from app.services.catalogue import available_file_filter
 from app.services.continuation import resolve_continuation
+from app.services.devices import stream_signal
 from app.services.media_access import get_playback_media_session, issue_media_token, require_owned_playback_session
 from app.services.playback_session import ClientContext, HlsStartOptions, PlaybackSessionService
 from app.services.probe_queue import ensure_probed
@@ -69,14 +70,18 @@ async def get_hls_job_or_404(session: AsyncSession, job_id: str, user: User) -> 
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transcoding job not found")
 
     playback = await session.get(PlaybackSession, job.session_id) if job.session_id else None
-    if playback is None or playback.user_id != user.id:
+    if playback is None or playback.user_id != user.id or playback.device_session_id != session.info.get("sid"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transcoding job not found")
     return job
 
 
 async def get_playback_session_or_404(session: AsyncSession, session_id: str, user: User) -> PlaybackSession:
     playback_session = await session.get(PlaybackSession, session_id)
-    if not playback_session or playback_session.user_id != user.id:
+    if (
+        not playback_session
+        or playback_session.user_id != user.id
+        or playback_session.device_session_id != session.info.get("sid")
+    ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Playback session not found")
     return playback_session
 
@@ -94,7 +99,11 @@ async def raise_if_playback_session_stopped(
         return
 
     playback_session = await session.get(PlaybackSession, playback_session_id)
-    if user and playback_session and playback_session.user_id != user.id:
+    if (
+        user
+        and playback_session
+        and (playback_session.user_id != user.id or playback_session.device_session_id != session.info.get("sid"))
+    ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Playback session not found")
     if playback_session and playback_session.status == PlaybackSessionStatus.STOPPED_BY_ADMIN:
         raise HTTPException(status_code=status.HTTP_410_GONE, detail="Playback was stopped by an administrator")
@@ -154,6 +163,7 @@ async def create_playback_session(
 
     token, token_hash = issue_media_token()
     playback_session = PlaybackSession(
+        device_session_id=session.info.get("sid"),
         user_id=user.id,
         media_token_hash=token_hash,
         credentials_version=user.credentials_version,
@@ -337,6 +347,7 @@ async def stream_video(
     if not media_file:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media file not found")
 
+    signal = stream_signal(playback.device_session_id) if playback.device_session_id else None
     file_path = Path(media_file.file_path)
     content_type = VIDEO_CONTENT_TYPES.get(media_file.file_extension.lower(), "application/octet-stream")
     # StreamingResponse can outlive the handler by hours. Return the read
@@ -355,18 +366,25 @@ async def stream_video(
         "Cache-Control": "private, no-store",
     }
 
+    async def until_revoked():
+        async for chunk in range_reader(file_path, start, end):
+            if signal and signal.is_set():
+                return
+            yield chunk
+
+    body = until_revoked() if signal else range_reader(file_path, start, end)
     # Return partial content if range was requested
     if partial:
         headers["Content-Range"] = f"bytes {start}-{end}/{file_size}"
         return StreamingResponse(
-            range_reader(file_path, start, end),
+            body,
             status_code=status.HTTP_206_PARTIAL_CONTENT,
             headers=headers,
         )
 
     # Return full content
     return StreamingResponse(
-        range_reader(file_path, start, end),
+        body,
         status_code=status.HTTP_200_OK,
         headers=headers,
     )

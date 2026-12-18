@@ -54,7 +54,8 @@ async def _visible(data: ActivitySnapshot, session: AsyncSession, admin: bool) -
 async def get_activity(
     user: Annotated[User, Depends(get_current_active_user)], session: Annotated[AsyncSession, Depends(get_session)]
 ) -> ActivitySnapshot:
-    return await _visible(snapshot(user.is_admin), session, user.is_admin)
+    admin = user.is_admin and not session.info.get("viewer", False)
+    return await _visible(snapshot(admin), session, admin)
 
 
 @router.websocket("/live")
@@ -78,8 +79,9 @@ async def live_activity(socket: WebSocket) -> None:
             if heartbeat or data != previous:
                 async with async_session_maker() as session:
                     user = get_current_active_user(await get_current_user(session, credentials=None, api_key=token))
-                    if admin != user.is_admin:
-                        admin = user.is_admin
+                    allowed = user.is_admin and not session.info.get("viewer", False)
+                    if admin != allowed:
+                        admin = allowed
                         data = snapshot(admin)
                     visible = await _visible(data.model_copy(deep=True), session, admin)
                 check_at = clock.time() + 15

@@ -209,4 +209,18 @@
     <string name="reader_error">Unavailable at the moment</string>
     <string name="edit_account">Edit account on the web</string>
     <string name="close">Close</string>
+    <string name="username">Username</string>
+    <string name="password">Password</string>
+    <string name="this_device">This device</string>
+    <string name="devices">Connected devices</string>
+    <string name="switch_account">Switch account</string>
+    <string name="add_account">Add account</string>
+    <string name="remove_account">Remove</string>
+    <string name="who">Who’s watching Ferelix?</string>
+    <string name="auto_login">Automatic login</string>
+    <string name="shared_warning">Anyone using this TV can open this account without a password.</string>
+    <string name="reorder_account">Reorder</string>
+    <string name="remove_local">Remove from this device</string>
+    <string name="move_hint">Move with ← → · OK to confirm</string>
+    <string name="confirm_local">Remove this account from this TV? It will stay connected on your other devices.</string>
 </resources>

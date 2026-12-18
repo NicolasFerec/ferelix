@@ -50,6 +50,7 @@ fun Settings(prefs: Options, close: () -> Unit) {
                         revision++
                     }
                 }
+                AutoLogin(prefs)
                 val matchFrameRate = remember(revision) { prefs.enabled("frame") }
                 Preference(tr(R.string.frame), enabled = matchFrameRate) {
                     prefs.set("frame", !matchFrameRate)
@@ -68,7 +69,7 @@ fun Settings(prefs: Options, close: () -> Unit) {
 }
 
 @Composable
-private fun Preference(
+internal fun Preference(
     label: String,
     modifier: Modifier = Modifier,
     value: String? = null,

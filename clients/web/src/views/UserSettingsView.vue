@@ -3,12 +3,14 @@ import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { auth, clearTokens, getAccessToken, type User } from "@/api/client";
+import AccountOptions from "@/components/AccountOptions.vue";
 import PasswordField from "@/components/auth/PasswordField.vue";
 import ImageUploadEditor from "@/components/ImageUploadEditor.vue";
 import MenuBar from "@/components/MenuBar.vue";
 import PlaybackPreferencesForm from "@/components/PlaybackPreferencesForm.vue";
 import { useToast } from "@/composables/useToast";
 import { useUser } from "@/composables/useUser";
+import {viewer} from "@/services/accounts";
 
 const { locale, t } = useI18n();
 const router = useRouter();
@@ -81,7 +83,7 @@ async function changePassword() {
     document.getElementById("current-password")?.focus();
   } finally { changingPassword.value = false; }
 }
-onMounted(load);
+onMounted(()=>{if(viewer()) loading.value=false; else void load();});
 </script>
 
 <template>
@@ -89,8 +91,12 @@ onMounted(load);
     <MenuBar />
     <main id="main-content" class="page-shell max-w-5xl">
       <h1 class="page-heading mb-8">{{ $t('settings.title') }}</h1>
+      <div class="surface-panel mb-6 flex flex-wrap items-center justify-between gap-5 p-6">
+        <AccountOptions />
+        <RouterLink to="/devices" class="button-secondary">{{ $t("accounts.devices") }}</RouterLink>
+      </div>
       <p v-if="loading" role="status" class="sr-only">{{ $t('common.loading') }}</p>
-      <div class="grid gap-8 lg:grid-cols-2 lg:items-start" :inert="loading" :aria-busy="loading"
+      <div v-if="!viewer()" class="grid gap-8 lg:grid-cols-2 lg:items-start" :inert="loading" :aria-busy="loading"
         :class="{ 'settings-pending motion-safe:animate-pulse': loading }">
         <form class="surface-panel space-y-6 p-6 sm:p-8" :aria-busy="submitting" @submit.prevent="saveProfile">
           <h2 class="text-xl font-semibold">{{ $t('settings.profile') }}</h2>

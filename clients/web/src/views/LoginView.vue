@@ -5,13 +5,16 @@ import { useRoute, useRouter } from "vue-router";
 import { auth } from "@/api/client";
 import AuthLayout from "@/components/auth/AuthLayout.vue";
 import PasswordField from "@/components/auth/PasswordField.vue";
+import QrLogin from "@/components/auth/QrLogin.vue";
 import { useUser } from "@/composables/useUser";
+import {accounts} from "@/services/accounts";
 import { safeReturnTo } from "@/services/authNavigation";
 
 const { t, locale } = useI18n();
 const { updateUser } = useUser();
 const router = useRouter();
 const route = useRoute();
+const qr=ref(false);
 const username = ref("");
 const password = ref("");
 const loading = ref(false);
@@ -30,7 +33,9 @@ async function handleLogin() {
   error.value = "";
   loading.value = true;
   try {
-    await auth.login(username.value.trim(), password.value, navigator.userAgent);
+    const switching=accounts().length>0;
+    await auth.login(username.value.trim(), password.value);
+    if(switching){location.replace(safeReturnTo(route.query.redirect));return;}
     const user = await auth.getCurrentUser();
     updateUser(user);
     if (user.language) locale.value = user.language;
@@ -48,7 +53,9 @@ async function handleLogin() {
 <template>
   <AuthLayout :title="$t('login.title')" :subtitle="$t('auth.accountHelp')">
     <p v-if="notice" role="status" class="mb-6 rounded-xl border border-primary-400/20 bg-primary-500/10 p-4 text-sm leading-6 text-primary-200">{{ notice }}</p>
-    <form class="space-y-6" :aria-busy="loading" @submit.prevent="handleLogin">
+    <p class="mb-5 text-sm text-muted">{{ $t('accounts.warning') }}</p>
+    <QrLogin v-if="qr" :destination="safeReturnTo(route.query.redirect)" />
+    <form v-else class="space-y-6" :aria-busy="loading" @submit.prevent="handleLogin">
       <p v-if="error" role="alert" class="form-error">{{ error }}</p>
       <div class="space-y-2">
         <label for="username" class="field-label">{{ $t('login.username') }}</label>
@@ -60,5 +67,7 @@ async function handleLogin() {
         {{ loading ? $t('login.signingIn') : $t('login.signIn') }}
       </button>
     </form>
+    <button type="button" class="button-secondary mt-4 w-full" :disabled="loading" @click="qr=!qr">{{ $t(qr ? 'login.password' : 'accounts.qr') }}</button>
+    <RouterLink v-if="accounts().length" class="mt-5 block text-center text-primary-300" to="/accounts">{{ $t('accounts.switch') }}</RouterLink>
   </AuthLayout>
 </template>
