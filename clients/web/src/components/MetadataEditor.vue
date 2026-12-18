@@ -1,21 +1,21 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import AssociationCandidate from "@/components/AssociationCandidate.vue";
-import MetadataValueInput from "@/components/MetadataValueInput.vue";
-import MetadataGallery from "@/components/MetadataGallery.vue";
 import {
   type ArtworkDraft,
   type ArtworkOption,
-  type MetadataPatch,
   type MetadataItem,
   type MetadataJob,
+  type MetadataPatch,
   metadata,
 } from "@/api/client";
+import AssociationCandidate from "@/components/AssociationCandidate.vue";
 import EpisodeAssociationForm from "@/components/EpisodeAssociationForm.vue";
+import MetadataGallery from "@/components/MetadataGallery.vue";
 import MetadataLockButton from "@/components/MetadataLockButton.vue";
-import { associationLabel, rankSuggestions } from "@/services/association";
+import MetadataValueInput from "@/components/MetadataValueInput.vue";
 import ModalDialog from "@/components/ModalDialog.vue";
+import { associationLabel, rankSuggestions } from "@/services/association";
 
 const modalFormId = useId();
 const props = defineProps<{
@@ -50,6 +50,7 @@ const currentMatch = computed(() => {
 const matches = ref<Awaited<ReturnType<typeof metadata.search>>>([]);
 const searchLoading = ref(false);
 const searched = ref(false);
+const widenedSearch = ref(false);
 const providerError = ref("");
 const providerStatus = ref<Awaited<ReturnType<typeof metadata.providers>> | null>(null);
 const lifetime = new AbortController();
@@ -218,7 +219,7 @@ async function load(): Promise<boolean> {
     adopt(result);
     const discovery = result.provider_data?.discovery as { title?: string; year?: number } | undefined;
     searchQuery.value = result.search_title || discovery?.title || result.title;
-    searchYear.value = result.search_year ?? discovery?.year ?? "";
+    searchYear.value = result.search_year ?? (result.search_title ? "" : discovery?.year ?? "");
     reloadRequired.value = false;
     return true;
   } catch (cause) {
@@ -276,7 +277,10 @@ async function save() {
   const files = new FormData();
   for (const [role, choice] of Object.entries(artwork.value)) {
     if (choice instanceof File) files.set(role, choice);
-    else if (typeof choice === "string") (payload.artwork ??= {})[role] = choice;
+    else if (typeof choice === "string") {
+      payload.artwork ??= {};
+      payload.artwork[role] = choice;
+    }
   }
   if (payload.artwork && ["season_number", "episode_number"].some((field) => editedFields.value.has(field))) {
     error.value = t("metadata.saveIdentity");
@@ -300,16 +304,17 @@ async function search() {
   matches.value = [];
   try {
     const year = supportsYear.value && searchYear.value ? searchYear.value : undefined;
-    const result = await metadata.search(
-      searchQuery.value.trim(),
-      kind,
-      value.value.metadata_locale,
-      "tmdb",
-      controller.signal,
-      year,
-    );
+    const query = searchQuery.value.trim();
+    const locale = value.value.metadata_locale;
+    const lookup = (filter?: number) => metadata.search(query, kind, locale, "tmdb", controller.signal, filter);
+    let result = await lookup(year);
     controller.signal.throwIfAborted();
-    matches.value = rankSuggestions(result, searchQuery.value, year, fileMinutes.value);
+    widenedSearch.value = !!year && result.length === 0;
+    if (widenedSearch.value) {
+      result = await lookup();
+      controller.signal.throwIfAborted();
+    }
+    matches.value = rankSuggestions(result, query, year, fileMinutes.value);
     searched.value = true;
   } catch (cause) {
     if (!controller.signal.aborted) error.value = errorMessage(cause);
@@ -610,6 +615,9 @@ onUnmounted(() => {
             </button>
           </form>
           <p v-if="searchLoading" role="status">{{ $t("common.loading") }}</p>
+          <p v-if="searched && widenedSearch && matches.length" role="status" class="text-sm text-muted">
+            {{ $t("metadata.widenedSearch", { year: searchYear }) }}
+          </p>
           <p v-if="searched && !matches.length" role="status" class="text-sm text-muted">
             {{ $t("metadata.noMatches") }}
           </p>

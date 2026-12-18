@@ -9,6 +9,7 @@ from itertools import batched
 from typing import Any
 from urllib.parse import urlencode
 
+from app.services.media_names import numeric_title
 from app.services.titles import clean_title, display_title
 
 from .credentials import tmdb_token
@@ -114,7 +115,48 @@ class TMDB:
             raise ProviderUnavailable("TMDB returned a different series identity")
         return data
 
-    async def identify(self, title: str, kind: str, locale: str, year: int | None, duration: float | None) -> str:
+    async def _numeric_movie(
+        self, title: str, literal: str, locale: str, year: int | None, duration: float | None
+    ) -> str | None:
+        """Compare exact identities across languages before accepting a numeric title."""
+
+        async def exact(query: str, date: int | None) -> dict[str, MatchCandidate]:
+            found = {}
+            for language in [locale] if locale.lower().startswith("en") else [locale, "en-US"]:
+                rows = await self.search(query, "movie", language, year=date)
+                for row in _exact_titles(rows, query):
+                    if date is None or row.year == date:
+                        found[row.provider_id] = row
+            return found
+
+        full = await exact(literal, None)
+        if not full:
+            return None  # Keep the regular dated search and its adjacent-year safeguards.
+        dated = await exact(title, year) if year else {}
+        pool = {**dated, **full}
+        if len(pool) == 1 and not duration:
+            return next(iter(pool))
+        if duration and duration > 0:
+            winner = await self._match_runtime(list(pool.values()), None, duration, locale)
+            if winner or not year:
+                return winner
+            return await self._adjacent_movie(title, year, duration, locale)
+        raise IdentificationRequired("No unique numeric movie title compatible with the file")
+
+    async def identify(
+        self,
+        title: str,
+        kind: str,
+        locale: str,
+        year: int | None,
+        duration: float | None,
+        *,
+        literal: str | None = None,
+    ) -> str:
+        if kind == "movie" and (literal or (not year and numeric_title(title))):
+            identifier = await self._numeric_movie(title, literal or title, locale, year, duration)
+            if identifier:
+                return identifier
         if not year or not normalized_title(title):
             raise IdentificationRequired("A title and release year are required")
         languages = (locale,) if locale.lower().startswith("en") else (locale, "en-US")
@@ -133,11 +175,15 @@ class TMDB:
         if kind != "movie" or not duration or duration <= 0:
             raise IdentificationRequired("No matching title and release year")
 
+        return await self._adjacent_movie(title, year, duration, locale)
+
+    async def _adjacent_movie(self, title: str, year: int, duration: float, locale: str) -> str:
+        languages = (locale,) if locale.lower().startswith("en") else (locale, "en-US")
         # A festival premiere and the main theatrical release may straddle years.
         adjacent = {}
         for nearby in (year - 1, year + 1):
             for language in languages:
-                rows = await self.search(title, kind, language, year=nearby)
+                rows = await self.search(title, "movie", language, year=nearby)
                 for row in _exact_titles(rows, title):
                     if row.year == nearby:
                         adjacent[row.provider_id] = row
@@ -145,14 +191,20 @@ class TMDB:
             return identifier
         raise IdentificationRequired("No unique title, release year and runtime")
 
-    async def _match_runtime(self, pool: list[MatchCandidate], year: int, duration: float, locale: str) -> str | None:
+    async def _match_runtime(
+        self,
+        pool: list[MatchCandidate],
+        year: int | None,
+        duration: float,
+        locale: str,
+    ) -> str | None:
         if len(pool) > 6:
             raise IdentificationRequired("Too many movies with the same title")
         matches = []
         minutes = duration / 60
         for candidate in pool:
             identifier = positive_id(candidate.provider_id)
-            unique = len(pool) == 1 and candidate.year == year
+            unique = len(pool) == 1 and (year is None or candidate.year == year)
             # Reuse the normal details response through CachedHTTP for the common case.
             params = (
                 _detail_params("movie", locale)
@@ -167,10 +219,14 @@ class TMDB:
                 if unique:
                     return identifier
                 raise IdentificationRequired("Cannot rule out a movie with missing details")
-            if candidate.year != year and not any(
-                (date := parse_date(release.get("release_date"))) and date.year == year
-                for country in (data.get("release_dates") or {}).get("results", [])
-                for release in country.get("release_dates", [])
+            if (
+                year is not None
+                and candidate.year != year
+                and not any(
+                    (date := parse_date(release.get("release_date"))) and date.year == year
+                    for country in (data.get("release_dates") or {}).get("results", [])
+                    for release in country.get("release_dates", [])
+                )
             ):
                 continue
             # A PAL transfer can run about 4% faster, before rounding to minutes.

@@ -1025,6 +1025,7 @@
         "fileRuntime": "Durée du fichier · {count} min",
         "detachHint": "Les fichiers, les métadonnées locales et les images sont conservés. Les mises à jour automatiques reprendront quand vous choisirez une nouvelle association.",
         "year": "Année",
+        "widenedSearch": "Aucun résultat pour {year}. Voici les résultats toutes années confondues.",
         "anyYear": "Toutes",
         "details": "Détails",
         "previewFailed": "Aperçu distant indisponible.",

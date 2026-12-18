@@ -1004,6 +1004,7 @@
         "fileRuntime": "File duration · {count} min",
         "detachHint": "Files, local metadata and artwork will be kept. Automatic updates will resume when you choose a new match.",
         "year": "Year",
+        "widenedSearch": "No results for {year}. Showing matches from all years.",
         "anyYear": "Any",
         "details": "Details",
         "previewFailed": "Remote preview unavailable.",
