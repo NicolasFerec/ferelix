@@ -116,9 +116,10 @@ internal fun GridArtwork(
 
 private suspend fun loadGridImage(api: Api, entry: GridEntry, width: Int): ImageBitmap? {
     val info = entry.info
+    val path = entry.item.cardPath(info, width)
     val url =
         try {
-            entry.item.posterUrl(api, info) ?: return null
+            api.art(path) ?: return null
         } catch (_: IllegalArgumentException) {
             return null
         }
@@ -130,8 +131,8 @@ private suspend fun loadGridImage(api: Api, entry: GridEntry, width: Int): Image
             .precision(Precision.EXACT)
     // Artwork hashes change on edits. Keep the cache scoped to the paired account across token
     // renewals.
-    if (info.url.startsWith("/api/v1/") && "?v=" in info.url) {
-        val key = api.sessionId + ":" + info.url
+    if (path.startsWith("/api/v1/") && "?v=" in path) {
+        val key = api.sessionId + ":" + path
         request.memoryCacheKey(key).diskCacheKey(key)
     }
     val image =

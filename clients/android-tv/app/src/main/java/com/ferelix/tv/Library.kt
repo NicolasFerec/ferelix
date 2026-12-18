@@ -473,7 +473,7 @@ private fun PagedLibrary(
                 if (p < 0 || p in pages || p * PAGE >= (end ?: indexedTotal ?: Int.MAX_VALUE))
                     continue
                 val result = api.rows("items?$params&sort=$sort&skip=${p*PAGE}&limit=$PAGE")
-                pages[p] = result.map(::GridEntry)
+                pages[p] = withContext(Dispatchers.Default) { result.map(::GridEntry) }
                 if (result.size < PAGE) end = p * PAGE + result.size
             }
             pages.keys

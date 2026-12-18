@@ -23,6 +23,7 @@ class GridArtworkInstrumentedTest {
         val bytes =
             context.resources.openRawResource(R.drawable.tmdb_compact).use { it.readBytes() }
         val requests = ConcurrentHashMap<Int, Int>()
+        val variants = ConcurrentHashMap.newKeySet<Int>()
         ServerSocket(0, 10, InetAddress.getByName("127.0.0.1")).use { server ->
             val api = Api(context, "http://127.0.0.1:${server.localPort}")
             val entries =
@@ -41,6 +42,7 @@ class GridArtworkInstrumentedTest {
                                 val line =
                                     it.getInputStream().bufferedReader().readLine() ?: return@use
                                 val id = line.substringAfter("/items/").substringBefore("/").toInt()
+                                if ("&card=true" in line) variants.add(id)
                                 requests.merge(id, 1, Int::plus)
                                 val output = it.getOutputStream()
                                 output.write(
@@ -75,6 +77,7 @@ class GridArtworkInstrumentedTest {
                 row = 2
                 rule.waitUntil(8000) { entries[29].bitmap != null }
                 assertEquals(1, requests[17])
+                assertTrue(17 in variants)
                 assertNull(entries[0].bitmap)
             } finally {
                 server.close()

@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,12 +72,12 @@ internal fun Poster(
 ) {
     var focus by remember { mutableStateOf(false) }
     val selection = LocalSelection.current
+    val destination = item.destination()
     val selectionId =
-        if (!selectOnly && item.destination().startsWith("item/"))
-            item.int("item_id") ?: item.int("id")
+        if (!selectOnly && destination.startsWith("item/")) item.int("item_id") ?: item.int("id")
         else null
     val selecting = selectionId != null && selection != null && selection.ids.isNotEmpty()
-    var menu by remember(item.destination()) { mutableStateOf(false) }
+    var menu by remember(destination) { mutableStateOf(false) }
     if (menu)
         PosterMenu(api, item, { menu = false }) {
             menu = false
@@ -136,7 +137,7 @@ internal fun Poster(
                     color = Muted,
                 )
                 AsyncImage(
-                    item.posterUrl(api, info),
+                    api.art(item.cardPath(info, LocalDensity.current.posterWidth(info))),
                     null,
                     Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
@@ -351,16 +352,27 @@ fun Detail(
                     else -> api.get("items/$id")
                 }
             val type = detail.str("kind")
-            val next =
-                if (remoteKind == null && detail.isContainer)
-                    api.get("items/$id/continuation?mode=continue")
-                else null
+            val (next, media, loaded) =
+                coroutineScope {
+                    val seasonRequest =
+                        if (
+                            remoteKind == null &&
+                                type == "series" &&
+                                detail.str("episode_layout") != "direct"
+                        )
+                            async { api.detailRows("parent_id=$id&kind=season", seasonLimit) }
+                        else null
+                    val next =
+                        if (remoteKind == null && detail.isContainer)
+                            api.get("items/$id/continuation?mode=continue")
+                        else null
+                    val target = detail.playbackTarget(next, isFile)
+                    val media =
+                        if (isFile) detail else target?.let { api.get("media/${it.fileId}") }
+                    Triple(next, media, seasonRequest?.await())
+                }
             val choice = detail.playbackTarget(next, isFile)
-            val media = if (isFile) detail else choice?.let { api.get("media/${it.fileId}") }
-            if (
-                remoteKind == null && type == "series" && detail.str("episode_layout") != "direct"
-            ) {
-                val loaded = api.detailRows("parent_id=$id&kind=season", seasonLimit)
+            if (loaded != null) {
                 val preferred = season ?: next?.obj("item")?.int("parent_id")
                 val extra =
                     if (
