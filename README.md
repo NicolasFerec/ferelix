@@ -2,6 +2,8 @@
 
 Ferelix is a self-hosted media server, similar to Plex or Jellyfin. It allows you to organize, manage, and stream your personal media collection from your own server.
 
+For native server installation, see the [Linux DEB and RPM guide](linux/README.md) or the [Windows installer guide](windows/README.md).
+
 ## Architecture
 
 Ferelix is organized into three main subprojects:
@@ -16,7 +18,7 @@ Run one API worker per installation. The process owns the scheduler, active FFmp
 
 [Configurer l’accès à distance par reverse proxy HTTPS](docs/remote-access.md)
 
-See [Product releases](docs/releases.md) for Docker channels, signed Android TV downloads and publishing instructions.
+See the [public launch checklist](docs/launch.md) for distribution readiness and [Product releases](docs/releases.md) for Docker channels, signed Android TV downloads and publishing instructions.
 
 ## Quick Start
 

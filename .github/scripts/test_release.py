@@ -53,6 +53,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(git.call_args_list[0].args, ("tag", "--list", "server/v*"))
         self.assertIn("server/v0.10.0..HEAD", git.call_args.args)
         self.assertIn("clients/web", git.call_args.args)
+        self.assertIn("linux", git.call_args.args)
         self.assertNotIn("clients/android-tv", git.call_args.args)
         run.assert_called_once()
 

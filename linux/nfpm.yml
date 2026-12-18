@@ -1,0 +1,32 @@
+name: ferelix-server
+arch: amd64
+platform: linux
+version: "${VERSION}"
+version_schema: none
+release: "1"
+maintainer: Ferelix <noreply@github.com>
+homepage: https://github.com/NicolasFerec/ferelix-server
+description: Ferelix media server with the web client, Python runtime and Jellyfin FFmpeg
+license: AGPL-3.0-only AND GPL-3.0-only
+section: video
+contents:
+  - src: dist/
+    dst: /opt/ferelix
+    type: tree
+  - src: ferelix.service
+    dst: /usr/lib/systemd/system/ferelix.service
+  - src: ferelix.conf
+    dst: /etc/ferelix.conf
+    type: config|noreplace
+scripts:
+  preinstall: preinstall.sh
+  postinstall: postinstall.sh
+  preremove: preremove.sh
+  postremove: postremove.sh
+deb:
+  compression: zstd
+overrides:
+  deb:
+    depends: [systemd, passwd, ca-certificates, "libc6 (>= 2.35)", libstdc++6, libgcc-s1, zlib1g]
+  rpm:
+    depends: [systemd, shadow-utils, ca-certificates, "glibc >= 2.35", libstdc++, libgcc, libz.so.1()(64bit)]

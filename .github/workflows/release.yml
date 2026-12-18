@@ -9,6 +9,10 @@ on:
         type: choice
         options: [server, android-tv]
         required: true
+      linux:
+        description: Include Linux x86_64 DEB and RPM packages (server only)
+        type: boolean
+        default: false
       windows:
         description: Include Windows x64 installer and signed update manifest (server only)
         type: boolean
@@ -37,11 +41,19 @@ jobs:
     with:
       version: ${{ inputs.version }}
 
+  linux:
+    needs: checks
+    if: github.ref == 'refs/heads/main' && inputs.product == 'server' && inputs.linux
+    uses: ./.github/workflows/linux-packages.yml
+    with:
+      version: ${{ inputs.version }}
   publish:
-    needs: [checks, windows]
+    needs: [checks, windows, linux]
     if: >-
       always() && !cancelled() && github.ref == 'refs/heads/main' &&
-      (inputs.product == 'android-tv' || (needs.checks.result == 'success' && (!inputs.windows || needs.windows.result == 'success')))
+      (inputs.product == 'android-tv' || (needs.checks.result == 'success' &&
+      (!inputs.windows || needs.windows.result == 'success') &&
+      (!inputs.linux || needs.linux.result == 'success')))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -137,6 +149,11 @@ jobs:
         with:
           name: windows-signed
           path: signed
+      - if: inputs.product == 'server' && inputs.linux
+        uses: actions/download-artifact@v7
+        with:
+          name: linux-packages
+          path: packages
       - name: Create product tag and GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -144,10 +161,14 @@ jobs:
           TITLE: ${{ steps.plan.outputs.title }}
           CHANNEL: ${{ steps.plan.outputs.channel }}
           WINDOWS: ${{ inputs.windows }}
+          LINUX_PACKAGES: ${{ inputs.linux }}
           DIGEST: ${{ steps.docker.outputs.digest }}
         run: |
           args=()
           if [[ "$PRODUCT" == server ]]; then
+            if [[ "$LINUX_PACKAGES" == true ]]; then
+              args+=(packages/ferelix-server-"$VERSION"-x86_64.{deb,rpm} packages/ferelix-server-"$VERSION"-linux.sha256)
+            fi
             if [[ "$WINDOWS" == true ]]; then
               args+=(signed/Ferelix-Server-"$VERSION"-win-x64.exe{,.sha256} signed/windows-x64.json{,.sig} signed/windows-x64-*.bin)
             fi
