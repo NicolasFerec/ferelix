@@ -26,3 +26,9 @@ jobs:
       - run: pnpm --dir clients/web build
       - run: uv run --no-project --python 3.15.3 windows/package.py 0.0.0-alpha.1
       - run: ./windows/smoke.ps1
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet publish windows/Host -c Release -o windows/dist/host
+      - run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp windows/setup.iss'
+      - run: ./windows/test-install.ps1

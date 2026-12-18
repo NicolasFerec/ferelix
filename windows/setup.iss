@@ -1,0 +1,109 @@
+#ifndef Version
+#define Version "0.0.0-alpha.1"
+#endif
+#define Host "versions\" + Version + "\host\Ferelix.exe"
+[Setup]
+AppId=Ferelix.Server
+AppName=Ferelix Server
+AppPublisher=Ferelix
+AppVersion={#Version}
+DefaultDirName={autopf}\Ferelix
+DisableDirPage=no
+DisableProgramGroupPage=yes
+MinVersion=10.0.22000
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+PrivilegesRequired=admin
+AllowUNCPath=no
+AllowNetworkDrive=no
+SetupIconFile=Ferelix.ico
+UninstallDisplayIcon={app}\{#Host}
+WizardStyle=modern
+OutputDir=output
+OutputBaseFilename=Ferelix-Server-{#Version}-win-x64
+Compression=lzma2/fast
+SolidCompression=yes
+CloseApplications=no
+#ifdef Signed
+SignTool=ferelix
+SignedUninstaller=yes
+#endif
+[Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+[CustomMessages]
+en.Network=Network access
+fr.Network=Accès au réseau
+en.Help=Choose the web port and whether other devices on your private network can access Ferelix.
+fr.Help=Choisissez le port web et autorisez les autres appareils de votre réseau privé à accéder à Ferelix.
+en.Allow=Allow private network access after local administrator setup
+fr.Allow=Autoriser le réseau privé après création locale du compte administrateur
+en.Open=Open Ferelix
+fr.Open=Ouvrir Ferelix
+en.Purge=Also delete accounts, history, settings and cached data? Your media files will be kept.
+fr.Purge=Supprimer aussi les comptes, historiques, réglages et caches ? Vos fichiers médias seront conservés.
+en.Error=Could not start Ferelix. Check the port, active streams and service logs in ProgramData\Ferelix\logs.
+fr.Error=Impossible de démarrer Ferelix. Vérifiez le port, les lectures et les journaux dans ProgramData\Ferelix\logs.
+en.Invalid=Choose a port between 1024 and 65535.
+fr.Invalid=Choisissez un port entre 1024 et 65535.
+[Files]
+Source: "dist\*"; DestDir: "{app}\versions\{#Version}"; Flags: ignoreversion recursesubdirs createallsubdirs
+[Icons]
+Name: "{autoprograms}\Ferelix"; Filename: "{app}\{#Host}"
+[Run]
+Filename: "{app}\{#Host}"; Description: "{cm:Open}"; Flags: postinstall nowait skipifsilent runasoriginaluser
+[Code]
+var
+  Network: TInputQueryWizardPage;
+  Allow: TNewCheckBox;
+  Purge: Boolean;
+
+procedure InitializeWizard;
+var
+  Port, Lan: Cardinal;
+begin
+  if not RegQueryDWordValue(HKLM, 'Software\Ferelix', 'Port', Port) then Port := 8659;
+  if not RegQueryDWordValue(HKLM, 'Software\Ferelix', 'Lan', Lan) then Lan := 1;
+  Network := CreateInputQueryPage(wpSelectDir, CustomMessage('Network'), '', CustomMessage('Help'));
+  Network.Add('Port HTTP', False);
+  Network.Values[0] := IntToStr(Port);
+  Allow := TNewCheckBox.Create(Network);
+  Allow.Parent := Network.Surface;
+  Allow.Top := Network.Edits[0].Top + Network.Edits[0].Height + ScaleY(16);
+  Allow.Width := Network.SurfaceWidth;
+  Allow.Caption := CustomMessage('Allow');
+  Allow.Checked := Lan = 1;
+end;
+
+function NextButtonClick(Page: Integer): Boolean;
+var Port: Integer;
+begin
+  Result := True;
+  if Page = Network.ID then begin
+    Port := StrToIntDef(Network.Values[0], 0);
+    Result := (Port >= 1024) and (Port <= 65535);
+    if not Result then MsgBox(CustomMessage('Invalid'), mbError, MB_OK);
+  end;
+end;
+
+procedure CurStepChanged(Step: TSetupStep);
+var Code: Integer;
+begin
+  if Step = ssPostInstall then begin
+    if not Exec(ExpandConstant('{app}\{#Host}'), 'apply ' + IntToStr(StrToInt(Network.Values[0])) +
+        ' ' + IntToStr(Ord(Allow.Checked)), '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+      RaiseException(CustomMessage('Error'));
+  end;
+end;
+
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+var Code: Integer; Exe: String;
+begin
+  if Step = usUninstall then begin
+    Purge := SuppressibleMsgBox(CustomMessage('Purge'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
+    if RegQueryStringValue(HKLM, 'Software\Ferelix', 'Active', Exe) then
+      if not Exec(Exe, 'uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+        RaiseException(CustomMessage('Error'));
+  end;
+  if (Step = usPostUninstall) and Purge then DelTree(ExpandConstant('{commonappdata}\Ferelix'), True, True, True);
+end;
