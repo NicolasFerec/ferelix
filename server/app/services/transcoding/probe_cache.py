@@ -64,7 +64,10 @@ def fingerprint(ffmpeg: str) -> str:
     digest = hashlib.sha256(platform.release().encode())
     for name in ("hardware", "hdr", "profiles", "commands", "scheduling", "codecs", "probe_cache"):
         digest.update(Path(__file__).with_name(f"{name}.py").read_bytes())
-    for binary in (ffmpeg, str(Path(ffmpeg).with_name("ffprobe" + Path(ffmpeg).suffix))):
+    for binary in (
+        ffmpeg,
+        str(Path(ffmpeg).with_name("ffprobe.exe" if Path(ffmpeg).suffix.lower() == ".exe" else "ffprobe")),
+    ):
         path = Path(shutil.which(binary) or binary).resolve(strict=True)
         digest.update(str(path).encode())
         digest.update(_query(str(path), "-version"))

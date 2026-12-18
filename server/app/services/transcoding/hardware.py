@@ -28,6 +28,7 @@ SOFTWARE_ENCODERS: dict[str, tuple[str, list[str]]] = {
 }
 
 HARDWARE_ENCODERS: dict[str, dict[str, str]] = {
+    "amf": {"h264": "h264_amf", "hevc": "hevc_amf", "av1": "av1_amf"},
     "nvidia": {
         "h264": "h264_nvenc",
         "hevc": "hevc_nvenc",
@@ -226,7 +227,10 @@ class HardwareAcceleration:
 
         devices = self._detect_nvidia_devices(encoders_output, decoders_output)
         devices.extend(self._detect_qsv_devices(encoders_output, decoders_output, hwaccels_output))
-        devices.extend(self._detect_vaapi_devices(encoders_output, hwaccels_output))
+        if os.name == "nt":
+            self._windows_devices(devices, encoders_output, hwaccels_output)
+        else:
+            devices.extend(self._detect_vaapi_devices(encoders_output, hwaccels_output))
         slots = nvidia_boards() if any(d.type == "nvidia" for d in devices) else {}
         for device in devices:
             if device.path:
@@ -243,7 +247,7 @@ class HardwareAcceleration:
                 )
             else:
                 device.pci, device.power_limit = slots.get(device.id, (None, None))
-            if "h264" in device.encoders:
+            if "h264" in device.encoders and device.type != "amf":
                 self._probe_hdr_paths(device, encoders_output)
         self.devices = devices
         self.warnings = []
@@ -369,6 +373,37 @@ class HardwareAcceleration:
             devices.append(device)
 
         return devices
+
+    def _windows_devices(self, devices: list[HardwareDevice], encoders: str, accelerators: str) -> None:
+        try:
+            names = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-Command", "(Get-CimInstance Win32_VideoController).Name"],
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=8,
+                check=True,
+            ).stdout.splitlines()
+        except OSError, subprocess.SubprocessError:
+            names = []
+        intel = [n for n in names if "intel" in n.lower()]
+        if len(intel) == 1:
+            for device in devices:
+                if device.type == "qsv":
+                    device.name = intel[0]
+                    device.integrated = bool(re.search(r"U?HD Graphics|Iris", device.name, re.I))
+        amd = [n for n in names if re.search("AMD|Radeon", n, re.I)]
+        device = HardwareDevice(id="amf:auto", type="amf", name=amd[0] if len(amd) == 1 else "AMD AMF")
+        for codec, encoder in HARDWARE_ENCODERS["amf"].items():
+            if self._has_ffmpeg_component(encoders, encoder) and self._test_encoder(encoder):
+                device.encoders[codec] = encoder
+        if not device.available:
+            return
+        if "d3d11va" in accelerators:
+            for codec in GPU_DECODE_SAMPLE_ENCODERS:
+                if self._test_gpu_decoder(codec, codec, encoders, backend="d3d11va"):
+                    device.decoders.add(codec)
+        devices.append(device)
 
     def _detect_qsv_devices(
         self,
@@ -806,6 +841,9 @@ class HardwareAcceleration:
                     "-hwaccel_output_format",
                     backend,
                 ]
+                if backend == "d3d11va":
+                    decode_cmd[-1] = "d3d11"
+                    decode_cmd[1:1] = ["-init_hw_device", "d3d11va=amd:,vendor_id=0x1002", "-hwaccel_device", "amd"]
                 if path:
                     decode_cmd[1:1] = ["-qsv_device", path]
                 if index is not None:
@@ -816,7 +854,9 @@ class HardwareAcceleration:
                     "-i",
                     str(sample_path),
                     "-vf",
-                    f"scale_{backend}=w=160:h=160:format={'nv12' if backend == 'qsv' else 'yuv420p'}",
+                    "hwdownload,format=nv12"
+                    if backend == "d3d11va"
+                    else f"scale_{backend}=w=160:h=160:format={'nv12' if backend == 'qsv' else 'yuv420p'}",
                     "-f",
                     "null",
                     "-",

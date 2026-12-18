@@ -15,8 +15,8 @@ internal static class Program
     internal const string Key = @"HKEY_LOCAL_MACHINE\SOFTWARE\Ferelix";
     internal static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Name);
     internal static readonly string Bundle = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
-    internal static int Port => (int)Registry.GetValue(Key, "Port", 8659)!;
-    internal static bool Lan => (int)Registry.GetValue(Key, "Lan", 0)! == 1;
+    internal static int Port => Registry.GetValue(Key, "Port", null) as int? ?? 8659;
+    internal static bool Lan => Registry.GetValue(Key, "Lan", null) as int? == 1;
     internal static string Url => $"http://127.0.0.1:{Port}";
     internal static readonly bool French = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "fr";
     internal static string T(string fr, string en) => French ? fr : en;
@@ -157,7 +157,7 @@ sealed class Host : ServiceBase
                 string result = drained ? "idle" :
                     (Environment.TickCount64 - Interlocked.Read(ref report) > 10000 ? "-1" : count.ToString());
                 await pipe.WriteAsync(System.Text.Encoding.ASCII.GetBytes(result + "\n"), done.Token);
-                pipe.WaitForPipeDrain();
+                await pipe.ReadAsync(input, done.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(2));
             } catch (OperationCanceledException) { return; }
               catch (Exception ex) { Program.Log(ex.Message); await Task.Delay(200); }
         }

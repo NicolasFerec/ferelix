@@ -6,6 +6,13 @@ try {
     if ($install.ExitCode) { throw "Install failed: $($install.ExitCode)" }
     if ((Get-Service Ferelix).Status -ne 'Running') { throw 'Service not running' }
     if ((Invoke-RestMethod http://127.0.0.1:8659/health).status -ne 'ok') { throw 'Unhealthy' }
+    $api = 'http://127.0.0.1:8659/api/v1'
+    $body = @{ username = 'test'; password = [guid]::NewGuid().ToString() } | ConvertTo-Json
+    $login = Invoke-RestMethod "$api/setup/admin" -Method Post -ContentType application/json -Body $body
+    $auth = @{Authorization = "Bearer $($login.access_token)"}
+    $windows = Invoke-RestMethod "$api/dashboard/windows" -Headers $auth
+    if (!$windows.automatic -or !$windows.local_access) { throw 'Windows administration unavailable' }
+    Invoke-RestMethod "$api/dashboard/windows" -Headers $auth -Method Put -ContentType application/json -Body '{"automatic":false}'
     $exe = (Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active
     if ((Start-Process $exe -Wait -PassThru -ArgumentList 'drain').ExitCode) { throw 'Cannot drain' }
     Restart-Service Ferelix

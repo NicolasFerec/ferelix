@@ -233,6 +233,8 @@ class HlsCommandBuilder:
             return ["-pix_fmt", "cuda"]
         if hardware_decode and "qsv" in encoder:
             return ["-pix_fmt", "qsv"]
+        if "amf" in encoder:
+            return ["-pix_fmt", "nv12"]
         if "vaapi" in encoder:
             return []
         return ["-pix_fmt", "yuv420p"]
@@ -308,6 +310,7 @@ class HlsCommandBuilder:
             ("vaapi", "vaapi"),
             ("nvidia", "nvenc"),
             ("qsv", "qsv"),
+            ("amf", "amf"),
         }
 
     @staticmethod
@@ -324,6 +327,9 @@ class HlsCommandBuilder:
             args.extend(["-qsv_device", active_device.path])
         if not hardware_decode:
             return args
+        if active_device.type == "amf":
+            # Use system-memory frames for scaling and the AMF encoder.
+            return ["-init_hw_device", "d3d11va=amd:,vendor_id=0x1002", "-hwaccel", "d3d11va", "-hwaccel_device", "amd"]
         backend = "cuda" if active_device.type == "nvidia" else active_device.type
         args.extend(["-hwaccel", backend, "-hwaccel_output_format", backend])
         if backend == "cuda" and active_device.index is not None:

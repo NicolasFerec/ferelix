@@ -65,7 +65,7 @@ def windows_status(request: Request) -> WindowsStatus | None:
     version = os.getenv("FERELIX_REF", "").removeprefix("refs/tags/server/v")
     settings = json.loads(config.read_bytes()) if config.exists() else {"preview": "-" in version}
     state = Path(os.environ["FERELIX_UPDATE_STATE"])
-    result = json.loads(state.read_bytes()) if state.exists() else {}
+    result: dict = json.loads(state.read_bytes()) if state.exists() else {}
     if settings.get("request") and settings["request"] != result.get("request"):
         result = {"status": "checking"}
     return WindowsStatus(

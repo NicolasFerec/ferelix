@@ -53,7 +53,9 @@ internal static class Install
         using var svc = new ServiceController(Program.Name);
         svc.Start();
         svc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(30));
-        for (int i = 0; i < 90; i++) {
+        for (int i = 0; i < 45; i++) {
+            svc.Refresh();
+            if (svc.Status == ServiceControllerStatus.Stopped) break;
             try {
                 if (int.TryParse(Request("status"), out var n) && n >= 0) return;
             } catch (Exception ex) when (ex is IOException or System.TimeoutException) { }
