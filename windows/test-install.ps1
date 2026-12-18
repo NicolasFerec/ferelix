@@ -14,6 +14,20 @@ try {
     if (!$windows.automatic -or !$windows.local_access) { throw 'Windows administration unavailable' }
     Invoke-RestMethod "$api/dashboard/windows" -Headers $auth -Method Put -ContentType application/json -Body '{"automatic":false}'
     $exe = (Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active
+    $movies = "$env:ProgramData\Ferelix\Films test"
+    New-Item -ItemType Directory $movies | Out-Null
+    Copy-Item "$env:RUNNER_TEMP\Ferelix données\test.mp4" "$movies\Cinéma (2024).mp4"
+    $library = @{name='Films'; path=$movies} | ConvertTo-Json
+    Invoke-RestMethod "$api/dashboard/libraries" -Headers $auth -Method Post -ContentType application/json -Body $library | Out-Null
+    for ($i=0; $i -lt 45; $i++) {
+        $items = Invoke-RestMethod "$api/dashboard/libraries" -Headers $auth
+        if ($items[0].title_count -eq 1) { break }
+        Start-Sleep 1
+    }
+    if ($items[0].title_count -ne 1) { throw 'No local title indexed' }
+    $play = Invoke-RestMethod "$api/playback-sessions" -Headers $auth -Method Post -ContentType application/json -Body '{"media_file_id":1}'
+    if ((Start-Process $exe -Wait -PassThru -ArgumentList 'stop-idle').ExitCode -ne 2) { throw 'Playback interrupted' }
+    Invoke-RestMethod "$api/playback-sessions/$($play.id)" -Method Delete -Headers $auth
     if ((Start-Process $exe -Wait -PassThru -ArgumentList 'drain').ExitCode) { throw 'Cannot drain' }
     if ((Start-Process $exe -Wait -PassThru -ArgumentList 'cancel').ExitCode) { throw 'Cannot cancel drain' }
     $next = "$root\versions\0.0.0-beta.2"

@@ -5,6 +5,10 @@ on:
   pull_request:
     paths: ['windows/**', 'server/**', '.github/workflows/windows.yml']
   workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -12,11 +16,17 @@ permissions:
 jobs:
   package:
     runs-on: windows-2025
+    environment: ${{ inputs.version && github.ref == 'refs/heads/main' && 'windows-release' || 'windows-test' }}
+    env:
+      VERSION: ${{ inputs.version || '0.0.0-alpha.1' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Validate Windows folder permissions
+        shell: powershell
+        run: ./windows/prepare.ps1 "$env:ProgramFiles\Ferelix Test"
       - uses: ./.github/actions/setup-deps
         with:
           component: web
@@ -24,11 +34,25 @@ jobs:
         with:
           version: "0.13.15"
       - run: pnpm --dir clients/web build
-      - run: uv run --no-project --python 3.15.3 windows/package.py 0.0.0-alpha.1
+      - run: uv run --no-project --python 3.15.3 windows/package.py $env:VERSION
       - run: ./windows/smoke.ps1
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
       - run: dotnet publish windows/Host -c Release -o windows/dist/host
-      - run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp windows/setup.iss'
+      - if: inputs.version && github.ref == 'refs/heads/main'
+        run: ./windows/sign.ps1
+        env:
+          WINDOWS_PFX: ${{ secrets.WINDOWS_PFX }}
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+          WINDOWS_UPDATE_KEY: ${{ secrets.WINDOWS_UPDATE_KEY }}
+      - if: "!inputs.version"
+        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp windows/setup.iss'
       - run: ./windows/test-install.ps1
+      - if: inputs.version && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-signed
+          path: windows/output/*
+          if-no-files-found: error
+          retention-days: 1

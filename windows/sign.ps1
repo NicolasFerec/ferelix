@@ -1,0 +1,42 @@
+# Release-only. No unsigned fallback. The update key is distinct from the
+# Authenticode certificate, so a certificate renewal doesn't break upgrades.
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+$build = Get-Content dist/build.json | ConvertFrom-Json
+$version = $build.version
+$tool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+if (!$tool -or !$env:WINDOWS_PFX -or !$env:WINDOWS_PFX_PASSWORD -or !$env:WINDOWS_UPDATE_KEY) { throw 'Signing credentials required' }
+$pfx = Join-Path $env:RUNNER_TEMP 'windows.pfx'
+$key = [Security.Cryptography.RSA]::Create()
+try {
+    $key.ImportFromPem($env:WINDOWS_UPDATE_KEY)
+    if ($key.KeySize -lt 3072) { throw 'Expected RSA 3072 or larger' }
+    $key.ExportSubjectPublicKeyInfoPem() | Set-Content dist/updates.pem -Encoding ascii
+    [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_PFX))
+    $password = ConvertTo-SecureString $env:WINDOWS_PFX_PASSWORD -AsPlainText -Force
+    Remove-Item Env:WINDOWS_PFX,Env:WINDOWS_PFX_PASSWORD,Env:WINDOWS_UPDATE_KEY
+    $cert = Import-PfxCertificate -FilePath $pfx -Password $password -CertStoreLocation Cert:\CurrentUser\My | Where-Object HasPrivateKey
+    if (@($cert).Count -ne 1) { throw 'Expected one signing identity' }
+    $sign = @('sign','/sha1',$cert.Thumbprint,'/fd','SHA256','/tr','http://timestamp.digicert.com','/td','SHA256')
+    & $tool @sign dist/host/Ferelix.exe
+    if ($LASTEXITCODE) { throw 'Host signing failed' }
+    $command = '/Sferelix=$q' + $tool + '$q ' + ($sign -join ' ') + ' $f'
+    & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$version" /DSigned $command setup.iss
+    if ($LASTEXITCODE) { throw 'Installer signing failed' }
+    $name = "Ferelix-Server-$version-win-x64.exe"
+    foreach ($path in @("output/$name",'dist/host/Ferelix.exe')) {
+        $auth = Get-AuthenticodeSignature -FilePath $path
+        if ($auth.Status -ne 'Valid' -or !$auth.TimeStamperCertificate -or $auth.SignerCertificate.Thumbprint -ne $cert.Thumbprint) { throw "Untrusted signature on $path" }
+    }
+    $hash = (Get-FileHash "output/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$hash  $name" | Set-Content "output/$name.sha256" -Encoding ascii
+    $manifest = Join-Path $PSScriptRoot 'output/windows-x64.json'
+    @{version=$version; file=$name; sha256=$hash; size=(Get-Item "output/$name").Length; revision=$build.revision} |
+        ConvertTo-Json -Compress | Set-Content $manifest -Encoding utf8NoBOM
+    $signature = $key.SignData([IO.File]::ReadAllBytes($manifest),[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    [IO.File]::WriteAllBytes("$manifest.sig",$signature)
+} finally {
+    $key.Dispose()
+    Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+    if ($cert) { $cert | Remove-Item -DeleteKey }
+}
