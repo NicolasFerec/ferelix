@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { libraries as libraryApi } from "@/api/client";
+import { windowsApi, libraries as libraryApi } from "@/api/client";
 import ModalDialog from "./ModalDialog.vue";
 
 const props = defineProps({
@@ -25,7 +25,36 @@ const historyIndex = ref(-1);
 const canGoBack = computed(() => historyIndex.value > 0);
 const canGoForward = computed(() => historyIndex.value < history.value.length - 1);
 
-// Detect OS and set initial path
+const localWindows = ref(false);
+const user = ref("");
+const password = ref("");
+const message = ref("");
+const unc = computed(() => localWindows.value && /^\\\\[^\\]+\\[^\\]+/.test(currentPath.value));
+async function connect(save: boolean) {
+  loading.value = true;
+  try {
+    await windowsApi.connect({ path: currentPath.value, username: user.value, password: password.value }, save);
+    message.value = save ? "windows.saved" : "windows.connected";
+    if (save) password.value = "";
+    await loadDirectory(currentPath.value);
+  } catch {
+    message.value = "windows.denied";
+  } finally {
+    loading.value = false;
+  }
+}
+watch(currentPath, (path, old) => {
+  message.value = "";
+  if (path.split("\\")[2] !== old.split("\\")[2]) {
+    user.value = "";
+    password.value = "";
+  }
+});
+onMounted(async () => {
+  try { localWindows.value = !!(await windowsApi.status())?.local_access; }
+  catch { localWindows.value = false; }
+});
+
 function getInitialPath() {
   if (props.initialPath) {
     return props.initialPath;
@@ -95,6 +124,12 @@ function goUp() {
     return;
   }
 
+  if (/^(?:[a-z]:\\|\\\\)/i.test(currentPath.value)) {
+    const path = currentPath.value.replace(/\\+$/, "");
+    const parent = path.substring(0, path.lastIndexOf("\\"));
+    loadDirectory(!parent || /^\\\\[^\\]+$/.test(parent) ? "/" : /^[a-z]:$/i.test(parent) ? parent + "\\" : parent);
+    return;
+  }
   const parts = currentPath.value.split("/").filter((part) => part.length > 0);
 
   if (parts.length === 0) {
@@ -178,6 +213,20 @@ onMounted(() => {
         />
       </div>
 
+      <p v-if="localWindows" class="mb-3 text-xs text-muted">{{ t("windows.path") }}</p>
+      <fieldset v-if="unc" class="mb-4 space-y-3" :disabled="loading">
+        <label class="field-label">{{ t("windows.user") }}
+          <input v-model="user" autocomplete="off" class="field-input" />
+        </label>
+        <label class="field-label">{{ t("windows.password") }}
+          <input v-model="password" type="password" autocomplete="new-password" class="field-input" />
+        </label>
+        <div class="flex flex-wrap gap-3">
+          <button type="button" class="button-secondary" @click="connect(false)">{{ t("windows.test") }}</button>
+          <button type="button" class="button-primary" @click="connect(true)">{{ t("windows.save") }}</button>
+        </div>
+        <p v-if="message" role="status" class="text-sm">{{ t(message) }}</p>
+      </fieldset>
       <!-- Directory Contents -->
       <div class="border border-outline rounded-md bg-background">
         <div v-if="loading" class="p-8 text-center text-gray-400">

@@ -1098,6 +1098,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/windows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Windows Status */
+        get: operations["windows_status_api_v1_dashboard_windows_get"];
+        /** Configure Updates */
+        put: operations["configure_updates_api_v1_dashboard_windows_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/windows/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connect Share */
+        post: operations["connect_share_api_v1_dashboard_windows_shares_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/libraries": {
         parameters: {
             query?: never;
@@ -5335,6 +5370,18 @@ export interface components {
             /** Next Up Retention Days */
             next_up_retention_days?: number | null;
         };
+        /** Share */
+        Share: {
+            /** Path */
+            path: string;
+            /** Username */
+            username: string;
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+        };
         /** StorageVolume */
         StorageVolume: {
             /** Locations */
@@ -6004,6 +6051,51 @@ export interface components {
             before: string;
             /** After */
             after: string;
+        };
+        /** WindowsSettings */
+        WindowsSettings: {
+            /**
+             * Automatic
+             * @default true
+             */
+            automatic: boolean;
+            /**
+             * Channel
+             * @default latest
+             * @enum {string}
+             */
+            channel: "latest" | "preview" | "rolling";
+        };
+        /** WindowsStatus */
+        WindowsStatus: {
+            /**
+             * Automatic
+             * @default true
+             */
+            automatic: boolean;
+            /**
+             * Channel
+             * @default latest
+             * @enum {string}
+             */
+            channel: "latest" | "preview" | "rolling";
+            /** Version */
+            version: string;
+            /** Local Access */
+            local_access: boolean;
+            /**
+             * Status
+             * @default unchecked
+             */
+            status: string;
+            /** Checkedat */
+            checkedAt?: string | null;
+            /** Available */
+            available?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Size */
+            size?: number | null;
         };
         /** Work */
         Work: {
@@ -7803,6 +7895,110 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    windows_status_api_v1_dashboard_windows_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WindowsStatus"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    configure_updates_api_v1_dashboard_windows_put: {
+        parameters: {
+            query?: {
+                check?: boolean;
+                install?: boolean;
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WindowsSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_share_api_v1_dashboard_windows_shares_post: {
+        parameters: {
+            query?: {
+                save?: boolean;
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Share"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

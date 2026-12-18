@@ -1,0 +1,98 @@
+$ErrorActionPreference = 'Stop'
+$root = "$env:ProgramFiles\Ferelix Test"
+$setup = (Get-ChildItem "$PSScriptRoot\output\*.exe")[0].FullName
+try {
+    $install = Start-Process $setup -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$root`" /LOG=`"$env:TEMP\install.log`""
+    if ($install.ExitCode) { throw "Install failed: $($install.ExitCode)" }
+    if ((Get-Service Ferelix).Status -ne 'Running') { throw 'Service not running' }
+    if ((Invoke-RestMethod http://127.0.0.1:8659/health).status -ne 'ok') { throw 'Unhealthy' }
+    $api = 'http://127.0.0.1:8659/api/v1'
+    $service = Get-CimInstance Win32_Service -Filter "Name='Ferelix'"
+    if ($service.StartMode -ne 'Auto' -or $service.StartName -ne 'NT SERVICE\Ferelix') { throw 'Wrong service identity or startup' }
+    if ((Get-ScheduledTask -TaskName 'Ferelix Updates').Principal.UserId -notmatch 'SYSTEM|S-1-5-18') { throw 'Missing update task' }
+    $blocked = Invoke-WebRequest "$api/setup/status" -Headers @{Host='remote.invalid'} -SkipHttpErrorCheck
+    if ($blocked.StatusCode -ne 503) { throw 'Setup allowed from an external host' }
+    $body = @{ username = 'test'; password = [guid]::NewGuid().ToString() } | ConvertTo-Json
+    $login = Invoke-RestMethod "$api/setup/admin" -Method Post -ContentType application/json -Body $body
+    $auth = @{Authorization = "Bearer $($login.access_token)"}
+    # Exercise the setup wizard against the installed service and its real storage paths.
+    $remote = Invoke-RestMethod "$api/remote" -Headers $auth
+    if ($remote.config.enabled -or $remote.config.automatic -or $remote.status.state -ne 'disabled') {
+        throw 'Private network setup must not enable Internet access'
+    }
+    $drives = Invoke-RestMethod "$api/dashboard/browse?path=/" -Headers $auth
+    if ($drives.path -notcontains [System.IO.Path]::GetPathRoot($env:ProgramData)) { throw 'Missing local drive' }
+    $volumes = Invoke-RestMethod "$api/dashboard/storage/measure" -Headers $auth -Method Post
+    foreach ($role in 'database', 'metadata', 'thumbnails', 'transcode') {
+        $path = "$env:ProgramData\Ferelix\$role"
+        if (!($volumes | Where-Object { $_.locations.$role -eq $path -and $_.total -gt 0 })) {
+            throw "Storage diagnostic did not find $path"
+        }
+    }
+    $windows = Invoke-RestMethod "$api/dashboard/windows" -Headers $auth
+    if (!$windows.automatic -or !$windows.local_access) { throw 'Windows administration unavailable' }
+    Invoke-RestMethod "$api/dashboard/windows" -Headers $auth -Method Put -ContentType application/json -Body '{"automatic":false,"channel":"rolling"}'
+    $exe = (Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active
+    $installed = Split-Path (Split-Path $exe)
+    dotnet run --project "$PSScriptRoot\ChannelTests" -c Release -- "$installed" "$PSScriptRoot\output"
+    if ($LASTEXITCODE) { throw 'Installed update key rejected release manifest' }
+    $movies = "$env:ProgramData\Ferelix\Films test"
+    New-Item -ItemType Directory $movies | Out-Null
+    Copy-Item "$env:RUNNER_TEMP\Ferelix données\test.mp4" "$movies\Cinéma (2024).mp4"
+    $library = @{name='Films'; path=$movies} | ConvertTo-Json
+    Invoke-RestMethod "$api/dashboard/libraries" -Headers $auth -Method Post -ContentType application/json -Body $library | Out-Null
+    for ($i=0; $i -lt 45; $i++) {
+        $items = Invoke-RestMethod "$api/dashboard/libraries" -Headers $auth
+        if ($items[0].title_count -eq 1) { break }
+        Start-Sleep 1
+    }
+    if ($items[0].title_count -ne 1) { throw 'No local title indexed' }
+    $play = Invoke-RestMethod "$api/playback-sessions" -Headers $auth -Method Post -ContentType application/json -Body '{"media_file_id":1}'
+    $range = Invoke-WebRequest "$api/stream/1?session_id=$($play.id)" -Headers @{Authorization=$auth.Authorization; Range='bytes=0-63'}
+    if ($range.StatusCode -ne 206 -or $range.RawContentLength -ne 64) { throw 'Direct playback failed' }
+    if ((Start-Process $exe -Wait -PassThru -ArgumentList 'stop-idle').ExitCode -ne 2) { throw 'Playback interrupted' }
+    Invoke-RestMethod "$api/playback-sessions/$($play.id)" -Method Delete -Headers $auth
+    if ((Start-Process $exe -Wait -PassThru -ArgumentList 'drain').ExitCode) { throw 'Cannot drain' }
+    if ((Start-Process $exe -Wait -PassThru -ArgumentList 'cancel').ExitCode) { throw 'Cannot cancel drain' }
+    # Build a second test installer outside the release assets directory.
+    $nextVersion = '999.0.0-beta.2'
+    $candidate = "$root\versions\$nextVersion\host\Ferelix.exe"
+    $build = Get-Content "$PSScriptRoot\dist\build.json" | ConvertFrom-Json
+    Set-Content "$PSScriptRoot\dist\server\app\static\incremental-test.txt" 'Updated web client'
+    $build.version = $nextVersion
+    $build | ConvertTo-Json | Set-Content "$PSScriptRoot\dist\build.json" -Encoding utf8NoBOM
+    & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$nextVersion" "/O$env:RUNNER_TEMP" "$PSScriptRoot\setup.iss"
+    if ($LASTEXITCODE) { throw 'Upgrade build failed' }
+    $upgrade = "$env:RUNNER_TEMP\Ferelix-Server-$nextVersion-win-x64.exe"
+    $recipe = "$env:RUNNER_TEMP\recipe.json"
+    uv run --no-project --python 3.15.3 "$PSScriptRoot\parts.py" $upgrade | Set-Content $recipe -Encoding utf8NoBOM
+    if ($LASTEXITCODE) { throw 'Upgrade split failed' }
+    $reconstructed = "$env:RUNNER_TEMP\reconstructed.exe"
+    dotnet run --project "$PSScriptRoot\ChannelTests" -c Release -- "$root\updates\base.bin" $upgrade $recipe $reconstructed
+    if ($LASTEXITCODE) { throw 'Incremental update failed' }
+    $result = Start-Process $reconstructed -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOMATIC /LOG=`"$env:TEMP\upgrade.log`""
+    if ($result.ExitCode) { throw "Upgrade failed: $($result.ExitCode)" }
+    if ((Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active -ne $candidate) { throw 'Wrong version' }
+    $preferences = Invoke-RestMethod "$api/dashboard/windows" -Headers $auth
+    if ($preferences.channel -ne 'rolling' -or $preferences.automatic) { throw 'Preference lost' }
+    if (!(Test-Path "$env:ProgramData\Ferelix\backups\pre-update.db")) { throw 'Missing backup' }
+    # Force startup failure after a real schema backup.
+    $launcher = Join-Path (Split-Path (Split-Path $exe)) 'server\launch.py'
+    # Use a broken module instead of a slow startup timeout.
+    Set-Content $launcher "raise SystemExit(1)"
+    if (!(Start-Process $exe -Wait -PassThru -ArgumentList 'apply 8659 1').ExitCode) { throw 'Invalid build accepted' }
+    if ((Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active -ne $candidate) { throw 'Rollback failed' }
+    if ((Invoke-RestMethod "$api/dashboard/windows" -Headers $auth).version -ne $build.version) { throw 'Wrong restored version' }
+    Restart-Service Ferelix
+    Start-Sleep 5
+    $remove = Start-Process "$root\unins000.exe" -Wait -PassThru -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+    if ($remove.ExitCode -or (Get-Service Ferelix -ErrorAction SilentlyContinue)) { throw 'Uninstall failed' }
+    if (!(Test-Path "$env:ProgramData\Ferelix\database\ferelix.db")) { throw 'Missing persistent data' }
+} catch {
+    sc.exe query Ferelix
+    Get-WinEvent -FilterHashtable @{LogName="Application"; StartTime=(Get-Date).AddMinutes(-4)} -ErrorAction SilentlyContinue | Where-Object { $_.Message -match "Ferelix" } | Select-Object -First 2 -ExpandProperty Message
+    Get-Content "$env:TEMP\upgrade.log" -Tail 10 -ErrorAction SilentlyContinue
+    Get-Content "$env:TEMP\install.log" -Tail 10 -ErrorAction SilentlyContinue
+    Get-Content "$env:ProgramData\Ferelix\logs\service.log" -Tail 25 -ErrorAction SilentlyContinue
+    throw
+}

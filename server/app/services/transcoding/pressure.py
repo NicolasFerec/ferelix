@@ -1,7 +1,9 @@
 """Small, read-only resource probes for the HLS output volume and Linux memory."""
 
+import os
 import shutil
 from contextlib import suppress
+from importlib import import_module
 from pathlib import Path
 
 _MIB = 1024**2
@@ -19,6 +21,13 @@ def resource_pressure(directory: Path) -> str | None:
         usage = shutil.disk_usage(directory)
         if _low(usage.free, usage.total, 2048 * _MIB):
             return "transcode volume"
+
+    if os.name == "nt":
+        with suppress(OSError):
+            ram = import_module("psutil").virtual_memory()
+            if _low(ram.available, ram.total, 512 * _MIB):
+                return "system memory"
+        return None
 
     with suppress(OSError, KeyError, ValueError, IndexError):
         memory = {

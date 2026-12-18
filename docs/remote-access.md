@@ -14,6 +14,10 @@ Choisissez un mode dans **Paramètres généraux → Accès à distance** ou dan
 
 Avec SWAG, Caddy ou un autre proxy qui gère déjà le port 443 et les certificats, choisissez **Reverse proxy externe**. N’ajoutez aucun port. Aucune saisie du domaine n’est requise. Le proxy continue à traiter les requêtes vers le site, les WebSockets et les API. Conservez votre destination HTTP interne. Si Ferelix gérait auparavant la redirection vers ce proxy, préparez une règle indépendante avant de changer de mode.
 
+### Installation Windows
+
+L’option réseau privé de l’installateur autorise les clients du sous-réseau local sur un profil privé après la création du premier administrateur. Elle laisse la redirection Internet désactivée. Si vous choisissez un proxy HTTPS sur ce PC, dirigez-le vers `http://127.0.0.1:8659` en adaptant le port à celui choisi à l’installation. Conservez le nom d’hôte public et transmettez l’adresse du client dans `X-Forwarded-For`. Avec ce mode, seul le port HTTPS du proxy doit être ouvert à Internet. La saisie des identifiants NAS se fait directement sur le PC serveur.
+
 ## HTTPS automatique sans proxy
 
 1. Créez un administrateur actif avec un mot de passe solide. Gardez un accès local pour modifier les réglages. Un seul processus API doit tourner.

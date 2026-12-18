@@ -5,7 +5,6 @@ import math
 import os
 import re
 import shlex
-import signal
 from collections import deque
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
@@ -31,7 +30,7 @@ from app.services.transcoding.pressure import resource_pressure
 from app.services.transcoding.probe_cache import load_or_probe
 from app.services.transcoding.scheduling import Choice, Lease, Scheduler
 from app.services.transcoding.subtitles import extract_subtitle_to_webvtt
-from app.services.transcoding.throttling import PlaybackBuffer, resume_before_stop
+from app.services.transcoding.throttling import PlaybackBuffer, pause_encoder, resume_before_stop
 
 logger = logging.getLogger(__name__)
 
@@ -311,7 +310,7 @@ class FFmpegTranscoder:
     async def _make_room(self, options: HlsCommandOptions) -> None:
         """Prefer a buffered handoff before a scarce stream occupies the last alternate slot."""
         scheduler = self.scheduler
-        if os.name != "posix" or self.hw_accel.selected_device != "auto":
+        if os.name not in {"posix", "nt"} or self.hw_accel.selected_device != "auto":
             return
         level = scheduler.pick(options).level
         if level >= 4:
@@ -349,7 +348,7 @@ class FFmpegTranscoder:
                     or process.returncode is not None
                     or lease.stopping
                     or not buffer.ready
-                    or os.name != "posix"
+                    or os.name not in {"posix", "nt"}
                 ):
                     continue
                 short = buffer.ahead_seconds < max(20, 3 * lease.options.segment_duration)
@@ -420,7 +419,7 @@ class FFmpegTranscoder:
                     # Only freeze after probing, staging, validation and acquiring the DB write lock.
                     buffer.moving = True
                     if not buffer.paused:
-                        old.send_signal(signal.SIGSTOP)
+                        pause_encoder(old, True)
                         buffer.paused = True
                         await asyncio.sleep(0.05)
                     if (

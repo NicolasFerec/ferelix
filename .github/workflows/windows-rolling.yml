@@ -1,0 +1,60 @@
+name: Signed Windows rolling
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - '!server/tests/**'
+      - 'clients/web/**'
+      - '!clients/web/tests/**'
+      - 'windows/**'
+      - '.github/workflows/windows*.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-rolling
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: vars.WINDOWS_ROLLING_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: version
+        run: echo "version=0.0.0-rolling.$(git rev-list --first-parent --count HEAD)" >> "$GITHUB_OUTPUT"
+  package:
+    needs: plan
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-signed
+          path: signed
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=windows/rolling
+          notes="Windows x64 · $GITHUB_SHA"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false --title 'Windows · Rolling' --notes "$notes" signed/*
+          else
+            gh release upload "$tag" signed/*.exe signed/*.sha256 signed/windows-x64-*.bin --clobber
+            gh release upload "$tag" signed/windows-x64.json{,.sig} --clobber
+            gh release edit "$tag" --notes "$notes" --prerelease --latest=false
+          fi

@@ -1,6 +1,7 @@
 """Dashboard API endpoints for admin management (v1 with router-level authentication)."""
 
 import asyncio
+import os
 import shlex
 from datetime import UTC, datetime
 from typing import Annotated
@@ -41,6 +42,7 @@ from app.models import (
 )
 from app.models.library import LibraryFolder
 from app.models.metadata import ItemCardSchema
+from app.services import windows_native
 from app.services.accounts import change_password, commit_account_changes, ensure_identity_available
 from app.services.activity import playback_changed
 from app.services.catalogue import recommendation_cards
@@ -74,6 +76,7 @@ router = APIRouter(
     tags=["dashboard"],
     dependencies=[Depends(require_admin)],
 )
+router.include_router(windows_native.router)
 
 
 # ============================================================================
@@ -106,7 +109,7 @@ async def get_libraries(
         List of all libraries (including disabled)
     """
     roots = library_roots()
-    prefix = func.rtrim(roots.c.path, "/").concat("/")
+    prefix = func.rtrim(roots.c.path, os.sep).concat(os.sep)
     in_library = (
         select(roots.c.id)
         .where(
@@ -388,7 +391,7 @@ async def browse_directory(
     Raises:
         HTTPException: If path doesn't exist or is not accessible
     """
-    return browse_directory_items(path)
+    return await asyncio.to_thread(browse_directory_items, path)
 
 
 # ============================================================================

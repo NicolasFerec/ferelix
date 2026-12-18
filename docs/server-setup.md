@@ -8,6 +8,12 @@ La création du premier compte administrateur ouvre un assistant facultatif. Pou
 
 Quitter l’assistant conserve les bibliothèques et les réglages déjà enregistrés.
 
+## Installation Windows
+
+Créez le premier administrateur sur le PC serveur via **Ouvrir** dans la zone de notification. Le service utilise le compte `NT SERVICE\Ferelix`. Donnez-lui accès aux dossiers locaux. Pour un NAS, saisissez un chemin UNC comme `\\nas\video\Films` dans le sélecteur de dossiers depuis ce PC. Testez et enregistrez les identifiants si nécessaire. Les lecteurs réseau de votre session Windows ne sont pas ceux du service.
+
+Le diagnostic distingue le dossier du programme et les données de travail sous `%ProgramData%\Ferelix`. Dans les paramètres généraux, vous pouvez aussi choisir le canal de mise à jour du service et désactiver les mises à jour automatiques.
+
 ## Interpréter le diagnostic
 
 Le serveur regroupe les chemins d’installation, de la base SQLite locale, des métadonnées, des vignettes et du transcodage par volume vu par le processus. Un dossier encore absent utilise le répertoire parent existant le plus proche. La barre représente l’espace occupé, le texte indique l’espace libre. Dans Docker, le volume d’installation peut correspondre à la couche du conteneur. Vérifiez aussi les emplacements des montages sur l’hôte. Ne cumulez pas les espaces libres de volumes susceptibles de partager le même pool.

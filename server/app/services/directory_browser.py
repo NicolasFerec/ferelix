@@ -1,6 +1,6 @@
 """Filesystem browsing helpers used by the admin dashboard."""
 
-import contextlib
+import os
 from pathlib import Path
 
 from fastapi import HTTPException, status
@@ -20,6 +20,8 @@ class DirectoryItem(BaseModel):
 def browse_directory_items(path: str) -> list[DirectoryItem]:
     """Return visible filesystem entries for a directory, sorted for display."""
     try:
+        if os.name == "nt" and path == "/":
+            return [DirectoryItem(name=drive, path=drive, is_directory=True) for drive in os.listdrives()]
         dir_path = validate_directory_path(path)
         current_real_path = dir_path.resolve()
         visited_resolved_paths = parent_resolved_paths(current_real_path)
@@ -61,15 +63,7 @@ def validate_directory_path(path: str) -> Path:
 
 
 def parent_resolved_paths(current_real_path: Path) -> set[str]:
-    visited_resolved_paths: set[str] = set()
-    path_parts = str(current_real_path).split("/")
-
-    for i in range(1, len(path_parts) + 1):
-        path_to_check = "/" + "/".join(path_parts[1:i])
-        with contextlib.suppress(OSError, RuntimeError):
-            visited_resolved_paths.add(str(Path(path_to_check).resolve()))
-
-    return visited_resolved_paths
+    return {str(current_real_path), *(str(parent) for parent in current_real_path.parents)}
 
 
 def directory_item_from_path(
@@ -80,7 +74,7 @@ def directory_item_from_path(
     if path.name.startswith("."):
         return None
 
-    is_symlink = path.is_symlink()
+    is_symlink = path.is_symlink() or path.is_junction()
     symlink_target = None
 
     if is_symlink:
@@ -111,5 +105,5 @@ def symlink_creates_loop(
     return (
         symlink_target in visited_resolved_paths
         or resolved_path == current_real_path
-        or str(current_real_path).startswith(f"{symlink_target}/")
+        or current_real_path.is_relative_to(resolved_path)
     )

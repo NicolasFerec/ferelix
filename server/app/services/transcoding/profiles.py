@@ -20,7 +20,7 @@ def run(cmd: list[str]) -> bytes:
 def probe_profiles(scheduler: Scheduler) -> None:
     hardware = scheduler.hardware
     ffmpeg = hardware.ffmpeg_path
-    probe = Path(ffmpeg).with_name("ffprobe")
+    probe = Path(ffmpeg).with_name("ffprobe.exe" if Path(ffmpeg).suffix.lower() == ".exe" else "ffprobe")
     verified = {}
     with tempfile.TemporaryDirectory(prefix="ferelix-sdr-") as directory:
         for codec, depth in (("h264", 8), ("hevc", 8), ("hevc", 10), ("av1", 10), ("vp9", 10)):
