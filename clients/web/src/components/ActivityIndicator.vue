@@ -97,16 +97,18 @@ onUnmounted(() => document.removeEventListener("keydown", onEscape));
             aria-hidden="true"
         >
             <circle cx="12" cy="12" r="9" opacity=".2" />
+            <!-- Start a fresh arc when the spinner stops, then animate only progress updates. -->
             <circle
+                :key="overall == null ? 'spinner' : 'progress'"
                 cx="12"
                 cy="12"
                 r="9"
                 pathLength="100"
-                stroke-linecap="round"
+                :stroke-linecap="overall === 0 ? 'butt' : 'round'"
                 transform="rotate(-90 12 12)"
-                :stroke-dasharray="overall == null ? '28 100' : `${Math.max(1, overall)} 100`"
+                :stroke-dasharray="overall == null ? '28 100' : `${overall} 100`"
                 :class="
-                    !overall ? 'origin-center motion-safe:animate-spin' : 'motion-safe:transition-[stroke-dasharray]'
+                    overall == null ? 'origin-center motion-safe:animate-spin' : 'motion-safe:transition-[stroke-dasharray]'
                 "
             />
         </svg>
