@@ -7,6 +7,22 @@ resolution-markers = [
 ]
 
 [[package]]
+name = "acme"
+version = "5.12.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "josepy" },
+    { name = "pyopenssl" },
+    { name = "pyrfc3339" },
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/f6/53/a857ec55ef21e9ea929ce34190995d9ef81af06bfd440dc24dd059249bcc/acme-5.12.1.tar.gz", hash = "sha256:d237d423c546f3de27c39e6d7aa941fd26c3ad58f5cd4d93c03c0d9bff05a924", size = 91547, upload-time = "2026-12-17T20:23:58.571Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b0/c5/50540c40fcd07f2cc7d4275d873f453d1f1727c20ca58f7b22c8439852ee/acme-5.12.1-py3-none-any.whl", hash = "sha256:e1076bda0abdc25631d900306f72f128bd020875b90b2e9b8cacabc0d149e1f0", size = 95343, upload-time = "2026-12-17T20:23:41.369Z" },
+]
+
+[[package]]
 name = "agent-detector"
 version = "2.0.0"
 source = { registry = "https://pypi.org/simple" }
@@ -504,13 +520,16 @@ name = "ferelix-server"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "acme" },
     { name = "aiofiles" },
     { name = "aiosqlite" },
     { name = "alembic" },
     { name = "apscheduler" },
     { name = "asyncpg" },
+    { name = "cryptography" },
     { name = "fastapi", extra = ["standard"] },
     { name = "ifaddr" },
+    { name = "josepy" },
     { name = "passlib" },
     { name = "pillow" },
     { name = "psutil", marker = "sys_platform == 'win32'" },
@@ -538,13 +557,16 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "acme", specifier = ">=5.2" },
     { name = "aiofiles" },
     { name = "aiosqlite" },
     { name = "alembic" },
     { name = "apscheduler" },
     { name = "asyncpg" },
+    { name = "cryptography", specifier = ">=51.0.1" },
     { name = "fastapi", extras = ["standard"] },
     { name = "ifaddr", specifier = ">=0.2.0" },
+    { name = "josepy", specifier = ">=2.4.0" },
     { name = "passlib" },
     { name = "pillow", specifier = ">=12.2.0" },
     { name = "psutil", marker = "sys_platform == 'win32'", specifier = ">=7.2" },
@@ -756,6 +778,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/df/bf/f7da0350254c0ed7c72f3e33cef02e048281fec7ecec5f032d4aac52226b/jinja2-3.1.6.tar.gz", hash = "sha256:0137fb05990d35f1275a587e9aee6d56da821fc83491a0fb838183be43f66d6d", size = 245115, upload-time = "2025-03-05T20:05:02.478Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl", hash = "sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67", size = 134899, upload-time = "2025-03-05T20:05:00.369Z" },
+]
+
+[[package]]
+name = "josepy"
+version = "2.4.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/62/f0/a6f48bf3f0c3328464f23f711968c4fad685d4fa2b886610f073d5be8e73/josepy-2.4.0.tar.gz", hash = "sha256:8fdd9b9303102adfdf08335f2ef0eab830de6adaa3a9a8ef2e06461bf56ae93b", size = 59114, upload-time = "2026-12-15T18:45:10.165Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/37/bf/34a0cb59a2df3a29dcdc4789192db8d2df6d9671786e14a778e4ab5aff39/josepy-2.4.0-py3-none-any.whl", hash = "sha256:25cb886fbc441bee9c69fe24375ad08a7d078095c6268736d14e03062bf1e66c", size = 30185, upload-time = "2026-12-15T18:45:09.114Z" },
 ]
 
 [[package]]
@@ -1157,6 +1191,27 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/49/2e/ced460408999b33da6b31b0021b0f37d329e202d4169aeb164493778f25b/pygments-2.21.0.tar.gz", hash = "sha256:610ca751c9bc2492b38eb9a38a7fbc93edbbb2d7182edaf34e66ae493dee5c8c", size = 5005329, upload-time = "2026-08-17T08:02:48.824Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl", hash = "sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9", size = 1250147, upload-time = "2026-08-17T08:02:44.912Z" },
+]
+
+[[package]]
+name = "pyopenssl"
+version = "26.5.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ae/f8/288355ae9e0b7e21b600807009cc3494bc90234c643b75c400ec51e9060a/pyopenssl-26.5.1.tar.gz", hash = "sha256:390635a570ced549027a8cad18315b2a08c6c6fa06a71d6ad0cd3bb40bb1fcaa", size = 184229, upload-time = "2026-12-02T04:08:55.362Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7b/8e/39d2bdd0bf6fb2c454cecacfeeb593f38e3f082d6516d41de72f10b05f37/pyopenssl-26.5.1-py3-none-any.whl", hash = "sha256:4bac4bdf7c4a8004318afbf6291b0a67da0ac5c83c70a277215cd7a846f5df1c", size = 56919, upload-time = "2026-12-02T04:08:53.863Z" },
+]
+
+[[package]]
+name = "pyrfc3339"
+version = "2.1.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ab/b1/4c4a57a07bacead52ee3f16e8297dbcc84956592f6f7be8d89ba4302c668/pyrfc3339-2.1.2.tar.gz", hash = "sha256:87a8c8567da96b618e5604e9a9e9bf6eaaa9cf676181b78edb63d29a00f110f9", size = 14478, upload-time = "2026-11-28T17:34:32.951Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/cb/d1/f08592d6f900ba2445646aa21afe3be1ef5242b29f6fc62a0dcab05938eb/pyrfc3339-2.1.2-py3-none-any.whl", hash = "sha256:c2db465c924229de372e1480da8c32d9b9658b39485daa2fc5467e263f5eb3be", size = 6872, upload-time = "2026-11-28T17:34:32.017Z" },
 ]
 
 [[package]]

@@ -182,6 +182,12 @@ async def test_admin_api(client, admin_auth_headers, auth_headers, monkeypatch, 
     assert (await client.get(url, headers=auth_headers)).status_code == 403
     assert (await client.put(url, headers=auth_headers, json={})).status_code == 403
     assert (await client.post(url + "/test", headers=auth_headers)).status_code == 403
+    monkeypatch.setattr(gw, "network", Mock(return_value=(TARGET.local, TARGET.gateway)))
+    monkeypatch.setattr(gw, "discover", Mock(return_value=router[1]))
+    assert (await client.post(url + "/preview", headers=auth_headers)).status_code == 403
+    cast("Mock", gw.network).assert_not_called()
+    assert (await client.post(url + "/preview", headers=admin_auth_headers)).json() == "1.2.3.4"
+    assert not router[0]
     assert not (await client.get(url, headers=admin_auth_headers)).json()["config"]["enabled"]
     for bad in [{"domain": "http://x.org"}, {"public_port": 65536}, {"proxy_port": 0}, {"enabled": True}]:
         assert (await client.put(url, json=bad, headers=admin_auth_headers)).status_code == 422
@@ -259,3 +265,28 @@ def test_linux_default_route(monkeypatch):
     )
     if gw.os.name != "nt":
         assert gw.default_gateway() == TARGET.gateway
+
+
+@pytest.mark.parametrize(("address", "expected"), [("1.2.3.4", "1.2.3.4"), ("100.64.5.6", None), ("10.0.0.1", None)])
+def test_preview_only_reads_the_igd_address(monkeypatch, address, expected):
+    monkeypatch.setattr(gw, "network", Mock(return_value=(TARGET.local, TARGET.gateway)))
+    igd = Mock()
+    igd.call.return_value = {"NewExternalIPAddress": address}
+    monkeypatch.setattr(gw, "discover", Mock(return_value=igd))
+    assert gw.preview_address() == expected
+    assert igd.method_calls == [call.call("GetExternalIPAddress")]
+
+
+@pytest.mark.parametrize("address", ["1.2.3.4", "100.64.0.2"])
+def test_preview_nat_pmp_never_maps(monkeypatch, address):
+    monkeypatch.setattr(gw, "network", Mock(return_value=(TARGET.local, TARGET.gateway)))
+    monkeypatch.setattr(gw, "discover", Mock(return_value=None))
+    request = Mock(return_value=b"\0\x80" + bytes(6) + socket.inet_aton(address))
+    monkeypatch.setattr(gw.Target, "request", request)
+    assert gw.preview_address() == ("1.2.3.4" if address == "1.2.3.4" else None)
+    request.assert_called_once_with(5351, b"\0\0")
+
+
+def test_preview_isolated_network(monkeypatch):
+    monkeypatch.setattr(gw, "network", Mock(side_effect=gw.Problem("bridge")))
+    assert gw.preview_address() is None

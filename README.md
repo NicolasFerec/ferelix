@@ -16,7 +16,7 @@ Run one API worker per installation. The process owns the scheduler, active FFmp
 
 [Assistant de première configuration et diagnostic du stockage](docs/server-setup.md)
 
-[Configurer l’accès à distance par reverse proxy HTTPS](docs/remote-access.md)
+[Configurer l’accès à distance avec HTTPS automatique ou un reverse proxy](docs/remote-access.md)
 
 See the [public launch checklist](docs/launch.md) for distribution readiness and [Product releases](docs/releases.md) for Docker channels, signed Android TV downloads and publishing instructions.
 

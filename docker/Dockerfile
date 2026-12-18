@@ -112,7 +112,7 @@ COPY docker/docker-entrypoint.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 # Expose port
-EXPOSE 8000
+EXPOSE 8000 8443
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
@@ -128,6 +128,7 @@ ENV FERELIX_REVISION=${FERELIX_REVISION} FERELIX_REF=${FERELIX_REF} FERELIX_REPO
 
 # Set default environment variables
 ENV FERELIX_CONTAINER=1 \
+    FERELIX_TLS_DIR=/config/tls \
     DATABASE_URL=sqlite+aiosqlite:////config/ferelix.db \
     FERELIX_GPU_CACHE=/config/gpu.json \
     FERELIX_THUMBNAIL_DIR=/config/thumbnails \

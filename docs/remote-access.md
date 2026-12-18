@@ -1,31 +1,47 @@
-# Accès à distance par reverse proxy HTTPS
+# Accès à distance
 
-L’installation reste locale par défaut. Ferelix ne demande aucun compte tiers et ne fournit ni domaine, ni certificat, ni relais. L’administrateur gère son DNS et son certificat. Les règles existantes du proxy et du pare-feu restent sous son contrôle, y compris après désactivation.
+Choisissez un mode dans **Paramètres généraux → Accès à distance** ou dans la dernière étape de l’assistant. Le serveur HTTP local, mDNS et le pare-feu restent inchangés. Aucun mode ne supprime les règles manuelles du routeur. Le passage à un autre mode arrête l’éventuel serveur HTTPS natif et tente de supprimer le bail créé par Ferelix.
 
-## Préparer le serveur
+| Mode | Comportement |
+| --- | --- |
+| Réseau local (par défaut) | Aucun port supplémentaire. Une publication externe déjà configurée reste accessible. |
+| Reverse proxy externe | Conservez votre routage actuel vers Ferelix en HTTP privé. Aucun test du proxy, aucune écoute supplémentaire, aucun certificat ou bail demandé par Ferelix. |
+| HTTPS sur IPv4 publique | Ferelix lit l’IPv4 publique sur le routeur en configuration automatique ou utilise celle saisie en mode manuel. Il demande et renouvelle un certificat pour cette IP. |
+| HTTPS sur domaine personnalisé | Ferelix gère le certificat pour un seul domaine. L’administrateur gère son DNS. |
+| Redirection vers un proxy dédié (avancé) | Ancien mode conservé pour les installations existantes. Vérifie le proxy HTTPS sur le même hôte et peut gérer sa redirection. |
 
-1. Créez un administrateur actif avec un mot de passe solide, puis appliquez les migrations avant de lancer un seul processus API.
-2. Sur le même hôte, réservez au proxy un port **exclusivement HTTPS et dédié à Ferelix**. Refusez les autres noms d’hôte et le trafic en clair. Ne partagez pas ce port avec une console Unraid ou d’autres sites. La redirection NAT concerne tout le port et ne filtre pas le nom de domaine.
-3. Configurez un certificat valide pour votre domaine avec la chaîne complète et une autorité de confiance pour le serveur et les clients. Acheminez le site entier, les WebSockets et les chemins API vers Ferelix. Ne mettez pas en cache les réponses de `/api/v1/remote/probe/`. Conservez le port HTTP du serveur sur le réseau privé.
-4. Faites pointer l’enregistrement A du domaine vers votre IPv4 publique. Contrôlez séparément les éventuels enregistrements AAAA et le pare-feu IPv6. Ce mécanisme gère uniquement la NAT IPv4.
-5. Dans **Paramètres généraux → Accès à distance**, activez l’accès, renseignez le domaine seul, le port HTTPS sur l’hôte et le port TCP public. Cochez la configuration du routeur pour autoriser les demandes de bail, puis enregistrez. Une configuration enregistrée est réessayée automatiquement, même après un premier échec ou un redémarrage. Désactivez-la avant de déplacer le serveur ou de réaffecter le port.
-6. Autorisez le port HTTPS dans le pare-feu hôte si nécessaire. Ferelix ne modifie pas ce pare-feu. mDNS annonce le service local et ne crée aucune règle Internet.
+## Si un proxy sert déjà Ferelix
+
+Avec SWAG, Caddy ou un autre proxy qui gère déjà le port 443 et les certificats, choisissez **Reverse proxy externe**. N’ajoutez aucun port. Aucune saisie du domaine n’est requise. Le proxy continue à traiter les requêtes vers le site, les WebSockets et les API. Conservez votre destination HTTP interne. Si Ferelix gérait auparavant la redirection vers ce proxy, préparez une règle indépendante avant de changer de mode.
 
 ### Installation Windows
 
-L’option réseau privé de l’installateur autorise les clients du sous-réseau local sur un profil privé après la création du premier administrateur. Elle laisse la redirection Internet désactivée. Si vous activez ensuite l’accès distant, installez le proxy HTTPS sur ce PC et dirigez-le vers `http://127.0.0.1:8659` en adaptant le port à celui choisi à l’installation. Conservez le nom d’hôte public et transmettez l’adresse du client dans `X-Forwarded-For`. Seul le port HTTPS du proxy doit être ouvert à Internet. La saisie des identifiants NAS se fait directement sur le PC serveur.
+L’option réseau privé de l’installateur autorise les clients du sous-réseau local sur un profil privé après la création du premier administrateur. Elle laisse la redirection Internet désactivée. Si vous choisissez un proxy HTTPS sur ce PC, dirigez-le vers `http://127.0.0.1:8659` en adaptant le port à celui choisi à l’installation. Conservez le nom d’hôte public et transmettez l’adresse du client dans `X-Forwarded-For`. Avec ce mode, seul le port HTTPS du proxy doit être ouvert à Internet. La saisie des identifiants NAS se fait directement sur le PC serveur.
 
-### Exemple Docker / Unraid
+## HTTPS automatique sans proxy
 
-Supposons un proxy publié sur `8443:443` et un serveur Ferelix écoutant en HTTP sur son réseau privé. Avec un hôte `192.168.1.20` et un port public 443, la règle attendue est **TCP 443 → 192.168.1.20:8443**. Entrez 8443 comme port HTTPS hôte. Le port 443 interne du conteneur proxy et le port HTTP de Ferelix ne sont pas les cibles du routeur.
+1. Créez un administrateur actif avec un mot de passe solide. Gardez un accès local pour modifier les réglages. Un seul processus API doit tourner.
+2. Choisissez l’IPv4 publique ou indiquez un nom DNS complet sans schéma ni chemin. Pour un domaine, faites pointer son enregistrement A sur votre IPv4 publique. Retirez les enregistrements AAAA qui ne conduisent pas à la même validation. L’écoute native est IPv4 uniquement. Aucun service DNS dynamique ou relais n’est inclus.
+3. Réservez un port HTTPS interne à Ferelix, par défaut **8443**. Autorisez ce port dans le pare-feu si nécessaire. Ne partagez pas ce port avec une console ou un autre service. Le port HTTP historique ne doit jamais être redirigé.
+4. Si le routeur le permet, conservez la redirection automatique UPnP IGD ou PCP. Sinon, décochez cette option, configurez **TCP 443 → IP locale du serveur:8443** et indiquez votre IPv4 publique si vous n’utilisez pas de domaine. Le port public 443 est obligatoire pour la validation [TLS-ALPN-01](https://letsencrypt.org/docs/challenge-types/#tls-alpn-01). Le port public 80 reste fermé. Si 443 est déjà pris par votre proxy, utilisez le mode externe.
+5. Lisez et acceptez les conditions de Let’s Encrypt avant d’enregistrer. L’adresse certifiée apparaît dans les journaux publics de certificats. Ferelix crée automatiquement une clé de compte ACME locale. Aucun compte utilisateur Ferelix dans le cloud n’est nécessaire.
+6. Ferelix réserve d’abord le socket TLS, puis demande le bail éventuel. Pendant la première validation, seul le défi TLS est servi. L’application devient accessible après vérification de la chaîne, de l’identité et de la clé. La date d’expiration apparaît dans les paramètres. Une émission réussie ne valide pas toute la chaîne de lecture à distance.
 
-- Windows natif et Linux utilisent la route IPv4 par défaut et l’adresse locale associée. La passerelle doit être directement joignable sur le même sous-réseau privé. Vérifiez la route en présence d’un VPN ou de plusieurs interfaces.
-- Dans l’image Docker, la configuration automatique est bloquée par défaut. Uniquement avec Ferelix en réseau hôte Linux (`--network host`, mode Host sur Unraid), définissez `FERELIX_HOST_NETWORK=1` pour confirmer cette topologie. Vérifiez d’abord les autres ports exposés par ce mode. Le proxy peut rester en bridge si son port HTTPS est publié sur l’adresse LAN de l’hôte.
-- En bridge ou avec un proxy sur une autre machine, gardez la configuration automatique désactivée. Réservez l’IP LAN du proxy via DHCP et créez vous-même la règle TCP vers son port HTTPS publié. Le test intégré ne peut pas valider une autre machine. Un proxy déjà accessible ne nécessite aucune nouvelle règle.
+Les [certificats IPv4](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability/) utilisent le profil court de 160 heures. Le renouvellement commence aux deux tiers de la durée effective de chaque certificat. En cas d’échec, Ferelix conserve le certificat encore valide et réessaie après 5 minutes, puis à intervalles croissants jusqu’à une heure. Pendant le défi d’un domaine, les nouvelles connexions à ce nom peuvent temporairement rencontrer le certificat de validation. Les sessions établies continuent. Si l’IPv4 détectée change, Ferelix change d’identité et d’URL en mode IP automatique. En mode IP manuel, actualisez l’adresse vous-même.
 
-## Ce que contrôle Ferelix
+Les clés privées et certificats sont conservés dans `FERELIX_TLS_DIR`, par défaut `~/.local/share/ferelix/tls` ou `/config/tls` dans l’image Docker. Utilisez un répertoire persistant privé, hors des bibliothèques et du répertoire web, accessible uniquement au compte du serveur (0700 sous Linux, ACL du compte de service sous Windows). Désactiver le HTTPS arrête l’écoute sans effacer les clés. N’effacez pas le répertoire à chaque redémarrage, au risque de dépasser les quotas de l’autorité.
 
-Avant chaque ouverture et renouvellement, le serveur vérifie la présence d’un administrateur actif avec mot de passe. Il contacte directement le port de l’IP LAN avec le nom TLS et l’en-tête Host publics. Le certificat doit être accepté et le proxy doit restituer la réponse de cette instance à un défi aléatoire. Une deuxième requête en clair sans identifiants doit être refusée sur ce port. Le test ne suit aucune redirection. Il ne valide ni le DNS public, ni le pare-feu, ni l’absence d’autres sites sur le même port.
+### Docker et Unraid
+
+En bridge, publiez par exemple `9443:8443`, gardez **8443** dans le champ HTTPS de Ferelix, décochez la configuration automatique et redirigez TCP 443 vers le port **9443 de l’hôte**. En mode manuel, le serveur HTTPS écoute sur toutes les interfaces IPv4 du processus. Avec le proxy externe, aucune publication additionnelle n’est nécessaire.
+
+En mode réseau hôte Linux uniquement, définissez `FERELIX_HOST_NETWORK=1` pour autoriser la détection du routeur dans l’image Docker. Comme sous Windows natif et Linux, le mode automatique utilise l’adresse LAN associée à la route IPv4 par défaut. Vérifiez la route en présence d’un VPN ou de plusieurs interfaces.
+
+## Redirection vers un proxy dédié
+
+Ce mode avancé reste sélectionné pour les anciennes configurations actives. Utilisez un port HTTPS exclusivement dédié à Ferelix sur le même hôte. Configurez la chaîne complète et renseignez le domaine et les ports du proxy. Le proxy doit acheminer `/api/v1/remote/probe/` sans mise en cache. Ferelix vérifie le certificat et une réponse propre à l’instance puis vérifie que le port refuse une requête en clair. Ferelix ne demande aucun certificat dans ce mode.
+
+## Baux et limites
 
 - UPnP IGD est prioritaire. Ferelix limite SSDP à l’interface locale, accepte uniquement la passerelle et vérifie l’adresse du service SOAP. Il relit le port TCP, l’IP, le port interne et un marqueur aléatoire avant renouvellement ou suppression. Une règle inconnue, même vers la même destination, bloque l’opération. Un routeur qui impose un bail permanent est refusé. UPnP ne permet pas de rendre atomiques lecture et écriture. Évitez les configurations concurrentes sur le même port.
 - Si aucun IGD n’est découvert, [PCP MAP](https://www.rfc-editor.org/rfc/rfc6887.html#section-11) utilise un nonce et exige le port demandé. Un conflit ne déclenche pas d’essai sur un autre protocole. [NAT-PMP](https://www.rfc-editor.org/rfc/rfc6886.html#section-3.3) est limité à la lecture de l’adresse WAN. Il peut retourner une règle existante sans en prouver la propriété.
@@ -34,6 +50,6 @@ Avant chaque ouverture et renouvellement, le serveur vérifie la présence d’u
 
 ## Validation volontaire
 
-Sur un réseau de test autorisé, vérifiez d’abord le certificat et la connexion depuis le LAN. Utilisez le bouton de test pour rejouer la vérification locale et, si activée, la demande de bail. Vérifiez sur le routeur la destination et la durée. Depuis un téléphone en données mobiles avec le Wi-Fi coupé, ouvrez l’URL affichée, contrôlez le certificat, connectez-vous et lancez la lecture. Un test depuis le LAN peut dépendre du NAT loopback. Désactivez ensuite l’option et vérifiez que seule la règle Ferelix disparaît. Retirez séparément toute règle manuelle.
+Sur un réseau de test autorisé, vérifiez l’URL depuis un téléphone en données mobiles, Wi-Fi coupé. Contrôlez le certificat, connectez-vous et lancez la lecture. Vérifiez la redirection dans le routeur, redémarrez le serveur et contrôlez la réutilisation du certificat. Repassez en mode local et vérifiez le retrait de la seule règle gérée par Ferelix. Retirez séparément toute règle manuelle.
 
-Pour les tests hors réseau, exécutez `uv run pytest tests/unit/test_remote_access.py` dans `server` et `pnpm test RemoteAccess` dans `clients/web` après `nvm use`.
+Les tests hors ligne utilisent une autorité simulée et des connexions en boucle locale. Exécutez `uv run pytest tests/unit/test_native_https.py tests/unit/test_remote_access.py` dans `server` et `pnpm test RemoteAccess Onboarding` dans `clients/web` après `nvm use`.

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.dependencies import require_admin
+from app.services.gateway import preview_address
 from app.services.remote_access import (
     RemoteAccess,
     RemoteConfig,
@@ -35,30 +36,38 @@ def controller(request: Request) -> RemoteAccess:
 
 @router.get("", dependencies=admin)
 async def get_remote(request: Request, session: Session) -> RemoteSettings:
-    return RemoteSettings(config=await read_config(session), status=controller(request).status)
+    return RemoteSettings(config=await read_config(session), status=controller(request).snapshot())
 
 
 @router.put("", dependencies=admin)
 async def set_remote(config: RemoteConfig, request: Request, session: Session) -> RemoteSettings:
     service = controller(request)
     async with service.lock:
+        request.scope["ferelix.finish_response"] = True
         settings = await get_or_create_settings(session)
         settings.remote_access = config.model_dump()
         await session.commit()
         await service.release()
         service.status = RemoteStatus(
-            state="checking" if config.enabled else "disabled", cleanup_failed=service.status.cleanup_failed
+            state="disabled" if not config.enabled else "externalProxy" if config.mode == "external" else "checking",
+            cleanup_failed=service.status.cleanup_failed,
         )
         service.wake.set()
-        return RemoteSettings(config=config, status=service.status)
+        return RemoteSettings(config=config, status=service.snapshot())
+
+
+@router.post("/preview", dependencies=admin)
+def preview_remote_address() -> str | None:
+    return preview_address()
 
 
 @router.post("/test", dependencies=admin)
 async def test_remote(request: Request, session: Session) -> RemoteSettings:
     service = controller(request)
     async with service.lock:
+        request.scope["ferelix.finish_response"] = True
         config = await read_config(session)
         admin_exists = await active_admin(session)
         await session.rollback()
         await service.reconcile(config, admin_exists)
-        return RemoteSettings(config=config, status=service.status)
+        return RemoteSettings(config=config, status=service.snapshot())
