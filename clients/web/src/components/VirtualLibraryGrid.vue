@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { items as api, type CatalogueFilters, type ItemCard, type LibrarySort } from "@/api/client";
 import { useI18n } from "vue-i18n";
+import { hasSortCaption } from "@/composables/useCatalogueFilters";
 import { formatReleaseDate } from "@/services/mediaDisplay";
 import { useCatalogueRefresh } from "@/composables/useActivity";
 import { useDelayedLoading } from "@/composables/useDelayedLoading";
@@ -26,8 +27,7 @@ const counts = shallowRef<Record<string, number>>({});
 const total = computed(() => Object.values(counts.value).reduce((sum, n) => sum + n, 0));
 const alphabetical = computed(() => props.sort === "title" || props.sort === "title_desc");
 const { t, locale } = useI18n();
-const showSortValue = computed(() => !alphabetical.value &&
-  !["random", "row", "row_reverse", "duration", "duration_asc", "score", "score_asc"].includes(props.sort));
+const showSortValue = computed(() => hasSortCaption(props.sort));
 
 function sortCaption(value: ItemCard["sort_value"]) {
   if (value == null) return "";
@@ -254,7 +254,9 @@ watch([generation, blockSize, () => range.value.first, () => range.value.last, i
       {{ $t('library.loadFailed') }}
       <button type="button" class="button-secondary" @click="refresh">{{ $t('common.retry') }}</button>
     </div>
-    <LoadingSkeleton v-else-if="placeholder || (busy && !visible.cards.length)" class="absolute inset-x-0 overflow-hidden"
+    <LoadingSkeleton v-else-if="placeholder || (busy && !visible.cards.length)"
+      :row-height="pitch - gap" :caption="showSortValue"
+      :count="Math.min(total ? Math.max(0, total - firstRow * columns) : Infinity, (screenRows + 1) * columns)" class="absolute inset-x-0 overflow-hidden"
       :style="{ top: firstRow * pitch + 'px', maxHeight: total ? Math.max(pitch, height - firstRow * pitch) + 'px' : '100vh' }" />
     <p v-else-if="!switching && generation && !total" class="empty-state">{{ $t(kind === 'collection' ? 'library.noCollections' : Object.keys(filters).length ? 'filters.empty' : 'home.noItems') }}</p>
   </div>

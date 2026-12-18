@@ -140,7 +140,7 @@ it("plays an episode at its segment position while its title links to details", 
         params: { id: "8" },
         query: { item: "32", position: "1200", returnTo },
     });
-    expect(detail.props("to")).toEqual({ name: "item-detail", params: { id: "32" }, query: { returnTo } });
+    expect(detail.props("to")).toEqual({ name: "item-detail", params: { id: "32" }, state: { previewId: 32, previewKind: "episode" }, query: { returnTo } });
     expect(detail.find("h3").exists()).toBe(true);
     expect(poster.find("h3").exists()).toBe(false);
     view.unmount();
@@ -178,7 +178,7 @@ it.each(["ready", "unknown_order"])("resolves series playback on demand for %s",
     expect(push).toHaveBeenCalledWith(
         status === "ready"
             ? { name: "player", params: { id: "8" }, query: { item: "32", position: "123", returnTo: "/library/1" } }
-            : { name: "item-detail", params: { id: "12" }, query: { returnTo: "/library/1" } },
+            : { name: "item-detail", params: { id: "12" }, state: { previewId: 12, previewKind: "series" }, query: { returnTo: "/library/1" } },
     );
     view.unmount();
 });

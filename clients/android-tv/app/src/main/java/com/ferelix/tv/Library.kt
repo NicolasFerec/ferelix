@@ -181,14 +181,14 @@ private fun Recommendations(api: Api, id: String, open: (Obj) -> Unit) {
     val shelves = rows
     when {
         error -> Failure { retry++ }
-        shelves == null -> CatalogueSkeleton()
+        shelves == null -> CatalogueSkeleton(recommendedPadding)
         shelves.isEmpty() -> Text(tr(R.string.empty), Modifier.padding(32.dp), color = Muted)
         else ->
             LazyColumn(
                 Modifier.fillMaxSize().revealTopOnFocus(list),
                 state = list,
-                contentPadding = PaddingValues(vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = recommendedPadding,
+                verticalArrangement = shelfRowSpacing,
             ) {
                 items(shelves, key = { it.key }) { row ->
                     Shelf(

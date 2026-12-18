@@ -3,6 +3,20 @@ import { useRoute, useRouter } from "vue-router";
 import type { CatalogueFilters, HomepageRow, LibrarySort } from "@/api/client";
 import { parseGroup } from "@/services/catalogueRules";
 
+export function hasSortCaption(sort: LibrarySort) {
+    return ![
+        "title",
+        "title_desc",
+        "random",
+        "row",
+        "row_reverse",
+        "duration",
+        "duration_asc",
+        "score",
+        "score_asc",
+    ].includes(sort);
+}
+
 export function newSeed() {
     return crypto.getRandomValues(new Uint32Array(1))[0];
 }

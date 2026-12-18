@@ -339,7 +339,12 @@ fun Catalogue(api: Api, logout: () -> Unit) {
             val kind = source?.arguments?.getString("kind") ?: card.str("library_kind")
             nav.navigate("library/$library/$kind")
             nav.currentBackStackEntry?.savedStateHandle?.set("shelf", card.toString())
-        } else nav.navigate(card.destination())
+        } else {
+            nav.navigate(card.destination())
+            nav.currentBackStackEntry
+                ?.savedStateHandle
+                ?.set("previewKind", card.str("kind").ifBlank { card.str("item_kind") })
+        }
         card.int("selected_season")?.let {
             nav.currentBackStackEntry?.savedStateHandle?.set("season", it)
         }
@@ -422,6 +427,7 @@ fun Catalogue(api: Api, logout: () -> Unit) {
                     entry.savedStateHandle.get<Int>("season"),
                     entry.arguments?.getString("kind"),
                     entry.arguments?.getString("number")?.toInt(),
+                    entry.savedStateHandle.get<String>("previewKind"),
                 ) { item, file, pos, audio, sub ->
                     nav.navigate(playRoute(item, file, pos, audio, sub))
                 }

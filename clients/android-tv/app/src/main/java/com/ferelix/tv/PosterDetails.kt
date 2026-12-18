@@ -113,8 +113,11 @@ internal fun PosterDetails(item: Obj, context: PosterContext) {
             }
         } else ""
     val gap = 12.dp
+    // Collection and search cards include the type and regularly wrap to two lines.
+    val line = with(androidx.compose.ui.platform.LocalDensity.current) { 16.sp.toDp() }
+    val space = if (context == PosterContext.Collection) line * 2 + 4.dp else line
     FlowRow(
-        Modifier.fillMaxWidth().padding(top = 4.dp).clipToBounds(),
+        Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = space).clipToBounds(),
         horizontalArrangement = Arrangement.spacedBy(gap),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
@@ -148,7 +151,7 @@ internal fun PosterDetails(item: Obj, context: PosterContext) {
             }
         }
     }
-    if (episode && !resume && item.str("release_date").isNotBlank())
+    if (inSeason || (episode && !resume && item.str("release_date").isNotBlank()))
         Text(
             releaseDate(item.str("release_date"), locale),
             Modifier.padding(top = 4.dp),

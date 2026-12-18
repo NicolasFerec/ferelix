@@ -23,8 +23,8 @@ watch(() => props.count, async () => { await nextTick(); updateArrows(); });
 
 <template>
   <section class="mb-10" :aria-label="displayName">
-    <div class="mb-4 flex items-center justify-between gap-4">
-      <h2 class="text-xl font-semibold tracking-tight">
+    <div class="shelf-heading mb-4 flex items-center justify-between gap-2 sm:gap-4">
+      <h2 class="text-lg font-semibold leading-[1.375rem] tracking-tight sm:text-xl">
         <RouterLink v-if="titleTo" :to="titleTo" class="inline-flex items-center gap-2 hover:text-primary-300">
           {{ displayName }}
           <svg aria-hidden="true" class="size-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 3 5 5-5 5" /></svg>
@@ -48,7 +48,7 @@ watch(() => props.count, async () => { await nextTick(); updateArrows(); });
         </button>
       </div>
     </div>
-    <div ref="scroller" class="ferelix-hide-scrollbar -mx-1 flex snap-x scroll-px-1 gap-4 overflow-x-auto px-1 pb-3 pt-1" @scroll.passive="updateArrows">
+    <div ref="scroller" class="shelf-strip -mx-1 px-1 ferelix-hide-scrollbar snap-x scroll-px-1 overflow-x-auto" @scroll.passive="updateArrows">
       <slot />
     </div>
   </section>
