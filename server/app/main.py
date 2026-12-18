@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.database import async_session_maker
+from app.database import async_session_maker, enable_sqlite_wal, engine
 from app.dependencies import set_scheduler
 from app.routers.v1 import (
     activity,
@@ -52,6 +52,7 @@ async def lifespan(app: FastAPI):
     protect_access_logs()
     # Startup
     logger.info("Starting Ferelix Server...")
+    await enable_sqlite_wal(engine)
 
     # Store scheduler in app state and global variable for API access
     app.state.scheduler = scheduler
