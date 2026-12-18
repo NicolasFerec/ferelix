@@ -65,6 +65,13 @@ sealed class Tray : ApplicationContext
             if (busy) return;
             busy = true;
             try {
+                if (Microsoft.Win32.Registry.GetValue(Key, "Rollback", null) is string {Length: > 0}) return;
+                if (Microsoft.Win32.Registry.GetValue(Key, "Active", null) is string active &&
+                    !active.Equals(Application.ExecutablePath, StringComparison.OrdinalIgnoreCase)) {
+                    Process.Start(new ProcessStartInfo(active, "relaunch") { UseShellExecute = false });
+                    ExitThread();
+                    return;
+                }
                 if (!Running()) { ExitThread(); return; }
                 int n = await Count();
                 if (icon.Visible) icon.Text = $"Ferelix {Path.GetFileName(Bundle)} · " +

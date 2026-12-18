@@ -391,8 +391,8 @@ class HardwareAcceleration:
             for device in devices:
                 if device.type == "qsv":
                     device.name = intel[0]
-                    device.integrated = bool(re.search(r"U?HD Graphics|Iris", device.name, re.I))
-        amd = [n for n in names if re.search("AMD|Radeon", n, re.I)]
+                    device.integrated = bool(re.search(r"U?HD Graphics|Iris", device.name, re.IGNORECASE))
+        amd = [n for n in names if re.search(r"AMD|Radeon", n, re.IGNORECASE)]
         device = HardwareDevice(id="amf:auto", type="amf", name=amd[0] if len(amd) == 1 else "AMD AMF")
         for codec, encoder in HARDWARE_ENCODERS["amf"].items():
             if self._has_ffmpeg_component(encoders, encoder) and self._test_encoder(encoder):

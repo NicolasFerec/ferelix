@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using System.Net;
 using System.Net.Sockets;
 using System.ServiceProcess;
@@ -73,16 +74,48 @@ internal static class Install
 
     static void Activate(string exe)
     {
-        Require("schtasks", "/Create", "/TN", TaskName, "/SC", "MINUTE", "/MO", "5",
+        Require("schtasks", "/Create", "/TN", TaskName, "/SC", "MINUTE", "/MO", "1",
             "/TR", $"\"{exe}\" update", "/RU", "SYSTEM", "/F");
         Registry.SetValue(Key, "Active", exe);
         Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Run", Program.Name, $"\"{exe}\" login");
     }
 
+    record Rollback(string Exe, int Port, bool Lan, bool Backup);
+    static string? Pending => Registry.GetValue(Key, "Rollback", null) as string;
+    static FileStream Lock() => new(Path.Combine(Root, "install.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+    static void Commit() => Registry.SetValue(Key, "Rollback", "");
+
+    // The existing scheduled task survives an interrupted upgrade. Recover
+    // under the same exclusive lock even when the new service cannot start.
+    public static bool Recover()
+    {
+        if (string.IsNullOrEmpty(Pending)) return false;
+        using var guard = Lock();
+        if (string.IsNullOrEmpty(Pending)) return false;
+        Restore(JsonSerializer.Deserialize<Rollback>(Pending)!);
+        return true;
+    }
+
+    static void Restore(Rollback old)
+    {
+        Stop();
+        Registry.SetValue(Key, "Port", old.Port);
+        Registry.SetValue(Key, "Lan", old.Lan ? 1 : 0);
+        if (old.Backup) Backup(old.Exe, "restore");
+        Configure(old.Exe);
+        Start();
+        Activate(old.Exe);
+        Commit();
+    }
+
     public static int Apply(int port, bool lan)
     {
+        if (port < 1024 || port > 65535) return 1;
+        using var guard = Lock();
+        if (!string.IsNullOrEmpty(Pending)) throw new InvalidOperationException("Recovery pending");
         var old = Previous;
         bool existing = Exists;
+        if (existing && old == null) throw new InvalidOperationException("Service name in use");
         if (!existing) {
             var listener = new TcpListener(IPAddress.Any, port);
             listener.Start();
@@ -108,22 +141,21 @@ internal static class Install
                 Backup(old ?? Current, "backup");
                 saved = true;
             }
+            if (old != null)
+                Registry.SetValue(Key, "Rollback", JsonSerializer.Serialize(new Rollback(old, previousPort, previousLan, saved)));
             Registry.SetValue(Key, "Port", port);
             Registry.SetValue(Key, "Lan", lan ? 1 : 0);
             Configure(Current);
             Start();
             Activate(Current);
+            Commit();
             return 0;
         } catch {
-            Stop();
-            Registry.SetValue(Key, "Port", previousPort);
-            Registry.SetValue(Key, "Lan", previousLan ? 1 : 0);
-            if (saved) Backup(old ?? Current, "restore");
-            if (old != null) {
-                Configure(old);
-                Start();
-                Activate(old);
-            } else Remove();
+            if (old != null) Restore(new Rollback(old, previousPort, previousLan, saved));
+            else {
+                Remove();
+                if (saved) Backup(Current, "restore");
+            }
             throw;
         }
     }

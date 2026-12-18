@@ -46,8 +46,14 @@ en.Error=Could not start Ferelix. Check the port, active streams and service log
 fr.Error=Impossible de démarrer Ferelix. Vérifiez le port, les lectures et les journaux dans ProgramData\Ferelix\logs.
 en.Invalid=Choose a port between 1024 and 65535.
 fr.Invalid=Choisissez un port entre 1024 et 65535.
+en.Unsafe=Choose a dedicated local folder under a protected directory such as Program Files.
+fr.Unsafe=Choisissez un dossier local dédié dans un emplacement protégé comme Program Files.
 [Files]
+Source: "prepare.ps1"; Flags: dontcopy
 Source: "dist\*"; DestDir: "{app}\versions\{#Version}"; Flags: ignoreversion recursesubdirs createallsubdirs
+[UninstallDelete]
+Type: files; Name: "{app}\install.lock"
+Type: filesandordirs; Name: "{app}\updates"
 [Icons]
 Name: "{autoprograms}\Ferelix"; Filename: "{app}\{#Host}"
 [Run]
@@ -91,6 +97,17 @@ begin
     Result := (Port >= 1024) and (Port <= 65535);
     if not Result then MsgBox(CustomMessage('Invalid'), mbError, MB_OK);
   end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var Code: Integer;
+begin
+  Result := '';
+  ExtractTemporaryFile('prepare.ps1');
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -File "' + ExpandConstant('{tmp}\prepare.ps1') + '" "' +
+    ExpandConstant('{app}') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    Result := CustomMessage('Unsafe');
 end;
 
 procedure CurStepChanged(Step: TSetupStep);

@@ -15,6 +15,24 @@ try {
     Invoke-RestMethod "$api/dashboard/windows" -Headers $auth -Method Put -ContentType application/json -Body '{"automatic":false}'
     $exe = (Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active
     if ((Start-Process $exe -Wait -PassThru -ArgumentList 'drain').ExitCode) { throw 'Cannot drain' }
+    if ((Start-Process $exe -Wait -PassThru -ArgumentList 'cancel').ExitCode) { throw 'Cannot cancel drain' }
+    $next = "$root\versions\0.0.0-beta.2"
+    Copy-Item (Split-Path (Split-Path $exe)) $next -Recurse
+    $candidate = "$next\host\Ferelix.exe"
+    $build = Get-Content "$next\build.json" | ConvertFrom-Json
+    $build.version = '0.0.0-beta.2'
+    $build | ConvertTo-Json | Set-Content "$next\build.json" -Encoding utf8NoBOM
+    if ((Start-Process $candidate -Wait -PassThru -ArgumentList 'apply 8659 1').ExitCode) { throw 'Upgrade failed' }
+    if ((Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active -ne $candidate) { throw 'Wrong version' }
+    if ((Invoke-RestMethod "$api/dashboard/windows" -Headers $auth).automatic) { throw 'Preference lost' }
+    if (!(Test-Path "$env:ProgramData\Ferelix\backups\pre-update.db")) { throw 'Missing backup' }
+    # Force startup failure after a real schema backup.
+    $launcher = Join-Path (Split-Path (Split-Path $exe)) 'server\launch.py'
+    # Use a broken module instead of a slow startup timeout.
+    Set-Content $launcher "raise SystemExit(1)"
+    if (!(Start-Process $exe -Wait -PassThru -ArgumentList 'apply 8659 1').ExitCode) { throw 'Invalid build accepted' }
+    if ((Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active -ne $candidate) { throw 'Rollback failed' }
+    if ((Invoke-RestMethod "$api/dashboard/windows" -Headers $auth).version -ne $build.version) { throw 'Wrong restored version' }
     Restart-Service Ferelix
     Start-Sleep 5
     $remove = Start-Process "$root\unins000.exe" -Wait -PassThru -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'

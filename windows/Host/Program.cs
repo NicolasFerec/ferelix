@@ -62,8 +62,12 @@ internal static class Program
                 default:
                     ApplicationConfiguration.Initialize();
                     using (var instance = new Mutex(true, @"Local\Ferelix.Tray", out bool first)) {
+                        if (!first && args.FirstOrDefault() == "relaunch") {
+                            try { first = instance.WaitOne(5000); }
+                            catch (AbandonedMutexException) { first = true; }
+                        }
                         if (!first) { if (args.FirstOrDefault() != "login") Tray.Open().GetAwaiter().GetResult(); break; }
-                        using var tray = new Tray(args.FirstOrDefault() != "login");
+                        using var tray = new Tray(args.Length == 0);
                         Application.Run(tray);
                     }
                     break;

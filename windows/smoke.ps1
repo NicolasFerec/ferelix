@@ -18,3 +18,19 @@ try {
     if (!$p.HasExited) { $p.StandardInput.WriteLine('stop'); if (!$p.WaitForExit(30000)) { $p.Kill($true); throw 'Shutdown failed' } }
 }
 if ($p.ExitCode -ne 0) { throw 'Server failed' }
+$check = @'
+import os, sys
+dll = os.add_dll_directory(os.path.join(sys.prefix, "packages", "pywin32_system32"))
+import win32wnet, win32crypt, psutil
+resource = win32wnet.NETRESOURCE()
+resource.dwType = 1
+cipher = win32crypt.CryptProtectData(b"test", "Ferelix", None, None, None, 1)
+assert win32crypt.CryptUnprotectData(cipher, None, None, None, 1)[1] == b"test"
+assert psutil.virtual_memory().total > 0
+'@
+& "$root\python\python.exe" -c $check
+if ($LASTEXITCODE) { throw 'Windows runtime incomplete' }
+& "$root\ffmpeg\ffmpeg.exe" -v error -f lavfi -i color=size=320x240 -frames:v 2 -c:v libx264 "$data\test.mp4"
+if ($LASTEXITCODE) { throw 'Encoding failed' }
+& "$root\ffmpeg\ffprobe.exe" -v error -show_streams "$data\test.mp4"
+if ($LASTEXITCODE) { throw 'File probing failed' }

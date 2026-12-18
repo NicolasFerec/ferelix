@@ -26,6 +26,7 @@ internal static class Updates
     // executable path is ever taken from the web server or its writable data.
     public static int Check()
     {
+        if (Install.Recover()) return 0;
         using var svc = new ServiceController(Program.Name);
         if (svc.Status != ServiceControllerStatus.Running) return 0;
         var current = NuGetVersion.Parse(Path.GetFileName(Bundle));
@@ -100,11 +101,12 @@ internal static class Updates
             proc.WaitForExit();
             if (proc.ExitCode != 0) throw new InvalidDataException("Untrusted installer");
             if (Request("status") != "0") { Report("waiting"); return 0; }
+            svc.Refresh();
             if (Read(settings, "{}") != opts.GetRawText() || svc.Status != ServiceControllerStatus.Running) return 0;
             Report("installing");
             using var setup = Process.Start(new ProcessStartInfo(exe, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOMATIC") { UseShellExecute = false })!;
             setup.WaitForExit();
-            if (setup.ExitCode != 0) { Report("waiting"); return 1; }
+            if (setup.ExitCode != 0) { Report(setup.ExitCode == 2 ? "waiting" : "error"); return 1; }
             Save(new { status = "current", request, checkedAt = now });
             File.Delete(exe);
             return 0;
