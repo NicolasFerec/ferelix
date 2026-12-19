@@ -26,6 +26,10 @@ if len(sys.argv) == 1:
     else:
         raise AssertionError("Windows accepted unsigned input")
 
+    # Exercise the actual Job and local control channel without starting an installer.
+    job = service.bind_job()
+    pipe = service.status_pipe()
+    pipe.Close()
     print("Windows host imports passed")
 else:
     from cryptography.exceptions import InvalidSignature

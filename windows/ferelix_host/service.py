@@ -6,6 +6,7 @@ import subprocess
 import threading
 import time
 from logging.handlers import RotatingFileHandler
+from uuid import uuid4
 
 import pywintypes
 import servicemanager
@@ -23,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 def bind_job():
-    job = win32job.CreateJobObject(None, None)
+    job = win32job.CreateJobObject(None, f"Ferelix-{uuid4()}")
     kind = win32job.JobObjectExtendedLimitInformation
     limits = win32job.QueryInformationJobObject(job, kind)
     limits["BasicLimitInformation"]["LimitFlags"] |= (
@@ -37,7 +38,8 @@ def bind_job():
 def status_pipe():
     security = pywintypes.SECURITY_ATTRIBUTES()
     # Local users can query status. Only the service can create instances.
-    owner = win32security.LookupAccountName(None, r"NT SERVICE\Ferelix")[0]
+    token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), 0x0008)
+    owner = win32security.GetTokenInformation(token, win32security.TokenUser)[0]
     sid = win32security.ConvertSidToStringSid(owner)
     security.SECURITY_DESCRIPTOR = (
         win32security.ConvertStringSecurityDescriptorToSecurityDescriptor(
