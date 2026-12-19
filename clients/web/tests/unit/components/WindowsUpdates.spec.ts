@@ -24,6 +24,7 @@ it("saves automatic updates and supports manual installation", async () => {
     const view = mount(WindowsUpdates);
     await flushPromises();
     expect(view.text()).toContain("1.1.0");
+    expect(view.text()).toContain("windows.stableChannel");
     await view.get("button").trigger("click");
     await flushPromises();
     expect(windowsApi.configure).toHaveBeenCalledWith({ automatic: false }, "install");
@@ -31,5 +32,18 @@ it("saves automatic updates and supports manual installation", async () => {
     await view.get("input").setValue(true);
     await flushPromises();
     expect(windowsApi.configure).toHaveBeenCalledWith({ automatic: true }, "save");
+    view.unmount();
+});
+
+it("identifies preview installations", async () => {
+    vi.mocked(windowsApi.status).mockResolvedValue({
+        local_access: true,
+        version: "1.1.0-alpha.1",
+        automatic: true,
+        status: "current",
+    });
+    const view = mount(WindowsUpdates);
+    await flushPromises();
+    expect(view.text()).toContain("windows.previewChannel");
     view.unmount();
 });

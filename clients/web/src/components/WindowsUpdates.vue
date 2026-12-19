@@ -46,6 +46,7 @@ onUnmounted(() => { disposed = true; window.clearTimeout(poll); });
     <section v-if="info" class="surface-panel p-5 sm:p-6">
         <h3 class="text-xl font-semibold text-white mb-2">{{ t("windows.title") }}</h3>
         <p class="text-sm text-muted">{{ t("windows.version", { version: info.version }) }}</p>
+        <p class="text-sm text-muted">{{ t(info.version.includes("-") ? "windows.previewChannel" : "windows.stableChannel") }}</p>
         <fieldset :disabled="saving" class="my-4 space-y-3 text-sm">
             <label class="flex flex-wrap items-center justify-between gap-3 font-medium">
                 {{ t("windows.auto") }}

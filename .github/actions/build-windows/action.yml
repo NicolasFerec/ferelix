@@ -25,10 +25,25 @@ runs:
           windows/cache/python-*.zip
           windows/cache/ffmpeg-*.zip
         key: windows-tools-${{ runner.arch }}-${{ hashFiles('windows/package.py') }}
+        restore-keys: |
+          windows-tools-${{ runner.arch }}-
     - shell: pwsh
       run: pnpm --dir clients/web build
     - shell: pwsh
       run: uv run --no-project --python 3.15.3 windows/package.py $env:VERSION
+    - name: Check block selection and find published Windows assets
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        uv run --no-project --python 3.15.3 windows/test_parts.py
+        if ($LASTEXITCODE) { throw 'Windows block tests failed' }
+        gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" > windows/cache/releases.json
+        if ($LASTEXITCODE) {
+          Write-Warning 'Cannot list previous releases. Publishing all blocks.'
+          '[]' | Set-Content windows/cache/releases.json
+          $global:LASTEXITCODE = 0
+        }
     - shell: pwsh
       run: ./windows/smoke.ps1
     - uses: actions/setup-dotnet@v5

@@ -53,7 +53,7 @@ internal static class Updates
                 foreach (var release in results.RootElement.EnumerateArray()) {
                     var tag = release.GetProperty("tag_name").GetString()!;
                     if (release.GetProperty("draft").GetBoolean()) continue;
-                    var version = ServerRelease.Match(tag, release.GetProperty("prerelease").GetBoolean());
+                    var version = installed.Match(tag, release.GetProperty("prerelease").GetBoolean());
                     if (version == null || (best != null && version <= best)) continue;
                     if (!release.GetProperty("assets").EnumerateArray().Any(asset => asset.GetProperty("name").GetString() == ServerRelease.Manifest)) continue;
                     best = version;
@@ -65,7 +65,8 @@ internal static class Updates
             if (best == null) { Save(new { status = "unpublished", request, checkedAt = now }); return 0; }
             void Current() => Save(new { status = "current", request, checkedAt = now });
             if (best == installed.Current) { Current(); return 0; }
-            var prefix = $"https://github.com/{Repo}/releases/download/{Uri.EscapeDataString(tagName)}/";
+            static string Prefix(string tag) => $"https://github.com/{Repo}/releases/download/{Uri.EscapeDataString(tag)}/";
+            var prefix = Prefix(tagName);
             using var response = Http.GetAsync(prefix + ServerRelease.Manifest).GetAwaiter().GetResult();
             var manifest = response.EnsureSuccessStatusCode().Content.ReadAsByteArrayAsync().Result;
             var signature = Http.GetByteArrayAsync(prefix + ServerRelease.Manifest + ".sig").Result;
@@ -95,7 +96,16 @@ internal static class Updates
             if (!automatic && !install) { Report("available"); return 0; }
             if (plan != null) {
                 Report("downloading");
-                plan.Assemble(exe, asset => Http.GetStreamAsync(prefix + asset).GetAwaiter().GetResult());
+                Stream Fetch(string asset, string? source) {
+                    var tag = tagName;
+                    if (source != null) {
+                        tag = "server/v" + source;
+                        if (installed.Match(tag, installed.Current.IsPrerelease) == null)
+                            throw new InvalidDataException("Invalid block source");
+                    }
+                    return Http.GetStreamAsync(Prefix(tag) + asset).GetAwaiter().GetResult();
+                }
+                plan.Assemble(exe, Fetch);
             }
             if (!Valid()) throw new InvalidDataException("Invalid update hash");
             if (UpdateTrust.RequiresAuthenticode(build.RootElement, info)) {
