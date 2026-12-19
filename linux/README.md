@@ -23,6 +23,12 @@ The service starts on installation and at boot. Create the first administrator a
 
 Configure the address, port and discovery in `/etc/ferelix.conf`, then run `sudo systemctl restart ferelix`. Check startup with `systemctl status ferelix` and `journalctl -u ferelix`. Give the dedicated `ferelix` user read and directory traversal permissions for libraries. Grant write access only where needed for NFO export. Mount NAS shares on the host. The installer adds the account to existing video and render groups. After changing group membership, restart the service.
 
+## Desktop integration
+
+On KDE Plasma, choose **Multimedia → Ferelix Server** to open the web interface in your default browser. The launcher uses `xdg-open` from the desktop session and reads the IP address and port in `/etc/ferelix.conf`. Use a numeric address or `localhost`. Closing the browser leaves the system service running. Headless installations do not require a desktop.
+
+Both packages ship AppStream metadata for software centers such as Discover. Visibility and removal depend on the distribution’s package backend and metadata cache. If Ferelix is missing from the installed applications, use the package manager commands below.
+
 ## Updates and removal
 
 Install a newer package using the same command. APT and DNF compare native package versions. Preview versions use a tilde so that the final version sorts after the corresponding previews. If playback or another write is in progress, the package transaction can fail before replacing files. Retry after playback ends. The guard applies to package upgrades, not an explicit service stop or removal.

@@ -13,6 +13,12 @@ contents:
   - src: dist/
     dst: /opt/ferelix
     type: tree
+  - src: io.github.nicolasferec.FerelixServer.desktop
+    dst: /usr/share/applications/io.github.nicolasferec.FerelixServer.desktop
+  - src: ../clients/web/public/assets/brand/ferelix-icon.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/io.github.nicolasferec.FerelixServer.svg
+  - src: io.github.nicolasferec.FerelixServer.metainfo.xml
+    dst: /usr/share/metainfo/io.github.nicolasferec.FerelixServer.metainfo.xml
   - src: ferelix.service
     dst: /usr/lib/systemd/system/ferelix.service
   - src: ferelix.conf

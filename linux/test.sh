@@ -17,6 +17,7 @@ inside() { podman exec "$id" "$@"; }
 trap 'podman rm -f "$id" >/dev/null' EXIT
 trap 'inside journalctl -u ferelix -n 25 --no-pager || true' ERR
 check() {
+    inside /opt/ferelix/python/bin/python3 -ISB /tmp/test-desktop.py
     inside systemctl is-enabled ferelix
     inside curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:8659/health
     inside curl -fsS http://127.0.0.1:8659/ | grep -q 'id="app"'
@@ -24,6 +25,7 @@ check() {
 play() { inside /opt/ferelix/python/bin/python3 -I -B /tmp/test-playback.py "$1"; }
 # Wait for boot-time /tmp cleanup before staging test files.
 inside systemctl is-system-running --wait || inside test -d /run/systemd/system
+podman cp test-desktop.py "$id:/tmp/"
 podman cp test-playback.py "$id:/tmp/"
 podman cp "out/ferelix-server-$2-$arch.$1" "$id:/tmp/first.$1"
 podman cp "out/ferelix-server-$3-$arch.$1" "$id:/tmp/second.$1"
@@ -48,5 +50,10 @@ play verify
 inside "${remove[@]}" ferelix-server
 inside test -f /var/lib/ferelix/ferelix.db
 inside test ! -e /opt/ferelix/server/launch.py
+component=io.github.nicolasferec.FerelixServer
+inside test ! -e /opt/ferelix/bin/open-ferelix
+inside test ! -e "/usr/share/applications/$component.desktop"
+inside test ! -e "/usr/share/icons/hicolor/scalable/apps/$component.svg"
+inside test ! -e "/usr/share/metainfo/$component.metainfo.xml"
 if inside systemctl is-active --quiet ferelix; then exit 1; fi
 echo "$1 lifecycle OK"
