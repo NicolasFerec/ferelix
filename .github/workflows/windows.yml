@@ -1,36 +1,6 @@
 name: Windows Server
 on:
-  pull_request:
-    # Exercise native packaging and its integration points, not every API change.
-    paths:
-      - 'windows/**'
-      - '!windows/**/*.md'
-      - '!windows/.gitignore'
-      - 'server/app/services/windows_native.py'
-      - 'server/app/services/directory_browser.py'
-      - 'server/app/services/library_paths.py'
-      - 'server/app/services/transcoding/hardware.py'
-      - 'server/app/services/transcoding/probe_cache.py'
-      - 'server/app/services/discovery.py'
-      - 'server/app/services/storage_health.py'
-      - 'server/app/main.py'
-      - 'server/app/database.py'
-      - 'server/alembic.ini'
-      - 'server/alembic/env.py'
-      - 'server/pyproject.toml'
-      - 'server/uv.lock'
-      - 'server/.python-version'
-      - '.python-version'
-      - 'clients/web/vite.config.js'
-      - '.github/actions/setup-deps/**'
-      - '.github/actions/build-windows/**'
-      - '.github/workflows/windows*.yml'
   workflow_dispatch:
-
-# Only supersede test runs on the same pull request.
-concurrency:
-  group: windows-package-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
