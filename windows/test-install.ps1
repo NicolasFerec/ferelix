@@ -94,11 +94,8 @@ try {
     $recipe = "$env:RUNNER_TEMP\recipe.json"
     uv run --no-project --python 3.15.3 "$PSScriptRoot\parts.py" $upgrade | Set-Content $recipe -Encoding utf8NoBOM
     if ($LASTEXITCODE) { throw 'Upgrade split failed' }
-    $reconstructed = "$env:RUNNER_TEMP\reconstructed.exe"
-    & "$installed\python\python.exe" -I -B "$PSScriptRoot\verify_host.py" "$root\updates\base.bin" $upgrade $recipe $reconstructed
-    if ($LASTEXITCODE) { throw 'Incremental update failed' }
-    $result = Start-Process $reconstructed -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOMATIC /LOG=`"$env:TEMP\upgrade.log`""
-    if ($result.ExitCode) { throw "Upgrade failed: $($result.ExitCode)" }
+    & "$installed\python\python.exe" -I -B "$PSScriptRoot\verify_host.py" "$root\updates\base.bin" $upgrade $recipe
+    if ($LASTEXITCODE) { throw 'Signed incremental update failed' }
     if ((Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active -ne $candidate) { throw 'Wrong version' }
     $preferences = Invoke-RestMethod "$api/dashboard/windows" -Headers $auth
     if ($preferences.automatic -ne $false) { throw 'Preference lost' }
