@@ -1,8 +1,8 @@
 {
-  "server": "0.1.0-alpha.6",
-  "stamp": 1797703277,
+  "server": "0.1.0-alpha.7",
+  "stamp": 1797716065,
   "maintenance": false,
-  "previous": 1797694821,
+  "previous": 1797703277,
   "runtime": {
     "version": "3.15.3+20261215",
     "assets": {
@@ -15,9 +15,9 @@
         "sha256": "f3cc37a6c2bc9e6e7b1dbae6c4b831a9c40721e06030b8421d0dc1669057e46d"
       }
     },
-    "recipe": "8ac75168cbff5340e0fa48c3ba442ad75dc8a7fd658ed3fa25c407b73ce9c767",
+    "recipe": "15f542602f9d6f24135d1a5b374fb56f2cf2e09760f70095041737aff08c9725",
     "requirements": "ed52781deccc13054b7a036a95f063b370147d0e43cd0fdb183e7099bc10eea9",
-    "revision": 1797691913
+    "revision": 1797716065
   },
   "ffmpeg": {
     "version": "7.1.4-3",
@@ -31,25 +31,25 @@
         "sha256": "77e4b5d044ab73e1f26c9aadaa5d6014d1782500bf2c29afb3ab81f5bea98b1f"
       }
     },
-    "recipe": "361fa44977350a5ed0aea41ef27033bfbf215bfa56a5f01107a64c914526740d",
-    "revision": 1797691913
+    "recipe": "7fe63af455d3b6b108b84dd737895283a55334975cef5a302517e4e76fdb17e8",
+    "revision": 1797716065
   },
   "baseline": {
     "runtime": 1797691913,
     "ffmpeg": 1797691913
   },
   "hashes": {
-    "ferelix-runtime-1797691913-x86_64.deb": "aaa2b53d5893e5697dae1f2c149697366ea1fbd0f26beb84fedc01079af00c42",
-    "ferelix-runtime-1797691913-x86_64.rpm": "61e8bd75a1f268ecfb3df8747b60f8ab80414db1b2246c1fa0d523c67ef23ee9",
-    "ferelix-ffmpeg-1797691913-x86_64.deb": "03668666011e08d1c163e1b8a8e5ab386d0add161b1c67773b7249939465f5de",
-    "ferelix-ffmpeg-1797691913-x86_64.rpm": "4e8c163c644207a4457691d5050cfa339a65ac77ab9f8d3ec1f63fb0bb385c8f",
-    "ferelix-server-0.1.0-alpha.6-x86_64.deb": "e0382e470cffa1b379b4f3b2a46bc59f751527a138e07ed694139d51bfe2cf5c",
-    "ferelix-server-0.1.0-alpha.6-x86_64.rpm": "2d2ffe4412a38b8d88242c3e5e801a8d2d0cc6d56334318c5a76d720d0ac741f",
-    "ferelix-runtime-1797691913-arm64.deb": "3828f7154abd77c0db2c0046b6b440a4fca6787e18c395f1f2b83f9e8b2a45ec",
-    "ferelix-runtime-1797691913-arm64.rpm": "ad3aee8f2dd176ffd00f22300280dd966890772fc6e876064e794b71e9666c29",
-    "ferelix-ffmpeg-1797691913-arm64.deb": "979a891ca2e3c0b0245edba20a67032e980bf930ed7ea170e077ab67d0a72444",
-    "ferelix-ffmpeg-1797691913-arm64.rpm": "f3b2e9cf64de55f04d3d689af3588c283951d9d0b9bb6e14c4d37175266409d3",
-    "ferelix-server-0.1.0-alpha.6-arm64.deb": "ca1cbe50a7815b7cee362d411b35d1ec3a631a3712f615c12046fe58c49f7f45",
-    "ferelix-server-0.1.0-alpha.6-arm64.rpm": "f71a8390b5b9c6629fb340ca9e1c418b86e799b6ad4618fb528c6680bf0323ad"
+    "ferelix-ffmpeg-1797716065-x86_64.deb": "0d442d2a5b1e61357a5bbed6a4f545986aa4fd1e1f7b0bae4efd42cd9e352374",
+    "ferelix-runtime-1797716065-x86_64.deb": "79475ecbba356c8de1965ccc5e33b7353b936035e38054f1e87855567a083f79",
+    "ferelix-server-0.1.0-alpha.7-x86_64.deb": "a950b298ad7d2f43afb6d1992e9cce75460845305a47c0918b50178601254da8",
+    "ferelix-ffmpeg-1797716065-x86_64.rpm": "75353f59b7ad898a71e751c140c794bbb7826a004aa1f1b04c07bdad3b701ebe",
+    "ferelix-runtime-1797716065-x86_64.rpm": "397aaa1795a823301ba9a0cc9dd4ba43bb584f95f43b9b99211417990ec57283",
+    "ferelix-server-0.1.0-alpha.7-x86_64.rpm": "53e01bc22fb82f424054c4dc14ea8bc8997598d3c0f17ade115fd009c2a7d449",
+    "ferelix-ffmpeg-1797716065-arm64.deb": "33d2e078613b0fa8757a17fd5adb8bbbcc50044990b2686a7411e2f383851b66",
+    "ferelix-runtime-1797716065-arm64.deb": "9cc0e393d2651df3aa991e195d180166a4609c8868a0748d2b02df2b5b8bb6b7",
+    "ferelix-server-0.1.0-alpha.7-arm64.deb": "b4d4fffe2f3af22ba481d845f3d5d9d8d4ec1ce02bdfcf92d1201e4cf6908fdd",
+    "ferelix-ffmpeg-1797716065-arm64.rpm": "c5d06c2731c720826b67e6a5431a9f1c9af1e416f2cdabb9270b34b75db41bae",
+    "ferelix-runtime-1797716065-arm64.rpm": "30188e8a293bf2d1d66b6039777a17e11e9ec876dd979988863cd5a04695cc10",
+    "ferelix-server-0.1.0-alpha.7-arm64.rpm": "1a65fcbd4bc94e21b25899320cd326e894c6a6539379298948cd8cca4ade7c0b"
   }
 }
