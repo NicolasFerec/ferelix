@@ -33,7 +33,7 @@ async function toggleRating(star: number) {
 
 <template>
   <div class="inline-flex items-center gap-1">
-    <div role="group" :aria-label="$t('reader.yourRating')" class="relative flex text-amber-400" @mouseleave="preview=undefined" @focusout="preview=undefined">
+    <fieldset :aria-label="$t('reader.yourRating')" class="relative flex text-amber-400" @mouseleave="preview=undefined" @focusout="preview=undefined">
       <button v-for="n in 5" :key="n" type="button" class="grid size-5 place-items-center focus-visible:outline-2"
         :aria-pressed="rating === n" :aria-label="label(n)" :title="rating === n ? t('reader.clearRating') : label(n)"
         :aria-description="rating === n ? t('reader.clearRating') : undefined" :disabled="busy"
@@ -43,7 +43,7 @@ async function toggleRating(star: number) {
           <path d="M12 2 15 8.6 22 9.5 17 14.5 18.3 22 12 18.3 5.7 22 7 14.5 2 9.5 9 8.6Z" />
         </svg>
       </button>
-    </div>
+    </fieldset>
     <span v-if="failed" role="alert" class="text-xs text-red-400">{{ $t('reader.failed') }}</span>
   </div>
 </template>

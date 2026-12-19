@@ -259,7 +259,7 @@ onMounted(() => {
                                 id="library_watch_enabled"
                                 v-model="formData.library_watch_enabled"
                                 type="checkbox"
-                                role="switch"
+                                :aria-checked="formData.library_watch_enabled" role="switch"
                                 class="admin-switch"
                                 aria-describedby="library-watch-hint"
                                 :disabled="saving"

@@ -22,7 +22,7 @@ afterEach(() => {
 it("rates in whole stars and clears the personal rating", async () => {
     vi.mocked(reader.rate).mockResolvedValueOnce(3).mockResolvedValueOnce(null);
     const view = mount(StarRating, { props: { itemId: 7, title: "Test", stars: 1.5 } });
-    expect(view.findAll('[role="group"] button')).toHaveLength(5);
+    expect(view.findAll("fieldset button")).toHaveLength(5);
     expect(view.get('button[aria-pressed="true"]').attributes("aria-label")).toBe("Test · 2 out of 5");
     await view.get('button[aria-label="Test · 3 out of 5"]').trigger("click");
     await flushPromises();

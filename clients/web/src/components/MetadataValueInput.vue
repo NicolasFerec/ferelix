@@ -68,8 +68,6 @@ const inputAttrs = computed(() => ({
   autocomplete: "off",
   "aria-label": props.label,
   "aria-autocomplete": "list" as const,
-  "aria-expanded": !!options.value.length,
-  "aria-controls": options.value.length ? id.value + "-options" : undefined,
   "aria-activedescendant": active.value >= 0 ? id.value + "-" + active.value : undefined,
 }));
 let regions: Choice[] | undefined;
@@ -146,27 +144,27 @@ function key(event: KeyboardEvent) {
         :aria-label="$t('metadata.remove', { name: labelFor(name) })" @click="emit('remove', i)">
         <span class="truncate">{{ labelFor(name) }}</span><span aria-hidden="true">×</span>
       </button>
-      <input v-bind="inputAttrs" @focus="focused=true" @blur="focused=false; typed=false" @keydown="key" v-model="query" role="combobox" maxlength="100"
+      <input v-bind="inputAttrs" :aria-expanded="!!options.length" :aria-controls="options.length ? id + '-options' : undefined" @focus="focused=true" @blur="focused=false; typed=false" @keydown="key" v-model="query" role="combobox" maxlength="100"
         class="min-w-20 flex-1 bg-transparent px-1 text-sm focus-visible:outline-none! placeholder:text-muted"
         :placeholder="$t(field === 'collections' ? 'metadata.collectionHint' : 'metadata.add')" />
       <button v-if="query.trim()" class="px-2 text-primary-300" type="button" :aria-label="$t('metadata.add')"
         @mousedown.prevent @click="choose({title:query})">+</button>
     </div>
-    <textarea v-else-if="field === 'overview'" v-bind="inputAttrs" @focus="focused=true" @blur="focused=false; typed=false" @keydown="key" v-model="model" rows="4"
+    <textarea v-else-if="field === 'overview'" v-bind="inputAttrs" :aria-expanded="!!options.length" :aria-controls="options.length ? id + '-options' : undefined" @focus="focused=true" @blur="focused=false; typed=false" @keydown="key" v-model="model" rows="4"
       class="field-input min-w-0 rounded-l-none" @input="typed=true"></textarea>
-    <input v-else v-bind="inputAttrs" @focus="focused=true" @blur="focused=false; typed=false" @keydown="key" v-model="model" type="text" role="combobox" :required="field === 'title'"
+    <input v-else v-bind="inputAttrs" :aria-expanded="!!options.length" :aria-controls="options.length ? id + '-options' : undefined" @focus="focused=true" @blur="focused=false; typed=false" @keydown="key" v-model="model" type="text" role="combobox" :required="field === 'title'"
       class="field-input min-w-0 rounded-l-none" @input="typed=true" />
-    <ul v-if="options.length" :id="id + '-options'" role="listbox" :aria-label="label"
+    <div v-if="options.length" :id="id + '-options'" role="listbox" :aria-label="label"
       :class="above ? 'bottom-full mb-1' : 'top-full mt-1'"
       :style="{ maxHeight: menuHeight + 'px' }"
       class="absolute inset-x-0 z-20 overflow-y-auto overscroll-contain rounded-lg border border-outline bg-surface-raised p-1 shadow-xl">
-      <li v-for="(option, i) in options" :id="id + '-' + i" :key="option.title" role="option"
+      <button type="button" tabindex="-1" v-for="(option, i) in options" :id="id + '-' + i" :key="option.title" role="option"
         :aria-selected="active === i"
-        class="cursor-pointer rounded-md px-3 py-2 text-sm hover:bg-white/10 aria-selected:bg-primary-400/20"
+        class="block w-full text-left cursor-pointer rounded-md px-3 py-2 text-sm hover:bg-white/10 aria-selected:bg-primary-400/20"
         @mousedown.prevent @click="choose(option)">
         <span class="line-clamp-2 break-words">{{ labelFor(option.title) }}</span>
-      </li>
-    </ul>
+      </button>
+    </div>
     <p v-if="failed" role="status" class="mt-1 text-xs text-muted">{{ $t('metadata.suggestionsFailed') }}</p>
   </div>
 </template>

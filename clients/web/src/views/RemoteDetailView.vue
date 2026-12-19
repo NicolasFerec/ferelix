@@ -43,7 +43,7 @@ watch([() => route.params.kind, () => route.params.id, locale, revision], async 
       <div class="pointer-events-none absolute inset-0 bg-linear-to-t from-background via-background/60 to-transparent"></div>
       <div class="page-shell relative">
         <BackLink class="mb-5" />
-        <p v-if="failed" role="alert">{{ $t('reader.failed') }} <button class="button-secondary" @click="revision++">{{ $t('common.retry') }}</button></p>
+        <p v-if="failed" role="alert">{{ $t('reader.failed') }} <button type="button" class="button-secondary" @click="revision++">{{ $t('common.retry') }}</button></p>
         <LoadingSkeleton v-else-if="!item" layout="detail" :kind="String(route.params.kind)" />
         <div v-else class="detail-intro">
           <div class="detail-poster relative aspect-2/3 self-start overflow-hidden rounded-sm bg-surface">

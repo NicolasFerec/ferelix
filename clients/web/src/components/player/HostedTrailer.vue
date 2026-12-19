@@ -188,6 +188,7 @@ onBeforeUnmount(() => {
       <template #actions>
         <span v-if="buffering || queuedFraction !== null" role="status" class="size-4 animate-spin rounded-full border-2 border-white border-t-transparent" :aria-label="$t('player.buffering')" />
         <a :href="url" target="_blank" rel="noopener noreferrer" :title="$t('mediaDetail.openTrailer', { site })" :aria-label="$t('mediaDetail.openTrailer', { site })" class="hover:text-primary-400">
+          <span class="sr-only">{{ $t('mediaDetail.openTrailer', { site }) }}</span>
           <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6m0-6L10 14m0-9H4v15h15v-6"/></svg>
         </a>
       </template>

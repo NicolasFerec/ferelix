@@ -103,7 +103,7 @@ async function save() {
   <ModalDialog width="full" :label="$t('reader.tastes')" :busy="saving" @close="emit('close')">
     <div class="flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
       <div class="flex w-full max-w-xl items-center gap-2 sm:flex-1">
-        <input v-model="query" type="search" maxlength="120" autofocus :disabled="saving" class="field-input min-w-0 flex-1"
+        <input v-model="query" type="search" maxlength="120" :disabled="saving" class="field-input min-w-0 flex-1"
         :placeholder="$t('reader.search')" :aria-label="$t('reader.search')" @focus="switchTab(false)" />
         <select v-model="kind" :disabled="saving" :aria-label="$t('reader.kind')" class="field-input max-w-28 sm:max-w-36">
           <option value="all">{{ $t('reader.all') }}</option>
@@ -144,7 +144,7 @@ async function save() {
         </button>
       </div>
       <div v-if="!selected" class="mt-4 text-center text-sm text-muted">
-        <p v-if="failed" role="alert">{{ $t('reader.failed') }} <button class="underline" @click="load">{{ $t('common.retry') }}</button></p>
+        <p v-if="failed" role="alert">{{ $t('reader.failed') }} <button type="button" class="underline" @click="load">{{ $t('common.retry') }}</button></p>
         <p v-else-if="busy || pendingSearch" role="status" class="sr-only">{{ $t('common.loading') }}</p>
         <div v-else-if="more" ref="sentinel" class="h-px" aria-hidden="true"></div>
       </div>
@@ -152,8 +152,8 @@ async function save() {
     <template #footer>
       <span v-if="saveError" role="alert" class="text-sm text-red-400">{{ $t(saveError) }}</span>
 
-      <button class="button-secondary" :disabled="saving" @click="emit('close')">{{ $t('common.cancel') }}</button>
-      <button class="button-primary" :disabled="saving" @click="save">{{ $t('common.save') }}</button>
+      <button type="button" class="button-secondary" :disabled="saving" @click="emit('close')">{{ $t('common.cancel') }}</button>
+      <button type="button" class="button-primary" :disabled="saving" @click="save">{{ $t('common.save') }}</button>
     </template>
   </ModalDialog>
 </template>

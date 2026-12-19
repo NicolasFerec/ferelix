@@ -317,7 +317,7 @@ it("groups the TMDB score and personal stars on a separate row below the media d
         "Action, Science-Fiction",
     ]);
     expect(ratings?.firstElementChild?.textContent).toBe("83%");
-    expect(ratings?.querySelector('[role="group"]')).toBeTruthy();
+    expect(ratings?.querySelector("fieldset")).toBeTruthy();
 });
 
 it("places the tagline directly between the actions and synopsis", async () => {

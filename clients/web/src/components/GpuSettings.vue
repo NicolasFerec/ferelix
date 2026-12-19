@@ -156,6 +156,7 @@ function numberInput(event: Event) {
             <input
               type="checkbox"
               role="switch"
+              aria-checked="true"
               class="admin-switch order-last ml-auto shrink-0"
               checked
               @change="change(key, rule, { enabled: false })"
@@ -223,6 +224,7 @@ function numberInput(event: Event) {
           <input
             type="checkbox"
             role="switch"
+            aria-checked="false"
             class="admin-switch order-last ml-auto shrink-0"
             @change="change(group.key, group.rule, { enabled: true })"
           />
