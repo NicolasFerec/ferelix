@@ -33,11 +33,11 @@ The package uses the embedded CPython distribution, hash-checked Windows wheels 
 
 ## Release gate
 
-The normal test workflow does not upload an installer. The optional Windows checkbox in **Publish release** applies only to a server release from main. Before enabling it, restrict the GitHub environment `windows-release` to approved main deployments. Configure its secrets:
+Run **Windows Server** manually to test both architectures without uploading an installer. Packaging tests do not run on pull requests. **Publish release** includes Windows by default for server releases and pre-releases from main. Before publishing, restrict the GitHub environment `windows-release` to approved main deployments. Configure its secrets:
 
 - **Required** — `WINDOWS_UPDATE_KEY` holds the independent RSA private key in PEM format (at least 3072 bits). Keep the key stable and backed up. Existing installations trust its public key. Release builds fail without it.
 - **Optional pair** — `WINDOWS_PFX` holds a base64-encoded Authenticode signing identity with a publicly trusted chain. `WINDOWS_PFX_PASSWORD` unlocks the PFX. Set both or neither. Partial configuration or a failed signature stops the build.
 
 Without the pair, Windows may show an unknown publisher warning or block execution. Obtain the initial installer from the official release. The updater always verifies the signed manifest and installer digest. The installed version and the verified manifest must both explicitly allow an installer without Authenticode. Once a signed build is installed, subsequent automatic upgrades require Authenticode too.
 
-Authenticode requires the Windows SDK, a trusted timestamp and a valid signature. If the certificate provider requires a hardware token or cloud signing, replace the PFX adapter before using it. PR builds use disposable update keys and must never be published. Check the tray and UAC in an interactive Windows 11 session, SMB reconnection after reboot, hardware transcoding on Intel, NVIDIA and AMD, and a complete signed update from the previous release before general distribution.
+Authenticode requires the Windows SDK, a trusted timestamp and a valid signature. If the certificate provider requires a hardware token or cloud signing, replace the PFX adapter before using it. Manual test builds use disposable update keys and must never be published. Check the tray and UAC in an interactive Windows 11 session, SMB reconnection after reboot, hardware transcoding on Intel, NVIDIA and AMD, and a complete signed update from the previous release before general distribution.
