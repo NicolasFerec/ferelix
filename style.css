@@ -148,7 +148,7 @@ header .link {
   z-index: -1;
   overflow: hidden;
   mask-image:
-    linear-gradient(to right, transparent 36%, black 58%),
+    linear-gradient(to right, transparent 36%, black 58%, black 78%, transparent),
     linear-gradient(
       transparent,
       #0002 9%,
@@ -681,6 +681,7 @@ pre {
 
   .perspective {
     mask-image:
+      linear-gradient(to right, transparent, black 12%, black 80%, transparent),
       radial-gradient(ellipse 85% 55% at 20% 49%, #00000005 18%, #00000012 60%, #00000055 100%),
       linear-gradient(transparent, black 27%, black 75%, transparent);
     mask-composite: intersect;
