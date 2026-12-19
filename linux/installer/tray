@@ -1,0 +1,153 @@
+#!/usr/bin/python3 -IB
+"""Per-user desktop companion. The server itself runs independently in systemd."""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("AyatanaAppIndicator3", "0.1")
+from gi.repository import AyatanaAppIndicator3 as AppIndicator, Gio, GLib, Gtk
+
+HERE = Path(__file__).resolve().parent
+SERVER = Path("/opt/ferelix/bin/open-ferelix")
+ICON = "io.github.nicolasferec.FerelixInstaller"
+FR = (os.getenv("LC_ALL") or os.getenv("LC_MESSAGES") or os.getenv("LANG", "")).startswith("fr")
+
+
+def label(en, fr):
+    return fr if FR else en
+
+
+def launch(*args):
+    return Gio.Subprocess.new([str(arg) for arg in args], Gio.SubprocessFlags.NONE)
+
+
+class Tray(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id=ICON)
+        self.state = None
+        self.removing = False
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        self.hold()
+        self.indicator = AppIndicator.Indicator.new(
+            "ferelix", ICON, AppIndicator.IndicatorCategory.APPLICATION_STATUS
+        )
+        self.indicator.set_title("Ferelix Server")
+        menu = Gtk.Menu()
+
+        def item(text, callback=None):
+            entry = Gtk.MenuItem.new_with_label(text)
+            if callback:
+                entry.connect("activate", lambda _: callback())
+            else:
+                entry.set_sensitive(False)
+            menu.append(entry)
+            return entry
+
+        self.status = item("Ferelix Server")
+        self.open_label = label("Open Ferelix", "Ouvrir Ferelix")
+        self.remove_label = label("Uninstall Ferelix…", "Désinstaller Ferelix…")
+        self.open_item = item(self.open_label, self.open_server)
+        self.control = item("", self.toggle)
+        self.setup = item(label("Installation progress", "Suivre l’installation"), lambda: launch(HERE / "status"))
+        menu.append(Gtk.SeparatorMenuItem())
+        item(self.remove_label, self.uninstall)
+        item(label("Hide tray icon", "Masquer l’icône"), lambda: self.quit() if not self.removing else None)
+        menu.show_all()
+        self.indicator.set_menu(menu)
+        self.indicator.set_status(AppIndicator.IndicatorStatus.ACTIVE)
+        for name, callback in (("open", self.open_server), ("remove", self.uninstall)):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate", lambda *_, fn=callback: fn())
+            self.add_action(action)
+        self.refresh()
+        GLib.timeout_add_seconds(5, self.refresh)
+        GLib.timeout_add_seconds(8, self.notify_without_host)
+
+    def do_activate(self):
+        pass
+
+    def open_server(self):
+        launch(SERVER if self.state == "active" else HERE / "status")
+
+    def uninstall(self):
+        if self.removing:
+            return
+
+        def finished(*_):
+            self.removing = False
+            self.refresh()
+
+        process = launch(HERE / "uninstall")
+        self.removing = True
+        process.wait_async(None, finished)
+
+    def toggle(self):
+        stopping = self.state == "active"
+        if stopping:
+            prompt = label("Stop Ferelix Server? Playback will be interrupted.",
+                           "Arrêter Ferelix Server ? Les lectures seront interrompues.")
+            if subprocess.call(["zenity", "--question", "--default-cancel", "--text", prompt]):
+                return
+        if subprocess.call(["systemctl", "--no-block", "stop" if stopping else "start", "ferelix.service"]):
+            launch("zenity", "--error", "--text", label("Could not control the service.", "Impossible de modifier l’état du service."))
+        self.refresh()
+
+    def refresh(self):
+        if not self.removing and not (HERE / "tray").exists():
+            self.quit()
+            return False
+        state = "setup"
+        if SERVER.exists():
+            try:
+                bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+                state = bus.call_sync(
+                    "org.freedesktop.systemd1", "/org/freedesktop/systemd1/unit/ferelix_2eservice",
+                    "org.freedesktop.DBus.Properties", "Get",
+                    GLib.Variant("(ss)", ("org.freedesktop.systemd1.Unit", "ActiveState")),
+                    GLib.VariantType.new("(v)"), Gio.DBusCallFlags.NONE, 1000, None,
+                ).unpack()[0]
+            except GLib.Error:
+                state = "inactive"
+        if self.state != state:
+            self.state = state
+            running = state == "active"
+            text = {
+                "active": label("Running", "En marche"),
+                "activating": label("Starting…", "Démarrage…"),
+                "deactivating": label("Stopping…", "Arrêt en cours…"),
+                "setup": label("Setup", "Installation"),
+                "failed": label("Startup failed", "Échec du démarrage"),
+            }.get(state, label("Stopped", "À l’arrêt"))
+            self.status.set_label("Ferelix Server · " + text)
+            self.open_item.set_sensitive(running)
+            self.control.set_label(label("Stop server", "Arrêter le serveur") if running else
+                                   label("Start server", "Démarrer le serveur"))
+            self.control.set_sensitive(state in ("active", "inactive", "failed"))
+            self.setup.set_visible(state == "setup")
+        return True
+
+    def notify_without_host(self):
+        # GNOME without an indicator extension still supports actionable notifications.
+        if not self.indicator.props.connected and not self.removing:
+            notice = Gio.Notification.new(self.status.get_label())
+            notice.set_icon(Gio.ThemedIcon.new(ICON))
+            notice.set_default_action("app.open")
+            notice.add_button(self.open_label, "app.open")
+            notice.add_button(self.remove_label, "app.remove")
+            self.send_notification("server", notice)
+        return False
+
+    def do_shutdown(self):
+        if not self.indicator.props.connected:
+            self.withdraw_notification("server")
+        Gtk.Application.do_shutdown(self)
+
+
+if __name__ == "__main__":
+    sys.exit(Tray().run(sys.argv[:1]))

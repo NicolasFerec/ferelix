@@ -317,7 +317,7 @@ jobs:
               echo
               echo "Open **ferelix-installer-$channel.deb** (Debian / Ubuntu) or **ferelix-installer-$channel.rpm** (Fedora) in your software center and select **Install**. Both support x86-64 and ARM64."
               echo
-              echo "Open **Ferelix Setup** to check progress or retry. It downloads the latest server, runtime and FFmpeg from the signed $channel channel. The small server package alone requires an existing repository."
+              echo "Follow the progress window and choose **Open Ferelix** when ready. Reopen **Ferelix Setup** to retry. It downloads the latest server, runtime and FFmpeg from the signed $channel channel. The small server package alone requires an existing repository."
               echo
               echo "For headless systems, inspect **ferelix-install-$channel.sh** and run it with sudo bash."
             } >> notes.md

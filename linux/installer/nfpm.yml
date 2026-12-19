@@ -18,10 +18,30 @@ contents:
     dst: /usr/libexec/ferelix-installer/status
     file_info:
       mode: 0755
+  - src: installer/tray
+    dst: /usr/libexec/ferelix-installer/tray
+    file_info:
+      mode: 0755
+  - src: installer/ferelix-tray.desktop
+    dst: /etc/xdg/autostart/ferelix-tray.desktop
+  - src: installer/uninstall
+    dst: /usr/libexec/ferelix-installer/uninstall
+    file_info:
+      mode: 0755
+  - src: installer/show-progress
+    dst: /usr/libexec/ferelix-installer/show-progress
+    file_info:
+      mode: 0755
+  - src: installer/ready
+    dst: /usr/libexec/ferelix-installer/ready
+    file_info:
+      mode: 0755
   - src: installer/ferelix-installer.service
     dst: /usr/lib/systemd/system/ferelix-installer.service
   - src: installer/io.github.nicolasferec.FerelixInstaller.desktop
     dst: /usr/share/applications/io.github.nicolasferec.FerelixInstaller.desktop
+  - src: installer/io.github.nicolasferec.FerelixUninstall.desktop
+    dst: /usr/share/applications/io.github.nicolasferec.FerelixUninstall.desktop
   - src: installer/io.github.nicolasferec.FerelixInstaller.metainfo.xml
     dst: /usr/share/metainfo/io.github.nicolasferec.FerelixInstaller.metainfo.xml
   - src: ../clients/web/public/assets/brand/ferelix-icon.svg
@@ -31,6 +51,6 @@ scripts:
   postremove: installer/postremove.sh
 overrides:
   deb:
-    depends: [apt, bash, ca-certificates, systemd, zenity, xdg-utils, passwd, "libc6 (>= 2.35)", libstdc++6, libgcc-s1, zlib1g]
+    depends: [apt, bash, ca-certificates, systemd, python3-gi, gir1.2-gtk-3.0, gir1.2-ayatanaappindicator3-0.1, "pkexec | policykit-1", util-linux, zenity, xdg-utils, passwd, "libc6 (>= 2.35)", libstdc++6, libgcc-s1, zlib1g]
   rpm:
-    depends: [dnf, bash, ca-certificates, systemd, zenity, xdg-utils, shadow-utils, "glibc >= 2.35", libstdc++, libgcc, libz.so.1()(64bit)]
+    depends: [dnf, bash, ca-certificates, systemd, python3-gobject-base, gtk3, libayatana-appindicator-gtk3, polkit, /usr/bin/flock, zenity, xdg-utils, shadow-utils, "glibc >= 2.35", libstdc++, libgcc, libz.so.1()(64bit)]

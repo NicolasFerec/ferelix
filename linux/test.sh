@@ -45,6 +45,8 @@ if [[ $desktop == true ]]; then
     inside test -x /usr/libexec/ferelix-installer/status
     inside timeout 180 sh -ec 'while systemctl show -p ActiveState --value ferelix-installer | grep -q activating; do sleep 1; done
         systemctl is-active --quiet ferelix'
+    podman cp installer/test-ui.sh "$id:/tmp/"
+    inside bash /tmp/test-ui.sh
     inside "${remove[@]}" ferelix-installer
     inside test ! -e /usr/libexec/ferelix-installer/install
 else

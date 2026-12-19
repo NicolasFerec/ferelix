@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ferelix Server
+Comment=Show Ferelix Server in the notification area
+Comment[fr]=Afficher Ferelix Server dans la zone de notification
+Exec=/usr/libexec/ferelix-installer/tray
+Icon=io.github.nicolasferec.FerelixInstaller
+Terminal=false

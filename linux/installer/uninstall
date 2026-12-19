@@ -1,0 +1,48 @@
+#!/bin/bash
+# Keep the UI unprivileged. Ask polkit to remove only named Ferelix packages.
+set -eu
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}" in
+    fr*)
+        title="Désinstaller Ferelix"
+        confirm="Désinstaller Ferelix Server et son assistant ? Les lectures en cours seront interrompues. Vos médias, comptes et données resteront sur cet ordinateur."
+        remove="Désinstaller"
+        cancel="Annuler"
+        busy="L’installation est en cours. Attendez la fin avant de désinstaller Ferelix."
+        failed="La désinstallation a échoué. Fermez la logithèque et vérifiez vos droits administrateur."
+        done_text="Ferelix a été désinstallé. Vos données sont conservées."
+        ;;
+    *)
+        title="Uninstall Ferelix"
+        confirm="Uninstall Ferelix Server and its setup assistant? Active playback will stop. Your media, accounts and data will remain on this computer."
+        remove="Uninstall"
+        cancel="Cancel"
+        busy="Installation is in progress. Wait for it to finish before uninstalling Ferelix."
+        failed="Uninstallation failed. Close the software center and check your administrator permissions."
+        done_text="Ferelix was uninstalled. Your data has been kept."
+        ;;
+esac
+case $(systemctl show -p ActiveState --value ferelix-installer.service) in
+    activating|active|deactivating) zenity --info --title="$title" --text="$busy"; exit 0 ;;
+esac
+zenity --question --default-cancel --title="$title" --text="$confirm" \
+    --ok-label="$remove" --cancel-label="$cancel" || exit 0
+
+# Refuse to remove unrelated dependents. Never purge the database or configuration.
+if [[ -x /usr/bin/dpkg-query ]] && /usr/bin/dpkg-query -W ferelix-installer >/dev/null 2>&1; then
+    command=(/usr/bin/dpkg --remove)
+    installed() { [[ $(/usr/bin/dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null) == installed ]]; }
+else
+    command=(/usr/bin/rpm -e)
+    installed() { /usr/bin/rpm -q --quiet "$1"; }
+fi
+packages=(ferelix-installer)
+for name in ferelix-server ferelix-runtime ferelix-ffmpeg; do
+    if installed "$name"; then packages+=("$name"); fi
+done
+if pkexec "${command[@]}" "${packages[@]}"; then
+    zenity --info --title="$title" --text="$done_text"
+else
+    if [[ $? == 126 ]]; then exit 0; fi # polkit prompt cancelled
+    zenity --error --title="$title" --text="$failed"
+    exit 1
+fi

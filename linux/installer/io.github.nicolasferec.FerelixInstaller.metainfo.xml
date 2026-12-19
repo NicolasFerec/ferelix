@@ -8,8 +8,8 @@
   <summary>Install Ferelix Server and enable updates</summary>
   <summary xml:lang="fr">Installer Ferelix Server et activer les mises à jour</summary>
   <description>
-    <p>Downloads about 150 MB in the background from the signed Ferelix repository. Open Ferelix Setup to follow progress or retry. Once installed, open Ferelix Server to set up your library.</p>
-    <p xml:lang="fr">Environ 150 Mo seront téléchargés en arrière-plan depuis le dépôt signé de Ferelix. Ouvrez Installation de Ferelix pour suivre l’avancement ou réessayer. Une fois l’installation terminée, ouvrez Ferelix Server pour configurer votre bibliothèque.</p>
+    <p>Downloads about 150 MB in the background from the signed Ferelix repository. Follow setup progress and open Ferelix when ready. Use the desktop indicator to manage the server.</p>
+    <p xml:lang="fr">Environ 150 Mo seront téléchargés en arrière-plan depuis le dépôt signé de Ferelix. Suivez l’installation et ouvrez Ferelix dès qu’il est prêt. Gérez le serveur depuis la zone de notification.</p>
   </description>
   <developer id="io.github.nicolasferec"><name>Ferelix</name></developer>
   <url type="homepage">https://ferelix.app</url>
