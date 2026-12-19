@@ -43,6 +43,7 @@ uv pip install --target dist/packages --python "$python" --no-build --require-ha
 rm -rf dist/packages/bin
 git -C .. archive HEAD:server app alembic alembic.ini LICENSE | tar -C dist/server -xf -
 cp launch.py dist/server/
+install -m 755 open-ferelix dist/bin/
 cp -r ../clients/web/dist dist/server/app/static
 cp ../clients/web/LICENSE dist/server/app/static/GPL-3.0.txt
 cp ../server/LICENSE dist/server/app/static/AGPL-3.0.txt

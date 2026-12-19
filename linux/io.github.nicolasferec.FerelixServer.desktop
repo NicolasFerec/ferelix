@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Ferelix Server
+GenericName=Media Server
+GenericName[fr]=Serveur multimédia
+Comment=Open the local Ferelix web interface
+Comment[fr]=Ouvrir l’interface web locale de Ferelix
+Exec=/opt/ferelix/bin/open-ferelix
+Icon=io.github.nicolasferec.FerelixServer
+Terminal=false
+Categories=AudioVideo;Video;
+Keywords=media;server;movies;series;streaming;
+Keywords[fr]=multimédia;serveur;films;séries;streaming;

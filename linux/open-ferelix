@@ -1,0 +1,29 @@
+#!/opt/ferelix/python/bin/python3 -ISB
+"""Open the local server in the desktop user's browser."""
+
+import os
+from ipaddress import ip_address
+from pathlib import Path
+
+
+def server_url(config: str) -> str:
+    # EnvironmentFile is not shell code. Only read the two listener settings.
+    settings = {}
+    for line in config.splitlines():
+        key, _, value = line.partition("=")
+        if key.strip() in {"FERELIX_HOST", "FERELIX_PORT"}:
+            settings[key.strip()] = value.strip().strip("'\"")
+    configured = settings.get("FERELIX_HOST", "0.0.0.0")
+    host = ip_address("127.0.0.1" if configured == "localhost" else configured)
+    if host.is_unspecified:
+        host = ip_address("127.0.0.1" if host.version == 4 else "::1")
+    port = int(settings.get("FERELIX_PORT", "8659"))
+    if not 1 <= port <= 65535:
+        raise ValueError("Invalid Ferelix port")
+    address = f"[{host}]" if host.version == 6 else str(host)
+    return f"http://{address}:{port}/"
+
+
+if __name__ == "__main__":
+    url = server_url(Path("/etc/ferelix.conf").read_text(encoding="utf-8"))
+    os.execl("/usr/bin/xdg-open", "xdg-open", url)
