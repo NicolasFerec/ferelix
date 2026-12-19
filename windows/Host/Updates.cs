@@ -55,7 +55,7 @@ internal static class Updates
                     if (release.GetProperty("draft").GetBoolean()) continue;
                     var version = ServerRelease.Match(tag, release.GetProperty("prerelease").GetBoolean());
                     if (version == null || (best != null && version <= best)) continue;
-                    if (!release.GetProperty("assets").EnumerateArray().Any(asset => asset.GetProperty("name").GetString() == "windows-x64.json")) continue;
+                    if (!release.GetProperty("assets").EnumerateArray().Any(asset => asset.GetProperty("name").GetString() == ServerRelease.Manifest)) continue;
                     best = version;
                     tagName = tag;
                     notes = release.GetProperty("body").GetString() ?? "";
@@ -66,13 +66,13 @@ internal static class Updates
             void Current() => Save(new { status = "current", request, checkedAt = now });
             if (best == installed.Current) { Current(); return 0; }
             var prefix = $"https://github.com/{Repo}/releases/download/{Uri.EscapeDataString(tagName)}/";
-            using var response = Http.GetAsync(prefix + "windows-x64.json").GetAwaiter().GetResult();
+            using var response = Http.GetAsync(prefix + ServerRelease.Manifest).GetAwaiter().GetResult();
             var manifest = response.EnsureSuccessStatusCode().Content.ReadAsByteArrayAsync().Result;
-            var signature = Http.GetByteArrayAsync(prefix + "windows-x64.json.sig").Result;
+            var signature = Http.GetByteArrayAsync(prefix + ServerRelease.Manifest + ".sig").Result;
             using var json = UpdateTrust.Verify(File.ReadAllText(Path.Combine(Bundle, "updates.pem")), manifest, signature);
             var info = json.RootElement;
             var available = best.ToNormalizedString();
-            var file = $"Ferelix-Server-{available}-win-x64.exe";
+            var file = $"Ferelix-Server-{available}-win-{ServerRelease.Arch}.exe";
             if (info.GetProperty("version").GetString() != available || info.GetProperty("file").GetString() != file)
                 throw new InvalidDataException("Release mismatch");
             var sequence = info.GetProperty("sequence").GetInt64();

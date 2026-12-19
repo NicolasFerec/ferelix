@@ -10,11 +10,11 @@ on:
         options: [server, android-tv]
         required: true
       linux:
-        description: Include Linux x86_64 DEB and RPM packages (server only)
+        description: Include Linux x86_64 and ARM64 DEB and RPM packages (server only)
         type: boolean
         default: false
       windows:
-        description: Include Windows x64 installer and signed update manifest (server only)
+        description: Include Windows x64 and ARM64 installers and signed update manifests (server only)
         type: boolean
         default: false
       version:
@@ -37,10 +37,19 @@ jobs:
   windows:
     needs: checks
     if: github.ref == 'refs/heads/main' && inputs.product == 'server' && inputs.windows
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
     environment: windows-release
     timeout-minutes: 25
     env:
+      WINDOWS_ARCH: ${{ matrix.arch }}
       VERSION: ${{ inputs.version }}
     steps:
       - name: Check update signing configuration
@@ -61,7 +70,7 @@ jobs:
       - run: ./windows/test-install.ps1
       - uses: actions/upload-artifact@v6
         with:
-          name: windows-signed
+          name: windows-signed-${{ matrix.arch }}
           path: windows/output/*
           if-no-files-found: error
           retention-days: 1
@@ -223,12 +232,14 @@ jobs:
       - if: inputs.product == 'server' && inputs.windows
         uses: actions/download-artifact@v7
         with:
-          name: windows-signed
+          pattern: windows-signed-*
+          merge-multiple: true
           path: signed
       - if: inputs.product == 'server' && inputs.linux
         uses: actions/download-artifact@v7
         with:
-          name: linux-packages
+          pattern: linux-packages-*
+          merge-multiple: true
           path: packages
       - name: Create product tag and GitHub release
         env:
@@ -243,10 +254,10 @@ jobs:
           args=()
           if [[ "$PRODUCT" == server ]]; then
             if [[ "$LINUX_PACKAGES" == true ]]; then
-              args+=(packages/ferelix-server-"$VERSION"-x86_64.{deb,rpm} packages/ferelix-server-"$VERSION"-linux.sha256)
+              args+=(packages/ferelix-server-"$VERSION"-{x86_64,arm64}.{deb,rpm} packages/ferelix-server-"$VERSION"-linux-{x86_64,arm64}.sha256)
             fi
             if [[ "$WINDOWS" == true ]]; then
-              args+=(signed/Ferelix-Server-"$VERSION"-win-x64.exe{,.sha256} signed/windows-x64.json{,.sig} signed/windows-x64-*.bin)
+              args+=(signed/Ferelix-Server-"$VERSION"-win-{x64,arm64}.exe{,.sha256} signed/windows-{x64,arm64}.json{,.sig} signed/windows-{x64,arm64}-{0..4}.bin)
             fi
             printf 'Docker (amd64, arm64)\n\n`docker pull %s:%s`\n\nDigest `%s`\n\n' "$IMAGE" "$VERSION" "$DIGEST" > notes.md
           else

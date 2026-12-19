@@ -82,7 +82,7 @@ internal sealed class InstallerParts
         for (int i = 0; i < parts.Length; i++) {
             bool reuse = offsets[i].HasValue;
             using var input = reuse ? File.OpenRead(cache)
-                : fetch(parts.Length == 1 ? Path.GetFileName(destination) : $"windows-x64-{i}.bin");
+                : fetch(parts.Length == 1 ? Path.GetFileName(destination) : $"windows-{ServerRelease.Arch}-{i}.bin");
             if (reuse) input.Position = offsets[i]!.Value;
             if (!Matches(input, output, parts[i], buffer) || (!reuse && input.ReadByte() != -1))
                 throw new InvalidDataException("Invalid installer block");

@@ -1,6 +1,6 @@
 # Ferelix Server on Linux
 
-The x86-64 packages include the web client, embedded CPython and SQLite, locked Python dependencies, FFmpeg and ffprobe. Use a systemd host with glibc 2.35 or newer. Tests cover Debian 13, Ubuntu 24.04 and Fedora 43 in containers. GPU drivers, access to media directories and any network mounts belong to the host. There is no desktop session requirement.
+The x86-64 and ARM64 packages include the web client, embedded CPython and SQLite, locked Python dependencies, FFmpeg and ffprobe. Use a systemd host with glibc 2.35 or newer. Tests cover Debian 13, Ubuntu 24.04 and Fedora 43 in containers. GPU drivers, access to media directories and any network mounts belong to the host. There is no desktop session requirement.
 
 ## Install
 
@@ -8,13 +8,15 @@ Download the package for your distribution and its Linux checksum file from the 
 
 ```sh
 version=0.1.0-alpha.2
-sha256sum --check --ignore-missing "ferelix-server-$version-linux.sha256"
+arch=$(uname -m)
+if [ "$arch" = aarch64 ]; then arch=arm64; fi
+sha256sum --check --ignore-missing "ferelix-server-$version-linux-$arch.sha256"
 
 # Debian / Ubuntu
-sudo apt install "./ferelix-server-$version-x86_64.deb"
+sudo apt install "./ferelix-server-$version-$arch.deb"
 
 # Fedora
-sudo dnf install "./ferelix-server-$version-x86_64.rpm"
+sudo dnf install "./ferelix-server-$version-$arch.rpm"
 ```
 
 The service starts on installation and at boot. Create the first administrator at <http://127.0.0.1:8659> on the server. For a headless server, run `ssh -L 8659:127.0.0.1:8659 user@server` and open that URL on your PC. Other clients are refused until setup completes. By default the service listens on IPv4 and announces itself over mDNS after setup. It makes no firewall or router changes. Restrict HTTP to trusted networks. See [HTTPS access](../docs/remote-access.md) for remote access.
@@ -33,7 +35,7 @@ Remove with `sudo apt remove ferelix-server` or `sudo dnf remove ferelix-server`
 
 ## Build and test
 
-Use the repository toolchain on x86-64 Linux. The build reads the server from Git HEAD and the built web client from the working tree. Use a clean checkout. The build downloads pinned nFPM and Jellyfin FFmpeg archives and verifies their SHA-256 digests.
+Use the repository toolchain on native x86-64 or ARM64 Linux. The build reads the server from Git HEAD and the built web client from the working tree. Use a clean checkout. The build downloads pinned nFPM and Jellyfin FFmpeg archives and verifies their SHA-256 digests.
 
 ```sh
 nvm use

@@ -6,6 +6,9 @@ from pathlib import Path
 
 
 def split(installer: Path):
+    arch = installer.stem.rsplit("-win-", 1)[-1]
+    if arch not in {"x64", "arm64"}:
+        raise ValueError("Unexpected installer architecture")
     data = installer.read_bytes()
     offsets = [0]
     for group in ("ffmpeg", "python", "dotnet", "app"):
@@ -14,7 +17,7 @@ def split(installer: Path):
     offsets.append(len(data))
     for index, (start, end) in enumerate(zip(offsets, offsets[1:])):
         block = memoryview(data)[start:end]
-        (installer.parent / f"windows-x64-{index}.bin").write_bytes(block)
+        (installer.parent / f"windows-{arch}-{index}.bin").write_bytes(block)
         yield {"size": len(block), "sha256": hashlib.sha256(block).hexdigest()}
 
 

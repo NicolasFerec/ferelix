@@ -61,6 +61,8 @@ Les deux préversions publiques du 19 décembre 2026 proviennent de [`05c42e5`](
 
 ## 4. Windows
 
+- [ ] Pour la prochaine version, vérifier les installateurs x64 et ARM64 et leurs mises à jour sur du matériel réel. La première alpha contient seulement le binaire x64.
+
 **Existant.** Le [packaging Windows](../windows/README.md) distingue la signature obligatoire du manifeste et la signature Authenticode facultative des exécutables. Le certificat public est un objectif pour la diffusion stable.
 
 - [x] 19 décembre 2026 · Préparation de `0.1.0-alpha.1` · [Environnement GitHub](https://github.com/NicolasFerec/ferelix-server/settings/environments) `windows-release` limité à la branche `main` et secret `WINDOWS_UPDATE_KEY` présent.
@@ -73,7 +75,7 @@ Les deux préversions publiques du 19 décembre 2026 proviennent de [`05c42e5`](
 
 ## 5. Linux et dépôts de mises à jour
 
-**Disponible sur `main`.** Les [paquets x86‑64](../linux/README.md) permettent l’installation locale par APT et DNF. Les releases GitHub seules ne fournissent pas de dépôt de mises à jour.
+**Disponible sur `main`.** Les [paquets x86‑64 et ARM64](../linux/README.md) permettent l’installation locale par APT et DNF. Les releases GitHub seules ne fournissent pas de dépôt de mises à jour.
 
 - [ ] Choisir l’hébergement HTTPS, les distributions maintenues et la durée de conservation des paquets. Séparer stable et préversions. Réserver les URL avant de diffuser la configuration des dépôts.
 - [ ] Générer les clés OpenPGP, protéger la clé de signature et publier les empreintes. Prévoir la rotation avec chevauchement des clés et tester la révocation.

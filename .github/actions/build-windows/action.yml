@@ -6,7 +6,7 @@ runs:
     - name: Validate Windows folder permissions
       shell: pwsh
       run: |
-        & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 /out:windows\Prepare.exe windows\Prepare.cs
+        & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:anycpu /out:windows\Prepare.exe windows\Prepare.cs
         if ($LASTEXITCODE) { throw 'Preflight build failed' }
         ./windows/Prepare.exe "$env:ProgramFiles\Ferelix Preflight"
         if ($LASTEXITCODE) { throw 'Preflight failed' }
@@ -22,9 +22,9 @@ runs:
     - uses: actions/cache@v6.1.0
       with:
         path: |
-          windows/cache/python.zip
-          windows/cache/ffmpeg.zip
-        key: windows-tools-x64-${{ hashFiles('windows/package.py') }}
+          windows/cache/python-*.zip
+          windows/cache/ffmpeg-*.zip
+        key: windows-tools-${{ runner.arch }}-${{ hashFiles('windows/package.py') }}
     - shell: pwsh
       run: pnpm --dir clients/web build
     - shell: pwsh
@@ -37,4 +37,4 @@ runs:
     - shell: pwsh
       run: dotnet run --project windows/UpdateTests -c Release
     - shell: pwsh
-      run: dotnet publish windows/Host -c Release -o windows/dist/host
+      run: dotnet publish windows/Host -c Release -r win-$env:WINDOWS_ARCH -o windows/dist/host

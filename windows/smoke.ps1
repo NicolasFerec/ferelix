@@ -1,6 +1,16 @@
 $ErrorActionPreference = 'Stop'
 $root = "$PSScriptRoot\dist"
 $data = Join-Path $env:RUNNER_TEMP 'Ferelix données'
+$arch = (Get-Content "$root\build.json" | ConvertFrom-Json).arch
+$expected = if ($arch -eq 'arm64') { 0xaa64 } else { 0x8664 }
+foreach ($binary in 'python\python.exe', 'ffmpeg\ffmpeg.exe', 'ffmpeg\ffprobe.exe') {
+    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead((Join-Path $root $binary)))
+    try {
+        $reader.BaseStream.Position = 0x3c
+        $reader.BaseStream.Position = $reader.ReadUInt32() + 4
+        if ($reader.ReadUInt16() -ne $expected) { throw "Wrong architecture for $binary" }
+    } finally { $reader.Dispose() }
+}
 $proc = [Diagnostics.ProcessStartInfo]::new("$root\python\python.exe")
 $proc.UseShellExecute = $false
 $proc.RedirectStandardInput = $true
