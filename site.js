@@ -65,7 +65,7 @@ function offer(release, version, format, name) {
   );
   if (!asset) return false;
   const url = asset.browser_download_url;
-  const base = "https://github.com/NicolasFerec/ferelix-server/releases/download/";
+  const base = "https://github.com/NicolasFerec/ferelix/releases/download/";
   if (![release.tag_name, encodeURIComponent(release.tag_name)].some(
     (tag) => url === base + tag + "/" + name,
   )) return false;
@@ -93,7 +93,7 @@ async function releases() {
   const found = new Set();
   try {
     let next =
-      "https://api.github.com/repos/NicolasFerec/ferelix-server/releases?per_page=100";
+      "https://api.github.com/repos/NicolasFerec/ferelix/releases?per_page=100";
     while (next && found.size < 4) {
       const response = await fetch(next, { signal: AbortSignal.timeout(4500) });
       if (!response.ok) return;

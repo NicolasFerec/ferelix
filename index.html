@@ -20,7 +20,7 @@
         <nav id="nav">
           <a href="#features">Fonctionnalités</a
           ><a href="#library">Bibliothèque</a
-          ><a href="https://github.com/NicolasFerec/ferelix-server#readme"
+          ><a href="https://github.com/NicolasFerec/ferelix#readme"
             >Documentation</a
           >
         </nav>
@@ -28,7 +28,7 @@
           <a
             class="link"
             aria-label="GitHub"
-            href="https://github.com/NicolasFerec/ferelix-server"
+            href="https://github.com/NicolasFerec/ferelix"
             ><svg
               aria-hidden="true"
               class="lucide lucide-github"
@@ -506,9 +506,9 @@
         ><img src="assets/ferelix-wordmark.svg" alt="Ferelix"
       /></a>
       <div class="row">
-        <a href="https://github.com/NicolasFerec/ferelix-server#readme"
+        <a href="https://github.com/NicolasFerec/ferelix#readme"
           >Documentation</a
-        ><a href="https://github.com/NicolasFerec/ferelix-server/issues"
+        ><a href="https://github.com/NicolasFerec/ferelix/issues"
           >Signaler un bug</a
         >
       </div>
@@ -614,13 +614,13 @@ docker run -d --name ferelix \
           Dans le terminal d’Unraid, ajoutez le
           <a
             class="link"
-            href="https://github.com/NicolasFerec/ferelix-server/blob/main/docker/unraid-template.xml"
+            href="https://github.com/NicolasFerec/ferelix/blob/main/docker/unraid-template.xml"
             >modèle Ferelix</a
           >
           avec cette commande.
           <pre id="template">
 dir=/boot/config/plugins/dockerMan/templates-user
-mkdir -p "$dir" &amp;&amp; test ! -e "$dir/my-Ferelix.xml" &amp;&amp; curl -fL "https://raw.githubusercontent.com/NicolasFerec/ferelix-server/main/docker/unraid-template.xml" -o "$dir/my-Ferelix.xml" &amp;&amp;
+mkdir -p "$dir" &amp;&amp; test ! -e "$dir/my-Ferelix.xml" &amp;&amp; curl -fL "https://raw.githubusercontent.com/NicolasFerec/ferelix/main/docker/unraid-template.xml" -o "$dir/my-Ferelix.xml" &amp;&amp;
 sed -i 's|ferelix-server:[a-z]*&lt;|ferelix-server:latest&lt;|' "$dir/my-Ferelix.xml"</pre
           >
           <button class="link" data-copy="template">
