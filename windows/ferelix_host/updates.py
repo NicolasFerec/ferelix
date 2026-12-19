@@ -1,7 +1,6 @@
 """Scheduled updater. Settings may request an update but cannot choose its source."""
 
 import json
-import os
 import subprocess
 import time
 from datetime import UTC, datetime
@@ -12,6 +11,7 @@ import win32service
 
 from . import install
 from . import system as host
+from .authenticode import verify_authenticode
 from .release import (
     InstallerParts,
     is_upgrade,
@@ -49,9 +49,10 @@ def newest(current, manifest):
             if release["draft"]:
                 continue
             version = match_release(release["tag_name"], release["prerelease"], current)
-            if version and (not best or version_key(version) > version_key(best[0])):
-                if any(asset["name"] == manifest for asset in release["assets"]):
-                    best = version, release.get("body") or ""
+            if not version or (best and version_key(version) <= version_key(best[0])):
+                continue
+            if any(asset["name"] == manifest for asset in release["assets"]):
+                best = version, release.get("body") or ""
         if len(releases) < 100:
             break
     return best
@@ -121,9 +122,11 @@ def check():
         plan = (
             None if valid(exe, info) else InstallerParts(CACHE / "base.bin", info, arch)
         )
-        details = dict(
-            available=version, notes=notes, size=plan.transfer_size if plan else 0
-        )
+        details = {
+            "available": version,
+            "notes": notes,
+            "size": plan.transfer_size if plan else 0,
+        }
         if not opts.get("automatic", True) and not (
             (manual or waiting) and opts.get("install")
         ):
@@ -135,16 +138,7 @@ def check():
         if not valid(exe, info):
             raise ValueError("Invalid update hash")
         if requires_authenticode(build, info):
-            subprocess.run(
-                [
-                    host.SYSTEM / "WindowsPowerShell/v1.0/powershell.exe",
-                    "-NoProfile",
-                    "-Command",
-                    "if ((Get-AuthenticodeSignature -LiteralPath $env:FERELIX_INSTALLER).Status -ne 'Valid') {exit 1}",
-                ],
-                env={**os.environ, "FERELIX_INSTALLER": str(exe)},
-                check=True,
-            )
+            verify_authenticode(exe)
         if host.request() != "0":
             save("waiting", **details)
             return 0

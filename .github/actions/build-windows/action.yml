@@ -45,7 +45,12 @@ runs:
         $python = "$PWD/windows/dist/python/python.exe"
         & $python -I -B windows/prepare.py "$env:ProgramFiles/Ferelix Preflight" "$env:ProgramData/Ferelix Preflight"
         if ($LASTEXITCODE) { throw 'Preflight failed' }
+        $unsafe = "$env:ProgramFiles/Ferelix Preflight"
+        icacls $unsafe /grant '*S-1-5-11:(OI)(CI)M'
+        if ($LASTEXITCODE) { throw 'Cannot prepare writable target' }
+        & $python -I -B windows/prepare.py $unsafe "$env:ProgramData/Ferelix Preflight" 2>$null
+        if (!$LASTEXITCODE) { throw 'Writable target accepted' }
         uv run --no-project --python 3.15.3 windows/test_release.py
         if ($LASTEXITCODE) { throw 'Updater tests failed' }
-        & $python -I -B windows/test_host.py
+        & $python -I -B windows/verify_host.py
         if ($LASTEXITCODE) { throw 'Host checks failed' }

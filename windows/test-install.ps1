@@ -8,6 +8,18 @@ foreach ($path in @($setup, "$setup.sha256", $manifest, "$manifest.sig")) {
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing $arch asset: $path" }
 }
 try {
+    if ($env:MIGRATE_ALPHA5 -eq 'true') {
+        $legacy = "$env:RUNNER_TEMP\Ferelix-Server-0.1.0-alpha.5-win-$arch.exe"
+        $digests = @{
+            x64 = '8738b2bc5e63d5d72eecc1e906024a21ee9607f5794a654d6758ebd3933e9af8'
+            arm64 = '8625aa3c8ca62fd62dfde2afca66f4d11d44487437530605d4cc65ebc184ea6c'
+        }
+        if ((Get-FileHash $legacy -Algorithm SHA256).Hash -ne $digests[$arch]) { throw 'Unexpected alpha 5 installer' }
+        $old = Start-Process $legacy -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$root`" /LOG=`"$env:TEMP\legacy.log`""
+        if ($old.ExitCode -or (Get-Service Ferelix).Status -ne 'Running') { throw 'Alpha 5 installation failed' }
+        Disable-ScheduledTask 'Ferelix Updates' | Out-Null
+        Write-Host "Migrating the published alpha 5 service on $arch"
+    }
     $install = Start-Process $setup -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$root`" /LOG=`"$env:TEMP\install.log`""
     if ($install.ExitCode) { throw "Install failed: $($install.ExitCode)" }
     $shortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Ferelix Server.lnk'
@@ -42,7 +54,14 @@ try {
     Invoke-RestMethod "$api/dashboard/windows" -Headers $auth -Method Put -ContentType application/json -Body '{"automatic":false}'
     $exe = (Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active
     $installed = Split-Path (Split-Path $exe)
-    & "$installed\python\python.exe" -I -B "$PSScriptRoot\test_host.py" "$installed" "$PSScriptRoot\output"
+    if ($exe -ne "$root\versions\$version\python\pythonw.exe" -or (Test-Path "$installed\host")) { throw 'Unexpected host' }
+    if ($service.PathName -notlike '*pythonw.exe*ferelix_host service') { throw 'Wrong service command' }
+    if ((Get-ScheduledTask -TaskName 'Ferelix Updates').Actions.Arguments -notlike '*ferelix_host update') { throw 'Wrong updater' }
+    if ($env:MIGRATE_ALPHA5 -eq 'true' -and !(Test-Path "$env:ProgramData\Ferelix\backups\pre-update.db")) {
+        throw 'Migration did not back up the previous database'
+    }
+    Write-Host "Installed $arch Python host. Installer size: $((Get-Item $setup).Length) bytes"
+    & "$installed\python\python.exe" -I -B "$PSScriptRoot\verify_host.py" "$installed" "$PSScriptRoot\output"
     if ($LASTEXITCODE) { throw 'Installed update key rejected release manifest' }
     $movies = "$env:ProgramData\Ferelix\Films test"
     New-Item -ItemType Directory $movies | Out-Null
@@ -76,7 +95,7 @@ try {
     uv run --no-project --python 3.15.3 "$PSScriptRoot\parts.py" $upgrade | Set-Content $recipe -Encoding utf8NoBOM
     if ($LASTEXITCODE) { throw 'Upgrade split failed' }
     $reconstructed = "$env:RUNNER_TEMP\reconstructed.exe"
-    & "$installed\python\python.exe" -I -B "$PSScriptRoot\test_host.py" "$root\updates\base.bin" $upgrade $recipe $reconstructed
+    & "$installed\python\python.exe" -I -B "$PSScriptRoot\verify_host.py" "$root\updates\base.bin" $upgrade $recipe $reconstructed
     if ($LASTEXITCODE) { throw 'Incremental update failed' }
     $result = Start-Process $reconstructed -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOMATIC /LOG=`"$env:TEMP\upgrade.log`""
     if ($result.ExitCode) { throw "Upgrade failed: $($result.ExitCode)" }

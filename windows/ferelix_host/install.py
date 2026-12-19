@@ -149,12 +149,12 @@ def apply(port, lan):
             raise RuntimeError("Recovery pending")
         previous = host.read("Active")
         # Keep the existing rollback journal readable by the previous task.
-        old = dict(
-            Exe=previous,
-            Port=host.read("Port", 8659),
-            Lan=bool(host.read("Lan", 1)),
-            Backup=False,
-        )
+        old = {
+            "Exe": previous,
+            "Port": host.read("Port", 8659),
+            "Lan": bool(host.read("Lan", 1)),
+            "Backup": False,
+        }
         if host.state() is None:
             with socket.socket() as test:
                 test.bind(("", port))

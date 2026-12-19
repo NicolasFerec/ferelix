@@ -19,6 +19,8 @@ import win32serviceutil
 
 from . import system as host
 
+logger = logging.getLogger(__name__)
+
 
 def bind_job():
     job = win32job.CreateJobObject(None, None)
@@ -130,7 +132,7 @@ class Service(win32serviceutil.ServiceFramework):
                 self.serve_client(pipe)
             except pywintypes.error as exc:
                 if exc.winerror not in (109, 232, 233):
-                    logging.exception("Control pipe")
+                    logger.exception("Control pipe")
             except TimeoutError:
                 pass
             finally:
@@ -170,12 +172,12 @@ class Service(win32serviceutil.ServiceFramework):
                 except subprocess.TimeoutExpired:
                     self.child.kill()
         except Exception:
-            logging.exception("Service failure")
+            logger.exception("Service failure")
             os._exit(1)
 
     def errors(self):
         for line in self.child.stderr:
-            logging.warning("%s", line.rstrip())
+            logger.warning("%s", line.rstrip())
 
 
 def run():

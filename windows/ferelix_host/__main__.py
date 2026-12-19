@@ -47,7 +47,7 @@ def main():
 
 try:
     sys.exit(main())
-except Exception:
+except Exception:  # noqa: BLE001 - pythonw has no console for uncaught exceptions
     if sys.stderr:
         traceback.print_exc()
     else:

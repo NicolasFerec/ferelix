@@ -10,6 +10,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from ferelix_host.release import GROUPS, MARKERS
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 CACHE = HERE / "cache"
@@ -30,8 +32,8 @@ def assemble(version: str):
     if not re.fullmatch(r"\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.[1-9]\d*)?", version):
         raise ValueError("Invalid version")
     CACHE.mkdir(exist_ok=True)
-    for group in ("ffmpeg", "python", "dotnet", "app"):
-        (CACHE / f"{group}.marker").write_bytes(f"Ferelix-block-v1:{group}:15882c610dab".encode("ascii"))
+    for group, marker in zip(GROUPS, MARKERS, strict=True):
+        (CACHE / f"{group}.marker").write_bytes(marker)
     if DIST.exists():
         shutil.rmtree(DIST)
     arch = os.environ.get("WINDOWS_ARCH", "x64")

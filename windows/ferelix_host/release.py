@@ -7,7 +7,6 @@ import re
 from contextlib import closing
 from urllib.error import HTTPError
 
-
 # The third delimiter is part of the v1 wire format, including on old clients.
 GROUPS = ("ffmpeg", "python", "dotnet", "app")
 MARKERS = tuple(f"Ferelix-block-v1:{name}:15882c610dab".encode() for name in GROUPS)

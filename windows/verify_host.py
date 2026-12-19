@@ -12,11 +12,24 @@ dlls = os.add_dll_directory(
 if len(sys.argv) == 1:
     sys.path.insert(0, str(Path(__file__).parent))
     from ferelix_host import service, tray, updates
+    from ferelix_host.authenticode import verify_authenticode
+
+    assert (
+        service.Service._svc_name_ == "Ferelix"
+        and tray.NOTIFY
+        and callable(updates.check)
+    )
+    try:
+        verify_authenticode(__file__)
+    except ValueError as error:
+        print(f"Unsigned input rejected: {error}")
+    else:
+        raise AssertionError("Windows accepted unsigned input")
 
     print("Windows host imports passed")
 else:
-    from ferelix_host.release import InstallerParts, valid, verify
     from cryptography.exceptions import InvalidSignature
+    from ferelix_host.release import InstallerParts, valid, verify
 
     if len(sys.argv) == 3:
         bundle, output = map(Path, sys.argv[1:])
@@ -28,6 +41,10 @@ else:
         pem = (bundle / "updates.pem").read_bytes()
         info = verify(pem, data, signature, build["version"], arch)
         assert info["authenticode"] == build["authenticode"]
+        if info["authenticode"]:
+            from ferelix_host.authenticode import verify_authenticode
+
+            verify_authenticode(output / info["file"])
         assert valid(output / info["file"], info)
         for body, sig in [
             (data, b""),
@@ -44,12 +61,12 @@ else:
         arch = installer.stem.split("-win-")[-1]
         parts = json.loads(recipe.read_bytes())
         with installer.open("rb") as stream:
-            info = dict(
-                parts=parts,
-                file=installer.name,
-                size=installer.stat().st_size,
-                sha256=hashlib.file_digest(stream, "sha256").hexdigest(),
-            )
+            info = {
+                "parts": parts,
+                "file": installer.name,
+                "size": installer.stat().st_size,
+                "sha256": hashlib.file_digest(stream, "sha256").hexdigest(),
+            }
         plan = InstallerParts(cache, info, arch)
         print(f"Incremental download: {plan.transfer_size} of {info['size']} bytes")
         assert set(plan.local) == {1, 2, 3}, plan.local
