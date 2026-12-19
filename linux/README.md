@@ -12,8 +12,8 @@ Download **ferelix-installer-stable.deb** for Debian or Ubuntu, or **ferelix-ins
 
 1. Open the downloaded file with the system software center, select **Install** and authenticate. A desktop supporting local DEB/RPM installation is required.
 2. Keep the computer online. The software center installs the small setup package first. A systemd job downloads about 150 MB from the selected signed repository and installs the latest server, runtime and FFmpeg.
-3. Open **Ferelix Setup** to follow progress or retry after a network failure. Closing this window leaves installation running. A retry may require administrator authorization.
-4. Open **Ferelix Server** to create your administrator account. Once installed, the setup package can be removed separately without removing the server.
+3. The active local desktop shows preparation, package installation and server startup. Closing this window leaves installation running. Reopen **Ferelix Setup** to follow progress or retry after a failure. A retry may require administrator authorization.
+4. Choose **Open Ferelix** once the server responds, or open **Ferelix Server** from the applications menu later to create your administrator account.
 
 The installer is for a fresh installation. It will not switch an existing server to another channel. The server owns the permanent update configuration. Removing the server does not automatically reinstall it.
 
@@ -40,6 +40,10 @@ Configure the address, port and discovery in `/etc/ferelix.conf`, then run `sudo
 
 On KDE Plasma, choose **Multimedia → Ferelix Server** to open the web interface in your default browser. The launcher uses `xdg-open` from the desktop session and reads the IP address and port in `/etc/ferelix.conf`. Use a numeric address or `localhost`. Closing the browser leaves the system service running. Headless installations do not require a desktop.
 
+The desktop installer also supplies a per-user indicator at installation and login. KDE Plasma displays the icon in its system tray. On GNOME, enable [AppIndicator support](https://extensions.gnome.org/extension/615/appindicator-support/) for a panel icon. When no indicator host is available, a desktop notification offers actions instead. The installer does not change Shell extensions. If the desktop cannot start the assistant automatically, open **Ferelix Setup** from the applications menu.
+
+Use the tray menu to check the service state, open the web interface, start or stop the service, or uninstall. Stopping asks for confirmation because playback will end. Hiding the icon leaves the service running. Removing only the installer package removes the desktop assistant, autostart and removal shortcut while keeping the server. Headless installations do not install these desktop dependencies.
+
 Both packages ship AppStream metadata for software centers such as Discover. Visibility and removal depend on the distribution’s package backend and metadata cache. If Ferelix is missing from the installed applications, use the package manager commands below.
 
 ## Updates and removal
@@ -58,7 +62,9 @@ E37F B99A 3621 FDCE 45F2  101F 80D8 4039 7454 BE70
 
 APT verifies the signed index and package checksums. DNF verifies both metadata and RPM signatures. Unattended installation depends on your system policy. Ferelix does not change it. See [repository publication](repository/README.md).
 
-Remove with `sudo apt remove ferelix-server ferelix-runtime ferelix-ffmpeg` or `sudo dnf remove ferelix-server ferelix-runtime ferelix-ffmpeg`. The service stops and the account and application state remain. RPM can save edited configuration as `/etc/ferelix.conf.rpmsave`.
+Select **Uninstall Ferelix** in the applications menu or tray to remove the assistant, server, runtime and FFmpeg. Confirm and authenticate when prompted. This stops active sessions and preserves the database, accounts and media.
+
+For a headless installation, remove with `sudo apt remove ferelix-server ferelix-runtime ferelix-ffmpeg` or `sudo dnf remove ferelix-server ferelix-runtime ferelix-ffmpeg`. The service stops and the account and application state remain. RPM can save edited configuration as `/etc/ferelix.conf.rpmsave`.
 
 ## Build and test
 

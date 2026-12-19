@@ -6,6 +6,8 @@ ConditionPathExists=!/opt/ferelix/server/launch.py
 [Service]
 Type=oneshot
 Environment=DEBIAN_FRONTEND=noninteractive
+# Desktop feedback is optional, including on headless systems.
+ExecStartPre=-/usr/bin/timeout 4 /usr/libexec/ferelix-installer/show-progress
 ExecStartPre=/bin/sleep 3
 ExecStart=/usr/libexec/ferelix-installer/install --desktop
 # Do not interrupt a package manager while it is writing its database.

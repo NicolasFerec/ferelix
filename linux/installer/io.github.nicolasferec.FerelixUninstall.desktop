@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Uninstall Ferelix
+Name[fr]=Désinstaller Ferelix
+Comment=Remove Ferelix Server and keep your data
+Comment[fr]=Désinstaller Ferelix Server en conservant vos données
+Exec=/usr/libexec/ferelix-installer/uninstall
+Icon=io.github.nicolasferec.FerelixInstaller
+Terminal=false
+Categories=System;PackageManager;

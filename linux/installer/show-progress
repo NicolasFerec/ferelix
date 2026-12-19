@@ -1,0 +1,18 @@
+#!/bin/bash
+# Called by the system service. Only the active local desktop runs the UI,
+# in its own user manager with its own display, locale and session bus.
+set -eu
+session=$(loginctl show-seat seat0 -p ActiveSession --value) || exit 0
+[[ -n $session ]] || exit 0
+properties=$(loginctl show-session "$session" -p User -p Class -p Active -p Remote -p Type)
+grep -qx 'Active=yes' <<<"$properties" || exit 0
+grep -qx 'Remote=no' <<<"$properties" || exit 0
+grep -qx 'Class=user' <<<"$properties" || exit 0
+grep -Eq '^Type=(wayland|x11)$' <<<"$properties" || exit 0
+uid=$(sed -n 's/^User=//p' <<<"$properties")
+[[ $uid =~ ^[1-9][0-9]*$ ]] || exit 0
+run=(systemd-run --user --machine="$uid@.host" --collect --no-block)
+if [[ ! -x /opt/ferelix/bin/open-ferelix ]]; then
+    "${run[@]}" /usr/libexec/ferelix-installer/status
+fi
+exec "${run[@]}" /usr/libexec/ferelix-installer/tray

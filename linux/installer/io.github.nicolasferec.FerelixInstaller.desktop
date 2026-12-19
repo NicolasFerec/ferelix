@@ -8,3 +8,9 @@ Exec=/usr/libexec/ferelix-installer/status
 Icon=io.github.nicolasferec.FerelixInstaller
 Terminal=false
 Categories=System;PackageManager;
+Actions=Tray;
+
+[Desktop Action Tray]
+Name=Show Ferelix tray icon
+Name[fr]=Afficher l’icône de Ferelix
+Exec=/usr/libexec/ferelix-installer/tray
