@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run with two increasing package versions, never against a host service.
+# Run against the generated baseline and candidate, never against a host service.
 set -euo pipefail
 cd "$(dirname "$0")"
 arch=$(uname -m)
@@ -27,27 +27,40 @@ play() { inside /opt/ferelix/python/bin/python3 -I -B /tmp/test-playback.py "$1"
 inside systemctl is-system-running --wait || inside test -d /run/systemd/system
 podman cp test-desktop.py "$id:/tmp/"
 podman cp test-playback.py "$id:/tmp/"
-podman cp "out/ferelix-server-$2-$arch.$1" "$id:/tmp/first.$1"
-podman cp "out/ferelix-server-$3-$arch.$1" "$id:/tmp/second.$1"
-inside "${install[@]}" "/tmp/first.$1"
+for name in server runtime ffmpeg; do
+    podman cp "cache/baseline/$name.$1" "$id:/tmp/$name.$1"
+done
+inside "${install[@]}" "/tmp/server.$1" "/tmp/runtime.$1" "/tmp/ffmpeg.$1"
 check
 inside sh -c 'echo "# keep me" >> /etc/ferelix.conf'
 play start
-if inside "${install[@]}" "/tmp/second.$1" >"cache/${base/:/-}-busy.log" 2>&1; then
-    echo 'Upgrade during playback was not rejected' >&2
-    exit 1
-fi
-grep 'Retry the upgrade' "cache/${base/:/-}-busy.log"
-play continue
+for name in runtime ffmpeg server; do
+    revision=$2
+    if [[ $name != server ]]; then revision=$(jq -er ".$name.revision" cache/plan.json); fi
+    candidate="out/ferelix-$name-$revision-$arch.$1"
+    if cmp -s "$candidate" "cache/baseline/$name.$1"; then continue; fi
+    podman cp "$candidate" "$id:/tmp/new.$1"
+    if inside "${install[@]}" "/tmp/new.$1" >"cache/${base/:/-}-busy.log" 2>&1; then
+        echo "Upgrade of $name during playback was not rejected" >&2
+        exit 1
+    fi
+    grep 'Retry the upgrade' "cache/${base/:/-}-busy.log"
+    play continue
+    play end
+    # A signed-in, idle browser must not prevent an upgrade.
+    if [[ $name == server ]]; then
+        podman exec -d "$id" /opt/ferelix/python/bin/python3 -I -B /tmp/test-playback.py activity
+        inside timeout 12 sh -c 'until test -f /tmp/activity-connected; do sleep 0.1; done'
+    fi
+    inside "${install[@]}" "/tmp/new.$1"
+    check
+    play verify
+    play start-again
+done
 play end
-# A signed-in, idle browser must not prevent an upgrade.
-podman exec -d "$id" /opt/ferelix/python/bin/python3 -I -B /tmp/test-playback.py activity
-inside timeout 12 sh -c 'until test -f /tmp/activity-connected; do sleep 0.1; done'
-inside "${install[@]}" "/tmp/second.$1"
-check
 inside grep 'keep me' /etc/ferelix.conf
 channel=stable
-if [[ $3 == *-* ]]; then channel=preview; fi
+if [[ $2 == *-* ]]; then channel=preview; fi
 if [[ $1 == deb ]]; then
     source_path=/etc/apt/sources.list.d/ferelix.sources
     key_path=/usr/share/keyrings/ferelix.asc

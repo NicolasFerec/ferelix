@@ -83,48 +83,9 @@ jobs:
   linux-sign:
     needs: linux
     if: github.ref == 'refs/heads/main' && inputs.product == 'server' && inputs.linux
-    runs-on: ubuntu-24.04
-    environment: linux-release
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v7
-        with:
-          pattern: linux-packages-*
-          merge-multiple: true
-          path: packages
-      - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y rpm apt-utils createrepo-c gnupg
-      - name: Sign RPM packages and repository metadata before publishing
-        env:
-          VERSION: ${{ inputs.version }}
-          SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
-        run: |
-          key=${SIGNING_KEY:?Missing Linux signing key}
-          unset SIGNING_KEY
-          printf '%s' "$key" | linux/repository/sign.sh "$VERSION"
-      - name: Check signed indexes with APT and Fedora DNF
-        env:
-          VERSION: ${{ inputs.version }}
-        run: linux/repository/check-indexes.sh "$VERSION"
-      - uses: actions/upload-artifact@v6
-        with:
-          name: linux-signed
-          path: packages/
-          if-no-files-found: error
-          compression-level: 0
-          overwrite: true
-          retention-days: 1
-      - uses: actions/upload-artifact@v6
-        with:
-          name: linux-indexes
-          path: indexes/
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 7
+    uses: ./.github/workflows/linux-sign.yml
+    with:
+      version: ${{ inputs.version }}
 
   docker:
     needs: checks
@@ -299,6 +260,8 @@ jobs:
           args=()
           if [[ "$PRODUCT" == server ]]; then
             if [[ "$LINUX_PACKAGES" == true ]]; then
+              linux/repository/components.sh
+              args+=(packages/ferelix-install-*.sh{,.asc})
               args+=(packages/ferelix-server-"$VERSION"-{x86_64,arm64}.{deb,rpm} packages/ferelix-server-"$VERSION"-linux-{x86_64,arm64}.sha256)
             fi
             if [[ "$WINDOWS" == true ]]; then
@@ -311,7 +274,7 @@ jobs:
           fi
           cat "$RUNNER_TEMP/changes.md" >> notes.md
           if [[ "$PRODUCT" == server && "$LINUX_PACKAGES" == true ]]; then
-            printf 'Installing the Linux package adds the signed Ferelix %s repository for system updates.\n\n' \
+            printf 'Linux first install: download and inspect `ferelix-install-%s.sh`, then run it with sudo bash. It installs the server, runtime and FFmpeg from the signed channel. The server package alone requires an existing repository.\n\n' \
               "$([[ "$PRERELEASE" == true ]] && echo preview || echo stable)" >> notes.md
           fi
           bash .github/scripts/publish.sh "${args[@]}"

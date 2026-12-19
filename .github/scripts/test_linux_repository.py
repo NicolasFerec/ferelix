@@ -1,3 +1,4 @@
+import json
 import shutil
 import subprocess
 import tempfile
@@ -32,8 +33,12 @@ class LinuxRepositoryTests(unittest.TestCase):
         for arch in ("x86_64", "aarch64"):
             self.write(f"rpm/{channel}/{arch}/repodata/repomd.xml.asc")
 
-    def publish(self, version, success=True):
-        result = subprocess.run([PUBLISH, version], cwd=self.root, capture_output=True, text=True)
+    def publish(self, version, success=True, previous=0, stamp=1):
+        channel = "preview" if "-" in version else "stable"
+        (self.indexes / f"{channel}.json").write_text(
+            json.dumps({"server": version, "previous": previous, "stamp": stamp})
+        )
+        result = subprocess.run([PUBLISH, version], cwd=self.root, capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode == 0, success, result.stderr)
 
     def test_channels_preserved_without_changing_checkout(self):
@@ -57,5 +62,11 @@ class LinuxRepositoryTests(unittest.TestCase):
     def test_previous_run_cannot_roll_back_index(self):
         self.prepare("preview")
         self.publish("0.1.0-alpha.10")
-        self.publish("0.1.0-alpha.9", success=False)
+        self.publish("0.1.0-alpha.9", success=False, previous=1, stamp=2)
         self.assertEqual(self.git("show", "origin/linux-repository:preview.version"), "0.1.0-alpha.10")
+
+    def test_stale_component_publish_is_rejected(self):
+        self.prepare("preview")
+        self.publish("0.1.0-alpha.3")
+        self.publish("0.1.0-alpha.3", previous=1, stamp=2)
+        self.publish("0.1.0-alpha.3", previous=1, stamp=3, success=False)

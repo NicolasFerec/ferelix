@@ -21,9 +21,12 @@ for attempt in {1..20}; do
             for type in deb rpm; do
                 path=apt/$channel/${arch/x86_64/amd64}
                 if [[ $type == rpm ]]; then path=rpm/$channel/${arch/arm64/aarch64}; fi
-                curl --proto '=https' --proto-redir '=https' -fsSL --max-time 30 --retry 2 --range 0-127 \
-                    "$base/$path/ferelix-server-$version-$arch.$type" -o "$temp/body"
-                test "$(wc -c < "$temp/body")" -eq 128
+                for file in $(jq -r '.hashes | keys[]' "indexes/$channel.json"); do
+                    [[ $file == *-"$arch.$type" ]] || continue
+                    curl --proto '=https' --proto-redir '=https' -fsSL --max-time 30 --retry 2 --range 0-127 \
+                        "$base/$path/$file" -o "$temp/body"
+                    test "$(wc -c < "$temp/body")" -eq 128
+                done
             done
         done
         exit 0

@@ -4,9 +4,19 @@ The Static application `ferelix-packages` on Clever Cloud runs the Caddyfile at 
 
 ## Release flow
 
-Run **Publish release** from `main` for the server with Linux enabled. The native builders run package lifecycle tests. The `linux-sign` job uses the OpenPGP signing subkey from the `LINUX_SIGNING_KEY` secret in the main-only `linux-release` environment. It signs RPMs, recomputes checksums, signs flat APT and RPM indexes and checks them with APT and DNF. Standalone package builds are unsigned.
+Run **Publish release** from `main` for the server with Linux enabled. First deploy the updated Caddyfile and run `linux/repository/test.sh`. The native builders run package lifecycle tests. The `linux-sign` job uses the OpenPGP signing subkey from the `LINUX_SIGNING_KEY` secret in the main-only `linux-release` environment. It signs RPMs, recomputes checksums, signs flat APT and RPM indexes and checks them with APT and DNF. Standalone package builds are unsigned.
 
 Only after publishing the GitHub release does `linux-repository` push metadata for the selected channel. The first run creates the metadata branch. A failed metadata push can be retried by rerunning that job while its seven-day artifact is available. Older releases cannot replace a newer index. Cached metadata may take several minutes to refresh. Never replace published binaries in place.
+
+## Component maintenance
+
+The **Update Linux components** workflow polls upstream GitHub releases daily (03:17 UTC preview, 05:17 UTC stable) or on manual dispatch from main. Each channel starts after its first split server release. A channel with no release or no changes skips builds, signing and publication. Release and maintenance jobs share a concurrency group.
+
+- `linux/components.json` selects the Jellyfin FFmpeg series and minimum revision. Only non-draft, non-prerelease builds with both GNU/Linux archives and GitHub SHA-256 digests qualify. Review series changes separately. The portable builds come from [Jellyfin FFmpeg](https://github.com/jellyfin/jellyfin-ffmpeg). Check redistribution terms, including FDK AAC, and access to corresponding sources before public distribution.
+- Runtime updates follow the released Python minor series via Astral python-build-standalone. The uv resolver uses the released server constraints and locked dependency versions as floors. Three-part versions can receive patch updates. The resolution cutoff is the later of three days ago and the newest artifact in the released lockfile. Only hashed wheels are installed. The packaged interpreter must provide SQLite 3.55 or newer.
+- Each changed component receives a monotonically increasing timestamp revision. APT and DNF compare these revisions. The upstream versions, input digests and signed package hashes are in the channel manifest. The server requires at least the revisions tested on its release. Maintenance downloads the exact published server and previous dependencies by hash for upgrade tests. Unchanged packages retain their original bytes and signature.
+- New component assets live at `linux/v<revision>` in a separate GitHub prerelease, never marked latest. A maintenance publication only uploads changed components, their manifest and the runtime requirements when applicable. It updates the signed indexes without creating a server tag. A stale manifest cannot overwrite a newer publication.
+- The signing key is only available to the isolated signing job. The generated bootstrap script and its detached signature ship with the server release. Host administrators retain control over unattended upgrades.
 
 ## Routing
 

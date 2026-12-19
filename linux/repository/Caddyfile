@@ -6,6 +6,9 @@
 	@asset path_regexp asset ^/(?:packages|apt/(?:preview|stable)/(?:amd64|arm64)|rpm/(?:preview|stable)/(?:x86_64|aarch64))/(ferelix-server-([0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc)\.[0-9]+)?)-(?:linux-(?:arm64|x86_64)\.sha256|(?:arm64|x86_64)\.(?:deb|rpm)))$
 	redir @asset https://github.com/NicolasFerec/ferelix-server/releases/download/server/v{re.asset.2}/{re.asset.1} 302
 
+	@component path_regexp component ^/(?:packages|apt/(?:preview|stable)/(?:amd64|arm64)|rpm/(?:preview|stable)/(?:x86_64|aarch64))/(ferelix-(?:runtime|ffmpeg)-([0-9]+)-(?:arm64|x86_64)\.(?:deb|rpm))$
+	redir @component https://github.com/NicolasFerec/ferelix-server/releases/download/linux/v{re.component.2}/{re.component.1} 302
+
 	@index path /apt/* /rpm/* /keys/ferelix.asc
 	redir @index https://raw.githubusercontent.com/NicolasFerec/ferelix-server/linux-repository{path} 302
 	respond 404

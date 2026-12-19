@@ -34,4 +34,8 @@ for path in apt/preview/amd64 rpm/stable/aarch64; do
     fi
     file=ferelix-server-$v-$suffix
     check "/$path/$file" 302 "$releases/download/server/v$v/$file"
+    for component in runtime ffmpeg; do
+        file=ferelix-$component-1797687913-$suffix
+        check "/$path/$file" 302 "$releases/download/linux/v1797687913/$file"
+    done
 done

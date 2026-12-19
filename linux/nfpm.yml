@@ -6,7 +6,7 @@ version_schema: none
 release: "1"
 maintainer: Ferelix <noreply@github.com>
 homepage: https://github.com/NicolasFerec/ferelix-server
-description: Ferelix media server with the web client, Python runtime and Jellyfin FFmpeg
+description: Ferelix media server with the web client
 license: AGPL-3.0-only AND GPL-3.0-only
 section: video
 contents:
@@ -22,9 +22,15 @@ contents:
   - src: cache/ferelix.repo
     dst: /etc/yum.repos.d/ferelix.repo
     packager: rpm
-  - src: dist/
-    dst: /opt/ferelix
+  - src: dist/server/
+    dst: /opt/ferelix/server
     type: tree
+  - src: dist/version
+    dst: /opt/ferelix/version
+  - src: open-ferelix
+    dst: /opt/ferelix/bin/open-ferelix
+    file_info:
+      mode: 0755
   - src: io.github.nicolasferec.FerelixServer.desktop
     dst: /usr/share/applications/io.github.nicolasferec.FerelixServer.desktop
   - src: ../clients/web/public/assets/brand/ferelix-icon.svg
@@ -45,6 +51,6 @@ deb:
   compression: zstd
 overrides:
   deb:
-    depends: [systemd, passwd, ca-certificates, "libc6 (>= 2.35)", libstdc++6, libgcc-s1, zlib1g]
+    depends: ["ferelix-runtime (>= ${RUNTIME})", "ferelix-ffmpeg (>= ${FFMPEG})", systemd, passwd, ca-certificates, "libc6 (>= 2.35)", libstdc++6, libgcc-s1, zlib1g]
   rpm:
-    depends: [systemd, shadow-utils, ca-certificates, "glibc >= 2.35", libstdc++, libgcc, libz.so.1()(64bit)]
+    depends: ["ferelix-runtime >= ${RUNTIME}", "ferelix-ffmpeg >= ${FFMPEG}", systemd, shadow-utils, ca-certificates, "glibc >= 2.35", libstdc++, libgcc, libz.so.1()(64bit)]
