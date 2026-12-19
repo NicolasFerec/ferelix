@@ -44,8 +44,9 @@ brew install ffmpeg
 # Download from https://ffmpeg.org/download.html
 ```
 
-This project uses [pre-commit](https://pre-commit.com/) for code quality checks. Install the git hooks:
+The repository uses [prek](https://prek.j178.dev/). Install dependencies and [Git hooks](../README.md#git-hooks) from the repository root:
 
 ```bash
-uv run pre-commit install
+nvm use
+pnpm bootstrap
 ```

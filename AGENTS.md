@@ -33,14 +33,12 @@ Root `package.json` exposes `pnpm bootstrap`, `pnpm dev`, `pnpm test`, `pnpm typ
 ### API Type Synchronization (CRITICAL)
 When backend routes change, **always** regenerate types:
 ```bash
-# In ./server - export OpenAPI schema
-uv run python -m scripts.export_openapi
-
-# In ./clients/web - regenerate TypeScript types
-pnpm generate-api-types
+# From the repository root
+pnpm sync:api
 ```
 
-**Pre-commit hooks auto-run these**, ensuring types stay synced. If frontend shows type errors after backend changes, regenerate types first.
+`pnpm bootstrap` installs both prek hooks. Pre-commit runs the API sync in one pass.
+Review and stage generated changes before retrying the commit. The web type check runs on pre-push.
 
 ### Backend Development
 ```bash

@@ -39,6 +39,7 @@ dev = [
     "pytest-cov>=6.0",
     "pytest-mock>=3.14",
     "httpx>=0.28",
+    "prek==0.4.3",
 ]
 
 [tool.pytest.ini_options]
