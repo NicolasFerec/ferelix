@@ -73,7 +73,7 @@ Source: "dist\*"; DestDir: "{app}\versions\{#Version}"; Flags: ignoreversion
 Type: files; Name: "{app}\install.lock"
 Type: filesandordirs; Name: "{app}\updates"
 [Icons]
-Name: "{autoprograms}\Ferelix"; Filename: "{app}\{#Host}"
+Name: "{autoprograms}\Ferelix Server"; Filename: "{app}\{#Host}"
 [Run]
 Filename: "{app}\{#Host}"; Description: "{cm:Open}"; Flags: postinstall nowait skipifsilent runasoriginaluser
 [Code]

@@ -9,7 +9,7 @@ The [release list](https://github.com/NicolasFerec/ferelix-server/releases) cont
 | Ferelix Server | `server/v0.1.0-alpha.1` | `ghcr.io/nicolasferec/ferelix-server:0.1.0-alpha.1` for amd64 and arm64 |
 | Ferelix Android TV | `android-tv/v0.1.0-alpha.1` | Signed APK, checksum and per-release `android-tv.json` manifest |
 
-Server releases and pre-releases include both native distributions by default alongside Docker. Clear **linux** or **windows** to skip that distribution. Android TV releases ignore both options.
+Server releases and pre-releases include both native distributions by default alongside Docker. Clear **linux** or **windows** to skip that distribution. For a native-only server preview, clear **docker** and keep at least one native distribution selected. Stable releases require Docker to promote `latest`. Android TV ignores all three options.
 
 - **Linux** includes [desktop installers, a headless script and native server packages](../linux/README.md) for x86-64 and ARM64 with per-architecture SHA-256 checksums. Run the **Linux server packages** workflow manually to test without publishing.
 - **Windows** includes x64 and ARM64 installers, each with its own update manifest, signature and blocks.
