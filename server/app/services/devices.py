@@ -29,7 +29,7 @@ def stream_signal(sid: str) -> asyncio.Event:
 
 class Installation(BaseModel):
     device_id: str | None = Field(default=None, min_length=1, max_length=128)
-    device_type: Literal["web", "android_tv"] = "web"
+    device_type: Literal["web", "android_tv", "android"] = "web"
 
 
 class TokenResponse(BaseModel):
@@ -54,12 +54,13 @@ async def issue_tokens(
         raise HTTPException(403, "Password change required")
     if device is None:
         sid = secrets.token_hex(16)
-        viewer = paired or installation.device_type == "android_tv"
+        viewer = paired or installation.device_type != "web"
         device = DeviceSession(
             id=sid,
             user_id=user.id,
             device_id=installation.device_id or secrets.token_hex(16),
-            device_name=name or ("Android TV" if installation.device_type == "android_tv" else "Web"),
+            device_name=name
+            or {"android_tv": "Android TV", "android": "Android", "web": "Web"}[installation.device_type],
             device_type=installation.device_type,
             auth_method="qr" if paired else "password",
             scope="viewer" if viewer else "full",

@@ -48,6 +48,6 @@ class PublishTests(unittest.TestCase):
     def test_no_promotion_for_preview_or_android(self):
         (preview,) = self.publish(prerelease=True)
         self.assertTrue(preview.endswith("--prerelease"))
-        (android,) = self.publish(product="android-tv")
+        (android,) = self.publish(product="android")
         self.assertNotIn("--draft", android)
         self.assertTrue(android.endswith("--latest=false"))

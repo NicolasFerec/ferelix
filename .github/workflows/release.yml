@@ -7,7 +7,7 @@ on:
       product:
         description: Product
         type: choice
-        options: [server, android-tv]
+        options: [server, android]
         required: true
       docker:
         description: Include Docker images for amd64 and arm64 (required for stable server releases)
@@ -164,7 +164,7 @@ jobs:
     needs: [checks, windows, linux-sign, docker]
     if: >-
       always() && !cancelled() && github.ref == 'refs/heads/main' &&
-      (inputs.product == 'android-tv' || (needs.checks.result == 'success' &&
+      (inputs.product == 'android' || (needs.checks.result == 'success' &&
       (!inputs.docker || needs.docker.result == 'success') &&
       (!inputs.windows || needs.windows.result == 'success') &&
       (!inputs.linux || needs.linux-sign.result == 'success')))
@@ -192,20 +192,20 @@ jobs:
           echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ferelix-server" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v5
-        if: inputs.product == 'android-tv'
+        if: inputs.product == 'android'
         with:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v6
-        if: inputs.product == 'android-tv'
+        if: inputs.product == 'android'
       - name: Test and build optimized unsigned APK
-        if: inputs.product == 'android-tv'
-        working-directory: clients/android-tv
+        if: inputs.product == 'android'
+        working-directory: clients/android
         run: |
           ./gradlew --no-daemon :app:testDebugUnitTest :app:lintRelease :app:assembleRelease \
             -PferelixVersionName="$VERSION" -PferelixVersionCode=${{ steps.plan.outputs.code }}
       - name: Sign and verify APK
-        if: inputs.product == 'android-tv'
+        if: inputs.product == 'android'
         env:
           KEYSTORE: ${{ secrets.ANDROID_TV_RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_TV_RELEASE_STORE_PASSWORD }}
@@ -216,18 +216,18 @@ jobs:
           trap 'rm -f "$RUNNER_TEMP/release.jks"' EXIT
           printf '%s' "${KEYSTORE:?Missing Android release keystore}" | base64 -d > "$RUNNER_TEMP/release.jks"
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
-          apk="ferelix-android-tv-$VERSION.apk"
+          apk="ferelix-android-$VERSION.apk"
           "$signer" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "${KEY_ALIAS:?}" \
             --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$apk" \
-            clients/android-tv/app/build/outputs/apk/release/app-release-unsigned.apk
+            clients/android/app/build/outputs/apk/release/app-release-unsigned.apk
           "$signer" verify --verbose --print-certs "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/package.txt"
           grep -F "package: name='app.ferelix' versionCode='${{ steps.plan.outputs.code }}' versionName='$VERSION'" "$RUNNER_TEMP/package.txt"
           sha256sum "$apk" > "$apk.sha256"
           jq -n --arg version "$VERSION" --argjson versionCode '${{ steps.plan.outputs.code }}' \
             --arg sha256 "$(cut -d' ' -f1 "$apk.sha256")" \
-            --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/android-tv%2Fv$VERSION/$apk" \
-            '{version: $version, versionCode: $versionCode, sha256: $sha256, url: $url}' > android-tv.json
+            --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/android%2Fv$VERSION/$apk" \
+            '{version: $version, versionCode: $versionCode, sha256: $sha256, url: $url}' > android.json
 
       - uses: docker/setup-buildx-action@v3
         if: inputs.product == 'server' && inputs.docker
@@ -308,7 +308,7 @@ jobs:
             fi
           else
             printf 'Download the signed APK and verify its SHA-256 checksum below.\n\n' > notes.md
-            args+=(ferelix-android-tv-"$VERSION".apk{,.sha256} android-tv.json)
+            args+=(ferelix-android-"$VERSION".apk{,.sha256} android.json)
           fi
           cat "$RUNNER_TEMP/changes.md" >> notes.md
           if [[ "$PRODUCT" == server && "$LINUX_PACKAGES" == true ]]; then

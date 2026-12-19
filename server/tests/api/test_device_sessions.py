@@ -130,3 +130,23 @@ async def test_revoke_during_first_directplay_file_lookup(client, test_user, db_
     response = await client.get(f"/api/v1/stream/{media.id}", params={"session_id": playback.id, "media_token": token})
     assert response.status_code == 401
     assert b"video" not in response.content
+
+
+async def test_phone_login_is_viewer_and_identified(client, test_user):
+    tokens = await login(client, "android")
+    assert tokens["scope"] == "viewer"
+    devices = (await client.get("/api/v1/auth/devices", headers=bearer(tokens))).json()
+    assert any(row["current"] and row["device_type"] == "android" for row in devices)
+
+
+async def test_phone_browser_approval(client, test_user):
+    web = await login(client, "web")
+    base = "/api/v1/auth/pairing"
+    ticket = (await client.post(base + "/start", json={"name": "Pixel", "device_type": "android"})).json()
+    body = {"code": ticket["code"]}
+    preview = await client.post(base + "/preview", json=body, headers=bearer(web))
+    assert preview.json()["device_type"] == "android"
+    assert (await client.post(base + "/approve", json=body, headers=bearer(web))).status_code == 204
+    grant = (await client.post(base + "/poll", json=ticket)).json()
+    assert grant["scope"] == "viewer"
+    assert (await client.get("/api/v1/users/me", headers=bearer(grant))).status_code == 403

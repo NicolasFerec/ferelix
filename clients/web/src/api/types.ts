@@ -3435,7 +3435,7 @@ export interface components {
              * @default web
              * @enum {string}
              */
-            device_type: "web" | "android_tv";
+            device_type: "web" | "android_tv" | "android";
             /** Device Info */
             device_info?: string | null;
             /** Username */
@@ -3887,7 +3887,7 @@ export interface components {
              * @default android_tv
              * @enum {string}
              */
-            device_type: "web" | "android_tv";
+            device_type: "web" | "android_tv" | "android";
             /** Name */
             name: string;
         };
@@ -4959,7 +4959,7 @@ export interface components {
              * @default web
              * @enum {string}
              */
-            device_type: "web" | "android_tv";
+            device_type: "web" | "android_tv" | "android";
             /** Username */
             username: string;
             /** Password */

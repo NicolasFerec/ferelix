@@ -121,7 +121,7 @@ const tracks = ["video", "audio", "subtitle"] as const;
 function userAgentLabel(stream: ActiveStream) {
     if (!stream.user_agent) return t("streams.unknownClient");
     const match = stream.user_agent.match(
-        /(Firefox|Chrome|Safari|Edg|Plex|Ferelix|iPad|iPhone|Android)[/\s]?([0-9.]*)/i,
+        /(Firefox|Chrome|Safari|Edg|Plex|Ferelix Android TV|Ferelix Android|Ferelix|iPad|iPhone|Android)[/\s]?([0-9.]*)/i,
     );
     return match ? `${match[1]}${match[2] ? ` ${match[2]}` : ""}` : stream.user_agent.slice(0, 42);
 }

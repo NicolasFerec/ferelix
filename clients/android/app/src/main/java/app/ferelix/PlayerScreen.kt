@@ -1,0 +1,568 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package app.ferelix
+
+import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.*
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.*
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.session.MediaSession
+import androidx.media3.ui.PlayerView
+import io.github.peerless2012.ass.media.AssHandler
+import io.github.peerless2012.ass.media.kt.withAssMkvSupport
+import io.github.peerless2012.ass.media.kt.withAssSupport
+import io.github.peerless2012.ass.media.parser.AssSubtitleParserFactory
+import io.github.peerless2012.ass.media.type.AssRenderType
+import kotlinx.coroutines.delay
+
+fun clock(ms: Long): String {
+    val sec = ms / 1000
+    return if (sec >= 3600) "%d:%02d:%02d".format(sec / 3600, sec / 60 % 60, sec % 60)
+    else "%d:%02d".format(sec / 60, sec % 60)
+}
+
+@Composable
+fun PlayerScreen(
+    api: Api,
+    prefs: Options,
+    item: Int,
+    file: Int,
+    at: Long,
+    audio: Int,
+    sub: Int,
+    from: Int,
+    exit: () -> Unit,
+    next: (Int, Int, Long) -> Unit,
+) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val ass = remember { AssHandler(AssRenderType.CUES) }
+    val player = remember {
+        val subtitles = AssSubtitleParserFactory(ass)
+        val sources =
+            DefaultMediaSourceFactory(
+                    OkHttpDataSource.Factory(api.http.forPlayback()),
+                    DefaultExtractorsFactory().withAssMkvSupport(subtitles, ass),
+                )
+                .setSubtitleParserFactory(subtitles)
+        ExoPlayer.Builder(context)
+            .setAudioAttributes(AudioAttributes.DEFAULT, true)
+            .setHandleAudioBecomingNoisy(true)
+            .setVideoChangeFrameRateStrategy(
+                if (prefs.enabled("frame")) C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
+                else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+            )
+            .setMediaSourceFactory(sources)
+            .setRenderersFactory(TvRenderers(context, prefs).withAssSupport(ass))
+            .build()
+            .also { ass.init(it) }
+    }
+    val session = remember { Playback(api, player, ass, prefs, item, file, at, audio, sub, from) }
+    val media = session.file
+    val detailId = item.takeIf { it > 0 } ?: media?.int("item_id")
+    val detail by
+        produceState<Obj?>(null, detailId) {
+            if (detailId != null) {
+                try {
+                    val entry = api.get("items/$detailId")
+                    value = entry
+                    // Older servers only include series_preview in Continue Watching.
+                    val parent = entry.int("series_id")
+                    if (
+                        entry.str("kind") == "episode" &&
+                            parent != null &&
+                            entry.obj("series_preview") == null
+                    ) {
+                        val series = api.get("items/$parent")
+                        value =
+                            Obj(entry + ("series_preview" to json("title" to series.str("title"))))
+                    }
+                } catch (_: IllegalArgumentException) {
+                    // Invalid optional detail response. Keep the file title.
+                } catch (_: java.io.IOException) {
+                    // Optional heading metadata must never delay or interrupt playback.
+                }
+            }
+        }
+    var reporting by remember { mutableStateOf(false) }
+    var controlsHeight by remember { mutableIntStateOf(0) }
+    var menuHeight by remember { mutableIntStateOf(0) }
+    val touch = mobile()
+    var scrub by remember { mutableStateOf<Float?>(null) }
+    var timeline by remember { mutableStateOf(false) }
+    var controls by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf(false) }
+    var timer by remember { mutableIntStateOf(0) }
+    var countdown by remember { mutableIntStateOf(10) }
+    val focus = remember { FocusRequester() }
+    DisposableEffect(Unit) {
+        val media = MediaSession.Builder(context, player).setId("ferelix-$file").build()
+        val lifecycle = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) player.pause()
+        }
+        owner.lifecycle.addObserver(lifecycle)
+        session.start()
+        onDispose {
+            owner.lifecycle.removeObserver(lifecycle)
+            media.release()
+            session.close()
+        }
+    }
+    BackHandler {
+        when {
+            session.ended || session.failure.isNotEmpty() -> exit()
+            info -> info = false
+            controls -> {
+                timeline = false
+                controls = false
+            }
+            else -> exit()
+        }
+    }
+    LaunchedEffect(controls, timer, session.paused, info, menuHeight, reporting, scrub != null) {
+        if (!controls) focus.requestFocus()
+        else if (!session.paused && !info && !reporting && scrub == null && menuHeight == 0) {
+            delay(5000)
+            timeline = false
+            controls = false
+        }
+    }
+    val following = session.following
+    fun playNext() {
+        val id = following?.obj("item")?.int("id") ?: return
+        next(
+            id,
+            following.int("media_file_id") ?: return,
+            (following.num("position_seconds") * 1000).toLong(),
+        )
+    }
+    LaunchedEffect(following) {
+        if (following != null && api.autoplay) {
+            repeat(10) {
+                delay(1000)
+                countdown--
+            }
+            playNext()
+        }
+    }
+    Box(
+        Modifier.fillMaxSize()
+            .background(Color.Black)
+            .onPreviewKeyEvent { key ->
+                val e = key.nativeKeyEvent
+                if (
+                    e.action != KeyEvent.ACTION_DOWN ||
+                        session.ended ||
+                        session.failure.isNotEmpty()
+                )
+                    return@onPreviewKeyEvent false
+                timer++
+                when (e.keyCode) {
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                        session.toggle()
+                        true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                        session.seek(10000)
+                        true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                        session.seek(-10000)
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        controls = true
+                        timeline = true
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_CENTER,
+                    KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_DPAD_DOWN ->
+                        if (timeline) {
+                            timeline = false
+                            true
+                        } else if (!controls) {
+                            controls = true
+                            true
+                        } else false
+                    KeyEvent.KEYCODE_DPAD_LEFT,
+                    KeyEvent.KEYCODE_DPAD_RIGHT ->
+                        if (!controls || timeline) {
+                            session.seek(
+                                (if (e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1) *
+                                    (if (e.repeatCount > 5) 30000L else 10000L)
+                            )
+                            true
+                        } else false
+                    else -> false
+                }
+            }
+            .focusRequester(focus)
+            .focusable()
+    ) {
+        AndroidView(
+            factory = {
+                PlayerView(it).apply {
+                    useController = false
+                    isFocusable = false
+                    keepScreenOn = true
+                    this.player = player
+                    subtitleView?.setFractionalTextSize(
+                        .053f * listOf(1f, 1.25f, 1.5f, .75f)[prefs.choice("size")]
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+            update = { view ->
+                val bottom =
+                    when {
+                        !controls -> 0
+                        touch -> controlsHeight + menuHeight
+                        else -> (54 * view.resources.displayMetrics.density).toInt() + menuHeight
+                    }
+                view.subtitleView?.setPadding(0, 0, 0, bottom)
+            },
+        )
+        if (touch && !session.ended && session.failure.isEmpty()) {
+            TouchPlaybackSurface(
+                Modifier.matchParentSize(),
+                toggle = {
+                    timeline = false
+                    controls = !controls
+                },
+                seek = {
+                    if (session.duration > 0) session.seek(it)
+                    timer++
+                    controls = true
+                },
+            )
+        }
+        if (session.waiting) Busy()
+        if (session.failure.isNotEmpty() || session.ended) {
+            Column(
+                Modifier.fillMaxSize().background(Night.copy(alpha = .87f)),
+                verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (session.ended) {
+                    Text(tr(R.string.end))
+                    if (following != null)
+                        Action(
+                            tr(R.string.play_next) +
+                                " · " +
+                                following.obj("item")?.str("title") +
+                                if (api.autoplay) "  ($countdown)" else "",
+                            Modifier.initialFocus(),
+                            true,
+                        ) {
+                            playNext()
+                        }
+                } else Text(tr(R.string.failed) + " · " + session.failure)
+                if (!session.ended && detailId != null)
+                    Action(tr(R.string.community_report)) { reporting = true }
+                Action(tr(R.string.back), Modifier.initialFocus()) { exit() }
+            }
+        } else if (controls) {
+            PlayerHeading(detail, media)
+            if (touch)
+                Action(
+                    tr(R.string.back),
+                    Modifier.align(Alignment.TopEnd),
+                    icon = Glyph.Close,
+                    iconOnly = true,
+                    click = exit,
+                )
+            Column(
+                Modifier.align(Alignment.BottomCenter)
+                    .onSizeChanged { controlsHeight = it.height }
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(.88f)))
+                    )
+                    .padding(
+                        horizontal = if (touch) 12.dp else 22.dp,
+                        vertical = if (touch) 4.dp else 12.dp,
+                    )
+                    .padding(top = if (touch) 0.dp else 80.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                val duration = session.duration.coerceAtLeast(1)
+                val progress = (session.position.toFloat() / duration).coerceIn(0f, 1f)
+                val loaded =
+                    if (session.duration > 0)
+                        (progress + player.totalBufferedDuration.toFloat() / duration).coerceIn(
+                            progress,
+                            1f,
+                        )
+                    else progress
+                @Composable
+                fun Transport() {
+                    Action(
+                        tr(if (session.paused) R.string.play else R.string.pause),
+                        Modifier.initialFocus(),
+                        icon = if (session.paused) Glyph.Play else Glyph.Pause,
+                        iconOnly = true,
+                    ) {
+                        timer++
+                        session.toggle()
+                    }
+                    val current = scrub?.let { (it * duration).toLong() } ?: session.position
+                    Text(
+                        clock(current) + " / " + clock(session.duration),
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                if (touch) {
+                    Slider(
+                        value = scrub ?: progress,
+                        enabled = session.duration > 0,
+                        onValueChange = { scrub = it },
+                        onValueChangeFinished = {
+                            scrub?.let { session.seek((it * duration).toLong() - session.position) }
+                            timer++
+                            scrub = null
+                        },
+                    )
+                } else PlaybackTimeline(progress, loaded, timeline)
+                @Composable
+                fun RowScope.Tracks() {
+                    session.file?.let { file ->
+                        TrackButtons(
+                            file,
+                            session.audio,
+                            session.sub,
+                            session::changeAudio,
+                            {
+                                session.sub = it
+                                session.restart(session.position)
+                            },
+                            compact = true,
+                            modifier = Modifier.weight(1f),
+                            onMenuHeight = { menuHeight = it },
+                        )
+                    }
+                    if (session.file == null) Spacer(Modifier.weight(1f))
+                    val resolutions = session.plan?.list("AvailableResolutions").orEmpty()
+                    if (resolutions.isNotEmpty())
+                        QualityMenu(
+                            resolutions,
+                            session.height,
+                            session.videoSize,
+                            { menuHeight = it },
+                            session.file?.track("video")?.technologies().orEmpty(),
+                        ) {
+                            session.height = it
+                            session.restart(session.position)
+                        }
+                }
+                val split = narrow()
+                if (
+                    split &&
+                        (session.file?.let {
+                            it.list("audio_tracks").isNotEmpty() ||
+                                it.list("subtitle_tracks").isNotEmpty()
+                        } == true || !session.plan?.list("AvailableResolutions").isNullOrEmpty())
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Tracks()
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().graphicsLayer { alpha = if (timeline) .55f else 1f },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Transport()
+                    if (split) Spacer(Modifier.weight(1f)) else Tracks()
+                    Spacer(Modifier.width(4.dp))
+                    if (detailId != null)
+                        Action(
+                            tr(R.string.community_report),
+                            icon = Glyph.Report,
+                            iconOnly = true,
+                        ) {
+                            reporting = true
+                        }
+                    Action(tr(R.string.info), icon = Glyph.Info, iconOnly = true) { info = !info }
+                }
+            }
+        }
+        TvNotices(api, true)
+        if (reporting && detailId != null)
+            IssueSheet(api, detailId, file, session) { reporting = false }
+        if (info && !session.ended && session.failure.isEmpty()) {
+            PlaybackInfoPanel(session) { info = false }
+        }
+    }
+}
+
+@Composable
+internal fun PlaybackTimeline(progress: Float, loaded: Float, focused: Boolean) {
+    // Reserve room for the thumb even when unfocused so the timeline stays put.
+    val radius = 7.dp
+    Box(Modifier.fillMaxWidth().height(radius * 2), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = radius)
+                .height(if (focused) 5.dp else 3.dp)
+                .clip(Corners)
+                .background(Color(0xff535c69))
+        ) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(loaded).background(Color(0xffa4acb7)))
+            Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Blue))
+        }
+        if (focused)
+            Canvas(Modifier.matchParentSize()) {
+                val r = radius.toPx()
+                drawCircle(
+                    Color.White,
+                    radius = r,
+                    center =
+                        androidx.compose.ui.geometry.Offset(
+                            r + (size.width - 2 * r) * progress,
+                            center.y,
+                        ),
+                )
+            }
+    }
+}
+
+@Composable
+internal fun PlayerHeading(detail: Obj?, file: Obj?) {
+    val episode = detail?.takeIf { it.str("kind") == "episode" }
+    val series = episode?.obj("series_preview")?.str("title").orEmpty()
+    val title =
+        series
+            .ifBlank { detail?.str("title").orEmpty() }
+            .ifBlank { file?.str("title").orEmpty() }
+            .ifBlank { file?.str("file_name").orEmpty() }
+    if (title.isBlank()) return
+    Column(
+        Modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Black.copy(.8f), Color.Transparent)))
+            .padding(
+                start = 28.dp,
+                end = if (mobile()) 54.dp else 28.dp,
+                top = 20.dp,
+                bottom = 46.dp,
+            ),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text(
+            title,
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 22.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (episode != null) {
+            val line =
+                listOfNotNull(
+                        episode.int("season_number")?.let { tr(R.string.card_season) + " $it" },
+                        episode.int("episode_number")?.let {
+                            stringResource(R.string.card_episode_number, it.toString())
+                        },
+                        episode.str("title").takeIf { series.isNotBlank() && it.isNotBlank() },
+                    )
+                    .joinToString(" · ")
+            if (line.isNotEmpty())
+                Text(
+                    line,
+                    color = Color.White.copy(.86f),
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+        }
+    }
+}
+
+@Composable
+internal fun QualityMenu(
+    resolutions: List<Obj>,
+    height: Int,
+    size: VideoSize,
+    onMenuHeight: (Int) -> Unit,
+    technologies: List<String> = emptyList(),
+    choose: (Int) -> Unit,
+) {
+    val original = resolutions.firstOrNull { it.str("is_original") == "true" }
+    val w = original?.int("width")
+    val h = original?.int("height")
+    val scaled =
+        height == 0 && size.width > 0 && size.height > 0 && (w != size.width || h != size.height)
+    val showSource = !scaled && w != null && h != null
+    val auto =
+        when {
+            scaled -> tr(R.string.auto) + " (${size.width}x${size.height})"
+            w != null && h != null -> tr(R.string.original_quality) + " (${w}x${h})"
+            else -> tr(R.string.auto)
+        }
+    val values =
+        listOf(0 to auto) +
+            resolutions
+                .filter { it.str("is_original") != "true" }
+                .mapNotNull { it.int("height") }
+                .distinct()
+                .map { it to "${it}p" }
+    val label = if (height > 0) "${height}p" else auto
+    if (values.size > 1)
+        ChoiceMenu(
+            label,
+            Glyph.Quality,
+            values,
+            height,
+            technologies = if (showSource) mapOf(0 to technologies) else emptyMap(),
+            onMenuHeight = onMenuHeight,
+            choose = choose,
+        )
+    else
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Symbol(Glyph.Quality, Color.White, 17.dp)
+            Text(label, fontSize = 14.sp, maxLines = 1)
+            if (height == 0 && showSource) TrackBadges(technologies)
+        }
+}
+
+@Composable
+internal fun TouchPlaybackSurface(modifier: Modifier, toggle: () -> Unit, seek: (Long) -> Unit) {
+    val tap by rememberUpdatedState(toggle)
+    val jump by rememberUpdatedState(seek)
+    Box(
+        modifier.pointerInput(Unit) {
+            detectTapGestures(
+                onTap = { tap() },
+                onDoubleTap = { jump(tapSeek(it.x, size.width)) },
+            )
+        }
+    )
+}

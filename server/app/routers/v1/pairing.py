@@ -53,7 +53,7 @@ def check(request: Request, action: str):
 
 
 class Device(Installation):
-    device_type: Literal["web", "android_tv"] = "android_tv"
+    device_type: Literal["web", "android_tv", "android"] = "android_tv"
     name: str = Field(min_length=1, max_length=64, pattern=r"^[^\x00-\x1f]+$")
 
 
