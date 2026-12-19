@@ -2,7 +2,11 @@
 # Run after building clients/web. Never install on the build host.
 set -euo pipefail
 cd "$(dirname "$0")"
-[[ $(uname -sm) == 'Linux x86_64' ]]
+case "$(uname -sm)" in
+    "Linux x86_64") arch=x86_64; export PACKAGE_ARCH=amd64 ;;
+    "Linux aarch64") arch=arm64; export PACKAGE_ARCH=arm64 ;;
+    *) echo "Unsupported platform" >&2; exit 1 ;;
+esac
 [[ ${1:-} =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[1-9][0-9]*)?$ ]] || { echo 'Expected a server version, e.g. 0.1.0-alpha.1' >&2; exit 1; }
 test -f ../clients/web/dist/index.html
 export VERSION="${1/-/\~}"
@@ -13,10 +17,17 @@ download() {
         echo "$2  cache/$1" | sha256sum --check
     fi
 }
-download nfpm.tar.gz 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15 \
-    https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz
-download ffmpeg.tar.xz cab9ff40a47e4232d231e4eb7e4e85fabfeec56c6905266bc94291fc0881f83f \
-    https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v7.1.4-3/jellyfin-ffmpeg_7.1.4-3_portable_linux64-gpl.tar.xz
+if [[ $arch == arm64 ]]; then
+    download nfpm.tar.gz c8fbda66464c76d0dff238ac6edbca5d818c14b333a10611f7dd9a492b7cefde \
+        https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_arm64.tar.gz
+    download ffmpeg.tar.xz 77e4b5d044ab73e1f26c9aadaa5d6014d1782500bf2c29afb3ab81f5bea98b1f \
+        https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v7.1.4-3/jellyfin-ffmpeg_7.1.4-3_portable_linuxarm64-gpl.tar.xz
+else
+    download nfpm.tar.gz 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15 \
+        https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz
+    download ffmpeg.tar.xz cab9ff40a47e4232d231e4eb7e4e85fabfeec56c6905266bc94291fc0881f83f \
+        https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v7.1.4-3/jellyfin-ffmpeg_7.1.4-3_portable_linux64-gpl.tar.xz
+fi
 tar -C cache -xf cache/nfpm.tar.gz nfpm
 rm -rf dist
 mkdir -p dist/{bin,server}
@@ -39,6 +50,6 @@ printf 'FERELIX_REVISION=%s\nFERELIX_REF=refs/tags/server/v%s\n' "$(git rev-pars
 find dist -type d -name __pycache__ -prune -exec rm -rf {} +
 chmod -R a+rX dist
 for type in deb rpm; do
-    cache/nfpm package --config nfpm.yml --packager "$type" --target "out/ferelix-server-${1}-x86_64.$type"
+    cache/nfpm package --config nfpm.yml --packager "$type" --target "out/ferelix-server-${1}-$arch.$type"
 done
-(cd out && sha256sum "ferelix-server-$1-x86_64."{deb,rpm} >"ferelix-server-$1-linux.sha256")
+(cd out && sha256sum "ferelix-server-$1-$arch."{deb,rpm} >"ferelix-server-$1-linux-$arch.sha256")

@@ -17,7 +17,15 @@ permissions:
 
 jobs:
   package:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     env:
       VERSION: ${{ inputs.version }}
@@ -33,11 +41,20 @@ jobs:
           path: |
             linux/cache/nfpm.tar.gz
             linux/cache/ffmpeg.tar.xz
-          key: linux-tools-x64-${{ hashFiles('linux/build.sh') }}
+          key: linux-tools-${{ matrix.arch }}-${{ hashFiles('linux/build.sh') }}
       - name: Build a baseline and the candidate
         run: |
           linux/build.sh 0.0.0-alpha.1
           linux/build.sh "$VERSION"
+      - name: Verify native package architecture and checksums
+        working-directory: linux/out
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          deb_arch=amd64
+          if [[ "$ARCH" == arm64 ]]; then deb_arch=arm64; fi
+          for pkg in *.deb; do test "$(dpkg-deb -f "$pkg" Architecture)" = "$deb_arch"; done
+          for sums in *.sha256; do sha256sum --check "$sums"; done
       - name: Exercise install, playback guard, upgrade and removal under systemd
         run: |
           sudo apt-get update -qq
@@ -47,7 +64,7 @@ jobs:
           done
       - uses: actions/upload-artifact@v6
         with:
-          name: linux-packages
+          name: linux-packages-${{ matrix.arch }}
           path: linux/out/ferelix-server-${{ inputs.version }}-*
           if-no-files-found: error
           compression-level: 0
