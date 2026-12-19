@@ -37,10 +37,34 @@ jobs:
   windows:
     needs: checks
     if: github.ref == 'refs/heads/main' && inputs.product == 'server' && inputs.windows
-    uses: ./.github/workflows/windows.yml
-    with:
-      version: ${{ inputs.version }}
-
+    runs-on: windows-2025
+    environment: windows-release
+    timeout-minutes: 25
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check update signing configuration
+        env:
+          HAS_UPDATE_KEY: ${{ secrets.WINDOWS_UPDATE_KEY != '' }}
+        run: |
+          if ($env:HAS_UPDATE_KEY -ne 'true') { throw 'WINDOWS_UPDATE_KEY is required in windows-release' }
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/build-windows
+      - run: ./windows/sign.ps1
+        env:
+          WINDOWS_PFX: ${{ secrets.WINDOWS_PFX }}
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+          WINDOWS_UPDATE_KEY: ${{ secrets.WINDOWS_UPDATE_KEY }}
+      - run: ./windows/test-install.ps1
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-signed
+          path: windows/output/*
+          if-no-files-found: error
+          retention-days: 1
   linux:
     needs: checks
     if: github.ref == 'refs/heads/main' && inputs.product == 'server' && inputs.linux

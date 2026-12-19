@@ -23,13 +23,9 @@ on:
       - '.python-version'
       - 'clients/web/vite.config.js'
       - '.github/actions/setup-deps/**'
+      - '.github/actions/build-windows/**'
       - '.github/workflows/windows*.yml'
   workflow_dispatch:
-  workflow_call:
-    inputs:
-      version:
-        type: string
-        required: true
 
 # Only supersede test runs on the same pull request.
 concurrency:
@@ -42,50 +38,14 @@ permissions:
 jobs:
   package:
     runs-on: windows-2025
-    environment:
-      name: ${{ inputs.version && github.ref == 'refs/heads/main' && 'windows-release' || 'windows-test' }}
-      deployment: false
     env:
-      VERSION: ${{ inputs.version || '0.0.0-alpha.1' }}
+      VERSION: '0.0.0-alpha.1'
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Validate Windows folder permissions
-        run: |
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 /out:windows\Prepare.exe windows\Prepare.cs
-          if ($LASTEXITCODE) { throw 'Preflight build failed' }
-          ./windows/Prepare.exe "$env:ProgramFiles\Ferelix Preflight"
-          if ($LASTEXITCODE) { throw 'Preflight failed' }
-      - uses: ./.github/actions/setup-deps
-        with:
-          component: web
-      - uses: astral-sh/setup-uv@v10.3.3
-        with:
-          version: "0.13.15"
-      - run: pnpm --dir clients/web build
-      - run: uv run --no-project --python 3.15.3 windows/package.py $env:VERSION
-      - run: ./windows/smoke.ps1
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '10.0.x'
-      - run: dotnet run --project windows/UpdateTests -c Release
-      - run: dotnet publish windows/Host -c Release -o windows/dist/host
-      - if: inputs.version && github.ref == 'refs/heads/main'
-        run: ./windows/sign.ps1
-        env:
-          WINDOWS_PFX: ${{ secrets.WINDOWS_PFX }}
-          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
-          WINDOWS_UPDATE_KEY: ${{ secrets.WINDOWS_UPDATE_KEY }}
-      - if: "!inputs.version"
-        run: ./windows/test-sign.ps1
+      - uses: ./.github/actions/build-windows
+      - run: ./windows/test-sign.ps1
       - run: ./windows/test-install.ps1
-      - if: inputs.version && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v6
-        with:
-          name: windows-signed
-          path: windows/output/*
-          if-no-files-found: error
-          retention-days: 1
