@@ -16,7 +16,7 @@ function start(n?: NoticeDraft, key?: number) {
   targeted.value = !!n?.recipients.length;
   error.value = false;
   draft.value = n
-    ? { ...n, archived: false, recipients: [...n.recipients] }
+    ? { ...n, archived: key != null && n.archived, recipients: [...n.recipients] }
     : {
         kind: "info",
         title: "",

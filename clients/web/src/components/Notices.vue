@@ -2,6 +2,7 @@
 import { onUnmounted, ref, shallowRef, watch } from "vue";
 import { community, type Notice } from "@/api/client";
 import { communityRevision } from "@/composables/useActivity";
+import { selected } from "@/services/accounts";
 import { reminder } from "@/services/noticeReminder";
 
 const props = defineProps<{ player?: boolean; inline?: boolean }>();
@@ -30,8 +31,10 @@ function tick() {
   if (now.value < until && notices.value.some((n) => n.id === alert.value?.id && n.revision === alert.value.revision))
     return;
   alert.value = undefined;
+  const accountId = selected();
+  if (!accountId) return;
   for (const n of notices.value) {
-    const key = reminder(n, now.value);
+    const key = reminder(n, now.value, accountId);
     if (key && !localStorage.getItem(key)) {
       localStorage.setItem(key, "1");
       alert.value = n;
