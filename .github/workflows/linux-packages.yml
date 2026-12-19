@@ -27,6 +27,13 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-deps
       - run: pnpm --dir clients/web build
+      # build.sh verifies the pinned SHA-256 values even on cache hits.
+      - uses: actions/cache@v6.1.0
+        with:
+          path: |
+            linux/cache/nfpm.tar.gz
+            linux/cache/ffmpeg.tar.xz
+          key: linux-tools-x64-${{ hashFiles('linux/build.sh') }}
       - name: Build a baseline and the candidate
         run: |
           linux/build.sh 0.0.0-alpha.1

@@ -114,7 +114,9 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ inputs.version }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha
+          # Reuse dev layers on amd64. Keep arm64 independent of the dev cache.
+          cache-from: type=gha,scope=${{ matrix.arch == 'amd64' && 'buildkit' || 'server-arm64' }}
+          cache-to: ${{ matrix.arch == 'arm64' && 'type=gha,scope=server-arm64,mode=max,ignore-error=true' || '' }}
           provenance: true
           sbom: true
       - name: Record untagged image digest

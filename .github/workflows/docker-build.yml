@@ -50,7 +50,7 @@ jobs:
 
       # --- Set up QEMU and Buildx only for multi-platform builds ---
       - name: Set up QEMU
-        if: ${{ inputs.platforms != 'linux/amd64' }}
+        if: inputs.platforms && inputs.platforms != 'linux/amd64'
         uses: docker/setup-qemu-action@v3
 
       - name: Set up Docker Buildx

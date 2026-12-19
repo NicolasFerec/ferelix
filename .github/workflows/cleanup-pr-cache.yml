@@ -1,0 +1,22 @@
+name: Clean up closed PR caches
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    # Fork PR tokens are read-only. Never check out PR code in this job.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove only caches scoped to this PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || exit 1
+          gh cache delete --repo "$GITHUB_REPOSITORY" --all --succeed-on-no-caches --ref "refs/pull/$PR_NUMBER/merge"

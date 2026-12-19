@@ -9,12 +9,19 @@ on:
     branches: [main]
     paths: [.github/workflows/ci.yml]
 
+concurrency:
+  group: ${{ github.workflow }}-ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
 jobs:
   web:
-    if: github.event_name != 'push'
+    needs: changes
+    if: >-
+      always() && !cancelled() && github.event_name != 'push' &&
+      (github.event_name != 'pull_request' || needs.changes.outputs.web != 'false')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -30,24 +37,21 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     outputs:
-      web_only: ${{ steps.diff.outputs.web_only }}
+      web: ${{ steps.diff.outputs.web }}
+      server: ${{ steps.diff.outputs.server }}
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 2
       - id: diff
-        name: Check for changes outside the web client
-        # Compare the PR merge commit with its base parent, including deletions.
-        run: |
-          if git diff --quiet --no-renames HEAD^1 HEAD -- . ':(exclude)clients/web/**'; then
-            echo "web_only=true" >> "$GITHUB_OUTPUT"
-          fi
+        name: Select affected suites
+        run: python3 .github/scripts/check_scope.py >> "$GITHUB_OUTPUT"
 
   server:
     needs: changes
     if: >-
       always() && !cancelled() &&
-      (github.event_name != 'pull_request' || needs.changes.outputs.web_only != 'true')
+      (github.event_name != 'pull_request' || needs.changes.outputs.server != 'false')
     runs-on: ubuntu-latest
     env:
       FFMPEG_VERSION: 7.1.4-3
