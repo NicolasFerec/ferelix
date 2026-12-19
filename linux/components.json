@@ -1,0 +1,10 @@
+{
+  "ffmpeg": {
+    "repository": "jellyfin/jellyfin-ffmpeg",
+    "series": "7.1",
+    "minimum": "7.1.4-3"
+  },
+  "runtime": {
+    "repository": "astral-sh/python-build-standalone"
+  }
+}

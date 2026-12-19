@@ -55,6 +55,10 @@ if sys.argv[1] == "start":
     session.write_text(json.dumps([headers, playback]))
 else:
     headers, playback = json.loads(session.read_text())
+    if sys.argv[1] == "start-again":
+        playback = call("/playback-sessions", {"media_file_id": 1})["id"]
+        session.write_text(json.dumps([headers, playback]))
+        sys.exit()
     if sys.argv[1] == "end":
         call(f"/playback-sessions/{playback}", method="DELETE")
         sys.exit()

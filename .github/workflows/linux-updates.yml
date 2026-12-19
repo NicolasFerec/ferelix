@@ -1,0 +1,51 @@
+name: Update Linux components
+on:
+  schedule:
+    - cron: '17 3 * * *'
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+    inputs:
+      channel:
+        type: choice
+        options: [preview, stable]
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: release-server
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/linux-packages.yml
+    with:
+      channel: ${{ inputs.channel || (github.event.schedule == '17 3 * * *' && 'preview' || 'stable') }}
+  sign:
+    needs: build
+    if: needs.build.outputs.version != ''
+    uses: ./.github/workflows/linux-sign.yml
+    with:
+      version: ${{ needs.build.outputs.version }}
+  publish:
+    needs: [build, sign]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: linux-signed
+          path: packages
+      - uses: actions/download-artifact@v7
+        with:
+          name: linux-indexes
+          path: indexes
+      - name: Publish only the changed components and refresh the channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          linux/repository/components.sh
+          linux/repository/publish.sh "$VERSION"
+          linux/repository/verify-live.sh "$VERSION"

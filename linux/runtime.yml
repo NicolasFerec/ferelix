@@ -1,0 +1,31 @@
+name: ferelix-runtime
+arch: "${PACKAGE_ARCH}"
+platform: linux
+version: "${VERSION}"
+version_schema: none
+release: "1"
+maintainer: Ferelix <noreply@github.com>
+homepage: https://github.com/NicolasFerec/ferelix-server
+description: CPython and locked Python libraries (${UPSTREAM})
+license: Python-2.0
+section: video
+contents:
+  - src: dist/python/
+    dst: /opt/ferelix/python
+    type: tree
+  - src: dist/packages/
+    dst: /opt/ferelix/packages
+    type: tree
+  - src: cache/runtime.txt
+    dst: /usr/share/doc/ferelix-runtime/sources.txt
+scripts:
+  preinstall: preinstall.sh
+  postinstall: resume.sh
+  postremove: postremove.sh
+deb:
+  compression: zstd
+overrides:
+  deb:
+    depends: [systemd, passwd, ca-certificates, "libc6 (>= 2.35)", libstdc++6, libgcc-s1, zlib1g]
+  rpm:
+    depends: [systemd, shadow-utils, ca-certificates, "glibc >= 2.35", libstdc++, libgcc, libz.so.1()(64bit)]

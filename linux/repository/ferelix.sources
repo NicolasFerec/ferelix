@@ -1,0 +1,5 @@
+Types: deb
+URIs: https://repo.ferelix.app/apt/${CHANNEL}/${PACKAGE_ARCH}/
+Suites: ./
+Architectures: ${PACKAGE_ARCH}
+Signed-By: /usr/share/keyrings/ferelix.asc

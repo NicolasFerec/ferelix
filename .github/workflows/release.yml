@@ -80,6 +80,13 @@ jobs:
     uses: ./.github/workflows/linux-packages.yml
     with:
       version: ${{ inputs.version }}
+  linux-sign:
+    needs: linux
+    if: github.ref == 'refs/heads/main' && inputs.product == 'server' && inputs.linux
+    uses: ./.github/workflows/linux-sign.yml
+    with:
+      version: ${{ inputs.version }}
+
   docker:
     needs: checks
     if: github.ref == 'refs/heads/main' && inputs.product == 'server'
@@ -138,12 +145,12 @@ jobs:
           retention-days: 1
 
   publish:
-    needs: [checks, windows, linux, docker]
+    needs: [checks, windows, linux-sign, docker]
     if: >-
       always() && !cancelled() && github.ref == 'refs/heads/main' &&
       (inputs.product == 'android-tv' || (needs.checks.result == 'success' && needs.docker.result == 'success' &&
       (!inputs.windows || needs.windows.result == 'success') &&
-      (!inputs.linux || needs.linux.result == 'success')))
+      (!inputs.linux || needs.linux-sign.result == 'success')))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -238,8 +245,7 @@ jobs:
       - if: inputs.product == 'server' && inputs.linux
         uses: actions/download-artifact@v7
         with:
-          pattern: linux-packages-*
-          merge-multiple: true
+          name: linux-signed
           path: packages
       - name: Create product tag and GitHub release
         env:
@@ -254,6 +260,8 @@ jobs:
           args=()
           if [[ "$PRODUCT" == server ]]; then
             if [[ "$LINUX_PACKAGES" == true ]]; then
+              linux/repository/components.sh
+              args+=(packages/ferelix-install-*.sh{,.asc})
               args+=(packages/ferelix-server-"$VERSION"-{x86_64,arm64}.{deb,rpm} packages/ferelix-server-"$VERSION"-linux-{x86_64,arm64}.sha256)
             fi
             if [[ "$WINDOWS" == true ]]; then
@@ -265,4 +273,27 @@ jobs:
             args+=(ferelix-android-tv-"$VERSION".apk{,.sha256} android-tv.json)
           fi
           cat "$RUNNER_TEMP/changes.md" >> notes.md
+          if [[ "$PRODUCT" == server && "$LINUX_PACKAGES" == true ]]; then
+            printf 'Linux first install: download and inspect `ferelix-install-%s.sh`, then run it with sudo bash. It installs the server, runtime and FFmpeg from the signed channel. The server package alone requires an existing repository.\n\n' \
+              "$([[ "$PRERELEASE" == true ]] && echo preview || echo stable)" >> notes.md
+          fi
           bash .github/scripts/publish.sh "${args[@]}"
+
+  linux-repository:
+    needs: publish
+    if: always() && !cancelled() && needs.publish.result == 'success' && inputs.product == 'server' && inputs.linux
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: linux-indexes
+          path: indexes
+      - name: Update the published channel after the GitHub release is public
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          linux/repository/publish.sh "$VERSION"
+          linux/repository/verify-live.sh "$VERSION"

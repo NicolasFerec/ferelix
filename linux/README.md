@@ -4,20 +4,20 @@ The x86-64 and ARM64 packages include the web client, embedded CPython and SQLit
 
 ## Install
 
-Download the package for your distribution and its Linux checksum file from the same server release. Replace the sample version with the one you downloaded. A checksum detects corruption, but does not authenticate a publisher. These packages have no distribution signature yet.
+The Linux release has three native packages. `ferelix-server` contains the server and web client. It depends on `ferelix-runtime` (CPython, SQLite and Python libraries) and `ferelix-ffmpeg` (Jellyfin FFmpeg and ffprobe). The two dependencies can receive updates without replacing the server.
+
+For a new installation download **ferelix-install-stable.sh** or **ferelix-install-preview.sh** from the corresponding [server release](https://github.com/NicolasFerec/ferelix-server/releases) and inspect it. The installer uses a temporary repository with an embedded public key to resolve all three packages. It installs the latest version in that channel. The server then owns the permanent repository configuration.
+
+For example, to check the detached signature using the [public key](repository/ferelix.asc) and install preview:
 
 ```sh
-version=0.1.0-alpha.2
-arch=$(uname -m)
-if [ "$arch" = aarch64 ]; then arch=arm64; fi
-sha256sum --check --ignore-missing "ferelix-server-$version-linux-$arch.sha256"
-
-# Debian / Ubuntu
-sudo apt install "./ferelix-server-$version-$arch.deb"
-
-# Fedora
-sudo dnf install "./ferelix-server-$version-$arch.rpm"
+gpg --show-keys ferelix.asc  # compare the fingerprint below before trusting it
+gpg --dearmor < ferelix.asc > ferelix.gpg
+gpgv --keyring ./ferelix.gpg ferelix-install-preview.sh.asc ferelix-install-preview.sh
+sudo bash ferelix-install-preview.sh
 ```
+
+The standalone server DEB or RPM requires its two dependencies to be available already. Alpha.1 and alpha.2 predate the split and repository registration. These instructions target fresh installations.
 
 The service starts on installation and at boot. Create the first administrator at <http://127.0.0.1:8659> on the server. For a headless server, run `ssh -L 8659:127.0.0.1:8659 user@server` and open that URL on your PC. Other clients are refused until setup completes. By default the service listens on IPv4 and announces itself over mDNS after setup. It makes no firewall or router changes. Restrict HTTP to trusted networks. See [HTTPS access](../docs/remote-access.md) for remote access.
 
@@ -31,13 +31,21 @@ Both packages ship AppStream metadata for software centers such as Discover. Vis
 
 ## Updates and removal
 
-Install a newer package using the same command. APT and DNF compare native package versions. Preview versions use a tilde so that the final version sorts after the corresponding previews. If playback or another write is in progress, the package transaction can fail before replacing files. Retry after playback ends. The guard applies to package upgrades, not an explicit service stop or removal.
+APT and DNF compare native package versions. Preview versions use a tilde so that the final version sorts after the corresponding previews. If playback or another write is in progress, the package transaction can fail before replacing files. Retry after playback ends. The guard applies to package upgrades, not an explicit service stop or removal.
 
 An upgrade restarts a previously running service and preserves a stopped service. Review any configuration merge prompts. State lives under `/var/lib/ferelix`, separately from the program in `/opt/ferelix`. The launcher backs up an existing versioned SQLite database to `pre-migration.db` before applying schema changes. Keep your own backup of the full state and configuration before upgrading. There is no automatic rollback.
 
-GitHub release files alone do not configure an APT or DNF repository. There is no built-in updater. For system-managed updates, publish signed APT repository metadata and a signed RPM repository with signed packages, then configure the desired repository on the host. See [apt-secure](https://manpages.debian.org/trixie/apt/apt-secure.8.en.html) and [DNF upgrade](https://dnf5.readthedocs.io/en/latest/commands/upgrade.8.html).
+New release packages install a repository for their own architecture. Alpha, beta and release candidates subscribe to **preview**. Final releases subscribe to **stable**. Keep one channel per host. The bootstrap script is intended for first installation only.
 
-Remove with `sudo apt remove ferelix-server` or `sudo dnf remove ferelix-server`. The service stops and the account and application state remain. RPM can save edited configuration as `/etc/ferelix.conf.rpmsave`.
+Use `sudo apt update && sudo apt upgrade` or `sudo dnf upgrade`. DNF may prompt to trust the signing key. Verify its fingerprint against [the public key](repository/ferelix.asc) before accepting.
+
+```text
+E37F B99A 3621 FDCE 45F2  101F 80D8 4039 7454 BE70
+```
+
+APT verifies the signed index and package checksums. DNF verifies both metadata and RPM signatures. Unattended installation depends on your system policy. Ferelix does not change it. See [repository publication](repository/README.md).
+
+Remove with `sudo apt remove ferelix-server ferelix-runtime ferelix-ffmpeg` or `sudo dnf remove ferelix-server ferelix-runtime ferelix-ffmpeg`. The service stops and the account and application state remain. RPM can save edited configuration as `/etc/ferelix.conf.rpmsave`.
 
 ## Build and test
 
@@ -48,11 +56,12 @@ nvm use
 uv python install "$(cat .python-version)"
 pnpm --dir clients/web install --frozen-lockfile
 pnpm --dir clients/web build
-linux/build.sh 0.1.0-alpha.1
-linux/build.sh 0.1.0-alpha.2
-linux/test.sh deb 0.1.0-alpha.1 0.1.0-alpha.2
-DEB_BASE=ubuntu:24.04 linux/test.sh deb 0.1.0-alpha.1 0.1.0-alpha.2
-linux/test.sh rpm 0.1.0-alpha.1 0.1.0-alpha.2
+export GITHUB_REPOSITORY=NicolasFerec/ferelix-server
+GITHUB_OUTPUT=/dev/null python3 linux/plan.py 0.1.0-alpha.3 ''
+linux/build.sh 0.1.0-alpha.3
+linux/test.sh deb 0.1.0-alpha.3
+DEB_BASE=ubuntu:24.04 linux/test.sh deb 0.1.0-alpha.3
+linux/test.sh rpm 0.1.0-alpha.3
 ```
 
-Packages and checksums are written to `linux/out/`. The lifecycle tests require Podman with systemd support. They create disposable containers and never install packages on the host. The manual Linux workflow runs both package formats before staging artifacts. Only the server release workflow with the Linux option selected publishes them.
+Planning requires an authenticated GitHub CLI, uv and jq. Use a clean checkout. Packages and checksums are written to `linux/out/`. The lifecycle tests require Podman with systemd support. They create disposable containers and never install packages on the host. The manual Linux packaging workflow produces unsigned test artifacts.
