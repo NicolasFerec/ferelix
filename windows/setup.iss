@@ -67,6 +67,7 @@ Source: "cache\python.marker"; Flags: dontcopy nocompression solidbreak
 Source: "dist\python\*"; DestDir: "{app}\versions\{#Version}\python"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "cache\dotnet.marker"; Flags: dontcopy nocompression solidbreak
 Source: "ferelix_host\*.py"; DestDir: "{app}\{#Bundle}\server\ferelix_host"; Flags: ignoreversion
+Source: "sitecustomize.py"; DestDir: "{app}\{#Bundle}\server"; Flags: ignoreversion
 Source: "Ferelix.ico"; DestDir: "{app}\{#Bundle}"; Flags: ignoreversion
 Source: "cache\app.marker"; Flags: dontcopy nocompression solidbreak
 Source: "dist\server\*"; DestDir: "{app}\versions\{#Version}\server"; Flags: ignoreversion recursesubdirs createallsubdirs

@@ -3,6 +3,7 @@
 import json
 import socket
 import subprocess
+import sys
 import time
 import winreg
 from contextlib import contextmanager
@@ -148,6 +149,15 @@ def apply(port, lan):
         if host.read("Rollback"):
             raise RuntimeError("Recovery pending")
         previous = host.read("Active")
+        if previous and Path(previous).name.lower() != "pythonw.exe":
+            # Only a legacy tray invokes pythonw without -m. Enable the isolated
+            # sitecustomize hook for this migration, leaving the cached block intact.
+            config = host.CURRENT.with_name(
+                f"python{sys.version_info.major}{sys.version_info.minor}._pth"
+            )
+            if "import site" not in config.read_text().splitlines():
+                with config.open("a", encoding="ascii") as paths:
+                    paths.write("\nimport site\n")
         # Keep the existing rollback journal readable by the previous task.
         old = {
             "Exe": previous,

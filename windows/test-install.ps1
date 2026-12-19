@@ -60,6 +60,23 @@ try {
     if ($env:MIGRATE_ALPHA5 -eq 'true' -and !(Test-Path "$env:ProgramData\Ferelix\backups\pre-update.db")) {
         throw 'Migration did not back up the previous database'
     }
+    if ($env:MIGRATE_ALPHA5 -eq 'true') {
+        # Simulate the old tray holding its per-session mutex during handover.
+        $mutex = [Threading.Mutex]::new($true, 'Local\Ferelix.Tray')
+        try {
+            $legacyTray = Start-Process $exe -ArgumentList 'relaunch' -PassThru
+            if (!$legacyTray.WaitForExit(5000) -or $legacyTray.ExitCode) { throw 'Legacy tray handover failed' }
+            $child = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($legacyTray.Id) AND Name='pythonw.exe'"
+            if ($child.ExecutablePath -ne $exe -or $child.CommandLine -notlike '*-I -B -m ferelix_host relaunch') {
+                throw 'Missing replacement tray'
+            }
+            Wait-Process -Id $child.ProcessId -Timeout 10
+            Write-Host "Legacy tray handover passed on $arch"
+        } finally {
+            $mutex.ReleaseMutex()
+            $mutex.Dispose()
+        }
+    }
     Write-Host "Installed $arch Python host. Installer size: $((Get-Item $setup).Length) bytes"
     & "$installed\python\python.exe" -I -B "$PSScriptRoot\verify_host.py" "$installed" "$PSScriptRoot\output"
     if ($LASTEXITCODE) { throw 'Installed update key rejected release manifest' }
