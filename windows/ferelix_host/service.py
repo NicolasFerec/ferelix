@@ -175,6 +175,10 @@ class Service(win32serviceutil.ServiceFramework):
                     self.child.kill()
         except Exception:
             logger.exception("Service failure")
+            # Setup owns recovery until activation. A crash here would also queue
+            # an SCM restart ten seconds later, even after rollback succeeded.
+            if host.read("Rollback") or not host.read("Active"):
+                return
             os._exit(1)
 
     def errors(self):

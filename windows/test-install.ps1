@@ -124,8 +124,18 @@ try {
     if (!(Start-Process $exe -Wait -PassThru -ArgumentList '-I -B -m ferelix_host apply 8659 1').ExitCode) { throw 'Invalid build accepted' }
     if ((Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active -ne $candidate) { throw 'Rollback failed' }
     if ((Invoke-RestMethod "$api/dashboard/windows" -Headers $auth).version -ne $build.version) { throw 'Wrong restored version' }
-    Restart-Service Ferelix
-    Start-Sleep 5
+    Stop-Service Ferelix
+    # The failed build must not leave a delayed SCM restart racing the rollback.
+    Start-Sleep 12
+    if ((Get-Service Ferelix).Status -ne 'Stopped') { throw 'Unexpected restart after rollback' }
+    Start-Service Ferelix
+    $health = $null
+    for ($i=0; $i -lt 30; $i++) {
+        Start-Sleep 1
+        try { $health = Invoke-RestMethod http://127.0.0.1:8659/health -TimeoutSec 2 } catch { continue }
+        if ($health.status -eq 'ok') { break }
+    }
+    if ($health.status -ne 'ok') { throw 'Restored service did not restart' }
     $remove = Start-Process "$root\unins000.exe" -Wait -PassThru -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
     if ($remove.ExitCode -or (Get-Service Ferelix -ErrorAction SilentlyContinue)) { throw 'Uninstall failed' }
     if (!(Test-Path "$env:ProgramData\Ferelix\database\ferelix.db")) { throw 'Missing persistent data' }
