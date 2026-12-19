@@ -46,8 +46,24 @@ inside timeout 12 sh -c 'until test -f /tmp/activity-connected; do sleep 0.1; do
 inside "${install[@]}" "/tmp/second.$1"
 check
 inside grep 'keep me' /etc/ferelix.conf
+channel=stable
+if [[ $3 == *-* ]]; then channel=preview; fi
+if [[ $1 == deb ]]; then
+    source_path=/etc/apt/sources.list.d/ferelix.sources
+    key_path=/usr/share/keyrings/ferelix.asc
+    inside grep -Fx "URIs: https://repo.ferelix.app/apt/$channel/${arch/x86_64/amd64}/" "$source_path"
+    inside grep -Fx "Signed-By: $key_path" "$source_path"
+else
+    source_path=/etc/yum.repos.d/ferelix.repo
+    key_path=/etc/pki/rpm-gpg/RPM-GPG-KEY-ferelix
+    inside grep -Fx "baseurl=https://repo.ferelix.app/rpm/$channel/\$basearch/" "$source_path"
+    inside grep -Fx "gpgkey=file://$key_path" "$source_path"
+fi
+inside cat "$key_path" | cmp - repository/ferelix.asc
 play verify
 inside "${remove[@]}" ferelix-server
+inside test ! -e "$source_path"
+inside test ! -e "$key_path"
 inside test -f /var/lib/ferelix/ferelix.db
 inside test ! -e /opt/ferelix/server/launch.py
 component=io.github.nicolasferec.FerelixServer

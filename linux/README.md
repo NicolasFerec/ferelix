@@ -4,7 +4,7 @@ The x86-64 and ARM64 packages include the web client, embedded CPython and SQLit
 
 ## Install
 
-Download the package for your distribution and its Linux checksum file from the same server release. Replace the sample version with the one you downloaded. A checksum detects corruption, but does not authenticate a publisher. These packages have no distribution signature yet.
+Download the package for your distribution and its Linux checksum file from the same server release. Replace the sample version with the one you downloaded. A checksum detects corruption, but does not authenticate a publisher. The first two alphas predate repository signing. For later releases, installing the package also registers the Ferelix update repository and its public key.
 
 ```sh
 version=0.1.0-alpha.2
@@ -35,7 +35,15 @@ Install a newer package using the same command. APT and DNF compare native packa
 
 An upgrade restarts a previously running service and preserves a stopped service. Review any configuration merge prompts. State lives under `/var/lib/ferelix`, separately from the program in `/opt/ferelix`. The launcher backs up an existing versioned SQLite database to `pre-migration.db` before applying schema changes. Keep your own backup of the full state and configuration before upgrading. There is no automatic rollback.
 
-GitHub release files alone do not configure an APT or DNF repository. There is no built-in updater. For system-managed updates, publish signed APT repository metadata and a signed RPM repository with signed packages, then configure the desired repository on the host. See [apt-secure](https://manpages.debian.org/trixie/apt/apt-secure.8.en.html) and [DNF upgrade](https://dnf5.readthedocs.io/en/latest/commands/upgrade.8.html).
+New release packages install a repository for their own architecture. Alpha, beta and release candidates subscribe to **preview**. Final releases subscribe to **stable**. To switch from preview to stable, install a newer stable package manually. Users of alpha.1 or alpha.2 must install a newer package once to opt in.
+
+Use `sudo apt update && sudo apt upgrade` or `sudo dnf upgrade`. DNF may prompt to trust the signing key. Verify its fingerprint against [the public key](repository/ferelix.asc) before accepting.
+
+```text
+E37F B99A 3621 FDCE 45F2  101F 80D8 4039 7454 BE70
+```
+
+APT verifies the signed index and package checksums. DNF verifies both metadata and RPM signatures. Unattended installation depends on your system policy. Ferelix does not change it. See [repository publication](repository/README.md).
 
 Remove with `sudo apt remove ferelix-server` or `sudo dnf remove ferelix-server`. The service stops and the account and application state remain. RPM can save edited configuration as `/etc/ferelix.conf.rpmsave`.
 

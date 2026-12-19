@@ -10,6 +10,18 @@ description: Ferelix media server with the web client, Python runtime and Jellyf
 license: AGPL-3.0-only AND GPL-3.0-only
 section: video
 contents:
+  - src: repository/ferelix.asc
+    dst: /usr/share/keyrings/ferelix.asc
+    packager: deb
+  - src: cache/ferelix.sources
+    dst: /etc/apt/sources.list.d/ferelix.sources
+    packager: deb
+  - src: repository/ferelix.asc
+    dst: /etc/pki/rpm-gpg/RPM-GPG-KEY-ferelix
+    packager: rpm
+  - src: cache/ferelix.repo
+    dst: /etc/yum.repos.d/ferelix.repo
+    packager: rpm
   - src: dist/
     dst: /opt/ferelix
     type: tree

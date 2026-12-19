@@ -80,6 +80,52 @@ jobs:
     uses: ./.github/workflows/linux-packages.yml
     with:
       version: ${{ inputs.version }}
+  linux-sign:
+    needs: linux
+    if: github.ref == 'refs/heads/main' && inputs.product == 'server' && inputs.linux
+    runs-on: ubuntu-24.04
+    environment: linux-release
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: linux-packages-*
+          merge-multiple: true
+          path: packages
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y rpm apt-utils createrepo-c gnupg
+      - name: Sign RPM packages and repository metadata before publishing
+        env:
+          VERSION: ${{ inputs.version }}
+          SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
+        run: |
+          key=${SIGNING_KEY:?Missing Linux signing key}
+          unset SIGNING_KEY
+          printf '%s' "$key" | linux/repository/sign.sh "$VERSION"
+      - name: Check signed indexes with APT and Fedora DNF
+        env:
+          VERSION: ${{ inputs.version }}
+        run: linux/repository/check-indexes.sh "$VERSION"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: linux-signed
+          path: packages/
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 1
+      - uses: actions/upload-artifact@v6
+        with:
+          name: linux-indexes
+          path: indexes/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
   docker:
     needs: checks
     if: github.ref == 'refs/heads/main' && inputs.product == 'server'
@@ -138,12 +184,12 @@ jobs:
           retention-days: 1
 
   publish:
-    needs: [checks, windows, linux, docker]
+    needs: [checks, windows, linux-sign, docker]
     if: >-
       always() && !cancelled() && github.ref == 'refs/heads/main' &&
       (inputs.product == 'android-tv' || (needs.checks.result == 'success' && needs.docker.result == 'success' &&
       (!inputs.windows || needs.windows.result == 'success') &&
-      (!inputs.linux || needs.linux.result == 'success')))
+      (!inputs.linux || needs.linux-sign.result == 'success')))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -238,8 +284,7 @@ jobs:
       - if: inputs.product == 'server' && inputs.linux
         uses: actions/download-artifact@v7
         with:
-          pattern: linux-packages-*
-          merge-multiple: true
+          name: linux-signed
           path: packages
       - name: Create product tag and GitHub release
         env:
@@ -265,4 +310,27 @@ jobs:
             args+=(ferelix-android-tv-"$VERSION".apk{,.sha256} android-tv.json)
           fi
           cat "$RUNNER_TEMP/changes.md" >> notes.md
+          if [[ "$PRODUCT" == server && "$LINUX_PACKAGES" == true ]]; then
+            printf 'Installing the Linux package adds the signed Ferelix %s repository for system updates.\n\n' \
+              "$([[ "$PRERELEASE" == true ]] && echo preview || echo stable)" >> notes.md
+          fi
           bash .github/scripts/publish.sh "${args[@]}"
+
+  linux-repository:
+    needs: publish
+    if: always() && !cancelled() && needs.publish.result == 'success' && inputs.product == 'server' && inputs.linux
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: linux-indexes
+          path: indexes
+      - name: Update the published channel after the GitHub release is public
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          linux/repository/publish.sh "$VERSION"
+          linux/repository/verify-live.sh "$VERSION"

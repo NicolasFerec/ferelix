@@ -50,6 +50,11 @@ cp ../server/LICENSE dist/server/app/static/AGPL-3.0.txt
 printf 'FERELIX_REVISION=%s\nFERELIX_REF=refs/tags/server/v%s\n' "$(git rev-parse HEAD)" "$1" >dist/version
 find dist -type d -name __pycache__ -prune -exec rm -rf {} +
 chmod -R a+rX dist
+channel=stable
+if [[ $1 == *-* ]]; then channel=preview; fi
+for file in ferelix.sources ferelix.repo; do
+    sed -e 's/${CHANNEL}/'"$channel"'/g' -e 's/${PACKAGE_ARCH}/'"$PACKAGE_ARCH"'/g' "repository/$file" > "cache/$file"
+done
 for type in deb rpm; do
     cache/nfpm package --config nfpm.yml --packager "$type" --target "out/ferelix-server-${1}-$arch.$type"
 done
