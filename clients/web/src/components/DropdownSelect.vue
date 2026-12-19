@@ -3,6 +3,7 @@ import { computed, nextTick, watch } from "vue";
 import { useFloatingDropdown } from "@/composables/useFloatingDropdown";
 import DropdownChevron from "./DropdownChevron.vue";
 import TrackFlag from "./TrackFlag.vue";
+import TrackLabel from "./TrackLabel.vue";
 import TranscodeWarning from "./TranscodeWarning.vue";
 
 type DropdownValue = string | number | null;
@@ -12,6 +13,8 @@ export interface DropdownOption {
   label: string;
   requiresTranscode?: boolean;
   flag?: string;
+  technologies?: string[];
+  afterLanguage?: boolean;
 }
 
 const props = defineProps<{
@@ -92,7 +95,9 @@ function selectOption(value: DropdownValue): void {
     @keydown="onTriggerKeydown"
   >
     <TrackFlag v-if="selected?.flag" :region="selected.flag" class="mr-1" />
-    <span class="min-w-0 truncate" :class="{ 'flex-1': field }">{{ selectedLabel }}</span>
+    <span class="min-w-0 truncate" :class="{ 'flex-1': field }">
+      <TrackLabel :label="selectedLabel" :technologies="selected?.technologies" :after-language="selected?.afterLanguage" />
+    </span>
     <TranscodeWarning v-if="selected?.requiresTranscode" />
     <DropdownChevron v-if="canOpen" :open="isOpen" />
   </button>
@@ -120,7 +125,10 @@ function selectOption(value: DropdownValue): void {
         :title="option.label"
         @click="selectOption(option.value)"
       >
-        <TrackFlag v-if="option.flag" :region="option.flag" class="mr-2" />{{ option.label }} <TranscodeWarning v-if="option.requiresTranscode" />
+        <TrackFlag v-if="option.flag" :region="option.flag" class="mr-2" :class="{ 'max-[520px]:self-start max-[520px]:mt-1.5': option.technologies?.length && option.afterLanguage }" /><span class="min-w-0" :class="option.technologies?.length ? 'whitespace-normal break-words' : 'truncate'">
+          <TrackLabel wrap :label="option.label" :technologies="option.technologies" :after-language="option.afterLanguage" />
+        </span>
+        <TranscodeWarning v-if="option.requiresTranscode" />
       </button>
     </div>
   </Teleport>
@@ -140,7 +148,8 @@ function selectOption(value: DropdownValue): void {
 }
 
 .dropdown-select__option {
-  display: block;
+  display: flex;
+  align-items: center;
   width: 100%;
   overflow: hidden;
   padding: 0.32rem 1.75rem 0.32rem 0.5rem;

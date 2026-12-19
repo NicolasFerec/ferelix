@@ -303,9 +303,12 @@ fun TrackField(
     flag: String? = null,
     expanded: Boolean = false,
     open: (() -> Unit)? = null,
+    technologies: List<String> = emptyList(),
+    afterLanguage: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
     val hot = focused || expanded
+    val labelColor = if (hot) Color.White else Color(0xffd1d5db)
     Row(
         modifier
             .clip(Corners)
@@ -320,15 +323,7 @@ fun TrackField(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (flag != null) rememberFlagSheet().Flag(flag)
-        Text(
-            label,
-            Modifier.weight(1f, fill = false),
-            color = if (hot) Color.White else Color(0xffd1d5db),
-            fontSize = 13.sp,
-            lineHeight = 20.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        TrackLabel(label, technologies, afterLanguage, 13.sp, labelColor, lineHeight = 20.sp)
         if (open != null) {
             Spacer(Modifier.width(4.dp))
             Symbol(if (expanded) Glyph.Up else Glyph.Down, Muted, 14.dp)

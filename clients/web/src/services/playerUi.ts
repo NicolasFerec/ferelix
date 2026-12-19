@@ -1,6 +1,7 @@
 import type { components } from "@/api/types";
 
 export interface AudioTrackOption {
+    technologies?: string[];
     id: number;
     stream_index: number;
     codec?: string;
@@ -74,11 +75,12 @@ function languageName(code: string | null | undefined, locale: string): string {
     return code.toUpperCase();
 }
 
+export function audioLanguage(track: AudioTrackOption) {
+    return track.effective_language === undefined ? track.language : track.effective_language;
+}
+
 export function getAudioTrackLabel(track: AudioTrackOption, locale: string, fallback: string): string {
-    const language = languageName(
-        track.effective_language === undefined ? track.language : track.effective_language,
-        locale,
-    );
+    const language = languageName(audioLanguage(track), locale);
     const codec = track.codec?.toUpperCase();
     const layout = track.channels ? formatChannelCount(track.channels) : "";
     const title = track.display_title === undefined ? track.title : track.display_title;

@@ -596,6 +596,7 @@ export type CatalogueFilters = { advanced?: CatalogueGroup } & Pick<
     | "watched"
     | "min_score"
     | "preset"
+    | "technology"
     | "actor"
     | "director"
 >;

@@ -22,6 +22,7 @@ internal fun facetQuery(field: String, value: String) =
         "genre" -> "&genres=" + encode(value)
         "year",
         "decade" -> "&year_from=$value&year_to=" + (value.toInt() + if (field == "decade") 9 else 0)
+        "technology",
         "actor",
         "director" -> "&$field=" + encode(value)
         else -> ""

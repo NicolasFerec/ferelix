@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import type { GammaProfile } from "@/composables/usePlayerGamma";
 import {
   type AudioTrackOption,
+  audioLanguage,
   type BufferedPercentage,
   formatTime,
   getAudioTrackLabel,
@@ -14,7 +15,9 @@ import {
 } from "@/services/playerUi";
 import { requiresSubtitleTranscode } from "@/services/subtitles";
 import { audioFlag, subtitleFlag } from "@/services/trackFlags";
+import TrackBadges from "../TrackBadges.vue";
 import TrackFlag from "../TrackFlag.vue";
+import TrackLabel from "../TrackLabel.vue";
 import TranscodeWarning from "../TranscodeWarning.vue";
 import PlayerImageMenu from "./PlayerImageMenu.vue";
 import PlayerWindowControls from "./PlayerWindowControls.vue";
@@ -40,6 +43,7 @@ const props = withDefaults(defineProps<{
   selectedAudioTrack?: AudioTrackOption | null;
   selectedSubtitleTrack?: SubtitleTrackOption | null;
   selectedResolution?: ResolutionOption | null;
+  videoTechnologies?: string[];
   selectedResolutionLabel?: string;
   showAudioMenu?: boolean;
   showSubtitleMenu?: boolean;
@@ -232,12 +236,15 @@ function onProgressHover(event: MouseEvent) {
       <div class="z-50 min-w-0 min-[960px]:relative max-[960px]:grow">
         <button type="button"
           class="flex max-w-full items-center text-white hover:text-primary-400 transition-colors py-1 text-sm"
-          :title="currentAudio?.label" :aria-label="[$t('player.audio_tracks'), currentAudio?.summary].filter(Boolean).join(' · ')"
+          :title="currentAudio?.label" :aria-label="[$t('player.audio_tracks'), currentAudio?.summary, ...(currentAudio?.track.technologies ?? [])].filter(Boolean).join(' · ')"
           :aria-expanded="showAudioMenu" @click.stop="$emit('toggle-audio-menu')"
         >
           <TrackIcon kind="audio" class="mr-1.5 size-4 shrink-0" />
           <TrackFlag v-if="currentAudio?.flag" :region="currentAudio.flag" class="mr-1.5" />
-          <span class="truncate">{{ currentAudio?.summary || $t('player.audio_tracks') }}</span>
+          <span class="truncate">
+            <TrackLabel v-if="currentAudio" :label="currentAudio.summary" :technologies="currentAudio.track.technologies" :after-language="!!audioLanguage(currentAudio.track)" />
+            <template v-else>{{ $t('player.audio_tracks') }}</template>
+          </span>
         </button>
         <fieldset :aria-label="$t('player.audio_tracks')"
           v-if="showAudioMenu" @keydown.esc.stop="$emit('toggle-audio-menu')"
@@ -249,11 +256,11 @@ function onProgressHover(event: MouseEvent) {
           <button type="button"
             v-for="{ track, label, flag } in audioOptions"
             :key="track.id"
-            class="block w-full px-4 py-2 text-left text-sm text-white hover:bg-surface"
+            class="flex items-center w-full px-4 py-2 text-left text-sm text-white hover:bg-surface"
             :class="{ 'bg-primary-600': selectedAudioTrack?.id === track.id }"
             @click="$emit('select-audio-track', track)"
           >
-            <TrackFlag v-if="flag" :region="flag" class="mr-2" />{{ label }}
+            <TrackFlag v-if="flag" :region="flag" class="mr-2" :class="{ 'max-[520px]:self-start max-[520px]:mt-1': track.technologies?.length && audioLanguage(track) }" /><TrackLabel wrap :label="label" :technologies="track.technologies" :after-language="!!audioLanguage(track)" />
           </button>
         </fieldset>
       </div>
@@ -294,13 +301,14 @@ function onProgressHover(event: MouseEvent) {
       <div class="z-50 shrink-0 min-[960px]:relative">
         <button type="button"
           class="flex items-center text-white hover:text-primary-400 transition-colors py-1 text-sm"
-          :aria-label="[$t('player.quality'), selectedResolutionLabel].join(' · ')"
+          :aria-label="[$t('player.quality'), selectedResolutionLabel, ...(selectedResolution?.is_original ? videoTechnologies ?? [] : [])].join(' · ')"
           :disabled="availableResolutions.length <= 1"
           :class="{ 'opacity-50 cursor-not-allowed': availableResolutions.length <= 1 }"
           :aria-expanded="showResolutionMenu" @click.stop="$emit('toggle-resolution-menu')"
         >
           <TrackIcon kind="video" class="mr-1.5 size-4 shrink-0" />
           <span class="max-[480px]:max-w-24 max-[480px]:text-xs">{{ selectedResolutionLabel || $t('player.quality') }}</span>
+          <TrackBadges v-if="selectedResolution?.is_original" :technologies="videoTechnologies" />
         </button>
         <fieldset :aria-label="$t('player.quality')"
           v-if="showResolutionMenu && availableResolutions.length > 1" @keydown.esc.stop="$emit('toggle-resolution-menu')"
@@ -314,6 +322,7 @@ function onProgressHover(event: MouseEvent) {
             @click="$emit('select-resolution', resolution)"
           >
             {{ resolutionLabel(resolution, t('player.originalQuality')) }}
+            <TrackBadges v-if="resolution.is_original" :technologies="videoTechnologies" />
           </button>
         </fieldset>
       </div>

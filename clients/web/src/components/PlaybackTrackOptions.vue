@@ -8,6 +8,7 @@ import { useI18n } from "vue-i18n";
 import type { MediaFile } from "@/api/client";
 import {
   type AudioTrackOption,
+  audioLanguage,
   getAudioTrackLabel,
   getSubtitleTrackLabel,
   type SubtitleTrackOption,
@@ -42,6 +43,7 @@ const videoTrackOptions = computed<DropdownOption[]>(() => [
   ...(!videoTracks.value.length ? [{ value: null, label: t("mediaDetail.track.unknown") }] : []),
   ...videoTracks.value.map((track) => ({
     value: track.stream_index,
+    technologies: track.technologies,
     label: formatVideoTrackLabel(track) || t("mediaDetail.track.unknown"),
   })),
 ]);
@@ -49,7 +51,9 @@ const audioTrackOptions = computed<DropdownOption[]>(() => [
   ...(!audioTracks.value.length ? [{ value: null, label: t("mediaDetail.track.unknown") }] : []),
   ...audioTracks.value.map((track) => ({
     value: track.stream_index,
+    technologies: track.technologies,
     flag: audioFlag(track),
+    afterLanguage: !!audioLanguage(track),
     label: getAudioTrackLabel(track, locale.value, t("mediaDetail.track.audioNumber", { index: track.stream_index })),
   })),
 ]);
@@ -73,6 +77,7 @@ function formatVideoTrackLabel(track: VideoTrackOption): string {
 }
 
 function getVideoRangeLabel(track: VideoTrackOption): string | null {
+  if (track.technologies?.length) return null;
   const metadata = [
     track.profile,
     track.color_space,
@@ -88,7 +93,6 @@ function getVideoRangeLabel(track: VideoTrackOption): string | null {
     return "DV";
   }
   if (
-    metadata.includes("bt2020") ||
     metadata.includes("smpte2084") ||
     metadata.includes("arib-std-b67") ||
     metadata.includes("hlg")
@@ -106,7 +110,7 @@ function getVideoRangeLabel(track: VideoTrackOption): string | null {
 
 <template>
   <div class="max-w-2xl space-y-2 text-[0.8125rem] leading-5">
-    <label for="video-stream" class="flex items-center gap-3">
+    <label for="video-stream" class="flex flex-col items-start gap-1 min-[520px]:flex-row min-[520px]:items-center min-[520px]:gap-3">
       <span class="flex w-24 shrink-0 items-center gap-2 text-gray-400">
         <TrackIcon kind="video" class="size-4 shrink-0" />
         {{ t("mediaDetail.tracks.video") }}
@@ -119,7 +123,7 @@ function getVideoRangeLabel(track: VideoTrackOption): string | null {
         :disabled="videoTracks.length <= 1"
       />
     </label>
-    <label for="audio-stream" class="flex items-center gap-3">
+    <label for="audio-stream" class="flex flex-col items-start gap-1 min-[520px]:flex-row min-[520px]:items-center min-[520px]:gap-3">
       <span class="flex w-24 shrink-0 items-center gap-2 text-gray-400">
         <TrackIcon kind="audio" class="size-4 shrink-0" />
         {{ t("mediaDetail.tracks.audio") }}
@@ -132,7 +136,7 @@ function getVideoRangeLabel(track: VideoTrackOption): string | null {
         :disabled="audioTrackOptions.length <= 1"
       />
     </label>
-    <label for="subtitle-stream" class="flex items-center gap-3">
+    <label for="subtitle-stream" class="flex flex-col items-start gap-1 min-[520px]:flex-row min-[520px]:items-center min-[520px]:gap-3">
       <span class="flex w-24 shrink-0 items-center gap-2 text-gray-400">
         <TrackIcon kind="subtitle" class="size-4 shrink-0" />
         {{ t("mediaDetail.tracks.subtitles") }}

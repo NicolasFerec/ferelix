@@ -7,6 +7,7 @@ from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, Str
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.services.languages import SubtitleInfo, audio_identity, subtitle_info
+from app.services.track_technologies import audio_technologies, video_technologies
 
 from .base import Base
 from .media_view import MediaViewSchema
@@ -163,6 +164,18 @@ class VideoTrack(Base):
     # Relationship
     media_file: Mapped[MediaFile] = relationship(back_populates="video_tracks")
 
+    @property
+    def technologies(self) -> list[str]:
+        return video_technologies(
+            self.dv_profile,
+            self.codec_tag,
+            self.profile,
+            self.hdr10_plus,
+            self.color_transfer,
+            self.bit_depth,
+            self.color_primaries,
+        )
+
 
 class AudioTrack(Base):
     """Audio track information extracted from media files."""
@@ -180,10 +193,16 @@ class AudioTrack(Base):
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
 
     # Enhanced metadata for transcoding decisions
+    # NULL marks a legacy track. An empty profile means ffprobe supplied none.
+    profile: Mapped[str | None] = mapped_column(String)
     sample_rate: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Hz, e.g. 48000
 
     # Relationship
     media_file: Mapped[MediaFile] = relationship(back_populates="audio_tracks")
+
+    @property
+    def technologies(self) -> list[str]:
+        return audio_technologies(self.codec, self.profile)
 
     @property
     def effective_language(self) -> str | None:
@@ -227,6 +246,7 @@ class VideoTrackSchema(BaseModel):
 
     id: int
     media_file_id: int
+    technologies: list[str] = Field(default_factory=list)
     stream_index: int
     codec: str
     width: int | None = None
@@ -266,6 +286,7 @@ class AudioTrackSchema(BaseModel):
 
     id: int
     media_file_id: int
+    technologies: list[str] = Field(default_factory=list)
     stream_index: int
     codec: str
     language: str | None = None

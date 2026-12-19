@@ -18,7 +18,7 @@ const { t } = useI18n();
 const videoElement = ref<HTMLVideoElement | null>(null);
 const volume = ref(props.restoreState?.volume ?? 1);
 const isMuted = ref(props.restoreState?.muted ?? false);
-const { playbackSessionId,togglePlay, canRetry, videoSrc, currentJobId, isPlaying, currentTime, duration, isLoading, loadingMessage, errorMessage, audioTracks, subtitleTracks, progressPercent, displayCurrentTime, bufferedPercentages, selectedResolutionLabel, isHdrVideo, playbackInfo, mediaInfo, codecInfo, transcodeReasons, selectedAudioTrack, selectedSubtitleTrack, selectedResolution, availableResolutions, isHlsPlayback, initializePlayback, applyInitialTrackSelection, selectAudioTrack, selectSubtitleTrack, selectResolution, seek, absolutePosition, onLoadedMetadata, onTimeUpdate, onProgress, onPlay, onEnded, onPause, onError, onCanPlay, onWaiting, onPlaying } = usePlayerPlayback(props, videoElement, volume, isMuted, showControls, { onSuspend: suspendControls, onRestore: state => emit("restore", state) });
+const { playbackSessionId,togglePlay, canRetry, videoSrc, currentJobId, isPlaying, currentTime, duration, isLoading, loadingMessage, errorMessage, audioTracks, subtitleTracks, progressPercent, displayCurrentTime, bufferedPercentages, selectedResolutionLabel, selectedVideoTrack, isHdrVideo, playbackInfo, mediaInfo, codecInfo, transcodeReasons, selectedAudioTrack, selectedSubtitleTrack, selectedResolution, availableResolutions, isHlsPlayback, initializePlayback, applyInitialTrackSelection, selectAudioTrack, selectSubtitleTrack, selectResolution, seek, absolutePosition, onLoadedMetadata, onTimeUpdate, onProgress, onPlay, onEnded, onPause, onError, onCanPlay, onWaiting, onPlaying } = usePlayerPlayback(props, videoElement, volume, isMuted, showControls, { onSuspend: suspendControls, onRestore: state => emit("restore", state) });
 const { gamma, gammaProfile, setGamma } = usePlayerGamma(isHdrVideo);
 const filterId = useId();
 const controlsVisible = ref(true);
@@ -332,6 +332,7 @@ function toggleInfoPanel() {
       :selected-audio-track="selectedAudioTrack"
       :selected-subtitle-track="selectedSubtitleTrack"
       :selected-resolution="selectedResolution"
+      :video-technologies="selectedVideoTrack?.technologies"
       :selected-resolution-label="selectedResolutionLabel"
       :show-audio-menu="activeMenu === 'audio'"
       :show-subtitle-menu="activeMenu === 'subtitle'"

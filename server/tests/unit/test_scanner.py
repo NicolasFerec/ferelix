@@ -716,3 +716,81 @@ def test_television_hdr_side_data(tmp_path: Path) -> None:
         })
         track = extract_video_metadata(tmp_path / "movie.mkv")["video_tracks"][0]
     assert (track["dv_profile"], track["dv_compatibility"], track["hdr10_plus"]) == (8, 1, True)
+
+
+@pytest.mark.parametrize(
+    ("codec", "profile", "tags"),
+    [
+        ("truehd", "Dolby TrueHD + Dolby Atmos", ["Dolby Atmos"]),
+        ("eac3", "Dolby Digital Plus + Dolby Atmos", ["Dolby Atmos"]),
+        ("truehd", None, []),
+        ("eac3", "", []),
+        ("dts", "DTS-HD MA + DTS:X", ["DTS:X"]),
+        ("dts", "DTS-HD MA + DTS:X IMAX", ["DTS:X IMAX"]),
+        ("dts", "DTS-HD MA", ["DTS-HD MA"]),
+        ("aac", "LC", []),
+    ],
+)
+def test_audio_technologies_require_profile(codec, profile, tags):
+    assert AudioTrack(codec=codec, profile=profile, title="Atmos DTS:X", channels=8).technologies == tags
+
+
+@pytest.mark.parametrize(
+    ("fields", "tags"),
+    [
+        ({"dv_profile": 5, "color_transfer": "smpte2084"}, ["Dolby Vision"]),
+        ({"codec_tag": "dvh1", "hdr10_plus": True}, ["Dolby Vision", "HDR10+"]),
+        ({"color_transfer": "arib-std-b67"}, ["HLG"]),
+        ({"bit_depth": 10, "color_primaries": "bt2020"}, []),
+        ({"bit_depth": 10, "color_primaries": "bt2020", "color_transfer": "smpte2084"}, ["HDR10"]),
+        ({"color_transfer": "smpte2084"}, ["HDR"]),
+    ],
+)
+def test_video_technologies(fields, tags):
+    assert VideoTrack(**fields).technologies == tags
+
+
+@pytest.mark.asyncio
+async def test_scan_backfills_immersive_profiles_once(db_session, tmp_path):
+    from app.models.media_file import AudioTrackSchema, VideoTrackSchema
+
+    path = tmp_path / "film.mkv"
+    _write_media_file(path)
+    library = await _create_library(db_session, tmp_path)
+    file = await _create_media_file(db_session, path)
+    db_session.add(AudioTrack(media_file_id=file.id, stream_index=1, codec="eac3"))
+    await db_session.commit()
+    with patch("app.services.scanner.subprocess.run") as probe:
+        probe.return_value.returncode = 0
+        probe.return_value.stdout = json.dumps({
+            "format": {"duration": "120"},
+            "streams": [
+                {
+                    "codec_type": "video",
+                    "index": 0,
+                    "codec_name": "hevc",
+                    "width": 1920,
+                    "height": 1080,
+                    "side_data_list": [
+                        {"dv_profile": 8},
+                        {"side_data_type": "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)"},
+                    ],
+                },
+                {
+                    "codec_type": "audio",
+                    "index": 1,
+                    "codec_name": "eac3",
+                    "profile": "Dolby Digital Plus + Dolby Atmos",
+                },
+                {"codec_type": "audio", "index": 2, "codec_name": "truehd"},
+            ],
+        })
+        metadata = extract_video_metadata(path)
+    with patch("app.services.scanner.extract_video_metadata", return_value=metadata) as extract:
+        await scan_library_path(db_session, library)
+        await scan_library_path(db_session, library)
+        extract.assert_called_once()
+    audio = list(await db_session.scalars(select(AudioTrack).order_by(AudioTrack.stream_index)))
+    assert [AudioTrackSchema.model_validate(track).technologies for track in audio] == [["Dolby Atmos"], []]
+    video = await db_session.scalar(select(VideoTrack))
+    assert VideoTrackSchema.model_validate(video).technologies == ["Dolby Vision", "HDR10+"]

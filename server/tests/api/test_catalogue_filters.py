@@ -1,7 +1,16 @@
 import json
 from datetime import date, datetime
 
-from app.models import Library, MediaFile, MediaItem, MediaItemFile, RecommendationRow, UserItemState
+from app.models import (
+    AudioTrack,
+    Library,
+    MediaFile,
+    MediaItem,
+    MediaItemFile,
+    RecommendationRow,
+    UserItemState,
+    VideoTrack,
+)
 from app.models.metadata import ItemRating
 
 
@@ -367,3 +376,54 @@ async def test_collection_placeholders_stay_out_of_library_and_rows(client, db_s
         assert [card["title"] for card in (await get(path))[0]["items"]] == ["Local"]
     members = await get("items", collection_id=saga.id)
     assert [card["availability"] for card in members] == ["missing", "available", "upcoming"]
+
+
+async def test_track_filters_respect_visible_editions_and_group_episodes(
+    client, db_session, test_library, auth_headers
+):
+    scope = {"library_id": test_library.id, "kind": "movie"}
+    movie = MediaItem(kind="movie", title="Orbite", metadata_library_id=test_library.id)
+    series = MediaItem(kind="series", title="Voyage", metadata_library_id=test_library.id)
+    db_session.add_all([movie, series])
+    await db_session.flush()
+    episode = MediaItem(kind="episode", title="Départ", series_id=series.id, metadata_library_id=test_library.id)
+    db_session.add(episode)
+    await db_session.flush()
+    for title, name, deleted in [(movie, "film", False), (movie, "old", True), (episode, "episode", False)]:
+        file = MediaFile(
+            file_path=f"{test_library.path}/{name}.mkv",
+            file_name=name,
+            file_size=10,
+            file_extension="mkv",
+            deleted_at=datetime(2026, 1, 1) if deleted else None,
+        )
+        db_session.add(file)
+        await db_session.flush()
+        db_session.add(MediaItemFile(item_id=title.id, media_file_id=file.id))
+        db_session.add(
+            VideoTrack(
+                media_file_id=file.id, stream_index=0, codec="hevc", dv_profile=None if deleted else 8, hdr10_plus=True
+            )
+        )
+        db_session.add(
+            AudioTrack(
+                media_file_id=file.id,
+                stream_index=1,
+                codec="dts" if deleted else "truehd",
+                profile="DTS-HD MA + DTS:X" if deleted else "Dolby TrueHD + Dolby Atmos",
+            )
+        )
+    await db_session.commit()
+
+    async def get(path, **params):
+        response = await client.get("/api/v1/items" + path, params={**scope, **params}, headers=auth_headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert await get("/filter-values", field="technology") == ["Dolby Atmos", "Dolby Vision", "HDR10+"]
+    assert await get("", technology="DTS:X") == []
+    assert await get("/alphabet", technology="HDR10+") == {"O": 1}
+    assert [i["id"] for i in await get("", technology="Dolby Atmos")] == [movie.id]
+    scope["kind"] = "series"
+    assert await get("/filter-values", field="technology", q="vision") == ["Dolby Vision"]
+    assert [i["id"] for i in await get("", technology="Dolby Vision")] == [series.id]

@@ -260,6 +260,7 @@ def extract_video_metadata(file_path: Path) -> dict:  # ruff: ignore[complex-str
                     "language": stream.get("tags", {}).get("language"),
                     "title": stream.get("tags", {}).get("title"),
                     "channels": stream.get("channels"),
+                    "profile": stream.get("profile"),
                     "bitrate": stream.get("bit_rate"),
                     "is_default": stream.get("disposition", {}).get("default", 0) == 1,
                     "sample_rate": stream.get("sample_rate"),
@@ -359,6 +360,7 @@ def _add_tracks(session: AsyncSession, media_file: MediaFile, metadata: dict) ->
             language=track_data.get("language"),
             title=track_data.get("title"),
             channels=track_data.get("channels"),
+            profile=track_data.get("profile") or "",
             bitrate=track_data.get("bitrate"),
             is_default=track_data.get("is_default", False),
             sample_rate=track_data.get("sample_rate"),
@@ -657,7 +659,7 @@ async def _scan_batch(
         for row in await session.scalars(select(MediaFile).where(MediaFile.file_path.in_([str(p) for p in files])))
     }
     # Only re-probe legacy streams that can contain Dolby Vision or HDR10+.
-    legacy_hdr = (
+    legacy_tracks = (
         set(
             await session.scalars(
                 select(VideoTrack.media_file_id).where(
@@ -670,6 +672,16 @@ async def _scan_batch(
         if any(f.codec in {"hevc", "h265", "av1"} for f in existing.values())
         else set()
     )
+    if existing:
+        legacy_tracks.update(
+            await session.scalars(
+                select(AudioTrack.media_file_id).where(
+                    AudioTrack.media_file_id.in_([file.id for file in existing.values()]),
+                    AudioTrack.codec.in_(["eac3", "truehd", "dts"]),
+                    AudioTrack.profile.is_(None),
+                )
+            )
+        )
     await session.commit()
     rows: list[tuple[MediaFile, dict | None, bool]] = []
     new_files: list[MediaFile] = []
@@ -679,7 +691,7 @@ async def _scan_batch(
         modified = _file_modified_at(info)
         if (
             row is None
-            or row.id in legacy_hdr
+            or row.id in legacy_tracks
             or row.scan_error
             or _has_file_changed(row, info, modified)
             or not _has_scanned_metadata(row)

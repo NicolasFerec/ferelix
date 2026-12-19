@@ -533,6 +533,7 @@ class StreamMediaTrackSchema(BaseModel):
 
     label: str
     source_label: str
+    technologies: list[str] = Field(default_factory=list)
     target_label: str | None = None
     decision: str
     is_hardware: bool = False
@@ -859,7 +860,10 @@ def _video_track_detail(
     playback_session: PlaybackSession,
     job: TranscodingJob | None,
 ) -> StreamMediaTrackSchema | None:
-    track = media_file.video_tracks[0] if media_file.video_tracks else None
+    track = next(
+        (item for item in media_file.video_tracks if item.stream_index == playback_session.video_stream_index),
+        media_file.video_tracks[0] if media_file.video_tracks else None,
+    )
     if not track and not media_file.codec:
         return None
 
@@ -878,6 +882,7 @@ def _video_track_detail(
     return StreamMediaTrackSchema(
         label=source_label,
         source_label=source_label,
+        technologies=track.technologies if track else [],
         target_label=target_label,
         decision=_stream_decision(playback_session.play_method, job, "video"),
         is_hardware=is_hardware,
@@ -905,6 +910,7 @@ def _audio_track_detail(
     return StreamMediaTrackSchema(
         label=source_label,
         source_label=source_label,
+        technologies=track.technologies if track else [],
         target_label=target_label,
         decision=_stream_decision(playback_session.play_method, job, "audio"),
     )

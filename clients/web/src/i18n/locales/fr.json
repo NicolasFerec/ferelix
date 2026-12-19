@@ -765,6 +765,7 @@
         }
     },
     "filters": {
+        "technology": "Technologie audio / vidéo",
         "title": "Filtres",
         "everything": "Tout",
         "unseen": "Non vu",
@@ -1098,6 +1099,7 @@
             "channels": "Canaux :",
             "channelsValue": "{channels} canaux",
             "sampleRate": "Échantillonnage :",
+            "sourceOnly": "Le transcodage ne conserve pas ces formats.",
             "transcodeReasons": "Raisons du transcodage",
             "transcodingJob": "Tâche de transcodage",
             "jobId": "ID de tâche :"
