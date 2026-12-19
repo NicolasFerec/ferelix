@@ -151,6 +151,8 @@ it("reorders entire library cards, keeps selection and only publishes enabled li
     const view = mount(LibraryList);
     await flushPromises();
     const cards = view.findAll("article");
+    const grid = cards[0].element.closest("fieldset")?.parentElement;
+    expect(grid?.style.getPropertyValue("--library-count")).toBe("3");
     const actions = cards[1].get("button[aria-expanded]");
     await actions.trigger("click");
     expect(document.body.querySelectorAll("fieldset[aria-label] > button")).toHaveLength(3);
