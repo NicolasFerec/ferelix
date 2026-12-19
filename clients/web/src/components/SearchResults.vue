@@ -19,6 +19,7 @@ let lastSearch: SearchSnapshot | undefined;
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import { useRouter } from "vue-router";
+import PersonPlaceholder from "@/components/PersonPlaceholder.vue";
 import { useCatalogueRefresh } from "@/composables/useActivity";
 import { useInfiniteGrid } from "@/composables/useInfiniteGrid";
 import { useUser } from "@/composables/useUser";
@@ -148,9 +149,7 @@ onBeforeUnmount(() => {
           class="group w-28 shrink-0 snap-start text-center sm:w-32">
           <div class="mx-auto grid aspect-2/3 w-24 place-items-center overflow-hidden rounded-sm bg-surface sm:w-28">
             <img v-if="person.portrait" :src="person.portrait" alt="" referrerpolicy="no-referrer" loading="lazy" class="size-full object-cover" />
-            <svg v-else aria-hidden="true" class="w-3/5 text-white/25" viewBox="0 0 24 24" fill="currentColor">
-              <circle cx="12" cy="8" r="5" /><path d="M2 22a10 8 0 0 1 20 0Z" />
-            </svg>
+            <PersonPlaceholder v-else class="w-3/5 text-white/25" />
           </div>
           <h3 class="mt-3 text-sm font-semibold group-hover:underline underline-offset-4">{{ person.name }}</h3>
         </RouterLink>

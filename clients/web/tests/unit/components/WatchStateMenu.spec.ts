@@ -147,7 +147,7 @@ it("reveals horizontal poster actions on hover, keyboard focus and touch", () =>
             "focus-visible:opacity-100",
             "aria-expanded:opacity-100",
             "[@media(hover:none)]:opacity-100",
-            "text-gray-400",
+            "text-gray-300",
             "hover:text-white",
             "focus-visible:text-white",
             "aria-expanded:text-white",
@@ -169,13 +169,13 @@ it.each(["movie", "series", "episode"] as const)("opens the %s editor directly f
     expect(view.emitted("changed")).toBeUndefined();
 });
 
-it("reserves the poster pencil for admins, including rows without the watch menu", async () => {
+it("reserves the poster pencil for admins", async () => {
     const view = open("movie");
     expect(view.find(".poster-edit").exists()).toBe(false);
     admin.value = true;
-    await view.setProps({ hideWatchActions: true });
+    await flushPromises();
     expect(view.find(".poster-edit").exists()).toBe(true);
-    expect(view.find(".watch-state-trigger").exists()).toBe(false);
+    expect(view.find(".watch-state-trigger").exists()).toBe(true);
     await view.setProps({ direct: true });
     expect(view.find(".poster-edit").exists()).toBe(false);
 });

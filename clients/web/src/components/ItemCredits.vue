@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { type ItemDetail, items } from "@/api/client";
+import PersonPlaceholder from "@/components/PersonPlaceholder.vue";
 import HorizontalRow from "./HorizontalRow.vue";
 
 const props = defineProps<{ credits: ItemDetail["credits"]; remote?: boolean }>();
@@ -43,9 +44,7 @@ const actors = computed(() => {
           <img v-if="actor.portrait && !failed.has(actor.portrait)" :src="actor.portrait" alt=""
             referrerpolicy="no-referrer" loading="lazy" decoding="async" width="112" height="168" class="absolute inset-0 size-full object-contain"
             @error="failed.add(actor.portrait)" />
-          <svg v-else aria-hidden="true" class="size-3/5 text-white/25" viewBox="0 0 24 24" fill="currentColor">
-            <circle cx="12" cy="8" r="5" /><path d="M2 22a10 8 0 0 1 20 0Z" />
-          </svg>
+          <PersonPlaceholder v-else class="size-3/5 text-white/25" />
         </div>
         <h3 class="group-hover:underline text-sm font-semibold text-balance wrap-anywhere">{{ actor.name }}</h3>
         <p v-if="actor.roles.size" class="mt-1 text-sm text-balance wrap-anywhere text-muted">{{ [...actor.roles].join(" · ") }}</p>

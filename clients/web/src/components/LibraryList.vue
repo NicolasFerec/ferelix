@@ -207,13 +207,14 @@ onMounted(() => {
         <template v-else>
             <div
                 ref="grid"
-                class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,255px),1fr))] items-start gap-4 max-sm:flex max-sm:snap-x max-sm:overflow-x-auto max-sm:p-1"
+                :style="{ '--library-count': libraries.length }"
+                class="[--card-width:440px] [--card-gap:1rem] sm:max-w-[calc(var(--library-count)*(var(--card-width)+var(--card-gap))-var(--card-gap))] grid grid-cols-[repeat(auto-fit,minmax(min(100%,255px),1fr))] items-start gap-(--card-gap) max-sm:flex max-sm:snap-x max-sm:overflow-x-auto max-sm:p-1"
             >
                 <fieldset
                     v-for="(library, index) in libraries"
                     :aria-label="library.name"
                     :key="library.id"
-                    class="min-w-0 max-w-[440px] max-sm:basis-[82%] max-sm:shrink-0 max-sm:snap-start"
+                    class="min-w-0 max-w-[var(--card-width)] max-sm:basis-[82%] max-sm:shrink-0 max-sm:snap-start"
                     :class="{ 'rounded-[13px] outline-2 outline-dashed outline-primary-400': target === index }"
                     @dragover.prevent="dragged !== null && (target = index)"
                     @drop.prevent="move(dragged, index)"

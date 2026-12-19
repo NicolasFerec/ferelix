@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { auth, clearTokens, getAccessToken, type User } from "@/api/client";
+import AccountLanguageSelect from "@/components/AccountLanguageSelect.vue";
 import AccountOptions from "@/components/AccountOptions.vue";
 import PasswordField from "@/components/auth/PasswordField.vue";
 import ImageUploadEditor from "@/components/ImageUploadEditor.vue";
@@ -107,7 +108,7 @@ onMounted(()=>{if(viewer()) loading.value=false; else void load();});
           </div>
           <div class="space-y-2"><label for="username" class="field-label">{{ $t('settings.username') }}</label><input id="username" v-model="form.username" name="username" autocomplete="username" :spellcheck="false" required class="field-input" /></div>
           <div class="space-y-2"><label for="email" class="field-label">{{ $t('settings.email') }}</label><input id="email" v-model="form.email" name="email" type="email" autocomplete="email" :spellcheck="false" class="field-input" /></div>
-          <div class="space-y-2"><label for="language" class="field-label">{{ $t('settings.language') }}</label><select id="language" v-model="form.language" name="language" autocomplete="language" class="field-input"><option value="en">English</option><option value="fr">Français</option></select></div>
+          <div class="space-y-2"><label for="language" class="field-label">{{ $t('settings.language') }}</label><AccountLanguageSelect id="language" v-model="form.language" /></div>
           <button type="submit" :disabled="submitting" class="button-primary w-full">{{ submitting ? $t('common.loading') : $t('common.save') }}</button>
         </form>
         <div class="space-y-8">

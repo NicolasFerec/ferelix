@@ -16,7 +16,7 @@ import PosterOverlay from "./PosterOverlay.vue";
 import SeriesStatusBanner from "./SeriesStatusBanner.vue";
 
 const {locale,t}=useI18n();
-const props=defineProps<{item:Card;returnTo?:string; hideWatchActions?: boolean;showKind?:boolean;resumeRow?:boolean;seasonContext?:boolean}>();
+const props=defineProps<{item:Card;returnTo?:string;showKind?:boolean;resumeRow?:boolean;seasonContext?:boolean}>();
 const remainingMinutes = computed(() => {
   if (!props.resumeRow) return 0;
   const item = props.item;
@@ -96,7 +96,7 @@ async function continueContainer(router: Router) {
       </div>
       <slot v-else-if="item.availability !== 'missing'" name="poster" />
       <PosterOverlay @click="emit('opened')" v-if="playback || container" :to="playback" :label="actionLabel" :pending="pending" @continue="continueContainer($router)" />
-      <div v-if="!item.remote && !item.remote_movie_id" class="absolute bottom-1 left-1 right-1"><WatchStateMenu :hide-watch-actions="hideWatchActions" :item-id="item.id" :poster="poster" :duration-seconds="item.duration_seconds" :kind="item.kind" :watched="item.watched" :state-revision="item.state_revision" @changed="emit('changed')" /></div>
+      <div v-if="!item.remote && !item.remote_movie_id" class="absolute bottom-1 left-1 right-1"><WatchStateMenu :item-id="item.id" :poster="poster" :duration-seconds="item.duration_seconds" :kind="item.kind" :watched="item.watched" :state-revision="item.state_revision" @changed="emit('changed')" /></div>
     </div>
     <RouterLink :to="destination" @click="emit('opened')" class="@container group/title mt-3 block min-w-0 rounded-sm" :aria-label="detailLabel">
       <h3 class="group-hover/title:underline group-focus-visible/title:underline underline-offset-4 truncate text-sm font-semibold" :title="title">{{ title }}</h3>
