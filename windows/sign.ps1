@@ -27,8 +27,6 @@ try {
         $cert = Import-PfxCertificate -FilePath $pfx -Password $password -CertStoreLocation Cert:\CurrentUser\My | Where-Object HasPrivateKey
         if (@($cert).Count -ne 1) { throw 'Expected one signing identity' }
         $sign = @('sign','/sha1',$cert.Thumbprint,'/fd','SHA256','/tr','http://timestamp.digicert.com','/td','SHA256')
-        & $tool @sign dist/host/Ferelix.exe Prepare.exe
-        if ($LASTEXITCODE) { throw 'Host signing failed' }
         $command = '/Sferelix=$q' + $tool + '$q ' + ($sign -join ' ') + ' $f'
         $options = @('/DSigned', $command)
     }
@@ -36,7 +34,7 @@ try {
     if ($LASTEXITCODE) { throw 'Installer build failed' }
     $name = "Ferelix-Server-$version-win-$arch.exe"
     if ($authenticode) {
-        foreach ($path in @("output/$name",'dist/host/Ferelix.exe','Prepare.exe')) {
+        foreach ($path in @("output/$name")) {
             $auth = Get-AuthenticodeSignature -FilePath $path
             if ($auth.Status -ne 'Valid' -or !$auth.TimeStamperCertificate -or $auth.SignerCertificate.Thumbprint -ne $cert.Thumbprint) { throw "Untrusted signature on $path" }
         }

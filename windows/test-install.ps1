@@ -42,7 +42,7 @@ try {
     Invoke-RestMethod "$api/dashboard/windows" -Headers $auth -Method Put -ContentType application/json -Body '{"automatic":false}'
     $exe = (Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active
     $installed = Split-Path (Split-Path $exe)
-    dotnet run --project "$PSScriptRoot\UpdateTests" -c Release -- "$installed" "$PSScriptRoot\output"
+    & "$installed\python\python.exe" -I -B "$PSScriptRoot\test_host.py" "$installed" "$PSScriptRoot\output"
     if ($LASTEXITCODE) { throw 'Installed update key rejected release manifest' }
     $movies = "$env:ProgramData\Ferelix\Films test"
     New-Item -ItemType Directory $movies | Out-Null
@@ -58,13 +58,13 @@ try {
     $play = Invoke-RestMethod "$api/playback-sessions" -Headers $auth -Method Post -ContentType application/json -Body '{"media_file_id":1}'
     $range = Invoke-WebRequest "$api/stream/1?session_id=$($play.id)" -Headers @{Authorization=$auth.Authorization; Range='bytes=0-63'}
     if ($range.StatusCode -ne 206 -or $range.RawContentLength -ne 64) { throw 'Direct playback failed' }
-    if ((Start-Process $exe -Wait -PassThru -ArgumentList 'stop-idle').ExitCode -ne 2) { throw 'Playback interrupted' }
+    if ((Start-Process $exe -Wait -PassThru -ArgumentList '-I -B -m ferelix_host stop-idle').ExitCode -ne 2) { throw 'Playback interrupted' }
     Invoke-RestMethod "$api/playback-sessions/$($play.id)" -Method Delete -Headers $auth
-    if ((Start-Process $exe -Wait -PassThru -ArgumentList 'drain').ExitCode) { throw 'Cannot drain' }
-    if ((Start-Process $exe -Wait -PassThru -ArgumentList 'cancel').ExitCode) { throw 'Cannot cancel drain' }
+    if ((Start-Process $exe -Wait -PassThru -ArgumentList '-I -B -m ferelix_host drain').ExitCode) { throw 'Cannot drain' }
+    if ((Start-Process $exe -Wait -PassThru -ArgumentList '-I -B -m ferelix_host cancel').ExitCode) { throw 'Cannot cancel drain' }
     # Build a second test installer outside the release assets directory.
     $nextVersion = '999.0.0-beta.2'
-    $candidate = "$root\versions\$nextVersion\host\Ferelix.exe"
+    $candidate = "$root\versions\$nextVersion\python\pythonw.exe"
     $build = Get-Content "$PSScriptRoot\dist\build.json" | ConvertFrom-Json
     Set-Content "$PSScriptRoot\dist\server\app\static\incremental-test.txt" 'Updated web client'
     $build.version = $nextVersion
@@ -76,7 +76,7 @@ try {
     uv run --no-project --python 3.15.3 "$PSScriptRoot\parts.py" $upgrade | Set-Content $recipe -Encoding utf8NoBOM
     if ($LASTEXITCODE) { throw 'Upgrade split failed' }
     $reconstructed = "$env:RUNNER_TEMP\reconstructed.exe"
-    dotnet run --project "$PSScriptRoot\UpdateTests" -c Release -- "$root\updates\base.bin" $upgrade $recipe $reconstructed
+    & "$installed\python\python.exe" -I -B "$PSScriptRoot\test_host.py" "$root\updates\base.bin" $upgrade $recipe $reconstructed
     if ($LASTEXITCODE) { throw 'Incremental update failed' }
     $result = Start-Process $reconstructed -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOMATIC /LOG=`"$env:TEMP\upgrade.log`""
     if ($result.ExitCode) { throw "Upgrade failed: $($result.ExitCode)" }
@@ -88,7 +88,7 @@ try {
     $launcher = Join-Path (Split-Path (Split-Path $exe)) 'server\launch.py'
     # Use a broken module instead of a slow startup timeout.
     Set-Content $launcher "raise SystemExit(1)"
-    if (!(Start-Process $exe -Wait -PassThru -ArgumentList 'apply 8659 1').ExitCode) { throw 'Invalid build accepted' }
+    if (!(Start-Process $exe -Wait -PassThru -ArgumentList '-I -B -m ferelix_host apply 8659 1').ExitCode) { throw 'Invalid build accepted' }
     if ((Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active -ne $candidate) { throw 'Rollback failed' }
     if ((Invoke-RestMethod "$api/dashboard/windows" -Headers $auth).version -ne $build.version) { throw 'Wrong restored version' }
     Restart-Service Ferelix
@@ -97,6 +97,8 @@ try {
     if ($remove.ExitCode -or (Get-Service Ferelix -ErrorAction SilentlyContinue)) { throw 'Uninstall failed' }
     if (!(Test-Path "$env:ProgramData\Ferelix\database\ferelix.db")) { throw 'Missing persistent data' }
 } catch {
+    Write-Host $_
+    Get-Content "$root\host-error.log" -Tail 30 -ErrorAction SilentlyContinue
     sc.exe query Ferelix
     Get-WinEvent -FilterHashtable @{LogName="Application"; StartTime=(Get-Date).AddMinutes(-4)} -ErrorAction SilentlyContinue | Where-Object { $_.Message -match "Ferelix" } | Select-Object -First 2 -ExpandProperty Message
     Get-Content "$env:TEMP\upgrade.log" -Tail 10 -ErrorAction SilentlyContinue

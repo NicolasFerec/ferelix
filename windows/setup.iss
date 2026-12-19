@@ -4,7 +4,9 @@
 #ifndef Version
 #define Version "0.0.0-alpha.1"
 #endif
-#define Host "versions\" + Version + "\host\Ferelix.exe"
+#define Bundle "versions\" + Version
+#define Host Bundle + "\python\pythonw.exe"
+#define Args "-I -B -m ferelix_host"
 [Setup]
 AppId=Ferelix.Server
 AppName=Ferelix Server
@@ -25,7 +27,7 @@ PrivilegesRequired=admin
 AllowUNCPath=no
 AllowNetworkDrive=no
 SetupIconFile=Ferelix.ico
-UninstallDisplayIcon={app}\{#Host}
+UninstallDisplayIcon={app}\{#Bundle}\Ferelix.ico
 WizardStyle=modern
 OutputDir=output
 OutputBaseFilename=Ferelix-Server-{#Version}-win-{#Arch}
@@ -57,25 +59,25 @@ fr.Invalid=Choisissez un port entre 1024 et 65535.
 en.Unsafe=Choose a dedicated local folder under a protected directory such as Program Files.
 fr.Unsafe=Choisissez un dossier local dédié dans un emplacement protégé comme Program Files.
 [Files]
-Source: "Prepare.exe"; Flags: dontcopy
+Source: "prepare.py"; Flags: dontcopy
 ; Keep the large runtimes in independent solid blocks for incremental updates.
 Source: "cache\ffmpeg.marker"; Flags: dontcopy nocompression solidbreak
 Source: "dist\ffmpeg\*"; DestDir: "{app}\versions\{#Version}\ffmpeg"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "cache\python.marker"; Flags: dontcopy nocompression solidbreak
 Source: "dist\python\*"; DestDir: "{app}\versions\{#Version}\python"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "cache\dotnet.marker"; Flags: dontcopy nocompression solidbreak
-Source: "dist\host\*"; DestDir: "{app}\versions\{#Version}\host"; Excludes: "Ferelix.*"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "ferelix_host\*.py"; DestDir: "{app}\{#Bundle}\server\ferelix_host"; Flags: ignoreversion
+Source: "Ferelix.ico"; DestDir: "{app}\{#Bundle}"; Flags: ignoreversion
 Source: "cache\app.marker"; Flags: dontcopy nocompression solidbreak
 Source: "dist\server\*"; DestDir: "{app}\versions\{#Version}\server"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "dist\host\Ferelix.*"; DestDir: "{app}\versions\{#Version}\host"; Flags: ignoreversion
 Source: "dist\*"; DestDir: "{app}\versions\{#Version}"; Flags: ignoreversion
 [UninstallDelete]
 Type: files; Name: "{app}\install.lock"
 Type: filesandordirs; Name: "{app}\updates"
 [Icons]
-Name: "{autoprograms}\Ferelix Server"; Filename: "{app}\{#Host}"
+Name: "{autoprograms}\Ferelix Server"; Filename: "{app}\{#Host}"; Parameters: "{#Args}"; IconFilename: "{app}\{#Bundle}\Ferelix.ico"
 [Run]
-Filename: "{app}\{#Host}"; Description: "{cm:Open}"; Flags: postinstall nowait skipifsilent runasoriginaluser
+Filename: "{app}\{#Host}"; Parameters: "{#Args}"; Description: "{cm:Open}"; Flags: postinstall nowait skipifsilent runasoriginaluser
 [Code]
 var Failure: Integer;
 function GetCustomSetupExitCode: Integer;
@@ -117,12 +119,18 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-var Code: Integer;
+var Code: Integer; Runtime: String;
 begin
   Result := '';
-  ExtractTemporaryFile('Prepare.exe');
-  if not Exec(ExpandConstant('{tmp}\Prepare.exe'), '"' + ExpandConstant('{app}') + '"',
-    '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+  // Extract the same embedded interpreter and wheels that Setup installs.
+  // ExtractTemporaryFiles keeps the literal {app} prefix below the private temp dir.
+  Runtime := '{app}\{#Bundle}\python';
+  ExtractTemporaryFile('prepare.py');
+  ExtractTemporaryFiles(Runtime + '\*');
+  Runtime := ExpandConstant('{tmp}\') + Runtime;
+  if not Exec(Runtime + '\python.exe', '-I -B "' + ExpandConstant('{tmp}\prepare.py') + '" "' +
+    ExpandConstant('{app}') + '" "' + ExpandConstant('{commonappdata}\Ferelix') + '"',
+    Runtime, SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
     Result := CustomMessage('Unsafe');
 end;
 
@@ -131,7 +139,7 @@ var Code: Integer;
 begin
   if Step = ssPostInstall then begin
     Failure := 1;
-    if not Exec(ExpandConstant('{app}\{#Host}'), 'apply ' + IntToStr(StrToInt(Network.Values[0])) +
+    if not Exec(ExpandConstant('{app}\{#Host}'), '{#Args} apply ' + IntToStr(StrToInt(Network.Values[0])) +
         ' ' + IntToStr(Ord(Allow.Checked)), '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then begin
       if Code = 2 then Failure := 2;
       RaiseException(CustomMessage('Error'));
@@ -149,7 +157,7 @@ begin
   if Step = usUninstall then begin
     Purge := SuppressibleMsgBox(CustomMessage('Purge'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
     if RegQueryStringValue(HKLM, 'Software\Ferelix', 'Active', Exe) then
-      if not Exec(Exe, 'uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+      if not Exec(Exe, '{#Args} uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
         RaiseException(CustomMessage('Error'));
   end;
   if (Step = usPostUninstall) and Purge then begin

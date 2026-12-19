@@ -3,13 +3,6 @@ description: Prepare and test the server and host before signing the installer
 runs:
   using: composite
   steps:
-    - name: Validate Windows folder permissions
-      shell: pwsh
-      run: |
-        & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:anycpu /out:windows\Prepare.exe windows\Prepare.cs
-        if ($LASTEXITCODE) { throw 'Preflight build failed' }
-        ./windows/Prepare.exe "$env:ProgramFiles\Ferelix Preflight"
-        if ($LASTEXITCODE) { throw 'Preflight failed' }
     - uses: ./.github/actions/setup-deps
       with:
         component: web
@@ -46,10 +39,11 @@ runs:
         }
     - shell: pwsh
       run: ./windows/smoke.ps1
-    - uses: actions/setup-dotnet@v5
-      with:
-        dotnet-version: '10.0.x'
-    - shell: pwsh
-      run: dotnet run --project windows/UpdateTests -c Release
-    - shell: pwsh
-      run: dotnet publish windows/Host -c Release -r win-$env:WINDOWS_ARCH -o windows/dist/host
+    - name: Validate preflight and Python host
+      shell: pwsh
+      run: |
+        $python = "$PWD/windows/dist/python/python.exe"
+        & $python -I -B windows/prepare.py "$env:ProgramFiles/Ferelix Preflight" "$env:ProgramData/Ferelix Preflight"
+        if ($LASTEXITCODE) { throw 'Preflight failed' }
+        & $python -I -B windows/test_host.py
+        if ($LASTEXITCODE) { throw 'Host checks failed' }

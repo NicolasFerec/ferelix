@@ -1,0 +1,238 @@
+"""Transactional service installation and rollback across versioned directories."""
+
+import json
+import socket
+import subprocess
+import time
+import winreg
+from pathlib import Path
+
+import win32api
+import win32file
+import win32service
+
+from . import system as host
+
+TASK = "Ferelix Updates"
+
+
+def run(tool, *args, required=True):
+    subprocess.run(
+        [host.SYSTEM / (tool + ".exe"), *args],
+        check=required,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+
+
+def service_command(exe):
+    return subprocess.list2cmdline(host.command(exe, "service"))
+
+
+def clear_firewall():
+    for suffix in ("HTTP", "mDNS"):
+        run(
+            "netsh",
+            "advfirewall",
+            "firewall",
+            "delete",
+            "rule",
+            "name=Ferelix " + suffix,
+            required=False,
+        )
+
+
+def configure(exe):
+    run("sc", "config", host.NAME, "binPath=", service_command(exe), "start=", "auto")
+    clear_firewall()
+    if host.read("Lan", 1):
+        python = Path(exe).parent.parent / "python/python.exe"
+        for name, protocol, port in [
+            ("mDNS", "UDP", 5353),
+            ("HTTP", "TCP", host.read("Port", 8659)),
+        ]:
+            run(
+                "netsh",
+                "advfirewall",
+                "firewall",
+                "add",
+                "rule",
+                "name=Ferelix " + name,
+                "dir=in",
+                "action=allow",
+                "protocol=" + protocol,
+                f"localport={port}",
+                "profile=private",
+                "remoteip=LocalSubnet",
+                f"program={python}",
+            )
+
+
+def start():
+    host.change_service(True)
+    for _ in range(45):
+        if host.state() == win32service.SERVICE_STOPPED:
+            break
+        try:
+            if int(host.request()) >= 0:
+                return
+        except (win32api.error, TimeoutError):
+            pass
+        time.sleep(1)
+    raise RuntimeError("Server startup failed")
+
+
+def activate(exe):
+    run(
+        "schtasks",
+        "/Create",
+        "/TN",
+        TASK,
+        "/SC",
+        "MINUTE",
+        "/MO",
+        "1",
+        "/TR",
+        subprocess.list2cmdline(host.command(exe, "update")),
+        "/RU",
+        "SYSTEM",
+        "/F",
+    )
+    host.write("Active", str(exe))
+    host.write(host.NAME, subprocess.list2cmdline(host.command(exe, "login")), host.RUN)
+    host.write("Rollback", "")
+
+
+def lock():
+    return win32file.CreateFile(
+        str(host.ROOT / "install.lock"),
+        0xC0000000,
+        0,
+        None,
+        win32file.OPEN_ALWAYS,
+        0,
+        None,
+    )
+
+
+def restore(old):
+    host.change_service(False)
+    host.write("Port", old["Port"])
+    host.write("Lan", int(old["Lan"]))
+    if old["Backup"]:
+        subprocess.run(host.command(old["Exe"], "restore"), check=True)
+    configure(old["Exe"])
+    start()
+    activate(old["Exe"])
+
+
+def recover():
+    if not host.read("Rollback"):
+        return False
+    with lock():
+        if pending := host.read("Rollback"):
+            restore(json.loads(pending))
+            return True
+    return False
+
+
+def apply(port, lan):
+    if not 1024 <= port <= 65535:
+        return 1
+    with lock():
+        if host.read("Rollback"):
+            raise RuntimeError("Recovery pending")
+        previous = host.read("Active")
+        # Keep the existing rollback journal readable by the previous task.
+        old = dict(
+            Exe=previous,
+            Port=host.read("Port", 8659),
+            Lan=bool(host.read("Lan", 1)),
+            Backup=False,
+        )
+        if host.state() is None:
+            with socket.socket() as test:
+                test.bind(("", port))
+            run(
+                "sc",
+                "create",
+                host.NAME,
+                "binPath=",
+                service_command(host.CURRENT),
+                "start=",
+                "demand",
+                "obj=",
+                r"NT SERVICE\Ferelix",
+                "DisplayName=",
+                "Ferelix Server",
+            )
+        else:
+            if not previous:
+                raise RuntimeError("Service name in use")
+            if (
+                host.state() == win32service.SERVICE_RUNNING
+                and host.request("drain") != "idle"
+            ):
+                return 2
+            host.change_service(False)
+        try:
+            if not previous:
+                run("sc", "sidtype", host.NAME, "unrestricted")
+                run(
+                    "sc",
+                    "failure",
+                    host.NAME,
+                    "reset=",
+                    "86400",
+                    "actions=",
+                    "restart/10000/restart/60000",
+                )
+            run(
+                "icacls",
+                str(host.DATA),
+                "/inheritance:r",
+                "/grant:r",
+                "*S-1-5-18:(OI)(CI)F",
+                "*S-1-5-32-544:(OI)(CI)F",
+                r"NT SERVICE\Ferelix:(OI)(CI)M",
+            )
+            (host.DATA / "logs").mkdir(exist_ok=True)
+            if (host.DATA / "database/ferelix.db").exists():
+                subprocess.run(
+                    host.command(previous or host.CURRENT, "backup"), check=True
+                )
+                old["Backup"] = True
+            if previous:
+                host.write("Rollback", json.dumps(old))
+            host.write("Port", port)
+            host.write("Lan", int(lan))
+            configure(host.CURRENT)
+            start()
+            activate(host.CURRENT)
+        except Exception:
+            if previous:
+                restore(old)
+            else:
+                remove()
+                if old["Backup"]:
+                    subprocess.run(host.command(host.CURRENT, "restore"), check=True)
+            raise
+    return 0
+
+
+def remove():
+    if host.state() is not None:
+        host.change_service(False)
+        run("sc", "delete", host.NAME)
+    run("schtasks", "/Delete", "/TN", TASK, "/F", required=False)
+    clear_firewall()
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_LOCAL_MACHINE, host.RUN, 0, winreg.KEY_SET_VALUE
+        ) as key:
+            winreg.DeleteValue(key, host.NAME)
+    except FileNotFoundError:
+        pass
+    try:
+        winreg.DeleteKey(winreg.HKEY_LOCAL_MACHINE, host.KEY)
+    except FileNotFoundError:
+        pass
