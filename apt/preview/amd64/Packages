@@ -34,18 +34,18 @@ Description: CPython and locked Python libraries (3.15.3+20261215)
 
 Package: ferelix-server
 Architecture: amd64
-Version: 0.1.0~alpha.4-1
+Version: 0.1.0~alpha.6-1
 Priority: optional
 Section: video
 Maintainer: Ferelix <noreply@github.com>
-Installed-Size: 4527
+Installed-Size: 4646
 Depends: ferelix-runtime (>= 1797691913), ferelix-ffmpeg (>= 1797691913), systemd, passwd, ca-certificates, libc6 (>= 2.35), libstdc++6, libgcc-s1, zlib1g
-Filename: ./ferelix-server-0.1.0-alpha.4-x86_64.deb
-Size: 1311002
-MD5sum: 35910880439683f87d893f57efe513d7
-SHA1: 7fac9ca8f06313fe0c133a449dd78383e3a0ad25
-SHA256: 72a8404119f1c153d81c8d1e09af06b0fd1805dd117da1741224b098c2cd7f9e
-SHA512: 2c9149c9c90d37bca1f2b8e6e1dc6edc8ca0994ff752945ba52aa1c556db06e4d709773d950db750888284dba900ac501937aa16be131f1846cc943b5c415907
+Filename: ./ferelix-server-0.1.0-alpha.6-x86_64.deb
+Size: 1342680
+MD5sum: 2aa794746066a0175680c9c89b68a572
+SHA1: 8d6fdd0927590201e191433fff8602755e010028
+SHA256: e0382e470cffa1b379b4f3b2a46bc59f751527a138e07ed694139d51bfe2cf5c
+SHA512: 01bb769059617689877af25ffc2a69a778e410c9bd7faab30321d9ed05ffe9f4fef0ab74bba0916fc561c6dabf7b36401ce6b07329fce55a6be6ee0d6a531cac
 Homepage: https://github.com/NicolasFerec/ferelix-server
 Description: Ferelix media server with the web client
 

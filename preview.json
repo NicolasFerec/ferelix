@@ -1,8 +1,8 @@
 {
-  "server": "0.1.0-alpha.4",
-  "stamp": 1797694821,
+  "server": "0.1.0-alpha.6",
+  "stamp": 1797703277,
   "maintenance": false,
-  "previous": 1797691913,
+  "previous": 1797694821,
   "runtime": {
     "version": "3.15.3+20261215",
     "assets": {
@@ -43,13 +43,13 @@
     "ferelix-runtime-1797691913-x86_64.rpm": "61e8bd75a1f268ecfb3df8747b60f8ab80414db1b2246c1fa0d523c67ef23ee9",
     "ferelix-ffmpeg-1797691913-x86_64.deb": "03668666011e08d1c163e1b8a8e5ab386d0add161b1c67773b7249939465f5de",
     "ferelix-ffmpeg-1797691913-x86_64.rpm": "4e8c163c644207a4457691d5050cfa339a65ac77ab9f8d3ec1f63fb0bb385c8f",
-    "ferelix-server-0.1.0-alpha.4-x86_64.deb": "72a8404119f1c153d81c8d1e09af06b0fd1805dd117da1741224b098c2cd7f9e",
-    "ferelix-server-0.1.0-alpha.4-x86_64.rpm": "5e3cb0cebeef43898afd7ba8fe0e27aa9280e47e467015f16bb9c8916780b61b",
+    "ferelix-server-0.1.0-alpha.6-x86_64.deb": "e0382e470cffa1b379b4f3b2a46bc59f751527a138e07ed694139d51bfe2cf5c",
+    "ferelix-server-0.1.0-alpha.6-x86_64.rpm": "2d2ffe4412a38b8d88242c3e5e801a8d2d0cc6d56334318c5a76d720d0ac741f",
     "ferelix-runtime-1797691913-arm64.deb": "3828f7154abd77c0db2c0046b6b440a4fca6787e18c395f1f2b83f9e8b2a45ec",
     "ferelix-runtime-1797691913-arm64.rpm": "ad3aee8f2dd176ffd00f22300280dd966890772fc6e876064e794b71e9666c29",
     "ferelix-ffmpeg-1797691913-arm64.deb": "979a891ca2e3c0b0245edba20a67032e980bf930ed7ea170e077ab67d0a72444",
     "ferelix-ffmpeg-1797691913-arm64.rpm": "f3b2e9cf64de55f04d3d689af3588c283951d9d0b9bb6e14c4d37175266409d3",
-    "ferelix-server-0.1.0-alpha.4-arm64.deb": "5672155c9bbd4644af0b9b6617b52ad71a1d87389b9059074b3dd06120b6f4b0",
-    "ferelix-server-0.1.0-alpha.4-arm64.rpm": "d228080105e7cf37067922248554d582a74e9a93503c2ce84e09d71dc4ef85ef"
+    "ferelix-server-0.1.0-alpha.6-arm64.deb": "ca1cbe50a7815b7cee362d411b35d1ec3a631a3712f615c12046fe58c49f7f45",
+    "ferelix-server-0.1.0-alpha.6-arm64.rpm": "f71a8390b5b9c6629fb340ca9e1c418b86e799b6ad4618fb528c6680bf0323ad"
   }
 }
