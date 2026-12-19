@@ -6,7 +6,7 @@ const emit = defineEmits<{ continue: [] }>();
 </script>
 
 <template>
-  <div class="pointer-events-none absolute inset-0 grid place-items-center bg-black/25 opacity-0 motion-safe:transition-opacity group-hover/poster:opacity-100 group-has-[.poster-select:hover]/select:opacity-100 focus-within:opacity-100 [@media(hover:none)]:bg-transparent [@media(hover:none)]:opacity-100">
+  <div class="pointer-events-none absolute inset-0 grid place-items-center bg-black/35 opacity-0 motion-safe:transition-opacity group-hover/poster:opacity-100 group-has-[.poster-select:hover]/select:opacity-100 focus-within:opacity-100 [@media(hover:none)]:bg-transparent [@media(hover:none)]:opacity-100">
     <component :is="to ? 'RouterLink' : 'button'"
       v-bind="to ? { to } : { type: 'button', disabled: pending }"
       :aria-label="label" :aria-busy="pending || undefined"

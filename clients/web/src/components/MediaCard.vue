@@ -13,7 +13,7 @@ import CardDetails from "./CardDetails.vue";
 import PosterOverlay from "./PosterOverlay.vue";
 import WatchStateMenu from "./WatchStateMenu.vue";
 
-const props = defineProps<{ mediaFile: MediaCardInfo; returnTo?: string; sourceLibraryId?: number | string | null; hideWatchActions?: boolean }>();
+const props = defineProps<{ mediaFile: MediaCardInfo; returnTo?: string; sourceLibraryId?: number | string | null; }>();
 const needsAssociation = computed(() => props.mediaFile.item_id && props.mediaFile.metadata_status === 'needs_identification' && (props.mediaFile.item_kind === 'movie' || props.mediaFile.item_kind === 'episode'));
 const emit=defineEmits<{changed:[]}>();
 const { t } = useI18n();
@@ -40,7 +40,7 @@ const playback = computed(() => posterPlayback(props.mediaFile.id, props.mediaFi
       <PosterProgress :percent="progress" />
     </RouterLink>
     <PosterOverlay :to="playback" :label="`${t(progress > 0 ? 'mediaDetail.resume' : 'mediaDetail.play')} · ${displayInfo.title}`" />
-    <div v-if="mediaFile.item_id" class="absolute bottom-1 left-1 right-1"><WatchStateMenu :hide-watch-actions="hideWatchActions" :item-id="mediaFile.item_id" :kind="mediaFile.item_kind === 'episode' ? 'episode' : 'movie'" :poster="poster" :duration-seconds="mediaFile.duration" :watched="mediaFile.watched ?? mediaFile.user_view?.watched ?? false" :state-revision="mediaFile.state_revision ?? 0" @changed="emit('changed')" /></div>
+    <div v-if="mediaFile.item_id" class="absolute bottom-1 left-1 right-1"><WatchStateMenu :item-id="mediaFile.item_id" :kind="mediaFile.item_kind === 'episode' ? 'episode' : 'movie'" :poster="poster" :duration-seconds="mediaFile.duration" :watched="mediaFile.watched ?? mediaFile.user_view?.watched ?? false" :state-revision="mediaFile.state_revision ?? 0" @changed="emit('changed')" /></div>
   </div>
     <RouterLink :to="destination" class="@container group/title mt-3 block min-w-0 rounded-sm" :aria-label="(mediaFile.watched ?? mediaFile.user_view?.watched) ? `${displayInfo.title} · ${$t('mediaDetail.watched')}` : displayInfo.title">
       <h3 class="group-hover/title:underline group-focus-visible/title:underline underline-offset-4 truncate text-sm font-semibold text-gray-100" :title="displayInfo.title">{{ displayInfo.title }}</h3>

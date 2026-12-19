@@ -53,8 +53,8 @@ watch(
 <template>
     <div class="dashboard min-h-screen bg-background">
         <MenuBar :menu-libraries="menuLibraries" />
-        <div class="mx-auto flex max-w-[1800px] flex-col lg:flex-row">
-            <aside class="border-b border-outline lg:w-[230px] lg:bg-[#0e1219] lg:shrink-0 lg:border-b-0 lg:border-r">
+        <div class="lg:grid lg:grid-cols-[minmax(230px,1fr)_min(1600px,100%_-_230px)_minmax(0,1fr)]">
+            <aside class="border-b border-outline lg:col-start-1 lg:row-start-1 lg:w-[230px] lg:justify-self-start lg:bg-[#0e1219] lg:border-b-0 lg:border-r">
                 <nav
                     class="ferelix-hide-scrollbar flex gap-2 overflow-auto p-3 lg:sticky lg:top-[calc(4.5rem+1px)] lg:h-[calc(100dvh-4.5rem-1px)] lg:flex-col lg:gap-7 lg:px-3.5 lg:pt-[52px] lg:pb-6"
                     :aria-label="$t('dashboard.title')"
@@ -101,7 +101,7 @@ watch(
                     </div>
                 </nav>
             </aside>
-            <main id="main-content" class="min-w-0 flex-1 px-5 py-8 sm:p-8 lg:px-12 lg:py-10">
+            <main id="main-content" class="min-w-0 px-3 py-8 sm:p-8 lg:col-start-2 lg:row-start-1 lg:px-12 lg:py-10">
                 <StreamsPanel v-if="activeSection === 'dashboard'" />
                 <LibraryList v-else-if="activeSection === 'libraries'" @libraries-change="menuLibraries = $event" />
                 <JobsPanel v-else-if="activeSection === 'jobs'" />

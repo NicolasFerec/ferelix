@@ -1,5 +1,5 @@
 <script lang="ts">
-export const posterAction = "absolute bottom-0 flex size-9 cursor-pointer items-center justify-center bg-transparent text-gray-400 hover:text-white focus-visible:text-white aria-expanded:text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] opacity-0 motion-safe:transition-opacity group-hover/poster:opacity-100 group-has-[.poster-select:hover]/select:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white aria-expanded:opacity-100 [@media(hover:none)]:opacity-100";
+export const posterAction = "absolute bottom-0 flex size-9 cursor-pointer items-center justify-center bg-transparent text-gray-300 hover:text-white focus-visible:text-white aria-expanded:text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] opacity-0 motion-safe:transition-opacity group-hover/poster:opacity-100 group-has-[.poster-select:hover]/select:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white aria-expanded:opacity-100 [@media(hover:none)]:opacity-100";
 </script>
 
 <script setup lang="ts">

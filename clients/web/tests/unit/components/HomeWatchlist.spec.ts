@@ -5,7 +5,12 @@ import HomeView from "@/views/HomeView.vue";
 
 vi.mock("@/api/client", () => ({
     libraries: { getHomepageRows: vi.fn(async () => []) },
-    items: { resume: async () => [], nextUp: async () => [] },
+    items: {
+        artworkUrl: () => null,
+        get: vi.fn(async () => ({ kind: "movie" })),
+        resume: async () => [],
+        nextUp: async () => [],
+    },
     watchlist: { list: async () => [], followed: vi.fn() },
 }));
 
@@ -151,6 +156,28 @@ it("renders resume before slower recommendations and keeps the row mounted", asy
     await flushPromises();
     expect(view.getComponent({ name: "MediaRow" }).element).toBe(first);
     expect(view.find("loading-skeleton-stub").exists()).toBe(false);
+    view.unmount();
+    resume.mockRestore();
+});
+
+it("opens poster actions from Continue Watching on the homepage", async () => {
+    vi.mocked(libraries.getHomepageRows).mockResolvedValueOnce([]);
+    vi.mocked(watchlist.followed).mockResolvedValueOnce({ titles: [], arrivals: 0, has_more: false });
+    const resume = vi.spyOn(items, "resume").mockResolvedValueOnce([
+        {
+            id: 8,
+            title: "Test",
+            kind: "movie",
+            availability: "available",
+            watched: false,
+            state_revision: 0,
+        } as never,
+    ]);
+    const view = mount(HomeView, { global: { stubs: { MenuBar: true, RouterLink: true } } });
+    await flushPromises();
+    await view.get(".watch-state-trigger").trigger("click");
+    await flushPromises();
+    expect(document.querySelector(".watch-state-action")).not.toBeNull();
     view.unmount();
     resume.mockRestore();
 });

@@ -15,7 +15,6 @@ const props = defineProps<{
   seasonContext?: boolean;
   resumeRow?: boolean;
   sourceLibraryId?: number | string | null;
-  hideWatchActions?: boolean;
 }>();
 const emit = defineEmits<{ changed: []; opened: []; selecting: [active: boolean] }>();
 const route = useRoute();
@@ -41,12 +40,12 @@ watch(() => route?.fullPath, clear);
     <div :inert="active && !!id" :class="{ 'opacity-70': id && active && !displayed.has(id) }">
       <slot v-if="!('file_name' in item)" name="editorial" :item="item" :index="index">
       <ItemCard :resume-row="resumeRow" @opened="emit('opened')" :item="item" :return-to="route?.fullPath" :show-kind="showKind" :season-context="seasonContext"
-        :hide-watch-actions="hideWatchActions" @changed="emit('changed')">
+        @changed="emit('changed')">
         <template #poster><slot name="poster" :item="item" /></template>
       </ItemCard>
       </slot>
       <MediaCard v-else :media-file="item" :source-library-id="sourceLibraryId" :return-to="route?.fullPath"
-        :hide-watch-actions="hideWatchActions" @changed="emit('changed')" />
+        @changed="emit('changed')" />
       <slot name="caption" :item="item" :index="index" />
     </div>
     <button v-if="id" type="button" class="absolute left-0 top-0 z-10 rounded-sm cursor-pointer focus-visible:outline-2 focus-visible:outline-primary-300"

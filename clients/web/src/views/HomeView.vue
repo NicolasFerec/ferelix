@@ -91,7 +91,7 @@ onMounted(async () => {
 
     <main id="main-content" class="page-shell">
       <h1 class="sr-only">{{ $t('common.homepage') }}</h1>
-      <MediaRow hide-watch-actions
+      <MediaRow
         v-if="continueWatchingItems.length > 0"
         :display-name="$t('home.continueWatching')"
         resume-row :items="continueWatchingItems" @changed="loadRows"
@@ -114,14 +114,14 @@ onMounted(async () => {
           <p>{{ $t('home.noRows') }}</p>
         </div>
         <div v-else>
-          <MediaRow hide-watch-actions v-if="nextUpItems.length" :display-name="$t('items.nextUp')" :items="nextUpItems" @changed="loadRows" />
+          <MediaRow v-if="nextUpItems.length" :display-name="$t('items.nextUp')" :items="nextUpItems" @changed="loadRows" />
           <HorizontalRow v-if="watchlistItems.length || followed.length" title-to="/watchlist"
             :display-name="$t('watchlist.title')" :count="watchlistItems.length + followed.length">
             <FollowedTitleCard v-for="title in followed" :key="title.kind + title.tmdb_id" :title="title"
               class="poster-tile" @changed="loadRows()" />
-            <MediaList v-if="watchlistItems.length" horizontal hide-watch-actions :items="watchlistItems" @changed="loadRows()" />
+            <MediaList v-if="watchlistItems.length" horizontal :items="watchlistItems" @changed="loadRows()" />
           </HorizontalRow>
-          <MediaRow hide-watch-actions
+          <MediaRow
             v-for="row in rows"
             :key="`${row.playlist_id}-${row.library_id}`"
             :display-name="getDisplayName(row)" :title-to="rowDestination(row)"

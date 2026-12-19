@@ -9,7 +9,7 @@ import MetadataActionList, { type MetadataActionItem } from "./MetadataActionLis
 import PosterMenu, { posterAction } from "./PosterMenu.vue";
 import WatchlistButton from "./WatchlistButton.vue";
 
-const props=defineProps<{itemId:number;kind:ItemCard["kind"];watched:boolean;stateRevision:number;direct?:boolean;hideWatchActions?:boolean;poster?:string|null;durationSeconds?:number|null}>();
+const props=defineProps<{itemId:number;kind:ItemCard["kind"];watched:boolean;stateRevision:number;direct?:boolean;poster?:string|null;durationSeconds?:number|null}>();
 const emit=defineEmits<{changed:[]}>();
 const {t}=useI18n();
 const { isAdmin } = useUser();
@@ -124,7 +124,7 @@ async function confirmBulk() {
     <MetadataEditor v-if="canEdit && editor" :key="editor" :item-id="itemId" :poster="poster"
       :duration-seconds="durationSeconds" :association="editor === 'associate'"
       @associate="editor='associate'" @close="editor=null" @saved="savedMetadata" @associated="savedMetadata" />
-    <PosterMenu v-if="!direct && !hideWatchActions" ref="posterMenu" v-model="menuOpen"
+    <PosterMenu v-if="!direct" ref="posterMenu" v-model="menuOpen"
       :label="$t(canEdit ? 'metadata.actions' : 'items.watchActions')" :title="canEdit ? $t('metadata.actions') : watchLabel"
       :disabled="metadataPending" :busy="pending || metadataPending" :keep-mounted="canEdit && !!actionItem">
         <button v-if="menuOpen" type="button" :disabled="pending" class="watch-state-action block w-full px-3 py-3 text-left text-sm hover:bg-white/5 disabled:opacity-50" @click="setWatched(!currentWatched)">{{ $t(currentWatched ? 'items.markUnwatched' : 'items.markWatched') }}</button>
