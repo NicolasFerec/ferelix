@@ -3,8 +3,13 @@ name: Android TV
 on:
   pull_request:
     paths:
+      - '.github/workflows/android-tv.yml'
       - 'clients/android-tv/**'
       - '!clients/android-tv/**/*.md'
+
+concurrency:
+  group: ${{ github.workflow }}-android-tv-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -27,11 +32,13 @@ jobs:
           java-version: '21'
 
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.event.pull_request.head.repo.fork }}
 
       - name: Run Android TV checks
         shell: bash
         run: |
-          build=(./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug)
+          build=(./gradlew --build-cache --no-daemon :app:testDebugUnitTest --rerun :app:lintDebug)
           log="$RUNNER_TEMP/gradle-build.log"
           if ! "${build[@]}" 2>&1 | tee "$log"; then
             grep -q 'Received status code 429' "$log" || exit 1

@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $build = Get-Content dist/build.json | ConvertFrom-Json
 $version = $build.version
+$arch = $build.arch
 if (!$env:WINDOWS_UPDATE_KEY) { throw 'WINDOWS_UPDATE_KEY is required' }
 if ([bool]$env:WINDOWS_PFX -ne [bool]$env:WINDOWS_PFX_PASSWORD) { throw 'Incomplete Authenticode credentials' }
 $authenticode = [bool]$env:WINDOWS_PFX
@@ -31,9 +32,9 @@ try {
         $command = '/Sferelix=$q' + $tool + '$q ' + ($sign -join ' ') + ' $f'
         $options = @('/DSigned', $command)
     }
-    & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$version" @options setup.iss
+    & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$version" "/DArch=$arch" @options setup.iss
     if ($LASTEXITCODE) { throw 'Installer build failed' }
-    $name = "Ferelix-Server-$version-win-x64.exe"
+    $name = "Ferelix-Server-$version-win-$arch.exe"
     if ($authenticode) {
         foreach ($path in @("output/$name",'dist/host/Ferelix.exe','Prepare.exe')) {
             $auth = Get-AuthenticodeSignature -FilePath $path
@@ -42,7 +43,7 @@ try {
     }
     $hash = (Get-FileHash "output/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $name" | Set-Content "output/$name.sha256" -Encoding ascii
-    $manifest = Join-Path $PSScriptRoot 'output/windows-x64.json'
+    $manifest = Join-Path $PSScriptRoot "output/windows-$arch.json"
     $parts = uv run --no-project --python 3.15.3 parts.py "output/$name" | ConvertFrom-Json
     if ($LASTEXITCODE -or $parts.Count -ne 5) { throw 'Installer split failed' }
     @{authenticode=$authenticode; parts=$parts; version=$version; file=$name; sha256=$hash; size=(Get-Item "output/$name").Length; revision=$build.revision; sequence=$build.sequence} |

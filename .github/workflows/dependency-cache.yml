@@ -1,0 +1,30 @@
+name: Seed shared dependency caches
+
+# PR caches cannot be reused by other branches. Seed the default branch
+# only when the dependency inputs change, without building any release.
+on:
+  push:
+    branches: [main]
+    paths:
+      - server/uv.lock
+      - .python-version
+      - clients/web/pnpm-lock.yaml
+      - .nvmrc
+      - .github/actions/setup-deps/**
+      - .github/workflows/dependency-cache.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-dependency-cache
+  cancel-in-progress: true
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-deps

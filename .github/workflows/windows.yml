@@ -37,8 +37,17 @@ permissions:
 
 jobs:
   package:
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
     env:
+      WINDOWS_ARCH: ${{ matrix.arch }}
       VERSION: '0.0.0-alpha.1'
     timeout-minutes: 25
     steps:

@@ -1,3 +1,6 @@
+#ifndef Arch
+#define Arch "x64"
+#endif
 #ifndef Version
 #define Version "0.0.0-alpha.1"
 #endif
@@ -11,8 +14,13 @@ DefaultDirName={autopf}\Ferelix
 DisableDirPage=no
 DisableProgramGroupPage=yes
 MinVersion=10.0.22000
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+#if Arch == "arm64"
+ArchitecturesAllowed=arm64
+ArchitecturesInstallIn64BitMode=arm64
+#else
+ArchitecturesAllowed=x64os
+ArchitecturesInstallIn64BitMode=x64os
+#endif
 PrivilegesRequired=admin
 AllowUNCPath=no
 AllowNetworkDrive=no
@@ -20,7 +28,7 @@ SetupIconFile=Ferelix.ico
 UninstallDisplayIcon={app}\{#Host}
 WizardStyle=modern
 OutputDir=output
-OutputBaseFilename=Ferelix-Server-{#Version}-win-x64
+OutputBaseFilename=Ferelix-Server-{#Version}-win-{#Arch}
 Compression=lzma2/fast
 SolidCompression=yes
 CloseApplications=no

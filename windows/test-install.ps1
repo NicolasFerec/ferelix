@@ -1,6 +1,12 @@
 $ErrorActionPreference = 'Stop'
 $root = "$env:ProgramFiles\Ferelix Test"
-$setup = (Get-ChildItem "$PSScriptRoot\output\*.exe")[0].FullName
+$arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+$version = (Get-Content "$PSScriptRoot\dist\build.json" | ConvertFrom-Json).version
+$setup = "$PSScriptRoot\output\Ferelix-Server-$version-win-$arch.exe"
+$manifest = "$PSScriptRoot\output\windows-$arch.json"
+foreach ($path in @($setup, "$setup.sha256", $manifest, "$manifest.sig")) {
+    if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing $arch asset: $path" }
+}
 try {
     $install = Start-Process $setup -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$root`" /LOG=`"$env:TEMP\install.log`""
     if ($install.ExitCode) { throw "Install failed: $($install.ExitCode)" }
@@ -61,9 +67,9 @@ try {
     Set-Content "$PSScriptRoot\dist\server\app\static\incremental-test.txt" 'Updated web client'
     $build.version = $nextVersion
     $build | ConvertTo-Json | Set-Content "$PSScriptRoot\dist\build.json" -Encoding utf8NoBOM
-    & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$nextVersion" "/O$env:RUNNER_TEMP" "$PSScriptRoot\setup.iss"
+    & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$nextVersion" "/DArch=$($build.arch)" "/O$env:RUNNER_TEMP" "$PSScriptRoot\setup.iss"
     if ($LASTEXITCODE) { throw 'Upgrade build failed' }
-    $upgrade = "$env:RUNNER_TEMP\Ferelix-Server-$nextVersion-win-x64.exe"
+    $upgrade = "$env:RUNNER_TEMP\Ferelix-Server-$nextVersion-win-$($build.arch).exe"
     $recipe = "$env:RUNNER_TEMP\recipe.json"
     uv run --no-project --python 3.15.3 "$PSScriptRoot\parts.py" $upgrade | Set-Content $recipe -Encoding utf8NoBOM
     if ($LASTEXITCODE) { throw 'Upgrade split failed' }

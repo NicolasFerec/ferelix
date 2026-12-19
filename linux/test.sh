@@ -2,6 +2,8 @@
 # Run with two increasing package versions, never against a host service.
 set -euo pipefail
 cd "$(dirname "$0")"
+arch=$(uname -m)
+if [[ $arch == aarch64 ]]; then arch=arm64; fi
 case "$1" in
     deb) base=${DEB_BASE:-debian:trixie-slim}; install=(apt-get -y install); remove=(apt-get -y remove);;
     rpm) base=fedora:43; install=(dnf -y '--disablerepo=*' install); remove=(dnf -y '--disablerepo=*' remove --no-autoremove);;
@@ -23,8 +25,8 @@ play() { inside /opt/ferelix/python/bin/python3 -I -B /tmp/test-playback.py "$1"
 # Wait for boot-time /tmp cleanup before staging test files.
 inside systemctl is-system-running --wait || inside test -d /run/systemd/system
 podman cp test-playback.py "$id:/tmp/"
-podman cp "out/ferelix-server-$2-x86_64.$1" "$id:/tmp/first.$1"
-podman cp "out/ferelix-server-$3-x86_64.$1" "$id:/tmp/second.$1"
+podman cp "out/ferelix-server-$2-$arch.$1" "$id:/tmp/first.$1"
+podman cp "out/ferelix-server-$3-$arch.$1" "$id:/tmp/second.$1"
 inside "${install[@]}" "/tmp/first.$1"
 check
 inside sh -c 'echo "# keep me" >> /etc/ferelix.conf'

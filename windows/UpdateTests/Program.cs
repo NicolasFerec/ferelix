@@ -26,7 +26,7 @@ if (args.Length == 4) {
     var plan = new InstallerParts(cache, manifest);
     long downloaded = 0;
     plan.Assemble(destination, name => {
-        Check(name is "windows-x64-0.bin" or "windows-x64-4.bin", "Unexpected download: " + name);
+        Check(name == $"windows-{ServerRelease.Arch}-0.bin" || name == $"windows-{ServerRelease.Arch}-4.bin", "Unexpected download: " + name);
         var stream = File.OpenRead(Path.Combine(Path.GetDirectoryName(installer)!, name));
         downloaded += stream.Length;
         return stream;
@@ -61,7 +61,7 @@ try {
     File.WriteAllBytes(cache, [..blocks[0], ..blocks[1], ..blocks[2], 42, ..blocks[3], ..blocks[4]]);
     var patch = new InstallerParts(cache, info);
     Check(patch.TransferSize == blocks[2].Length, "Changed Python block");
-    patch.Assemble(target, file => file == "windows-x64-2.bin" ? new MemoryStream(blocks[2]) : throw new Exception(file));
+    patch.Assemble(target, file => file == $"windows-{ServerRelease.Arch}-2.bin" ? new MemoryStream(blocks[2]) : throw new Exception(file));
     Check(File.ReadAllBytes(target).SequenceEqual(whole), "Byte identical");
     foreach (byte[] bad in new byte[][] { [], new byte[blocks[2].Length], [..blocks[2], 0] }) {
         try {
@@ -86,12 +86,14 @@ Check(UpdateTrust.RequiresAuthenticode(unsigned, legacy), "Legacy manifest");
 
 if (args.Length == 2) {
     var pem = File.ReadAllText(Path.Combine(args[0], "updates.pem"));
-    var path = Path.Combine(args[1], "windows-x64.json");
+    var path = Path.Combine(args[1], ServerRelease.Manifest);
     var manifest = File.ReadAllBytes(path);
     var signature = File.ReadAllBytes(path + ".sig");
     using var verified = UpdateTrust.Verify(pem, manifest, signature);
     using var build = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(args[0], "build.json")));
     var info = verified.RootElement;
+    Check(build.RootElement.GetProperty("arch").GetString() == ServerRelease.Arch, "Host architecture mismatch");
+    Check(info.GetProperty("file").GetString() == $"Ferelix-Server-{info.GetProperty("version").GetString()}-win-{ServerRelease.Arch}.exe", "Wrong installer");
     Check(info.GetProperty("authenticode").GetBoolean() == build.RootElement.GetProperty("authenticode").GetBoolean(), "Signing mode mismatch");
     Check(Digest(Path.Combine(args[1], info.GetProperty("file").GetString()!)).Equals(
         info.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase), "Wrong release digest");

@@ -1,4 +1,4 @@
-# Ferelix Server on Windows 11 x64
+# Ferelix Server on Windows 11 x64 and ARM64
 
 This is a native, per-machine installation. Users do not need Docker, a separate Python environment, FFmpeg or a .NET SDK.
 
@@ -19,13 +19,15 @@ The privileged task checks for instructions every minute. Scheduled release chec
 
 Updates are incremental on the network. The installer saves one compressed copy of itself in `updates\base.bin` under the protected installation directory. The signed release manifest lists the length and SHA-256 of each block in order. Setup, FFmpeg, Python (including dependencies), the .NET runtime and the application occupy separate blocks. The updater reuses matching blocks, downloads changed ones and checks the reconstructed installer byte for byte against the signed digest before any Authenticode validation. The size in settings estimates the download. Missing cache or a legacy manifest means a full installer download. Corrupt downloads fail the update.
 
-The `windows-x64-*.bin` release assets are for the updater only. For manual installation download the official `.exe`. Keep enough free space for the cached installer, the reconstructed installer and the new version alongside the previous one. Removing the cached copy when the update task is idle only affects the next download.
+The `windows-x64-*.bin` and `windows-arm64-*.bin` release assets are for the updater only. For manual installation download the official `.exe`. Keep enough free space for the cached installer, the reconstructed installer and the new version alongside the previous one. Removing the cached copy when the update task is idle only affects the next download.
 
 Versioned folders allow the installer to switch back to the previous service if startup fails. After stopping the service it saves SQLite to `backups\pre-update.db`. The update task checks for an unfinished switch in `HKLM\Software\Ferelix` and retries recovery. Check `logs\service.log` and `logs\ferelix.log` in the data directory when investigating startup failures.
 
 ## Build and verification
 
-Use a disposable elevated Windows x64 environment with the repository's pinned Node, pnpm, Python and uv, .NET SDK 10 and Inno Setup 6. See [the Windows workflow](../.github/workflows/windows.yml) for the exact commands. The test scripts create and remove a real service and require a clean machine. Do not run them on an existing Ferelix installation.
+Use a disposable elevated Windows x64 or ARM64 environment with the repository's pinned Node, pnpm, Python and uv, .NET SDK 10 and Inno Setup 6. See [the Windows workflow](../.github/workflows/windows.yml) for the exact commands. The test scripts create and remove a real service and require a clean machine. Do not run them on an existing Ferelix installation.
+
+Set `WINDOWS_ARCH` to `x64` or `arm64` to match the runner and publish the host for the matching .NET RID. The updater selects the manifest for the installed host architecture.
 
 The package uses the embedded CPython distribution, hash-checked Windows wheels from the server lockfile, the built web client and a pinned Jellyfin FFmpeg archive. Update archive checksums explicitly when changing versions. Keep the corresponding sources and licensing notices available alongside any public distribution.
 
