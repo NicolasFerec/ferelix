@@ -1,6 +1,12 @@
 $ErrorActionPreference = 'Stop'
 $root = "$env:ProgramFiles\Ferelix Test"
-$setup = (Get-ChildItem "$PSScriptRoot\output\*.exe")[0].FullName
+$arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+$version = (Get-Content "$PSScriptRoot\dist\build.json" | ConvertFrom-Json).version
+$setup = "$PSScriptRoot\output\Ferelix-Server-$version-win-$arch.exe"
+$manifest = "$PSScriptRoot\output\windows-$arch.json"
+foreach ($path in @($setup, "$setup.sha256", $manifest, "$manifest.sig")) {
+    if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing $arch asset: $path" }
+}
 try {
     $install = Start-Process $setup -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$root`" /LOG=`"$env:TEMP\install.log`""
     if ($install.ExitCode) { throw "Install failed: $($install.ExitCode)" }

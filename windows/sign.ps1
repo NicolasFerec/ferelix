@@ -43,7 +43,7 @@ try {
     }
     $hash = (Get-FileHash "output/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $name" | Set-Content "output/$name.sha256" -Encoding ascii
-    $manifest = Join-Path $PSScriptRoot 'output/windows-$arch.json'
+    $manifest = Join-Path $PSScriptRoot "output/windows-$arch.json"
     $parts = uv run --no-project --python 3.15.3 parts.py "output/$name" | ConvertFrom-Json
     if ($LASTEXITCODE -or $parts.Count -ne 5) { throw 'Installer split failed' }
     @{authenticode=$authenticode; parts=$parts; version=$version; file=$name; sha256=$hash; size=(Get-Item "output/$name").Length; revision=$build.revision; sequence=$build.sequence} |
