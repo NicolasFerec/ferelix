@@ -148,7 +148,7 @@ header .link {
   z-index: -1;
   overflow: hidden;
   mask-image:
-    linear-gradient(to right, transparent 36%, black 58%, black 78%, transparent),
+    var(--poster-fade, linear-gradient(to right, transparent 36%, black 58%, black 78%, transparent)),
     linear-gradient(
       transparent,
       #0002 9%,
@@ -177,6 +177,22 @@ header .link {
 }
 .catalogue > div:nth-child(5n + 3) {
   filter: blur(0.2px);
+}
+/* Keep the posters anchored to the 1240px content as the fade extends into the margin. */
+@media (min-width: 1442px) {
+  .perspective {
+    width: min(86%, 1600px);
+    --poster-fade: linear-gradient(
+      to right,
+      transparent calc(50% - 174px),
+      black calc(50% + 99px),
+      black calc(50% + 347px),
+      transparent
+    );
+  }
+  .catalogue {
+    left: calc(50% - 62px);
+  }
 }
 @media (min-width: 951px) and (max-width: 1100px) {
   .catalogue {
