@@ -1,0 +1,62 @@
+name: Sign Linux packages
+description: Sign Linux packages and validate both package indexes before publication
+inputs:
+  version:
+    description: Published server version
+    required: true
+  signing_key:
+    description: OpenPGP signing subkey from the linux-release environment
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v7
+      with:
+        pattern: linux-packages-*
+        merge-multiple: true
+        path: packages
+    - uses: actions/download-artifact@v7
+      with:
+        name: linux-plan
+        path: packages
+    - shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y rpm apt-utils createrepo-c gnupg
+    - name: Restore package metadata for unchanged components
+      shell: bash
+      run: |
+        if jq -e '.previous > 0' packages/plan.json >/dev/null; then
+          git fetch --no-tags --depth=1 origin refs/heads/linux-repository
+          mkdir previous
+          git archive FETCH_HEAD -- parts ':(glob)*.json' | tar -xf - -C previous
+        fi
+    - name: Sign RPM packages and repository metadata before publishing
+      env:
+        VERSION: ${{ inputs.version }}
+        SIGNING_KEY: ${{ inputs.signing_key }}
+      shell: bash
+      run: |
+        key=${SIGNING_KEY:?Missing Linux signing key}
+        unset SIGNING_KEY
+        printf '%s' "$key" | linux/repository/sign.sh "$VERSION"
+    - name: Check signed indexes with APT and Fedora DNF
+      env:
+        VERSION: ${{ inputs.version }}
+      shell: bash
+      run: linux/repository/check-indexes.sh "$VERSION"
+    - uses: actions/upload-artifact@v6
+      with:
+        name: linux-signed
+        path: packages/
+        if-no-files-found: error
+        compression-level: 0
+        overwrite: true
+        retention-days: 1
+    - uses: actions/upload-artifact@v6
+      with:
+        name: linux-indexes
+        path: indexes/
+        if-no-files-found: error
+        overwrite: true
+        retention-days: 7
