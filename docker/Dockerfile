@@ -78,8 +78,10 @@ ENV AMD_DEBUG=noefc
 # Install uv
 COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /uvx /bin/
 
-COPY --from=sqlite-builder /libsqlite3.so.0 /usr/local/lib/libsqlite3.so.0
-RUN ldconfig && python -c "import sqlite3; assert sqlite3.sqlite_version_info == (3, 55, 0)"
+# Do not rely on the relative order of Debian's multiarch and local libraries.
+COPY --from=sqlite-builder /libsqlite3.so.0 /opt/ferelix/sqlite/libsqlite3.so.0
+ENV LD_LIBRARY_PATH=/opt/ferelix/sqlite
+RUN python -c "import sqlite3; assert sqlite3.sqlite_version_info == (3, 55, 0), sqlite3.sqlite_version"
 
 # Create app user and directories
 RUN useradd -m ferelix && \
