@@ -37,6 +37,7 @@ pnpm bootstrap
 # Or manually
 (cd server && uv sync --locked)
 (cd clients/web && pnpm install --frozen-lockfile)
+uv run --locked --project server prek install -t pre-commit -t pre-push
 ```
 
 ### Run Development Servers
@@ -100,7 +101,7 @@ Run `pnpm run` at the repository root to list all commands.
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm bootstrap` | Install backend and frontend dependencies |
+| `pnpm bootstrap` | Install backend and frontend dependencies and Git hooks |
 | `pnpm dev` | Run migrations and start both development servers |
 | `pnpm dev:server` / `pnpm dev:web` | Start one development server |
 | `pnpm test` | Run all tests |
@@ -158,6 +159,20 @@ The launcher loads optional `.env` and `.env.local` files from the root and each
 The backend applies Alembic migrations before starting and watches only `server/app/`. SQLite defaults to `server/ferelix.db`. Worktree setup installs dependencies and copies environment files, but does not copy the database.
 
 Root commands: `pnpm test`, `pnpm type-check`, `pnpm build`, `pnpm dev:server`, and `pnpm dev:web`. Frontend dependencies and their lockfile stay in `clients/web/`; root scripts delegate to that package.
+
+### Git hooks
+
+Run `nvm use` and `pnpm bootstrap` from the repository root. Bootstrap installs
+[prek](https://prek.j178.dev/) from the server development dependencies and registers
+both Git hooks. Keep pnpm and uv on your PATH when committing or pushing.
+
+- **Pre-commit** checks staged files with the shared checks, Ruff and ty for Python, and Biome for the web client. API changes regenerate both the OpenAPI schema and TypeScript types in one pass.
+- **Pre-push** runs vue-tsc for web changes.
+
+If a hook rewrites files, review the diff, stage the intended changes and retry.
+To regenerate the API files manually, run `pnpm sync:api`. To inspect hook selection
+without modifying files, run `uv run --locked --project server prek run --dry-run --all-files`
+and add `--stage pre-push` for the push checks.
 
 ### Playback quality
 

@@ -7,7 +7,8 @@
     "node": ">=26.15.0 <27"
   },
   "scripts": {
-    "bootstrap": "uv sync --locked --directory server && pnpm --dir clients/web install --frozen-lockfile",
+    "bootstrap": "uv sync --locked --directory server && pnpm --dir clients/web install --frozen-lockfile && uv run --locked --project server prek install -t pre-commit -t pre-push",
+    "sync:api": "uv run --locked --directory server python -m scripts.export_openapi && pnpm --dir clients/web generate-api-types",
     "dev": "node dev/start.mjs",
     "dev:web": "pnpm --dir clients/web dev",
     "dev:server": "node dev/start.mjs --server-only",
