@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { RouteLocationRaw } from "vue-router";
-import HorizontalRow from "./HorizontalRow.vue";
 import type { ItemCard as Card, MediaCardInfo } from "@/api/client";
+import HorizontalRow from "./HorizontalRow.vue";
 import MediaList from "./MediaList.vue";
 
 defineProps<{ displayName: string; titleTo?: RouteLocationRaw; items: Array<MediaCardInfo|Card>; sourceLibraryId?: number | string | null; resumeRow?: boolean; hideWatchActions?: boolean }>();

@@ -3,8 +3,8 @@ import { computed, nextTick, onMounted, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { type Library, type LibraryCreate, libraries as libraryApi, settings } from "@/api/client";
 import AdminIcon from "./AdminIcon.vue";
-import DropdownSelect from "./DropdownSelect.vue";
 import DirectoryBrowser from "./DirectoryBrowser.vue";
+import DropdownSelect from "./DropdownSelect.vue";
 import ModalDialog from "./ModalDialog.vue";
 
 const props = defineProps<{ library?: Library | null; preset?: "movie" | "tv_show" }>();
@@ -185,7 +185,7 @@ async function handleSubmit() {
                     <span class="flex-1 font-medium">{{ t("libraries.monitoring") }}
                         <span id="watch-hint" class="mt-1 block text-xs font-normal text-muted">{{ t("libraries.monitoringHint") }}</span>
                     </span>
-                    <input id="watch-enabled" v-model="form.watch_enabled" type="checkbox" role="switch" class="admin-switch" aria-describedby="watch-hint" />
+                    <input id="watch-enabled" v-model="form.watch_enabled" type="checkbox" :aria-checked="form.watch_enabled" role="switch" class="admin-switch" aria-describedby="watch-hint" />
                 </label>
 
                 <section ref="metadataPanel" class="scroll-mb-5 border-t border-outline" :class="{ 'mt-5': !monitoringAvailable }">
@@ -222,7 +222,7 @@ async function handleSubmit() {
         </form>
         <template #footer>
             <label class="mr-auto flex cursor-pointer items-center gap-2 text-sm font-medium">
-                <input id="enabled" v-model="form.enabled" type="checkbox" role="switch" class="admin-switch" :disabled="loading" />
+                <input id="enabled" v-model="form.enabled" type="checkbox" :aria-checked="form.enabled" role="switch" class="admin-switch" :disabled="loading" />
                 {{ t("libraries.enabled") }}
             </label>
             <button type="button" class="px-1 text-sm font-medium hover:text-white sm:px-3" :disabled="loading" @click="emit('close')">{{ t("common.cancel") }}</button>

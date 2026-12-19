@@ -16,7 +16,7 @@ function open(kind: "movie" | "series" | "season" | "collection") {
         props: { item: { id: 1, kind, provider_ids: { tmdb: "10" } } as never },
         global: {
             stubs: {
-                Teleport: { props: ['to'], template: '<slot />' },
+                Teleport: { props: ["to"], template: "<slot />" },
                 ModalDialog: { template: '<div role="dialog"><slot/><slot name="footer"/></div>' },
             },
         },
@@ -97,13 +97,15 @@ it("offers only a new association after a deliberate unmatch", async () => {
     view.unmount();
 });
 
-it.each(["movie", "series", "collection"] as const)("confirms detaching a %s from the context menu", async kind => {
+it.each(["movie", "series", "collection"] as const)("confirms detaching a %s from the context menu", async (kind) => {
     const view = open(kind);
     async function showDialog() {
         await view.get('[aria-label="metadata.actions"]').trigger("click");
         const actions = view.findAll(".fixed button");
-        expect(actions.map(action => action.text())).toEqual([
-            "metadata.refresh", "metadata.correctAssociation", "metadata.detach",
+        expect(actions.map((action) => action.text())).toEqual([
+            "metadata.refresh",
+            "metadata.correctAssociation",
+            "metadata.detach",
         ]);
         await actions[2].trigger("click");
         await flushPromises();

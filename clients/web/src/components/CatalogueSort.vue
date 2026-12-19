@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick } from "vue";
 import type { LibrarySort } from "@/api/client";
-import { sorts } from "@/composables/useCatalogueFilters";
 import DropdownChevron from "@/components/DropdownChevron.vue";
+import { sorts } from "@/composables/useCatalogueFilters";
 import { useFloatingDropdown } from "@/composables/useFloatingDropdown";
 
 const props = defineProps<{ options?: readonly (typeof sorts)[number][] }>();

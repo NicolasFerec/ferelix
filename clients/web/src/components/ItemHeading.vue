@@ -8,7 +8,8 @@ import CardDetails from "./CardDetails.vue";
 type Heading = Partial<Pick<ItemDetail, "series_preview" | "series_id" | "season_number" | "episode_number" | "parent_id">> & Pick<ItemDetail, "title" | "kind" | "credits" | "age_rating" | "metadata_locale" | "release_date" | "year" | "duration_seconds" | "genres" | "tmdb_score" | "tmdb_vote_count">;
 const props = defineProps<{ item: Heading }>();
 const item = toRef(props, "item");
-const { t, locale } = useI18n();
+const i18n = useI18n();
+const { t, locale } = i18n;
 const directors = computed(() => {
   const credits = item.value?.credits ?? [];
   return directorParts(directorNames(credits), locale.value).map(part => {
@@ -49,7 +50,7 @@ const genres = computed(() => item.value?.genres
       <h2 v-if="item.series_preview?.title" class="mt-2 text-xl font-semibold">{{ item.title }}</h2>
     </template>
     <h1 v-else class="page-heading">{{ item.title }}</h1>
-    <i18n-t scope="global" v-if="directors.length" keypath="metadata.directedBy" tag="p" class="mt-1 text-sm text-muted">
+    <i18n-t :i18n="i18n" v-if="directors.length" keypath="metadata.directedBy" tag="p" class="mt-1 text-sm text-muted">
       <template #names><template v-for="(part,index) in directors" :key="index"><RouterLink v-if="part.url" :to="part.url" :aria-label="part.name" class="hover:text-white hover:underline" :title="part.name">{{ part.text }}</RouterLink><template v-else>{{ part.text }}</template></template></template>
     </i18n-t>
   </header>

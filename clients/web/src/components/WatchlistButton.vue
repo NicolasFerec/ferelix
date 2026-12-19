@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { type FollowTarget, watchlist } from "@/api/client";
 import { notifyWatchlistChange } from "@/composables/useWatchlistArrivals";
-import { watchlist, type FollowTarget } from "@/api/client";
 
 const props = defineProps<{mediaId?:number | null; target?:FollowTarget; language?:string; inWatchlist:boolean; menu?:boolean}>();
 const emit = defineEmits<{updated:[value:boolean]}>();

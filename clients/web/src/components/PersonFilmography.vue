@@ -1,14 +1,14 @@
 <script setup lang="ts">
+import { computed } from "vue";
+import { useI18n } from "vue-i18n";
+import { useRoute } from "vue-router";
+import { type PersonDetail, reader } from "@/api/client";
 import PosterImage from "@/components/PosterImage.vue";
 import SeriesStatusBanner from "@/components/SeriesStatusBanner.vue";
 import { useSeriesStatuses } from "@/composables/useSeriesStatuses";
-import { computed } from "vue";
-import { useRoute } from "vue-router";
-import { useI18n } from "vue-i18n";
-import { reader, type PersonDetail } from "@/api/client";
-import MediaList from "./MediaList.vue";
 import CardDetails from "./CardDetails.vue";
 import HorizontalRow from "./HorizontalRow.vue";
+import MediaList from "./MediaList.vue";
 
 const props = defineProps<{ person: PersonDetail }>();
 const emit = defineEmits<{ changed: [] }>();

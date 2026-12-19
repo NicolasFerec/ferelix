@@ -29,6 +29,7 @@ jobs:
         with:
           component: web
       - run: python3 -m unittest discover -s .github/scripts
+      - run: pnpm --dir clients/web exec biome ci --diagnostic-level=error
       - run: pnpm test:dev
       - run: pnpm test:web
       - run: pnpm type-check:web

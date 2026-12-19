@@ -59,7 +59,10 @@ it("debounces global server search and finds a film outside a loaded library pag
     await vi.advanceTimersByTimeAsync(1);
     await flushPromises();
     expect(items.list).toHaveBeenCalledOnce();
-    expect(items.list).toHaveBeenCalledWith({ q: "Matrix", available_titles: true, skip: 0, limit: 49 }, expect.any(AbortSignal));
+    expect(items.list).toHaveBeenCalledWith(
+        { q: "Matrix", available_titles: true, skip: 0, limit: 49 },
+        expect.any(AbortSignal),
+    );
     expect(router.currentRoute.value.query.q).toBe("Matrix");
     expect(wrapper.findAll("input")).toHaveLength(1);
     expect(wrapper.get("h1").text()).toBe("Results for “Matrix”");
@@ -69,29 +72,42 @@ it("debounces global server search and finds a film outside a loaded library pag
 });
 function trackScroll() {
     let intersect = () => {};
-    vi.stubGlobal("IntersectionObserver", class {
-        constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
-            intersect = () => callback([{ isIntersecting: true }]);
-        }
-        observe() {}
-        disconnect() {}
-    });
+    vi.stubGlobal(
+        "IntersectionObserver",
+        class {
+            constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+                intersect = () => callback([{ isIntersecting: true }]);
+            }
+            observe() {}
+            disconnect() {}
+        },
+    );
     return () => intersect();
 }
 it("appends full rows from the catalogue without changing the URL", async () => {
     const scroll = trackScroll();
-    vi.spyOn(window, "getComputedStyle").mockReturnValue({ gridTemplateColumns: "100px ".repeat(7) } as CSSStyleDeclaration);
-    vi.mocked(items.list).mockResolvedValueOnce(
-        Array.from({ length: 43 }, (_, id) => ({ id: id + 1, ...localMovie, title: "Movie" })) as never,
-    ).mockResolvedValueOnce([{ id: 43, ...localMovie, title: "Last" }] as never);
+    vi.spyOn(window, "getComputedStyle").mockReturnValue({
+        gridTemplateColumns: "100px ".repeat(7),
+    } as CSSStyleDeclaration);
+    vi.mocked(items.list)
+        .mockResolvedValueOnce(
+            Array.from({ length: 43 }, (_, id) => ({ id: id + 1, ...localMovie, title: "Movie" })) as never,
+        )
+        .mockResolvedValueOnce([{ id: 43, ...localMovie, title: "Last" }] as never);
     const { router, wrapper } = await open("/search?q=film");
-    expect(items.list).toHaveBeenCalledWith({ q: "film", available_titles: true, skip: 0, limit: 43 }, expect.any(AbortSignal));
+    expect(items.list).toHaveBeenCalledWith(
+        { q: "film", available_titles: true, skip: 0, limit: 43 },
+        expect.any(AbortSignal),
+    );
     expect(wrapper.findAll(".item-card")).toHaveLength(42);
     scroll();
     scroll();
     await flushPromises();
     expect(wrapper.findAll(".item-card")).toHaveLength(43);
-    expect(items.list).toHaveBeenLastCalledWith({ q: "film", available_titles: true, skip: 42, limit: 43 }, expect.any(AbortSignal));
+    expect(items.list).toHaveBeenLastCalledWith(
+        { q: "film", available_titles: true, skip: 42, limit: 43 },
+        expect.any(AbortSignal),
+    );
     expect(router.currentRoute.value.fullPath).toBe("/search?q=film");
     vi.mocked(window.getComputedStyle).mockRestore();
 });
@@ -148,15 +164,51 @@ it("loads a personal list page without searching the catalogue", async () => {
 
 it("keeps pending titles clickable and acknowledges arrivals only when opened", async () => {
     vi.mocked(watchlist.page).mockResolvedValue({
-        available: [{ added_at: "2026-04-04T06:00:00", release_date: "2001-04-28", card:
-            { kind: "movie", tmdb_id: 42, title: "Now here", poster: null, year: 2001, item_id: 15, new_arrival: true,
-              item: { id: 15, kind: "movie", title: "Local title", playable_file_id: 55, availability: "available",
-                watched: false, watched_episode_count: 0, state_revision: 0, position_seconds: 30, progress_percent: 5,
-                resume_active: true, hierarchy_complete: true, metadata_status: "ready" } }
-        }],
-        unavailable: [{ added_at: "2026-04-12T06:00:00", release_date: "2020-05-01", card:
-            { kind: "series", tmdb_id: 42, title: "Waiting", poster: null, year: 2020, item_id: null, new_arrival: false }
-        }],
+        available: [
+            {
+                added_at: "2026-04-04T06:00:00",
+                release_date: "2001-04-28",
+                card: {
+                    kind: "movie",
+                    tmdb_id: 42,
+                    title: "Now here",
+                    poster: null,
+                    year: 2001,
+                    item_id: 15,
+                    new_arrival: true,
+                    item: {
+                        id: 15,
+                        kind: "movie",
+                        title: "Local title",
+                        playable_file_id: 55,
+                        availability: "available",
+                        watched: false,
+                        watched_episode_count: 0,
+                        state_revision: 0,
+                        position_seconds: 30,
+                        progress_percent: 5,
+                        resume_active: true,
+                        hierarchy_complete: true,
+                        metadata_status: "ready",
+                    },
+                },
+            },
+        ],
+        unavailable: [
+            {
+                added_at: "2026-04-12T06:00:00",
+                release_date: "2020-05-01",
+                card: {
+                    kind: "series",
+                    tmdb_id: 42,
+                    title: "Waiting",
+                    poster: null,
+                    year: 2020,
+                    item_id: null,
+                    new_arrival: false,
+                },
+            },
+        ],
         has_more: false,
     });
     const { wrapper } = await open("/watchlist");
@@ -182,8 +234,12 @@ it("keeps pending titles clickable and acknowledges arrivals only when opened", 
 it("links people and remote results and follows TMDB pagination without local matches", async () => {
     const scroll = trackScroll();
     vi.mocked(reader.discover).mockResolvedValueOnce({
-        results: [{ kind: "person", id: 33, name: "Ada", portrait: null }, { id: 42, title: "Test", kind: "series", year: 2020, poster: null, tmdb_score: 8 }],
-        has_more: true, offline: false,
+        results: [
+            { kind: "person", id: 33, name: "Ada", portrait: null },
+            { id: 42, title: "Test", kind: "series", year: 2020, poster: null, tmdb_score: 8 },
+        ],
+        has_more: true,
+        offline: false,
     });
     const { wrapper } = await open("/search?q=Test");
     expect(wrapper.get('a[href="/people/33"]').text()).toContain("Ada");
@@ -217,8 +273,17 @@ it("never calls TMDB for a blank search or the Watchlist", async () => {
 
 it("buffers remote rows across resizes, deduplicates results and releases the final partial row", async () => {
     const scroll = trackScroll();
-    const style = vi.spyOn(window, "getComputedStyle").mockReturnValue({ gridTemplateColumns: "100px 100px 100px" } as CSSStyleDeclaration);
-    const results = Array.from({ length: 5 }, (_, id) => ({ kind: "movie" as const, id: id + 1, title: "Movie " + id, poster: null, year: null, tmdb_score: null }));
+    const style = vi
+        .spyOn(window, "getComputedStyle")
+        .mockReturnValue({ gridTemplateColumns: "100px 100px 100px" } as CSSStyleDeclaration);
+    const results = Array.from({ length: 5 }, (_, id) => ({
+        kind: "movie" as const,
+        id: id + 1,
+        title: "Movie " + id,
+        poster: null,
+        year: null,
+        tmdb_score: null,
+    }));
     vi.mocked(reader.discover)
         .mockResolvedValueOnce({ results, has_more: true, offline: false })
         .mockResolvedValueOnce({ results, has_more: false, offline: false });
@@ -244,10 +309,15 @@ it("places the people carousel between local matches and the external title grid
             { kind: "movie", id: 33, title: "Movie", poster: null, year: null, tmdb_score: null },
             { kind: "person", id: 33, name: "Ada", portrait: "/ada.jpg" },
         ],
-        has_more: false, offline: false,
+        has_more: false,
+        offline: false,
     });
     const { wrapper } = await open("/search?q=Test");
-    expect(wrapper.findAll("h2").map(h => h.text())).toEqual(["discovery.local", "discovery.people", "discovery.remote"]);
+    expect(wrapper.findAll("h2").map((h) => h.text())).toEqual([
+        "discovery.local",
+        "discovery.people",
+        "discovery.remote",
+    ]);
     const row = wrapper.get("section .snap-x");
     expect(row.get('a[href="/people/33"] img').attributes("src")).toBe("/ada.jpg");
     expect(row.findAll("a")).toHaveLength(1);
@@ -260,7 +330,11 @@ it("loads more people from the horizontal row when there are no titles", async (
     const person = { kind: "person" as const, id: 1, name: "Ada", portrait: null };
     vi.mocked(reader.discover)
         .mockResolvedValueOnce({ results: [person], has_more: true, offline: false })
-        .mockResolvedValueOnce({ results: [person, { ...person, id: 2, name: "Anna" }], has_more: false, offline: false });
+        .mockResolvedValueOnce({
+            results: [person, { ...person, id: 2, name: "Anna" }],
+            has_more: false,
+            offline: false,
+        });
     const { wrapper } = await open("/search?q=A");
     expect(wrapper.text()).not.toContain("discovery.remote");
     scroll();
@@ -293,16 +367,21 @@ it("applies release sorting to both watchlist grids and resets the page when rev
     await wrapper.get('button[aria-haspopup="menu"]').trigger("click");
     await wrapper.get('[role="menuitemradio"][aria-checked="true"]').trigger("click");
     await flushPromises();
-    expect(router.currentRoute.value.query).toEqual({sort:"release_asc"});
+    expect(router.currentRoute.value.query).toEqual({ sort: "release_asc" });
     expect(watchlist.page).toHaveBeenLastCalledWith(0, 48, "release_asc", expect.any(AbortSignal));
 });
 
 it("waits for the local section before revealing faster remote matches", async () => {
     let finish!: (cards: Awaited<ReturnType<typeof items.list>>) => void;
-    vi.mocked(items.list).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    vi.mocked(items.list).mockReturnValueOnce(
+        new Promise((resolve) => {
+            finish = resolve;
+        }),
+    );
     vi.mocked(reader.discover).mockResolvedValueOnce({
         results: [{ kind: "person", id: 33, name: "Ada", portrait: null }],
-        has_more: false, offline: false,
+        has_more: false,
+        offline: false,
     });
     const { wrapper } = await open("/search?q=Ada");
     expect(reader.discover).toHaveBeenCalledOnce();
@@ -310,6 +389,6 @@ it("waits for the local section before revealing faster remote matches", async (
     expect(wrapper.find('a[href="/people/33"]').exists()).toBe(false);
     finish([{ id: 8, ...localMovie, title: "Ada film" }] as never);
     await flushPromises();
-    expect(wrapper.findAll("h2").map(h => h.text())).toEqual(["discovery.local", "discovery.people"]);
+    expect(wrapper.findAll("h2").map((h) => h.text())).toEqual(["discovery.local", "discovery.people"]);
     expect(wrapper.find("main [role=status] .poster-grid").exists()).toBe(false);
 });

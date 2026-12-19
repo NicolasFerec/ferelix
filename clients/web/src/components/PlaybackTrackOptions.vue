@@ -12,10 +12,10 @@ import {
   getSubtitleTrackLabel,
   type SubtitleTrackOption,
 } from "@/services/playerUi";
-import { audioFlag, subtitleFlag } from "@/services/trackFlags";
 import { requiresSubtitleTranscode } from "@/services/subtitles";
-import TrackIcon from "./player/TrackIcon.vue";
+import { audioFlag, subtitleFlag } from "@/services/trackFlags";
 import DropdownSelect, { type DropdownOption } from "./DropdownSelect.vue";
+import TrackIcon from "./player/TrackIcon.vue";
 
 const props = defineProps<{ file: MediaFile }>();
 const selection = defineModel<TrackSelection>({ required: true });

@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
-import BackLink from "@/components/BackLink.vue";
 import { computed, type Ref, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
-import { useCatalogueRefresh } from "@/composables/useActivity";
 import { items, type MediaFile, media } from "@/api/client";
 import AnalysisBadge from "@/components/AnalysisBadge.vue";
-import WatchedBadge from "@/components/WatchedBadge.vue";
-import PosterOverlay from "@/components/PosterOverlay.vue";
-import WatchlistButton from "@/components/WatchlistButton.vue";
-import { formatRuntime, getMediaTitleInfo } from "@/services/mediaDisplay";
+import BackLink from "@/components/BackLink.vue";
+import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import PlaybackTrackOptions, { type TrackSelection } from "@/components/PlaybackTrackOptions.vue";
+import PosterOverlay from "@/components/PosterOverlay.vue";
+import WatchedBadge from "@/components/WatchedBadge.vue";
+import WatchlistButton from "@/components/WatchlistButton.vue";
+import { useCatalogueRefresh } from "@/composables/useActivity";
+import { formatRuntime, getMediaTitleInfo } from "@/services/mediaDisplay";
 import MenuBar from "../components/MenuBar.vue";
 
 const route = useRoute();

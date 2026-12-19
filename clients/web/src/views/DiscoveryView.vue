@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import { useDelayedLoading } from "@/composables/useDelayedLoading";
-import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
-import { provideSeriesStatuses } from "@/composables/useSeriesStatuses";
-import { useCatalogueRefresh } from "@/composables/useActivity";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
-import { type FollowedCard, type MediaCardInfo, type ItemCard, type SavedCard, type WatchlistSort, watchlist } from "@/api/client";
+import { type FollowedCard, type ItemCard, type MediaCardInfo, type SavedCard, type WatchlistSort, watchlist } from "@/api/client";
 import CatalogueSort from "@/components/CatalogueSort.vue";
-import { sorts } from "@/composables/useCatalogueFilters";
-import { formatReleaseDate } from "@/services/mediaDisplay";
 import FollowedTitleCard from "@/components/FollowedTitleCard.vue";
-import SearchResults from "@/components/SearchResults.vue";
+import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import MediaList from "@/components/MediaList.vue";
 import MenuBar from "@/components/MenuBar.vue";
+import SearchResults from "@/components/SearchResults.vue";
+import { useCatalogueRefresh } from "@/composables/useActivity";
+import { sorts } from "@/composables/useCatalogueFilters";
+import { useDelayedLoading } from "@/composables/useDelayedLoading";
+import { provideSeriesStatuses } from "@/composables/useSeriesStatuses";
+import { formatReleaseDate } from "@/services/mediaDisplay";
 
 provideSeriesStatuses();
 const route = useRoute();

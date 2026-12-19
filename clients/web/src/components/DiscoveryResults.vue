@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import PosterImage from "@/components/PosterImage.vue";
 import { useRoute } from "vue-router";
 import type { reader } from "@/api/client";
+import PosterImage from "@/components/PosterImage.vue";
 import CardDetails from "./CardDetails.vue";
 
 type Hit = NonNullable<Awaited<ReturnType<typeof reader.discover>>["results"]>[number];

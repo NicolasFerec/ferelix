@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { windowsApi, type WindowsStatus } from "@/api/client";
+import { type WindowsStatus, windowsApi } from "@/api/client";
 
 const { t, locale } = useI18n();
 const info = ref<WindowsStatus>();
@@ -49,7 +49,7 @@ onUnmounted(() => { disposed = true; window.clearTimeout(poll); });
         <fieldset :disabled="saving" class="my-4 space-y-3 text-sm">
             <label class="flex flex-wrap items-center justify-between gap-3 font-medium">
                 {{ t("windows.auto") }}
-                <input v-model="info.automatic" type="checkbox" class="admin-switch" role="switch" @change="save('save')" />
+                <input v-model="info.automatic" type="checkbox" class="admin-switch" :aria-checked="info.automatic" role="switch" @change="save('save')" />
             </label>
         </fieldset>
         <p class="text-sm text-muted" role="status">{{ t("windows." + (failed ? "error" : info.status)) }}</p>

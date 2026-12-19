@@ -78,7 +78,11 @@ async function open(path = "/items/1", realCards = false) {
 }
 it.each([true, false])("shows episode poster progress only for active resumes (active=%s)", async (active) => {
     vi.mocked(items.get).mockResolvedValueOnce({
-        ...series, kind: "episode", playable_file_id: 22, resume_active: active, progress_percent: 36.5,
+        ...series,
+        kind: "episode",
+        playable_file_id: 22,
+        resume_active: active,
+        progress_percent: 36.5,
     } as never);
     const { view } = await open();
     const bar = view.find('[role="progressbar"]');
@@ -109,8 +113,22 @@ it("shows missing episodes and refuses to skip an unavailable immediate continua
         options.kind === "season"
             ? ([{ id: 10, kind: "season", title: "Season one", season_number: 1 }] as never)
             : ([
-                  { id: 11, title: "First episode", kind: "episode", watched: false, state_revision: 0, availability: "available" },
-                  { id: 12, title: "Missing second episode", kind: "episode", watched: false, state_revision: 0, availability: "missing" },
+                  {
+                      id: 11,
+                      title: "First episode",
+                      kind: "episode",
+                      watched: false,
+                      state_revision: 0,
+                      availability: "available",
+                  },
+                  {
+                      id: 12,
+                      title: "Missing second episode",
+                      kind: "episode",
+                      watched: false,
+                      state_revision: 0,
+                      availability: "missing",
+                  },
               ] as never),
     );
     const { view } = await open();
@@ -127,7 +145,10 @@ it("paginates episodes without requiring the complete series in memory", async (
         options.kind === "season"
             ? ([{ id: 10, kind: "season", title: "Season one", season_number: 1 }] as never)
             : (Array.from({ length: 49 }, (_, i) => ({
-                  id: i + 49, kind: "episode", watched: false, state_revision: 0,
+                  id: i + 49,
+                  kind: "episode",
+                  watched: false,
+                  state_revision: 0,
                   title: `Episode ${i + 49}`,
                   availability: "available",
               })) as never),
@@ -296,7 +317,7 @@ it("groups the TMDB score and personal stars on a separate row below the media d
         "Action, Science-Fiction",
     ]);
     expect(ratings?.firstElementChild?.textContent).toBe("83%");
-    expect(ratings?.querySelector('[role="group"]')).toBeTruthy();
+    expect(ratings?.querySelector("fieldset")).toBeTruthy();
 });
 
 it("places the tagline directly between the actions and synopsis", async () => {
@@ -328,7 +349,14 @@ it("shows only the first collection below the cast and links its heading to the 
     } as never);
     vi.mocked(items.list).mockResolvedValueOnce([
         { id: 1, title: "Matrix", kind: "movie", watched: false, state_revision: 0, availability: "available" },
-        { id: 2, title: "Matrix Reloaded", kind: "movie", watched: false, state_revision: 0, availability: "available" },
+        {
+            id: 2,
+            title: "Matrix Reloaded",
+            kind: "movie",
+            watched: false,
+            state_revision: 0,
+            availability: "available",
+        },
     ] as never);
     const { view, router } = await open("/items/1", true);
     expect(items.list).toHaveBeenCalledTimes(1);
@@ -399,7 +427,9 @@ it("updates the movie and its poster badge when a refresh completes without rese
 
 it("links each director separately even with a shared surname and links the cast", async () => {
     vi.mocked(items.get).mockResolvedValueOnce({
-        ...series, kind: "movie", credits: [
+        ...series,
+        kind: "movie",
+        credits: [
             { source: "tmdb", id: 11, name: "Lana Wachowski", group: "crew", role: "Director" },
             { source: "tmdb", id: 12, name: "Lilly Wachowski", group: "crew", role: "Director" },
             { source: "tmdb", id: 13, name: "Keanu Reeves", group: "cast", role: "Neo" },
@@ -421,8 +451,15 @@ it.each([
     vi.mocked(items.get).mockResolvedValueOnce({ ...series, watched_episode_count: count } as never);
     vi.mocked(items.continuation).mockResolvedValue({
         status: "ready",
-        item: { id: 12, kind: "episode", title: "Pilot", playable_file_id: 22, resume_active: resume,
-            season_number: 1, episode_number: 1 },
+        item: {
+            id: 12,
+            kind: "episode",
+            title: "Pilot",
+            playable_file_id: 22,
+            resume_active: resume,
+            season_number: 1,
+            episode_number: 1,
+        },
         media_file_id: 22,
         position_seconds: resume ? 90 : 0,
     } as never);
@@ -463,13 +500,24 @@ it.each([true, false])("opens the playback season unless the URL selects another
     );
     vi.mocked(items.continuation).mockResolvedValue({
         status: "ready",
-        item: { id: 21, parent_id: 20, kind: "episode", title: "Next", season_number: 2, episode_number: 5,
-            playable_file_id: 22, resume_active: resume },
+        item: {
+            id: 21,
+            parent_id: 20,
+            kind: "episode",
+            title: "Next",
+            season_number: 2,
+            episode_number: 5,
+            playable_file_id: 22,
+            resume_active: resume,
+        },
         position_seconds: resume ? 90 : 0,
     } as never);
     const { view, router } = await open();
-    const episodeRequests = () => vi.mocked(items.list).mock.calls
-        .filter(([options]) => options.kind === "episode").map(([options]) => options.parent_id);
+    const episodeRequests = () =>
+        vi
+            .mocked(items.list)
+            .mock.calls.filter(([options]) => options.kind === "episode")
+            .map(([options]) => options.parent_id);
     const selected = () => view.get('nav[aria-label="items.seasons"] a[aria-current="page"]').text();
     expect(selected()).toBe("Season two");
     expect(episodeRequests()).toEqual([20]);
@@ -484,8 +532,11 @@ it.each([true, false])("opens the playback season unless the URL selects another
 });
 
 it("honors a direct season link before fetching a continuation season outside the first page", async () => {
-    vi.mocked(items.get).mockImplementation(async (id) =>
-        (id === 51 ? { id, parent_id: 1, kind: "season", title: "Later season", season_number: 51 } : series) as never,
+    vi.mocked(items.get).mockImplementation(
+        async (id) =>
+            (id === 51
+                ? { id, parent_id: 1, kind: "season", title: "Later season", season_number: 51 }
+                : series) as never,
     );
     vi.mocked(items.continuation).mockResolvedValue({
         status: "ready",
@@ -502,11 +553,23 @@ it("honors a direct season link before fetching a continuation season outside th
 
 it("shows only the episode label and runtime in the selected season while keeping the series score", async () => {
     vi.mocked(items.get).mockResolvedValueOnce({ ...series, tmdb_score: 7.4 } as never);
-    vi.mocked(items.list).mockResolvedValueOnce([{ id: 10, kind: "season", title: "Season one", season_number: 1 }] as never)
-        .mockResolvedValueOnce([{
-            id: 11, kind: "episode", title: "Pilot", season_number: 1, episode_number: 1,
-            watched: false, state_revision: 0, availability: "available", duration_seconds: 2580, release_date: "2017-12-06", tmdb_score: 7.6,
-        }] as never);
+    vi.mocked(items.list)
+        .mockResolvedValueOnce([{ id: 10, kind: "season", title: "Season one", season_number: 1 }] as never)
+        .mockResolvedValueOnce([
+            {
+                id: 11,
+                kind: "episode",
+                title: "Pilot",
+                season_number: 1,
+                episode_number: 1,
+                watched: false,
+                state_revision: 0,
+                availability: "available",
+                duration_seconds: 2580,
+                release_date: "2017-12-06",
+                tmdb_score: 7.6,
+            },
+        ] as never);
     const { view } = await open("/items/1", true);
     const card = view.get(".item-card");
     expect(card.text()).toContain("items.episodeLabel");
@@ -564,31 +627,44 @@ it.each([
     [0, false, "mediaDetail.play"],
     [1, false, "items.continue"],
     [1, true, "mediaDetail.resume"],
-] as const)("uses the collection's next movie for tracks and playback (%i watched, resume=%s)", async (count, resume, label) => {
-    vi.mocked(items.get).mockResolvedValueOnce({ ...series, kind: "collection", watched_member_count: count } as never);
-    vi.mocked(items.continuation).mockResolvedValue({
-        status: "ready",
-        item: { id: 12, kind: "movie", title: "Matrix", playable_file_id: 22, resume_active: resume },
-        media_file_id: 22,
-        position_seconds: resume ? 1260 : 0,
-    } as never);
-    vi.mocked(media.getMediaFile).mockResolvedValue({ id: 22, video_tracks: [], audio_tracks: [], subtitle_tracks: [] } as never);
-    const { view } = await open();
-    expect(items.continuation).toHaveBeenCalledWith(1, "continue", expect.any(AbortSignal));
-    expect(media.getMediaFile).toHaveBeenCalledWith(22, expect.any(AbortSignal));
-    expect(view.get('section[aria-label="items.playbackOptions"] a').text()).toBe("Matrix");
-    const button = view.get("a.button-primary");
-    expect(button.text()).toBe(label);
-    expect(button.attributes("href")).toContain("/player/22?");
-    expect(button.attributes("href")).toContain("item=12");
-    expect(button.attributes("href")).toContain("position=" + (resume ? 1260 : 0));
-    expect(view.findAll('a[href^="/player/22"]')).toHaveLength(2);
-});
+] as const)(
+    "uses the collection's next movie for tracks and playback (%i watched, resume=%s)",
+    async (count, resume, label) => {
+        vi.mocked(items.get).mockResolvedValueOnce({
+            ...series,
+            kind: "collection",
+            watched_member_count: count,
+        } as never);
+        vi.mocked(items.continuation).mockResolvedValue({
+            status: "ready",
+            item: { id: 12, kind: "movie", title: "Matrix", playable_file_id: 22, resume_active: resume },
+            media_file_id: 22,
+            position_seconds: resume ? 1260 : 0,
+        } as never);
+        vi.mocked(media.getMediaFile).mockResolvedValue({
+            id: 22,
+            video_tracks: [],
+            audio_tracks: [],
+            subtitle_tracks: [],
+        } as never);
+        const { view } = await open();
+        expect(items.continuation).toHaveBeenCalledWith(1, "continue", expect.any(AbortSignal));
+        expect(media.getMediaFile).toHaveBeenCalledWith(22, expect.any(AbortSignal));
+        expect(view.get('section[aria-label="items.playbackOptions"] a').text()).toBe("Matrix");
+        const button = view.get("a.button-primary");
+        expect(button.text()).toBe(label);
+        expect(button.attributes("href")).toContain("/player/22?");
+        expect(button.attributes("href")).toContain("item=12");
+        expect(button.attributes("href")).toContain("position=" + (resume ? 1260 : 0));
+        expect(view.findAll('a[href^="/player/22"]')).toHaveLength(2);
+    },
+);
 
 it("blocks a collection on a missing movie without offering the next available one", async () => {
     vi.mocked(items.get).mockResolvedValueOnce({ ...series, kind: "collection" } as never);
     vi.mocked(items.continuation).mockResolvedValue({
-        status: "missing", item: { title: "Matrix Reloaded", kind: "movie", remote: true },
+        status: "missing",
+        item: { title: "Matrix Reloaded", kind: "movie", remote: true },
     } as never);
     const { view } = await open();
     expect(view.text()).toContain("items.collectionContinuation.missing");

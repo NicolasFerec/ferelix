@@ -4,7 +4,7 @@ import { reader } from "@/api/client";
 import PersonView from "@/views/PersonView.vue";
 
 vi.mock("vue-router", async (original) => ({
-    ...await original<typeof import("vue-router")>(),
+    ...(await original<typeof import("vue-router")>()),
     useRoute: () => ({ params: { id: "13" } }),
 }));
 
@@ -24,7 +24,13 @@ it.each([
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2025, 4, 25));
     vi.spyOn(reader, "person").mockResolvedValue({
-        name: "Ada", birthday, deathday, birthplace: "Paris", available: [], works: [], offline: false,
+        name: "Ada",
+        birthday,
+        deathday,
+        birthplace: "Paris",
+        available: [],
+        works: [],
+        offline: false,
     });
     const view = mount(PersonView, {
         global: { stubs: { MenuBar: true, BackLink: true, PersonFilmography: true } },
@@ -36,7 +42,11 @@ it.each([
 
 it("shows only the TMDB department directly below the name", async () => {
     vi.spyOn(reader, "person").mockResolvedValue({
-        name: "Ada", known_for_department: "Camera", available: [], works: [], offline: false,
+        name: "Ada",
+        known_for_department: "Camera",
+        available: [],
+        works: [],
+        offline: false,
     });
     const view = mount(PersonView, {
         global: { stubs: { MenuBar: true, BackLink: true, PersonFilmography: true } },
@@ -58,7 +68,12 @@ it.each([
     ["Visual Effects", "male", "Artiste des effets visuels"],
 ] as const)("localizes %s for %s", async (department, gender, expected) => {
     vi.spyOn(reader, "person").mockResolvedValue({
-        name: "Ada", known_for_department: department, gender, available: [], works: [], offline: false,
+        name: "Ada",
+        known_for_department: department,
+        gender,
+        available: [],
+        works: [],
+        offline: false,
     });
     const view = mount(PersonView, {
         global: { stubs: { MenuBar: true, BackLink: true, PersonFilmography: true } },

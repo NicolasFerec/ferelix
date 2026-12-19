@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { isAnalysing } from "@/composables/useActivity";
+
 defineProps<{ itemId?: number | null; fileId?: number | null }>();
 </script>
 

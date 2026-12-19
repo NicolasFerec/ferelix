@@ -1,4 +1,4 @@
-import { ref, watch, type Ref } from "vue";
+import { type Ref, ref, watch } from "vue";
 import { watchlist } from "@/api/client";
 import { useCatalogueRefresh } from "@/composables/useActivity";
 
@@ -11,17 +11,21 @@ export function useWatchlistArrivals(user: Readonly<Ref<{ id: number } | null | 
     const count = ref(0);
     const refresh = ref(0);
     useCatalogueRefresh(() => refresh.value++);
-    watch([() => user.value?.id, revision, refresh], async ([id], previous, cleanup) => {
-        if (previous?.[0] !== id) count.value = 0;
-        if (!id) return;
-        const request = new AbortController();
-        cleanup(() => request.abort());
-        try {
-            const result = await watchlist.followed(0, 0, request.signal);
-            if (!request.signal.aborted) count.value = result.arrivals;
-        } catch {
-            // A temporary connection failure should not clear a confirmed notification.
-        }
-    }, { immediate: true });
+    watch(
+        [() => user.value?.id, revision, refresh],
+        async ([id], previous, cleanup) => {
+            if (previous?.[0] !== id) count.value = 0;
+            if (!id) return;
+            const request = new AbortController();
+            cleanup(() => request.abort());
+            try {
+                const result = await watchlist.followed(0, 0, request.signal);
+                if (!request.signal.aborted) count.value = result.arrivals;
+            } catch {
+                // A temporary connection failure should not clear a confirmed notification.
+            }
+        },
+        { immediate: true },
+    );
     return count;
 }

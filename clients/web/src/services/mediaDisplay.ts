@@ -87,7 +87,9 @@ export function directorNames(credits: Record<string, unknown>[]): string[] {
 }
 
 export function formatDirectors(names: string[], locale: string): string {
-    return directorParts(names, locale).map(part => part.text).join("");
+    return directorParts(names, locale)
+        .map((part) => part.text)
+        .join("");
 }
 
 export function directorParts(names: string[], locale: string) {
@@ -114,7 +116,7 @@ export function directorParts(names: string[], locale: string) {
     }
     const parts: { text: string; name?: string }[] = [];
     let index = 0;
-    for (const part of list.formatToParts(entries.map(entry => entry.name))) {
+    for (const part of list.formatToParts(entries.map((entry) => entry.name))) {
         if (part.type === "literal") {
             parts.push({ text: part.value });
             continue;

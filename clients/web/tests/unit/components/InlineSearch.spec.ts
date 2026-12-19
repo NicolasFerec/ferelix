@@ -57,7 +57,10 @@ it("opens in place and only requests five suggestions after typing settles", asy
     await vi.advanceTimersByTimeAsync(100);
     await view.get("input").setValue("Matrix");
     await vi.advanceTimersByTimeAsync(250);
-    expect(items.list).toHaveBeenCalledExactlyOnceWith({ q: "Matrix", skip: 0, limit: 5, available_titles: true }, expect.any(AbortSignal));
+    expect(items.list).toHaveBeenCalledExactlyOnceWith(
+        { q: "Matrix", skip: 0, limit: 5, available_titles: true },
+        expect.any(AbortSignal),
+    );
     expect(router.currentRoute.value.path).toBe("/");
 });
 it("submits the trimmed query to the full search page without waiting for suggestions", async () => {
@@ -138,7 +141,10 @@ it("shows the localized catalogue title and artwork and opens its logical detail
     const { view, router } = await open();
     await view.get("input").setValue("Chihiro");
     await vi.advanceTimersByTimeAsync(250);
-    expect(items.list).toHaveBeenCalledExactlyOnceWith({ q: "Chihiro", skip: 0, limit: 5, available_titles: true }, expect.any(AbortSignal));
+    expect(items.list).toHaveBeenCalledExactlyOnceWith(
+        { q: "Chihiro", skip: 0, limit: 5, available_titles: true },
+        expect.any(AbortSignal),
+    );
     const result = view.get("[data-search-result]");
     expect(result.text()).toContain("Le Voyage de Chihiro");
     expect(result.text()).toContain("2001");

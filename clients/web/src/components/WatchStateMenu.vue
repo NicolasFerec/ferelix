@@ -2,12 +2,12 @@
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { type ItemCard, type ItemDetail, items } from "@/api/client";
+import MetadataEditor from "@/components/MetadataEditor.vue";
+import ModalDialog from "@/components/ModalDialog.vue";
+import { useUser } from "@/composables/useUser";
 import MetadataActionList, { type MetadataActionItem } from "./MetadataActionList.vue";
 import PosterMenu, { posterAction } from "./PosterMenu.vue";
 import WatchlistButton from "./WatchlistButton.vue";
-import MetadataEditor from "@/components/MetadataEditor.vue";
-import { useUser } from "@/composables/useUser";
-import ModalDialog from "@/components/ModalDialog.vue";
 
 const props=defineProps<{itemId:number;kind:ItemCard["kind"];watched:boolean;stateRevision:number;direct?:boolean;hideWatchActions?:boolean;poster?:string|null;durationSeconds?:number|null}>();
 const emit=defineEmits<{changed:[]}>();

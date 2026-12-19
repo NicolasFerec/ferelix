@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import PosterImage from "@/components/PosterImage.vue";
 import { computed } from "vue";
 import { useRoute } from "vue-router";
-import { watchlist, type FollowedCard } from "@/api/client";
-import { notifyWatchlistChange } from "@/composables/useWatchlistArrivals";
+import { type FollowedCard, watchlist } from "@/api/client";
+import PosterImage from "@/components/PosterImage.vue";
 import { useSharedSeriesStatuses } from "@/composables/useSeriesStatuses";
-import SeriesStatusBanner from "./SeriesStatusBanner.vue";
-import PosterMenu from "./PosterMenu.vue";
-import ItemCard from "./ItemCard.vue";
+import { notifyWatchlistChange } from "@/composables/useWatchlistArrivals";
 import CardDetails from "./CardDetails.vue";
+import ItemCard from "./ItemCard.vue";
+import PosterMenu from "./PosterMenu.vue";
+import SeriesStatusBanner from "./SeriesStatusBanner.vue";
 import WatchlistButton from "./WatchlistButton.vue";
 
 const props = defineProps<{ title: FollowedCard }>();

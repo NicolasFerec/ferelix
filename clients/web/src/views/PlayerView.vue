@@ -7,8 +7,8 @@ import CustomVideoPlayer from "@/components/CustomVideoPlayer.vue";
 import { usePlaybackCountdown } from "@/composables/usePlaybackCountdown";
 import type { PlaybackRestoreState } from "@/composables/usePlayerPlayback";
 import { useUser } from "@/composables/useUser";
-import { backDestination, navigateBack } from "@/services/backNavigation";
 import { safeReturnTo } from "@/services/authNavigation";
+import { backDestination, navigateBack } from "@/services/backNavigation";
 
 const route = useRoute();
 const router = useRouter();

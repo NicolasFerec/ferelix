@@ -8,8 +8,8 @@ import {
   formatTime,
   getAudioTrackLabel,
   getSubtitleTrackLabel,
-  resolutionLabel,
   type ResolutionOption,
+  resolutionLabel,
   type SubtitleTrackOption,
 } from "@/services/playerUi";
 import { requiresSubtitleTranscode } from "@/services/subtitles";

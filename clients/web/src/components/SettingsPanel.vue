@@ -10,11 +10,11 @@ import {
 } from "@/api/client";
 import { useToast } from "@/composables/useToast";
 import GpuSettings from "./GpuSettings.vue";
-import WindowsUpdates from "./WindowsUpdates.vue";
+import ImageStorage from "./ImageStorage.vue";
 import ManagerSettings from "./ManagerSettings.vue";
 import RemoteAccess from "./RemoteAccess.vue";
-import ImageStorage from "./ImageStorage.vue";
 import StorageOverview from "./StorageOverview.vue";
+import WindowsUpdates from "./WindowsUpdates.vue";
 
 const props = defineProps<{ section?: "settings" | "playback" | "transcoding"; target?: string }>();
 const { t } = useI18n();
@@ -259,7 +259,7 @@ onMounted(() => {
                                 id="library_watch_enabled"
                                 v-model="formData.library_watch_enabled"
                                 type="checkbox"
-                                role="switch"
+                                :aria-checked="formData.library_watch_enabled" role="switch"
                                 class="admin-switch"
                                 aria-describedby="library-watch-hint"
                                 :disabled="saving"

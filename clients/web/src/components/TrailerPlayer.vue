@@ -47,8 +47,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <dialog ref="dialog" :aria-label="label" class="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-black p-0 text-white" @cancel.prevent="emit('close')" @keydown.esc.stop.prevent="emit('close')">
-    <div ref="screen" @keydown="hosted?.handleKeyDown($event)" tabindex="-1" class="outline-none flex size-full flex-col bg-black">
+  <dialog ref="dialog" @keydown="hosted?.handleKeyDown($event)" :aria-label="label" class="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-black p-0 text-white" @cancel.prevent="emit('close')" @keydown.esc.stop.prevent="emit('close')">
+    <div ref="screen" tabindex="-1" class="outline-none flex size-full flex-col bg-black">
       <HostedTrailer ref="hosted" v-if="'embed_url' in trailer && trailer.embed_url" :src="trailer.embed_url" :label="label" :site="trailer.site" :url="trailer.url"
         :fullscreen="fullscreen" @fullscreen="fullscreen ? emit('close') : enterFullscreen()" @close="emit('close')" />
       <CustomVideoPlayer v-else-if="file" :key="version" :media-file="file" :initial-position-seconds="0"

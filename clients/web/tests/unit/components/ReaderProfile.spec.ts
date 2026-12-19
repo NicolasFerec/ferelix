@@ -10,7 +10,9 @@ vi.mock("@/api/client", () => ({
     reader: { search: vi.fn(), saveTastes: vi.fn(), tastes: vi.fn(), rate: vi.fn(), activity: vi.fn() },
 }));
 vi.mock("@/composables/useUser", () => ({ useUser: () => ({ user: { username: "Alex" } }) }));
-const global = { stubs: { MenuBar: true, RouterLink: true, ModalDialog: {template:"<div><slot/><slot name='footer'/></div>"} } };
+const global = {
+    stubs: { MenuBar: true, RouterLink: true, ModalDialog: { template: "<div><slot/><slot name='footer'/></div>" } },
+};
 afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -20,7 +22,7 @@ afterEach(() => {
 it("rates in whole stars and clears the personal rating", async () => {
     vi.mocked(reader.rate).mockResolvedValueOnce(3).mockResolvedValueOnce(null);
     const view = mount(StarRating, { props: { itemId: 7, title: "Test", stars: 1.5 } });
-    expect(view.findAll('[role="group"] button')).toHaveLength(5);
+    expect(view.findAll("fieldset button")).toHaveLength(5);
     expect(view.get('button[aria-pressed="true"]').attributes("aria-label")).toBe("Test · 2 out of 5");
     await view.get('button[aria-label="Test · 3 out of 5"]').trigger("click");
     await flushPromises();
@@ -51,50 +53,55 @@ it("stages selections across searches without confusing movie and series identif
     vi.useFakeTimers();
     const movie = { key: "tmdb:movie:1", title: "Film" };
     const series = { key: "tmdb:series:1", title: "TV" };
-    vi.mocked(reader.search).mockResolvedValue({ titles:[movie,series],offline:false,has_more:false });
-    const view = mount(TasteEditor,{global,props:{initial:{revision:1,titles:[movie]}}});
+    vi.mocked(reader.search).mockResolvedValue({ titles: [movie, series], offline: false, has_more: false });
+    const view = mount(TasteEditor, { global, props: { initial: { revision: 1, titles: [movie] } } });
     await view.get("input").setValue("TV");
     await vi.advanceTimersByTimeAsync(350);
-    await view.get('button[aria-pressed=false]').trigger("click");
+    await view.get("button[aria-pressed=false]").trigger("click");
     await view.get("button[aria-current=true] + button").trigger("click");
     await flushPromises();
-    expect(view.findAll('button[aria-pressed=true]')).toHaveLength(2);
+    expect(view.findAll("button[aria-pressed=true]")).toHaveLength(2);
     expect(reader.saveTastes).not.toHaveBeenCalled();
-    await view.get('button[aria-pressed=true]').trigger("click");
+    await view.get("button[aria-pressed=true]").trigger("click");
     await view.get(".button-primary").trigger("click");
-    expect(reader.saveTastes).toHaveBeenCalledWith({revision:1,titles:[series]});
+    expect(reader.saveTastes).toHaveBeenCalledWith({ revision: 1, titles: [series] });
     view.unmount();
 });
 
 it("confirms progress removal separately from deleting a rating", async () => {
-    const item = {id: 5, title:"Example",kind:"movie",state_revision:3};
-    vi.mocked(reader.tastes).mockResolvedValue({revision:0,titles:[]});
-    vi.mocked(reader.activity).mockResolvedValue(["partial","rating"].map(kind=>({kind,item,date:"2026-03-01T10:00:00Z"})) as never);
-    const view=mount(ProfileView,{global});
+    const item = { id: 5, title: "Example", kind: "movie", state_revision: 3 };
+    vi.mocked(reader.tastes).mockResolvedValue({ revision: 0, titles: [] });
+    vi.mocked(reader.activity).mockResolvedValue(
+        ["partial", "rating"].map((kind) => ({ kind, item, date: "2026-03-01T10:00:00Z" })) as never,
+    );
+    const view = mount(ProfileView, { global });
     await flushPromises();
     await view.findAll("button.button-icon")[0].trigger("click");
     expect(items.setWatched).not.toHaveBeenCalled();
     await view.findAll("button.button-primary").at(-1)?.trigger("click");
     await flushPromises();
-    expect(items.setWatched).toHaveBeenCalledWith(5,false,3);
+    expect(items.setWatched).toHaveBeenCalledWith(5, false, 3);
     expect(reader.rate).not.toHaveBeenCalled();
     await view.findAll("button.button-icon")[1].trigger("click");
     await view.findAll("button.button-primary").at(-1)?.trigger("click");
     await flushPromises();
-    expect(reader.rate).toHaveBeenCalledWith(5,null);
+    expect(reader.rate).toHaveBeenCalledWith(5, null);
     expect(items.setWatched).toHaveBeenCalledTimes(1);
     view.unmount();
 });
 
 it("loads trends immediately and follows the scroll sentinel through filtered pages", async () => {
     let intersect = () => {};
-    vi.stubGlobal("IntersectionObserver", class {
-        constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
-            intersect = () => callback([{ isIntersecting: true }]);
-        }
-        observe() {}
-        disconnect() {}
-    });
+    vi.stubGlobal(
+        "IntersectionObserver",
+        class {
+            constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+                intersect = () => callback([{ isIntersecting: true }]);
+            }
+            observe() {}
+            disconnect() {}
+        },
+    );
     const movie = { key: "tmdb:movie:1", title: "Film" };
     const series = { key: "tmdb:series:1", title: "TV" };
     vi.mocked(reader.search)
@@ -139,7 +146,9 @@ it("refreshes favorites after a rating correction without reloading the profile"
         .mockResolvedValueOnce({ revision: 1, titles: [] })
         .mockResolvedValueOnce({ revision: 2, titles: [{ key: "tmdb:movie:42", title: "Example" }] })
         .mockResolvedValueOnce({ revision: 3, titles: [] });
-    vi.mocked(reader.activity).mockResolvedValue([{ kind: "rating", item, stars: 4, date: "2026-03-01T10:00:00Z" }] as never);
+    vi.mocked(reader.activity).mockResolvedValue([
+        { kind: "rating", item, stars: 4, date: "2026-03-01T10:00:00Z" },
+    ] as never);
     vi.mocked(reader.rate).mockResolvedValueOnce(5).mockResolvedValueOnce(3);
     const view = mount(ProfileView, { global });
     await flushPromises();
@@ -157,7 +166,7 @@ it("refreshes favorites after a rating correction without reloading the profile"
 });
 
 it("allows adding another title after 250 manual favorites", async () => {
-    const titles = Array.from({ length: 250 }, (_, index) => ({ key: `tmdb:movie:${index+1}`, title: "Movie" }));
+    const titles = Array.from({ length: 250 }, (_, index) => ({ key: `tmdb:movie:${index + 1}`, title: "Movie" }));
     const extra = { key: "tmdb:series:1", title: "Series" };
     vi.mocked(reader.search).mockResolvedValue({ titles: [extra], offline: false, has_more: false });
     const view = mount(TasteEditor, { global, props: { initial: { revision: 1, titles } } });
@@ -171,9 +180,9 @@ it("allows adding another title after 250 manual favorites", async () => {
 it("links the profile header to the account settings", async () => {
     vi.mocked(reader.tastes).mockResolvedValue({ revision: 0, titles: [] });
     vi.mocked(reader.activity).mockResolvedValue([]);
-    const view = mount(ProfileView, { global: { stubs: { MenuBar: true,
-        RouterLink: { props: ["to"], template: '<a :href="to"><slot/></a>' },
-    } } });
+    const view = mount(ProfileView, {
+        global: { stubs: { MenuBar: true, RouterLink: { props: ["to"], template: '<a :href="to"><slot/></a>' } } },
+    });
     await flushPromises();
     expect(view.get("header h1").text()).toBe("Alex");
     expect(view.get("header").text()).not.toContain("My profile");

@@ -52,8 +52,8 @@ defineExpose({ dismissMenu, positionMenu, menuPosition });
 <template>
     <button ref="trigger" type="button" class="watch-state-trigger" :class="inline ? 'inline-flex size-9 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-white/5 hover:text-white aria-expanded:bg-white/10 aria-expanded:text-white' : [posterAction, 'right-0']" :aria-label="label" :aria-controls="menuId" :aria-expanded="menuOpen" :disabled="disabled" :aria-busy="busy" :title="title ?? label" @click="toggleMenu" @keydown="handleKey"><svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
     <Teleport to="body">
-      <div v-if="menuOpen || keepMounted" v-show="menuOpen" :id="menuId" ref="menu" @keydown="handleKey" class="fixed z-[70] w-60 max-h-[calc(100dvh-1rem)] overflow-y-auto rounded-sm border border-outline bg-surface p-1 text-foreground shadow-xl" :style="menuPosition">
+      <fieldset v-if="menuOpen || keepMounted" v-show="menuOpen" :id="menuId" ref="menu" @keydown="handleKey" class="fixed min-w-0 z-[70] w-60 max-h-[calc(100dvh-1rem)] overflow-y-auto rounded-sm border border-outline bg-surface p-1 text-foreground shadow-xl" :style="menuPosition">
         <slot :dismiss="dismissMenu" />
-      </div>
+      </fieldset>
     </Teleport>
 </template>
