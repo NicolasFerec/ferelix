@@ -8,9 +8,9 @@ Ferelix code in this revision:
   GNU Affero General Public License, version 3 only (AGPL-3.0-only).
   Full text: server/LICENSE
 
-* clients/web/ and clients/android-tv/ (web and Android TV clients)
+* clients/web/ and clients/android/ (web and Android clients)
   GNU General Public License, version 3 only (GPL-3.0-only).
-  Full text: clients/web/LICENSE and clients/android-tv/app/src/main/assets/GPL-3.0.txt
+  Full text: clients/web/LICENSE and clients/android/app/src/main/assets/GPL-3.0.txt
 
 * Other Ferelix code, including shared build and deployment scripts
   GNU General Public License, version 3 only (GPL-3.0-only).

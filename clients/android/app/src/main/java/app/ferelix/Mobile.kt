@@ -1,0 +1,205 @@
+package app.ferelix
+
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import androidx.core.net.toUri
+
+internal fun isTelevision(mode: Int) =
+    mode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
+
+internal val Context.deviceType: String
+    get() = if (isTelevision(resources.configuration.uiMode)) "android_tv" else "android"
+
+internal val Context.platformName: String
+    get() = if (deviceType == "android_tv") "Android TV" else "Android"
+
+@Composable internal fun mobile() = !isTelevision(LocalConfiguration.current.uiMode)
+
+@Composable
+private fun windowWidthDp() =
+    with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.width.toDp().value.toInt()
+    }
+
+@Composable internal fun narrow() = mobile() && windowWidthDp() < 600
+
+internal fun columnsForWidth(width: Int, touch: Boolean) =
+    if (touch) (width / 124).coerceIn(2, 8) else GRID_COLUMNS
+
+@Composable internal fun gridColumns() = columnsForWidth(windowWidthDp(), mobile())
+
+@Composable
+internal fun MobileConnect(
+    address: String,
+    edit: (String) -> Unit,
+    hosts: Map<String, String>,
+    searching: Boolean,
+    server: String,
+    code: String,
+    error: Boolean,
+    temporary: Boolean,
+    retry: () -> Unit,
+    connect: (String) -> Unit,
+    back: () -> Unit,
+) {
+    val context = LocalContext.current
+    var browserError by remember(code) { mutableStateOf(false) }
+    fun browser() {
+        val link =
+            (normalizeServer(server) + "/tv")
+                .toUri()
+                .buildUpon()
+                .appendQueryParameter("code", code)
+                .build()
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, link))
+        } catch (_: android.content.ActivityNotFoundException) {
+            browserError = true
+        }
+    }
+    LaunchedEffect(code) { if (code.isNotEmpty()) browser() }
+    Column(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xff10244b), Night, Night)))
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            Modifier.widthIn(max = 440.dp).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Spacer(Modifier.height(20.dp))
+            Logo(Modifier.size(176.dp, 56.dp))
+            Text(
+                tr(if (server.isEmpty()) R.string.server else R.string.pair),
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            if (server.isEmpty()) {
+                OutlinedTextField(
+                    address,
+                    edit,
+                    Modifier.fillMaxWidth(),
+                    label = { Text(tr(R.string.address)) },
+                    placeholder = { Text("http://192.168.1.10:8659") },
+                    keyboardOptions =
+                        androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri
+                        ),
+                    singleLine = true,
+                )
+                CatalogueButton(tr(R.string.connect), Modifier.fillMaxWidth(), primary = true) {
+                    if (address.isNotBlank()) connect(address)
+                }
+                HorizontalDivider(color = Panel)
+                Text(tr(R.string.nearby), color = Muted)
+                if (hosts.isEmpty()) {
+                    if (searching) LinearProgressIndicator()
+                    else Text(tr(R.string.manual), color = Muted)
+                }
+                for ((name, url) in hosts) CatalogueButton(name) { connect(url) }
+            } else {
+                Text(server, color = Muted)
+                if (code.isNotEmpty()) {
+                    Text(tr(if (temporary) R.string.web_temporary else R.string.web_help))
+                    Text(code.chunked(4).joinToString(" "), fontSize = 28.sp, letterSpacing = 2.sp)
+                    Text(normalizeServer(server) + "/tv", color = Muted)
+                    Text(tr(R.string.expiry), color = Muted)
+                    CatalogueButton(tr(R.string.open_browser), primary = true) { browser() }
+                } else if (!error) CircularProgressIndicator()
+                if (error) CatalogueButton(tr(R.string.retry), onClick = retry)
+                CatalogueButton(tr(R.string.cancel), onClick = back)
+            }
+            if (error || browserError) Text(tr(R.string.error), color = Color(0xffffb3ae))
+        }
+    }
+}
+
+internal fun libraryRoute(library: Obj): String {
+    val kind = if (library.str("library_type") == "movie") "movie" else "series"
+    return "library/${library.int("id")}/$kind"
+}
+
+@Composable
+internal fun CatalogueLayout(
+    libraries: List<Obj>,
+    active: String,
+    go: (String) -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (!mobile()) {
+        Column(Modifier.fillMaxSize(), content = content)
+        return
+    }
+    var expanded by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).fillMaxWidth(), content = content)
+        HorizontalDivider(color = Panel)
+        Row(Modifier.fillMaxWidth().height(64.dp)) {
+            @Composable
+            fun Tab(route: String, label: Int, icon: Glyph) {
+                val selected = active.substringBefore('/') == route
+                val color = if (selected) Highlight else Muted
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().selectable(
+                        selected = selected,
+                        role = androidx.compose.ui.semantics.Role.Tab,
+                    ) {
+                        if (route == "library") expanded = true else go(route)
+                    },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                ) {
+                    Symbol(icon, color, 22.dp)
+                    Text(
+                        tr(label),
+                        fontSize = 11.sp,
+                        color = color,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (route == "library")
+                        DropdownMenu(expanded, { expanded = false }) {
+                            if (libraries.isEmpty())
+                                Text(tr(R.string.empty), Modifier.padding(16.dp))
+                            libraries.forEach { library ->
+                                DropdownMenuItem(
+                                    text = { Text(library.str("name")) },
+                                    onClick = {
+                                        expanded = false
+                                        go(libraryRoute(library))
+                                    },
+                                )
+                            }
+                        }
+                }
+            }
+            Tab("home", R.string.home, Glyph.Home)
+            Tab("library", R.string.library, Glyph.Library)
+            Tab("watchlist", R.string.watchlist, Glyph.Bookmark)
+            Tab("search", R.string.search, Glyph.Search)
+        }
+    }
+}
+
+@Composable
+internal fun Modifier.touchScroll() =
+    if (mobile()) horizontalScroll(rememberScrollState()) else this
+
+internal fun tapSeek(x: Float, width: Int) = if (x < width / 2f) -10_000L else 10_000L

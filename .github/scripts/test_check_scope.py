@@ -5,7 +5,7 @@ from check_scope import checks
 
 class CheckScopeTests(unittest.TestCase):
     def test_mobile_and_docs(self):
-        self.assertEqual(checks(["clients/android-tv/app/Main.kt", "docs/launch.md"]), (False, False))
+        self.assertEqual(checks(["clients/android/app/Main.kt", "docs/launch.md"]), (False, False))
 
     def test_independent_suites(self):
         self.assertEqual(checks(["clients/web/src/app.ts", "README.md"]), (True, False))

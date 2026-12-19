@@ -54,7 +54,7 @@ async function remove(device:Device) {
     <div class="surface-panel divide-y divide-outline px-5">
       <article v-for="device in devices" :key="device.id" class="flex flex-wrap items-center justify-between gap-4 py-6">
         <div>
-          <p class="text-xs font-semibold uppercase tracking-wide text-primary-300">{{ device.device_type === 'web' ? 'Web' : 'Android TV' }}</p>
+          <p class="text-xs font-semibold uppercase tracking-wide text-primary-300">{{ device.device_type === 'web' ? 'Web' : device.device_type === 'android' ? 'Android' : 'Android TV' }}</p>
           <h2 class="my-1 text-lg font-semibold">{{ device.name }}</h2>
           <p class="text-sm text-muted">{{ device.current ? $t('accounts.here') : $t('accounts.seen',{date:new Date(device.last_seen_at).toLocaleString(locale)}) }}</p>
         </div>

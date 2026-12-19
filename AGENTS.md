@@ -17,9 +17,9 @@ Ferelix is a media server with FastAPI backend and Vue 3 frontend, featuring tra
 - API client: openapi-fetch with auto-generated types from backend OpenAPI schema
 - Dev server proxies `/api` → `http://localhost:8005`
 
-**Android TV Client** (`./clients/android-tv`):
+**Android Client** (`./clients/android`):
 - Native Kotlin client using AndroidX Media3/ExoPlayer for playback
-- Prefer Jetpack Compose for TV for new UI unless an Android TV platform constraint makes a focused native view preferable
+- Use Jetpack Compose for phone, tablet and TV layouts. Preserve both touch and D-pad navigation when changing shared controls
 - Keep the playback contract aligned with the Vue player and backend streaming APIs: device profile, playback session creation, HLS readiness, heartbeat/session updates, audio/subtitle/quality switching, seek/restart, and clean session shutdown
 
 ## Critical Workflows
@@ -70,7 +70,7 @@ pnpm test:watch                     # Run Vitest in watch mode
 pnpm test:coverage                  # Generate test coverage report
 ```
 
-### Android TV Development
+### Android Development
 Local Android tooling is installed in user space:
 ```bash
 export JAVA_HOME="$HOME/.local/opt/jdk-21"

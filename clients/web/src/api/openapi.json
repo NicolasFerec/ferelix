@@ -13959,7 +13959,8 @@
             "type": "string",
             "enum": [
               "web",
-              "android_tv"
+              "android_tv",
+              "android"
             ],
             "title": "Device Type",
             "default": "web"
@@ -15324,7 +15325,8 @@
             "type": "string",
             "enum": [
               "web",
-              "android_tv"
+              "android_tv",
+              "android"
             ],
             "title": "Device Type",
             "default": "android_tv"
@@ -18400,7 +18402,8 @@
             "type": "string",
             "enum": [
               "web",
-              "android_tv"
+              "android_tv",
+              "android"
             ],
             "title": "Device Type",
             "default": "web"

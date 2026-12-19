@@ -12,7 +12,7 @@ Ferelix is organized into three main subprojects:
 
 - **[Server](./server)** - The backend API and media management engine built with Python
 - **[Web](./clients/web)** - The Vue dashboard and media player, with playback orchestration split from reusable player controls and UI helpers
-- **[Android TV](./clients/android-tv)** - Native Kotlin player for Android TV 12 and newer. See the client guide for pairing, LAN discovery and APK installation.
+- **[Android](./clients/android)** - Native Kotlin player for phones, tablets and Android TV (Android 9 or newer). See the client guide for pairing, LAN discovery and APK installation.
 
 Run one API worker per installation. The process owns the scheduler, active FFmpeg processes and per-library scan coordination; multiple workers or replicas sharing a database would break those ownership rules. The Docker command explicitly selects one worker. With a custom ASGI command, use `--workers 1`. Horizontal scaling requires a shared job queue and persistent process ownership first; it is not supported by this deployment.
 
@@ -20,7 +20,7 @@ Run one API worker per installation. The process owns the scheduler, active FFmp
 
 [Configurer l’accès à distance avec HTTPS automatique ou un reverse proxy](docs/remote-access.md)
 
-See the [public launch checklist](docs/launch.md) for distribution readiness and [Product releases](docs/releases.md) for Docker channels, signed Android TV downloads and publishing instructions.
+See the [public launch checklist](docs/launch.md) for distribution readiness and [Product releases](docs/releases.md) for Docker channels, signed Android downloads and publishing instructions.
 
 ## Quick Start
 
@@ -116,7 +116,7 @@ Run `pnpm run` at the repository root to list all commands.
 
 ### Shared devices
 
-Choose **Switch account** from the avatar menu, then **Add account** at the bottom of the screen. Sign in with a password or approve a QR code from a signed-in browser on the same Ferelix server. Anyone using the device can open a saved account. A Web password login retains the account’s full permissions, including administration. QR logins and Android TV sessions have viewer permissions.
+Choose **Switch account** from the avatar menu, then **Add account** at the bottom of the screen. Sign in with a password or approve a QR code from a signed-in browser on the same Ferelix server. Anyone using the device can open a saved account. A Web password login retains the account’s full permissions, including administration. QR logins and Android sessions have viewer permissions.
 
 Each installation can save up to five accounts. They appear in the order you added them by default. Switching accounts preserves the order. Removing and adding an account again puts it last.
 
@@ -143,7 +143,7 @@ For detailed setup instructions, configuration, and development guidelines, refe
 ## License
 
 The [server](server/LICENSE) is licensed under **AGPL-3.0-only**.
-The [web client](clients/web/LICENSE) and [Android TV client](clients/android-tv/app/src/main/assets/GPL-3.0.txt) remain under **GPL-3.0-only**.
+The [web client](clients/web/LICENSE) and [Android client](clients/android/app/src/main/assets/GPL-3.0.txt) remain under **GPL-3.0-only**.
 See [LICENSE](LICENSE) for the scope of each license.
 For use of the Ferelix name and logo, see the [trademark policy](TRADEMARKS.md).
 

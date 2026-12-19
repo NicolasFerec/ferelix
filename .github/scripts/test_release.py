@@ -46,13 +46,19 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 android_code(version_key(version))
 
+    @patch("release.git", return_value="android-tv/v0.1.0-alpha.2")
+    def test_android_keeps_tv_version_history(self, git):
+        with self.assertRaisesRegex(ValueError, "newer"):
+            plan("android", "0.1.0-alpha.2")
+        git.assert_called_once_with("tag", "--list", "android/v*", "android-tv/v*")
+
     @patch("release.git", side_effect=["", "first"])
     def test_first_android_preview(self, git):
-        result, changes = plan("android-tv", "0.1.0-alpha.1")
+        result, changes = plan("android", "0.1.0-alpha.1")
         self.assertEqual(result["prerelease"], "true")
-        self.assertEqual(result["tag"], "android-tv/v0.1.0-alpha.1")
+        self.assertEqual(result["tag"], "android/v0.1.0-alpha.1")
         self.assertEqual(changes, "first")
-        self.assertEqual(git.call_args.args[-1], "clients/android-tv")
+        self.assertEqual(git.call_args.args[-1], "clients/android")
 
     @patch("release.git", return_value="")
     def test_server_prereleases_are_not_stable(self, _):
@@ -71,7 +77,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("server/v0.10.0..HEAD", git.call_args.args)
         self.assertIn("clients/web", git.call_args.args)
         self.assertIn("linux", git.call_args.args)
-        self.assertNotIn("clients/android-tv", git.call_args.args)
+        self.assertNotIn("clients/android", git.call_args.args)
         run.assert_called_once()
 
     @patch("release.git", return_value="server/v1.0.0")

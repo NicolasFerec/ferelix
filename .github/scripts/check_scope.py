@@ -6,7 +6,7 @@ import subprocess
 def checks(paths):
     web = server = False
     for path in paths:
-        if path.startswith(("clients/android-tv/", "docs/")) or path == "README.md":
+        if path.startswith(("clients/android/", "docs/")) or path == "README.md":
             continue
         if path.startswith("clients/web/"):
             web = True

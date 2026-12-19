@@ -7,7 +7,7 @@ from pathlib import Path
 
 PRODUCTS = {
     "server": ("Ferelix Server", ["server", "clients/web", "windows", "linux", "docker", ".dockerignore"]),
-    "android-tv": ("Ferelix Android TV", ["clients/android-tv"]),
+    "android": ("Ferelix Android", ["clients/android"]),
 }
 VERSION = re.compile(
     r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
@@ -53,13 +53,18 @@ def plan(product, version, *, docker=True, linux=True, windows=True):
         if not (linux or windows):
             raise ValueError("Select at least one server distribution")
     prefix = f"{product}/v"
+    # Keep version codes monotonic across the Android TV product rename.
+    patterns = [prefix + "*"]
+    if product == "android":
+        patterns.append("android-tv/v*")
+        paths = ["clients/android-tv", *paths]
     previous = max(
-        git("tag", "--list", prefix + "*").splitlines(),
-        key=lambda tag: version_key(tag[len(prefix) :]),
+        git("tag", "--list", *patterns).splitlines(),
+        key=lambda tag: version_key(tag.split("/v")[1]),
         default=None,
     )
     if previous:
-        if key <= version_key(previous[len(prefix) :]):
+        if key <= version_key(previous.split("/v")[1]):
             raise ValueError(f"Version must be newer than {previous}")
         subprocess.run(
             ["git", "merge-base", "--is-ancestor", previous, "HEAD"], check=True
@@ -80,7 +85,7 @@ def plan(product, version, *, docker=True, linux=True, windows=True):
         "tag": prefix + version,
         "title": f"{name} v{version}",
         "prerelease": "true" if key[3] != 3 else "false",
-        "code": android_code(key) if product == "android-tv" else "",
+        "code": android_code(key) if product == "android" else "",
     }, changes or "No product code changes since the previous release."
 
 
