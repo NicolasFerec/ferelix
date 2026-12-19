@@ -23,9 +23,21 @@ jobs:
   sign:
     needs: build
     if: needs.build.outputs.version != ''
-    uses: ./.github/workflows/linux-sign.yml
-    with:
-      version: ${{ needs.build.outputs.version }}
+    runs-on: ubuntu-24.04
+    environment: linux-release
+    timeout-minutes: 15
+    steps:
+      - name: Check Linux signing configuration
+        env:
+          HAS_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY != '' }}
+        run: test "$HAS_SIGNING_KEY" = true || { echo "::error::Missing Linux signing key"; exit 1; }
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/sign-linux
+        with:
+          version: ${{ needs.build.outputs.version }}
+          signing_key: ${{ secrets.LINUX_SIGNING_KEY }}
   publish:
     needs: [build, sign]
     runs-on: ubuntu-24.04
