@@ -1,17 +1,29 @@
 # Lancement public de Ferelix
 
-Feuille de route de distribution · État initial du 18 décembre 2026
+Feuille de route de distribution · Vérification du 19 décembre 2026
 
 Utiliser cette page pour préparer les canaux de distribution. Pour publier une version, suivre ensuite le [mode opératoire de release](releases.md). Le serveur et le client Android TV ont chacun leur calendrier et leurs versions.
 
 Une case cochée indique une vérification terminée. Ajouter à côté la date, la version et un lien vers la preuve publique ou le compte rendu du test. Garder les clés, codes de récupération et accès de démonstration hors du dépôt.
+
+## Première alpha · 0.1.0-alpha.1
+
+Au 19 décembre 2026, aucun tag ni aucune [release GitHub](https://github.com/NicolasFerec/ferelix-server/releases) n’a été publié. Le commit vérifié est [`8615bae`](https://github.com/NicolasFerec/ferelix-server/commit/8615bae). Le dépôt est public. Une **préversion est publique** dès sa publication, même si le site ne la propose pas. Pour un essai privé, rester sur les builds de test.
+
+- [x] 19 décembre 2026 · `8615bae` · [CI serveur et web](https://github.com/NicolasFerec/ferelix-server/actions/runs/50394433143) et [CI Android TV](https://github.com/NicolasFerec/ferelix-server/actions/runs/50394433124) réussies sur la PR #60 avant fusion.
+- [x] 19 décembre 2026 · `8615bae` · Les 9 tests locaux de versionnement et de publication simulée passent avec `python3 -B -m unittest discover -s .github/scripts`. Ils vérifient notamment qu’une préversion ne déplace pas `latest`. Le workflow complet reste à éprouver.
+- [ ] Avant publication, valider les sauvegardes des clés, tester les [paquets Linux](https://github.com/NicolasFerec/ferelix-server/actions/workflows/linux-packages.yml) sans publication si on les inclut et vérifier le commit de `main` choisi pour la sortie.
+- [ ] Dans [Publish release](https://github.com/NicolasFerec/ferelix-server/actions/workflows/release.yml), choisir **Run workflow**, branche `main`, produit `server`, version `0.1.0-alpha.1` sans `v`. Docker et le web sont inclus. Cocher `windows` et `linux` pour joindre les installateurs. Le workflow crée lui-même le tag `server/v0.1.0-alpha.1` et marque la release comme préversion.
+- [ ] Vérifier la préversion, les fichiers et leurs sommes de contrôle. Tester `docker pull ghcr.io/nicolasferec/ferelix-server:0.1.0-alpha.1` et contrôler les architectures amd64 et arm64. La publication ne modifie ni `dev` ni `latest`.
+- [ ] Après validation du serveur, relancer le même workflow avec `android-tv` et `0.1.0-alpha.1`, options Windows et Linux décochées. Vérifier le tag `android-tv/v0.1.0-alpha.1`, l’APK signé, son empreinte et l’appairage.
+- [ ] Pour `0.1.0-alpha.2`, tester les mises à niveau manuelles avec conservation des données. Le [client de mise à jour Windows](../windows/Host/ServerRelease.cs) ignore les préversions. Tester séparément la mise à jour automatique avec une version stable en environnement isolé.
 
 ## Ordre conseillé
 
 | Quand | Résultat attendu | Ce qui peut attendre |
 | --- | --- | --- |
 | Dès maintenant | Choisir l’identité de l’éditeur, ouvrir Play Console, réserver les noms de domaine et organiser les clés | Publication publique |
-| Alpha privée | Installer le serveur sur une machine vierge, lire un média, mettre à jour et restaurer une sauvegarde | Référencement Unraid, dépôts Linux et certificat Windows public |
+| Essai privé avant publication | Installer le serveur sur une machine vierge, lire un média, mettre à jour et restaurer une sauvegarde | Référencement Unraid, dépôts Linux et certificat Windows public |
 | Bêta | Un proche installe le client TV sans ADB, rejoint un serveur et reçoit une mise à jour. Les canaux de test sont clairement identifiés | Promotion vers `latest` |
 | Stable, par plateforme | Installation documentée, mise à niveau testée depuis la bêta, assistance et procédure de récupération disponibles | Les plateformes qui ne sont pas prêtes peuvent sortir plus tard |
 
@@ -29,7 +41,8 @@ Une case cochée indique une vérification terminée. Ajouter à côté la date,
 
 - [ ] Créer le [compte développeur Play Console](https://support.google.com/googleplay/android-developer/answer/13628312?hl=fr), régler les frais et valider l’identité. Pour une organisation, anticiper la demande de numéro D‑U‑N‑S si nécessaire.
 - [ ] **Avant le premier APK public**, confirmer la stratégie de signature. Pour autoriser les mises à jour entre GitHub et Google Play, conserver la même identité de signature. Préparer sa propre clé de signature d’application, en fournir une copie à [Play App Signing](https://developer.android.com/studio/publish/app-signing) et utiliser une clé d’import distincte pour les AAB. Tester le passage d’un canal à l’autre sans désinstallation.
-- [ ] Configurer les [quatre secrets Android](releases.md#android-signing). Produire aussi un Android App Bundle avec `bundleRelease`. Vérifier que les versions GitHub et Play utilisent une même séquence croissante de `versionCode`, y compris entre préversion et stable.
+- [x] 19 décembre 2026 · Préparation de `0.1.0-alpha.1` · Présence des [quatre secrets Android](releases.md#android-signing) vérifiée dans les [paramètres Actions](https://github.com/NicolasFerec/ferelix-server/settings/secrets/actions). La signature réelle reste à vérifier.
+- [ ] Produire aussi un Android App Bundle avec `bundleRelease`. Vérifier que les versions GitHub et Play utilisent une même séquence croissante de `versionCode`, y compris entre préversion et stable.
 - [ ] Préparer la fiche FR/EN, la bannière, l’icône, les captures TV, la classification et les pays de diffusion. Contrôler les [critères TV](https://developer.android.com/develop/adaptive-apps/quality-guidelines/tv-app-quality) et le niveau d’API exigé au moment du dépôt.
 - [ ] Publier la politique de confidentialité et compléter la [fiche Sécurité des données](https://support.google.com/googleplay/android-developer/answer/10787469?hl=fr) après inventaire des échanges réels, y compris les bibliothèques tierces.
 - [ ] Préparer un serveur de démonstration isolé avec des médias autorisés, un compte lecteur et des [instructions d’accès pour Google](https://support.google.com/googleplay/android-developer/answer/15748846?hl=fr). Vérifier la connexion depuis l’extérieur sans accès au réseau personnel.
@@ -52,7 +65,9 @@ Une case cochée indique une vérification terminée. Ajouter à côté la date,
 
 **Existant.** Le [packaging Windows](../windows/README.md) distingue la signature obligatoire du manifeste et la signature Authenticode facultative des exécutables. Le certificat public est un objectif pour la diffusion stable.
 
-- [ ] Restreindre l’environnement GitHub `windows-release` à la publication depuis `main`. Créer et sauvegarder la clé RSA de mise à jour (3 072 bits minimum), puis configurer `WINDOWS_UPDATE_KEY`. Tester le rejet d’un manifeste altéré. Ne jamais distribuer les builds à clé jetable de la CI.
+- [x] 19 décembre 2026 · Préparation de `0.1.0-alpha.1` · [Environnement GitHub](https://github.com/NicolasFerec/ferelix-server/settings/environments) `windows-release` limité à la branche `main` et secret `WINDOWS_UPDATE_KEY` présent.
+- [x] 19 décembre 2026 · Build de test `236a200` · [CI Windows](https://github.com/NicolasFerec/ferelix-server/actions/runs/50386999586) réussie avec les tests d’installation, de signature et de mise à jour sur runner Windows.
+- [ ] Vérifier la taille de la clé RSA de production (3 072 bits minimum) et restaurer sa sauvegarde chiffrée. Tester le rejet d’un manifeste altéré. Ne jamais distribuer les builds à clé jetable de la CI.
 - [ ] Choisir un fournisseur de signature reconnu. Vérifier l’éligibilité à [Microsoft Artifact Signing Public Trust](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) sous l’identité retenue. Pour Azure, adapter [le script](../windows/sign.ps1) et configurer [OIDC](https://github.com/Azure/artifact-signing-action/blob/main/docs/OIDC.md). Le chemin PFX actuel utilise ensemble `WINDOWS_PFX` et `WINDOWS_PFX_PASSWORD`.
 - [ ] Signer et horodater le programme, l’assistant de préparation, l’installateur et le désinstallateur. Contrôler la chaîne et l’éditeur affiché sur Windows 11 vierge. Prévoir le renouvellement avant expiration. Une installation signée exige Authenticode pour les mises à jour suivantes.
 - [ ] Tester une vraie mise à jour depuis GitHub, avec et sans cache, pendant puis après une lecture. Vérifier la restauration après échec, la conservation de la base, le démarrage sans session ouverte, l’icône de notification, le NAS et l’accélération matérielle.
@@ -60,7 +75,7 @@ Une case cochée indique une vérification terminée. Ajouter à côté la date,
 
 ## 5. Linux et dépôts de mises à jour
 
-**Existant sur la branche de packaging Linux.** Les [paquets x86‑64](../linux/README.md) permettent l’installation locale par APT et DNF. Les releases GitHub seules ne fournissent pas de dépôt de mises à jour.
+**Disponible sur `main`.** Les [paquets x86‑64](../linux/README.md) permettent l’installation locale par APT et DNF. Les releases GitHub seules ne fournissent pas de dépôt de mises à jour.
 
 - [ ] Choisir l’hébergement HTTPS, les distributions maintenues et la durée de conservation des paquets. Séparer stable et préversions. Réserver les URL avant de diffuser la configuration des dépôts.
 - [ ] Générer les clés OpenPGP, protéger la clé de signature et publier les empreintes. Prévoir la rotation avec chevauchement des clés et tester la révocation.
@@ -71,8 +86,9 @@ Une case cochée indique une vérification terminée. Ajouter à côté la date,
 
 ## 6. Site, conformité et assistance
 
-- [ ] Sur [GitHub Pages](https://nicolasferec.github.io/ferelix-server/), afficher les boutons APK, EXE, DEB et RPM uniquement pour les versions stables disposant du fichier correspondant. Vérifier la version, l’architecture et la taille. Tester aussi une panne de l’API GitHub.
-- [ ] Vérifier tous les liens d’installation depuis une session anonyme. Avant la première stable, ne proposer une commande Docker que pour un tag existant. Ajouter les liens Play Store et Community Apps après acceptation.
+- [x] 19 décembre 2026 · Avant `0.1.0-alpha.1` · [Site publié](https://nicolasferec.github.io/ferelix-server/). Le [script de téléchargement](https://nicolasferec.github.io/ferelix-server/site.js) exclut les brouillons et les préversions.
+- [ ] Après l’alpha, vérifier que les boutons APK, EXE, DEB et RPM restent masqués en l’absence de stable. À la première stable, vérifier la version, l’architecture et la taille. Tester aussi une panne de l’API GitHub.
+- [ ] Vérifier tous les liens d’installation depuis une session anonyme. Corriger les exemples Docker et Unraid qui utilisent encore `latest` alors que ce tag n’existe pas au 19 décembre 2026. Masquer ces instructions jusqu’à la première stable. Ajouter les liens Play Store et Community Apps après acceptation.
 - [ ] Vérifier les mentions AGPL/GPL, l’accès aux sources correspondant aux binaires, les licences des dépendances et de FFmpeg, les droits sur les visuels de démonstration, la [politique de marque](../TRADEMARKS.md) et les [attributions TMDB](https://developer.themoviedb.org/docs/faq). Réévaluer les conditions avant toute exploitation commerciale.
 - [ ] Publier un canal privé de signalement des vulnérabilités, un modèle de rapport de bug et une procédure de collecte de journaux qui masque jetons, identifiants et chemins personnels.
 - [ ] Documenter sauvegarde, restauration, désinstallation et [accès distant HTTPS](remote-access.md). Faire tester le parcours complet par une personne extérieure au projet.
