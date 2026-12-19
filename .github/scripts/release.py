@@ -44,9 +44,14 @@ def android_code(key):
     return code
 
 
-def plan(product, version):
+def plan(product, version, *, docker=True, linux=True, windows=True):
     name, paths = PRODUCTS[product]
     key = version_key(version)
+    if product == "server" and not docker:
+        if key[3] == 3:
+            raise ValueError("Stable server releases require Docker for latest")
+        if not (linux or windows):
+            raise ValueError("Select at least one server distribution")
     prefix = f"{product}/v"
     previous = max(
         git("tag", "--list", prefix + "*").splitlines(),
@@ -80,7 +85,13 @@ def plan(product, version):
 
 
 if __name__ == "__main__":
-    outputs, notes = plan(os.environ["PRODUCT"], os.environ["VERSION"])
+    outputs, notes = plan(
+        os.environ["PRODUCT"],
+        os.environ["VERSION"],
+        docker=os.environ["DOCKER"] == "true",
+        linux=os.environ["LINUX_PACKAGES"] == "true",
+        windows=os.environ["WINDOWS"] == "true",
+    )
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
         for field, value in outputs.items():
             print(f"{field}={value}", file=out)

@@ -16,6 +16,16 @@ class ReleaseTests(unittest.TestCase):
             with self.subTest(version=version), self.assertRaises(ValueError):
                 version_key(version)
 
+    @patch("release.git", return_value="")
+    def test_native_only_previews(self, _):
+        for linux, windows in [(False, True), (True, False), (True, True)]:
+            result, _ = plan("server", "0.1.0-alpha.5", docker=False, linux=linux, windows=windows)
+            self.assertEqual(result["prerelease"], "true")
+        with self.assertRaisesRegex(ValueError, "at least one"):
+            plan("server", "0.1.0-alpha.5", docker=False, linux=False, windows=False)
+        with self.assertRaisesRegex(ValueError, "require Docker"):
+            plan("server", "0.1.0", docker=False)
+
     def test_android_upgrade_order(self):
         versions = [
             "0.0.0-alpha.1",
