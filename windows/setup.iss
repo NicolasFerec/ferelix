@@ -73,6 +73,7 @@ Source: "dist\server\*"; DestDir: "{app}\versions\{#Version}\server"; Flags: ign
 Source: "dist\*"; DestDir: "{app}\versions\{#Version}"; Flags: ignoreversion
 [UninstallDelete]
 Type: files; Name: "{app}\install.lock"
+Type: files; Name: "{app}\host-error.log"
 Type: filesandordirs; Name: "{app}\updates"
 [Icons]
 Name: "{autoprograms}\Ferelix Server"; Filename: "{app}\{#Host}"; Parameters: "{#Args}"; IconFilename: "{app}\{#Bundle}\Ferelix.ico"

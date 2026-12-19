@@ -5,6 +5,7 @@ import socket
 import subprocess
 import time
 import winreg
+from contextlib import contextmanager
 from pathlib import Path
 
 import win32api
@@ -102,8 +103,9 @@ def activate(exe):
     host.write("Rollback", "")
 
 
+@contextmanager
 def lock():
-    return win32file.CreateFile(
+    handle = win32file.CreateFile(
         str(host.ROOT / "install.lock"),
         0xC0000000,
         0,
@@ -112,6 +114,10 @@ def lock():
         0,
         None,
     )
+    try:
+        yield
+    finally:
+        handle.Close()
 
 
 def restore(old):

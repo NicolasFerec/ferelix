@@ -7,8 +7,6 @@ import re
 from contextlib import closing
 from urllib.error import HTTPError
 
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 # The third delimiter is part of the v1 wire format, including on old clients.
 GROUPS = ("ffmpeg", "python", "dotnet", "app")
@@ -53,6 +51,9 @@ def is_upgrade(build, info):
 
 
 def verify(pem, manifest, signature, version, arch):
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
     key = serialization.load_pem_public_key(pem)
     if not isinstance(key, rsa.RSAPublicKey) or key.key_size < 3072:
         raise ValueError("Invalid update key")
@@ -162,6 +163,7 @@ class InstallerParts:
                 except HTTPError as exc:
                     if not part.get("source") or exc.code not in (404, 410):
                         raise
+                    exc.close()
                     output.seek(0)
                     output.truncate()
             with closing(fetch(self.info["file"], None)) as source:

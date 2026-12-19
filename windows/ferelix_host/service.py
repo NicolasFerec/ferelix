@@ -55,7 +55,7 @@ def status_pipe():
 
 
 def administrator(pipe):
-    win32pipe.ImpersonateNamedPipeClient(pipe)
+    win32security.ImpersonateNamedPipeClient(pipe)
     try:
         admins = win32security.CreateWellKnownSid(
             win32security.WinBuiltinAdministratorsSid

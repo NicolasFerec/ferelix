@@ -45,5 +45,7 @@ runs:
         $python = "$PWD/windows/dist/python/python.exe"
         & $python -I -B windows/prepare.py "$env:ProgramFiles/Ferelix Preflight" "$env:ProgramData/Ferelix Preflight"
         if ($LASTEXITCODE) { throw 'Preflight failed' }
+        uv run --no-project --python 3.15.3 windows/test_release.py
+        if ($LASTEXITCODE) { throw 'Updater tests failed' }
         & $python -I -B windows/test_host.py
         if ($LASTEXITCODE) { throw 'Host checks failed' }

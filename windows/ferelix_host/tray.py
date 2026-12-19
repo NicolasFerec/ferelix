@@ -11,6 +11,7 @@ import win32api
 import win32con as wc
 import win32event
 import win32gui as gui
+import win32process
 import win32service
 from win32com.shell import shell, shellcon
 
@@ -36,7 +37,7 @@ def elevate(action):
         )
         handle = proc["hProcess"]
         win32event.WaitForSingleObject(handle, win32event.INFINITE)
-        return win32api.GetExitCodeProcess(handle) == 0
+        return win32process.GetExitCodeProcess(handle) == 0
     except win32api.error:
         return False
 
