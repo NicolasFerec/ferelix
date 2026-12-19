@@ -1,6 +1,11 @@
 name: Windows Server
 on:
   workflow_dispatch:
+    inputs:
+      migrate_alpha5:
+        description: Exercise the transition from the published alpha 5 before the Python upgrade tests
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,7 +23,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       WINDOWS_ARCH: ${{ matrix.arch }}
-      VERSION: '0.0.0-alpha.1'
+      VERSION: '0.1.0-alpha.6'
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
@@ -27,4 +32,13 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/build-windows
       - run: ./windows/test-sign.ps1
+      - if: inputs.migrate_alpha5
+        name: Download the previous service installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download server/v0.1.0-alpha.5 -p "Ferelix-Server-0.1.0-alpha.5-win-$env:WINDOWS_ARCH.exe" -D "$env:RUNNER_TEMP"
       - run: ./windows/test-install.ps1
+        env:
+          MIGRATE_ALPHA5: ${{ inputs.migrate_alpha5 }}

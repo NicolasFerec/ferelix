@@ -5,6 +5,8 @@ import re
 import sys
 from pathlib import Path
 
+from ferelix_host.release import offsets
+
 
 def published_parts(releases, version, arch):
     preview = "-" in version
@@ -32,12 +34,8 @@ def split(installer: Path, releases=()):
     version = installer.stem.removeprefix("Ferelix-Server-").removesuffix(f"-win-{arch}")
     assets = published_parts(releases, version, arch)
     data = installer.read_bytes()
-    offsets = [0]
-    for group in ("ffmpeg", "python", "dotnet", "app"):
-        marker = f"Ferelix-block-v1:{group}:15882c610dab".encode("ascii")
-        offsets.append(data.index(marker, offsets[-1] + 1))
-    offsets.append(len(data))
-    for index, (start, end) in enumerate(zip(offsets, offsets[1:])):
+    bounds = list(offsets(data))
+    for index, (start, end) in enumerate(zip(bounds, bounds[1:])):
         block = memoryview(data)[start:end]
         path = installer.parent / f"windows-{arch}-{index}.bin"
         digest = hashlib.sha256(block).hexdigest()
