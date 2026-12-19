@@ -1,6 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { expect, it, vi } from "vitest";
 import { items, libraries, watchlist } from "@/api/client";
+import { useUser } from "@/composables/useUser";
 import HomeView from "@/views/HomeView.vue";
 
 vi.mock("@/api/client", () => ({
@@ -180,4 +181,23 @@ it("opens poster actions from Continue Watching on the homepage", async () => {
     expect(document.querySelector(".watch-state-action")).not.toBeNull();
     view.unmount();
     resume.mockRestore();
+});
+
+it("offers setup actions only to administrators on an empty server", async () => {
+    const { updateUser, clearUser } = useUser();
+    vi.mocked(libraries.getHomepageRows).mockResolvedValueOnce([]);
+    vi.mocked(watchlist.followed).mockResolvedValueOnce({ titles: [], arrivals: 0, has_more: false });
+    const view = mount(HomeView, { global: { stubs: { MenuBar: true, RouterLink: true } } });
+    try {
+        await flushPromises();
+        expect(view.find('[to="/dashboard/users#create"]').exists()).toBe(false);
+        updateUser({ is_admin: true });
+        await flushPromises();
+        expect(view.find('[to="/dashboard/users#create"]').exists()).toBe(true);
+        expect(view.find('[to="/dashboard/libraries#create"]').exists()).toBe(true);
+        expect(view.find('[to="/tv"]').exists()).toBe(true);
+    } finally {
+        clearUser();
+        view.unmount();
+    }
 });

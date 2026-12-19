@@ -167,7 +167,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <h1 class="page-heading mb-8">{{ t("dashboard.title") }}</h1>
+    <div class="mb-8 flex flex-wrap items-center justify-between gap-3">
+        <h1 class="page-heading">{{ t("dashboard.title") }}</h1>
+        <slot name="status" />
+    </div>
     <div class="mb-4 flex items-center justify-between">
         <h2 class="text-xl font-semibold">{{ t("admin.readings") }}</h2>
         <button
@@ -312,6 +315,7 @@ onBeforeUnmount(() => {
             </div>
         </article>
     </div>
+    <slot />
     <div class="mt-9 mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-xl font-semibold">{{ t("activity.title") }}</h2>
         <RouterLink class="button-secondary" to="/dashboard/jobs">{{ t("admin.allJobs") }} ›</RouterLink>

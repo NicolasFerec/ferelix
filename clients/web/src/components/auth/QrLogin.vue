@@ -9,13 +9,18 @@ const code = ref("");
 const failed = ref(false);
 const controller = new AbortController();
 const signal = controller.signal;
-onUnmounted(() => controller.abort());
+let ticket: { code: string; secret: string } | undefined;
+onUnmounted(() => {
+  controller.abort();
+  if (ticket) void publicClient.POST("/api/v1/auth/pairing/cancel", { body: ticket }).catch(() => {});
+});
 const origin = location.origin;
 onMounted(async () => {
   try {
     const device = installation();
     const {data} = await publicClient.POST("/api/v1/auth/pairing/start",{signal,body:{...device,name:device.device_info}});
     if (!data) throw new Error();
+    ticket = { code: data.code, secret: data.secret };
     code.value = data.code;
     while (!signal.aborted) {
       await new Promise(resolve => setTimeout(resolve,2000));

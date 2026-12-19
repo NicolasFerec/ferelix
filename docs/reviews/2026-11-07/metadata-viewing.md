@@ -1,4 +1,4 @@
-# Validation — métadonnées et continuité
+# Validation · métadonnées et continuité
 
 ## Résultat fonctionnel
 

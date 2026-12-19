@@ -72,7 +72,11 @@ it("requires explicit identity confirmation before generating a temporary passwo
         .findAll("button")
         .find((b) => b.text() === fr.recovery.details)
         ?.trigger("click");
-    expect(writeText).toHaveBeenCalledWith([location.origin, "Alice", password].join("\n"));
+    const message = writeText.mock.calls[0]?.[0];
+    expect(message).toContain("Alice");
+    expect(message).toContain(password);
+    expect(message).toContain(fr.recovery.temporaryHelp);
+    expect(message).not.toContain("localhost");
     Reflect.deleteProperty(navigator, "clipboard");
     view.unmount();
 });

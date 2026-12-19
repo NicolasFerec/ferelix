@@ -125,9 +125,9 @@ if (full)
   </div>
   <component
     :is="badge ? ModalDialog : 'section'"
-    v-if="!badge || preview"
+    v-if="compact ? error || query.status || inbox?.rows.length : !badge || preview"
     :label="$t('community.issues')"
-    class="mb-6 space-y-4"
+    class="mb-6 space-y-4" :class="{ 'mt-9': compact }"
     @close="preview = false"
   >
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -296,7 +296,7 @@ if (full)
           <label class="field-label"
             >{{ $t("community.assignee")
             }}<select class="field-input" v-model="edit.assignee">
-              <option :value="null">—</option>
+              <option :value="null">-</option>
               <option v-for="u in admins" :key="u.id" :value="u.id">{{ u.username }}</option>
             </select></label
           >

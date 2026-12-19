@@ -45,6 +45,10 @@ it("uses the current interface language on each creation and preserves the edite
         await view.get("form").trigger("submit");
         await flushPromises();
         expect(dashboardUsers.createUser).toHaveBeenCalledWith(expect.objectContaining({ language: "en" }));
+        expect(view.text()).toContain("bob");
+        expect(view.getComponent({ name: "CopyCredentials" }).props("temporary")).toBe(true);
+        await view.get(".close").trigger("click");
+        expect(view.findComponent({ name: "CopyCredentials" }).exists()).toBe(false);
         await create.trigger("click");
         expect(view.get("#managed-user-language").text()).toBe("Français");
     } finally {

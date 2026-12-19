@@ -2,6 +2,7 @@ import { computed, onScopeDispose, type Ref, reactive, shallowRef, watch } from 
 import { activity, type ServerActivity, type User } from "@/api/client";
 
 const current = shallowRef<ServerActivity>();
+export const activityStatus = shallowRef<"checking" | "online" | "unavailable">("checking");
 export const serverBuild = computed(() => current.value?.server_build);
 export const streamRevision = computed(() => current.value?.stream_revision);
 export const streamCount = computed(() => current.value?.stream_count ?? 0);
@@ -37,6 +38,7 @@ export function useActivityConnection(user: Ref<User | null>) {
         () => user?.value?.id,
         (id, _, cleanup) => {
             current.value = undefined;
+            activityStatus.value = "checking";
             if (!id) return;
             let socket: WebSocket | undefined;
             let watchdog: ReturnType<typeof setTimeout>;
@@ -62,8 +64,12 @@ export function useActivityConnection(user: Ref<User | null>) {
                 const timeout = setTimeout(() => controller.abort(), 8000);
                 try {
                     const state = await activity.snapshot(controller.signal);
-                    if (!controller.signal.aborted) current.value = state;
+                    if (!disposed && !controller.signal.aborted) {
+                        current.value = state;
+                        activityStatus.value = "online";
+                    }
                 } catch {
+                    if (!disposed && request === controller) activityStatus.value = "unavailable";
                     if (!disposed && request === controller && current.value) {
                         current.value = { ...current.value, stream_count: 0, tasks: [], file_ids: [], item_ids: [] };
                     }
@@ -100,6 +106,7 @@ export function useActivityConnection(user: Ref<User | null>) {
                                 channel.close();
                                 return;
                             }
+                            activityStatus.value = "online";
                             current.value = state;
                             failures = 0;
                             clearTimeout(watchdog);
@@ -128,6 +135,7 @@ export function useActivityConnection(user: Ref<User | null>) {
                 localRefreshes.clear();
                 stop();
                 current.value = undefined;
+                activityStatus.value = "checking";
                 document.removeEventListener("visibilitychange", visibilityChanged);
             });
             connect();

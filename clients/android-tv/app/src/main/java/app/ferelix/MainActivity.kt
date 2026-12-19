@@ -127,26 +127,38 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
     val context = LocalContext.current.applicationContext
     val hosts = remember { mutableStateMapOf<String, String>() }
     var searching by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        delay(6000)
-        searching = false
-    }
+
     var address by rememberSaveable { mutableStateOf("") }
     var server by remember { mutableStateOf(fixed.orEmpty()) }
+    var manual by remember { mutableStateOf(false) }
+    var temporary by remember { mutableStateOf(false) }
     var passwordMode by remember { mutableStateOf(false) }
     fun back() {
-        if (passwordMode) passwordMode = false else if (fixed != null) cancel() else server = ""
+        temporary = false
+        when {
+            passwordMode -> passwordMode = false
+            fixed != null -> cancel()
+            server.isNotEmpty() -> server = ""
+            else -> manual = false
+        }
     }
+    var attempt by remember { mutableIntStateOf(0) }
     var code by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
-    BackHandler(server.isNotEmpty()) { back() }
+    BackHandler(server.isNotEmpty() || manual) { back() }
     if (passwordMode) {
-        PasswordLogin(server, ::back, connected)
+        PasswordLogin(server, ::back, connected) {
+            temporary = true
+            passwordMode = false
+        }
         return
     }
-    LaunchedEffect(server) {
+    LaunchedEffect(server, attempt) {
         code = ""
+        if (server.isNotEmpty()) error = false
+        searching = true
         if (server.isEmpty()) {
+            launch { delay(6000); searching = false }
             hosts.clear()
             discover(context).collect { (name, url) ->
                 if (url.isEmpty()) hosts.remove(name) else hosts[name] = url
@@ -165,18 +177,28 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
                         )
                         .jsonObject
                 code = ticket.str("code")
-                while (isActive) {
-                    delay(2100)
-                    val response = api.publicPost("auth/pairing/poll", ticket)
-                    if (response is Obj) {
-                        api.accept(response)
-                        connected(api)
-                        break
+                try {
+                    while (isActive) {
+                        delay(2100)
+                        val response = api.publicPost("auth/pairing/poll", ticket)
+                        if (response is Obj) {
+                            api.accept(response)
+                            connected(api)
+                            return@LaunchedEffect
+                        }
+                    }
+                } finally {
+                    if (!isActive) {
+                        // Retire the displayed code when changing methods or leaving this screen.
+                        withContext(NonCancellable) {
+                            runCatching { withTimeout(3000) { api.publicPost("auth/pairing/cancel", ticket) } }
+                        }
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                code = ""
                 error = true
                 if (fixed == null && runCatching { normalizeServer(server) }.isFailure) server = ""
             }
@@ -198,7 +220,23 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
                 )
-                if (server.isEmpty()) {
+                if (server.isEmpty() && !manual) {
+                    Text(tr(R.string.nearby), color = Muted)
+                    if (searching) LinearProgressIndicator()
+                    else if (hosts.isEmpty()) Text(tr(R.string.no_servers), color = Muted)
+                    LazyColumn(Modifier.heightIn(max = 180.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        itemsIndexed(hosts.keys.toList(), key = { _, name -> name }) { index, name ->
+                            CatalogueButton(name, if (index == 0) Modifier.initialFocus() else Modifier, primary = true) {
+                                server = hosts[name].orEmpty()
+                                error = false
+                            }
+                        }
+                    }
+                    CatalogueButton(tr(R.string.manual), if (hosts.isEmpty()) Modifier.initialFocus() else Modifier) {
+                        manual = true
+                        error = false
+                    }
+                } else if (server.isEmpty()) {
                     OutlinedTextField(
                         address,
                         { address = it },
@@ -217,7 +255,7 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
                     }
                 } else {
                     if (code.isNotEmpty()) {
-                        Text(tr(R.string.pair_help), color = Muted)
+                        Text(tr(if (temporary) R.string.finish_on_web else R.string.pair_help), color = Muted)
                         Text(normalizeServer(server) + "/tv")
                         Text(
                             code.chunked(4).joinToString(" "),
@@ -227,8 +265,11 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
                         )
                         Text(tr(R.string.expiry), color = Muted)
                     }
-                    if (error) Text(tr(R.string.error), color = Muted)
+                    if (error) {
+                        Text(tr(R.string.error), color = Muted)
+                    }
                     Text(tr(R.string.shared_warning), color = Muted, fontSize = 13.sp)
+                    if (error) CatalogueButton(tr(R.string.retry)) { attempt++ }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         CatalogueButton(tr(R.string.password), Modifier.initialFocus()) {
                             passwordMode = true
@@ -239,22 +280,7 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
             }
             Box(Modifier.width(310.dp), contentAlignment = Alignment.Center) {
                 when {
-                    server.isEmpty() ->
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            item { Text(tr(R.string.nearby), color = Muted) }
-                            if (hosts.isEmpty())
-                                item {
-                                    if (searching) LinearProgressIndicator()
-                                    else Text(tr(R.string.manual), color = Muted)
-                                }
-                            items(hosts.keys.toList()) { name ->
-                                CatalogueButton(name) {
-                                    address = hosts[name].orEmpty()
-                                    server = address
-                                    error = false
-                                }
-                            }
-                        }
+                    server.isEmpty() || error -> Unit
                     code.isEmpty() -> CircularProgressIndicator()
                     else ->
                         Image(

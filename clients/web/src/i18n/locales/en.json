@@ -22,12 +22,22 @@
         "generate": "Create key in Unraid"
     },
     "recovery": {
+        "localHint": "This address only works on this device. Include a server address the recipient can reach.",
+        "temporaryHelp": "This temporary password is valid for 24 hours. Sign in with a browser to choose your own password before connecting your TV.",
+        "local": "Ask your administrator for the server address.",
+        "credential": "Password: {password}",
+        "account": "Username: {name}",
+        "invite": "Welcome to Ferelix!",
+        "shareCreated": "Share these details privately with {name} before closing this window.",
+        "back": "Back to sign in",
+        "continue": "Continue",
+        "welcome": "Welcome, {name}!",
         "forgot": "Forgot password?",
-        "send": "Notify administrator",
+        "send": "Request a new password",
         "sent": "If this account is active, a request will be sent to the administrator. Contact them directly to verify your identity.",
         "generate": "Generate",
         "copy": "Copy password",
-        "details": "Copy link and credentials",
+        "details": "Copy sign-in instructions",
         "copied": "Copied",
         "manual": "Clipboard unavailable. Reveal the password and copy it manually.",
         "force": "Temporary password valid for 24 hours, change required at sign-in",
@@ -99,12 +109,16 @@
         "path": "For a NAS, enter a network path such as \\\\NAS\\Movies."
     },
     "onboarding": {
+        "noLibraries": "Add a library to see your first titles on the home screen.",
+        "later": "Skip this step",
+        "summary": "Summary",
+        "account": "Account",
         "reopen": "Run setup again",
-        "skip": "Exit setup",
+        "skip": "Set up later",
         "hardware": "Server",
         "libraries": "Libraries",
         "remote": "Remote access",
-        "hardwareTitle": "Your Ferelix server",
+        "hardwareTitle": "Server diagnostics",
         "hardwareHelp": "Ferelix checks your hardware automatically. You can continue during the checks and review the results later in settings.",
         "gpu": "Graphics processors",
         "detecting": "Looking for compatible GPUs…",
@@ -113,7 +127,7 @@
         "offline": "Unavailable",
         "librariesTitle": "Add your first media",
         "librariesHelp": "Choose a type and select one or more folders the server can access. Scanning starts when you save. You can also skip this step.",
-        "completeTitle": "Settings saved",
+        "completeTitle": "Your server is ready!",
         "editRemote": "Edit access",
         "home": "Go to home",
         "remoteTitle": "Do you want to access your media away from home?",
@@ -261,12 +275,13 @@
         "unconfirmed": "Unconfirmed match. Check the title or select a result."
     },
     "tv": {
+        "format": "Enter the eight characters of the code, with or without a space.",
         "title": "Pair a TV",
         "code": "Code displayed on your device",
         "preview": "Check code",
         "confirm": "This device can view and change your watch history, ratings, Watchlist and favorites. Only authorize your own device. Pair “{name}” with your account?",
         "approve": "Authorize device",
-        "done": "Device paired. You can return to your device.",
+        "done": "Authorization sent. Check the connection on your device. If a new code appears, enter it here.",
         "error": "Request failed. Check your code and connection.",
         "devices": "Authorized TVs",
         "revoke": "Revoke"
@@ -531,6 +546,9 @@
         "profile": "Profile"
     },
     "dashboard": {
+        "checking": "Checking connection…",
+        "online": "Server online",
+        "unavailable": "Server connection lost",
         "title": "Dashboard",
         "libraries": "Libraries",
         "recommendationRows": "Recommendation Rows",
@@ -685,6 +703,11 @@
         "goUp": "Go up one directory"
     },
     "home": {
+        "readerEmpty": "No titles are available yet. If you expected movies or shows here, contact your administrator.",
+        "tv": "Connect a TV",
+        "startHelp": "Add movies and shows or check your library folders.",
+        "start": "Welcome to your Ferelix server",
+        "scanning": "Scanning your libraries",
         "library": "Library",
         "noItems": "No items found. Add library paths to scan for media.",
         "noLibraries": "No library configured yet",
@@ -840,6 +863,7 @@
         "pagination": "Library pages"
     },
     "mediaDetail": {
+        "restart": "Play from start",
         "playTrailer": "Play trailer",
         "trailerTitle": "Trailer · {title}",
         "openTrailer": "Open on {site}",
@@ -1354,7 +1378,7 @@
         "chooseSeason": "Choose a season",
         "chooseEpisode": "Choose an episode",
         "moreEpisodes": "More episodes",
-        "associationConfirm": "Associate “{source}” with S{season} E{episode} — {target}?",
+        "associationConfirm": "Associate “{source}” with S{season} E{episode} · {target}?",
         "associateAction": "Confirm association",
         "associationFailed": "The episode could not be associated. Check the target and reload the editor before trying again."
     },

@@ -28,6 +28,7 @@ import WatchStateMenu from "@/components/WatchStateMenu.vue";
 import { useCatalogueRefresh } from "@/composables/useActivity";
 import { useDelayedLoading } from "@/composables/useDelayedLoading";
 import { useUser } from "@/composables/useUser";
+import { formatTime } from "@/services/playerUi";
 import { isPlaybackContainer, playbackLabel } from "@/services/posterPlayback";
 
 const {t}=useI18n();
@@ -108,8 +109,13 @@ watch([playableFileId, tracksRetry], async ([id], _, onCleanup) => {
     if (!controller.signal.aborted) tracksError.value = true;
   }
 });
-const playLabel = computed(() => t(playbackLabel(item.value, playable.value)));
-const playLocation=computed(()=>({name:"player",params:{id:String(playable.value?.playable_file_id)},query:{...tracks.value,item:String(playable.value?.id),position:String(continuation.value?.status === "ready" ? continuation.value.position_seconds : playable.value?.position_seconds ?? 0),returnTo:route.fullPath}}));
+const position = computed(() => continuation.value?.status === "ready" ? continuation.value.position_seconds : playable.value?.position_seconds ?? 0);
+const canResume = computed(() => playable.value?.resume_active && position.value > 0);
+const playLabel = computed(() => {
+  const label = t(playbackLabel(item.value, playable.value));
+  return canResume.value ? label + " " + formatTime(position.value) : label;
+});
+const playLocation=computed(()=>({name:"player",params:{id:String(playable.value?.playable_file_id)},query:{...tracks.value,item:String(playable.value?.id),position:String(position.value),returnTo:route.fullPath}}));
 const childrenParent=computed(()=>item.value?.kind === "series" ? selectedSeason.value : item.value?.kind === "season" ? item.value.id : null);
 const hasChildren=computed(()=>isPlaybackContainer(item.value));
 async function selectSeasonFromQuery(signal:AbortSignal){
@@ -241,7 +247,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                     <img v-for="(cover,index) in covers" :key="index" :src="cover" alt="" class="size-full min-h-0 object-cover" />
                   </div>
                   <PosterOverlay full-poster v-if="playable" :to="playLocation" :label="playLabel" />
-                  <PosterProgress v-if="item.kind === 'episode' && item.resume_active" :percent="item.progress_percent" />
+                  <PosterProgress v-if="['movie', 'episode'].includes(item.kind) && item.resume_active" :percent="item.progress_percent" />
                   <AnalysisBadge v-if="!item.remote" :item-id="item.id" :file-id="item.playable_file_id" />
                   <WatchedBadge v-if="item.watched" class="right-2" />
                   <SeriesStatusBanner v-if="item.kind === 'series'" :status="item.series_status" />
@@ -256,6 +262,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                 </ItemHeading>
                 <div class="flex flex-wrap items-start gap-3">
                   <RouterLink v-if="playable" :to="playLocation" class="button-primary"><svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="currentColor"><path d="M9 5v14l11-7z"/></svg>{{ playLabel }}</RouterLink>
+                  <RouterLink v-if="canResume" class="button-secondary" :to="{ ...playLocation, query: { ...playLocation.query, position: '0' } }">{{ t("mediaDetail.restart") }}</RouterLink>
                   <UnavailableButton v-else-if="continuation?.status === 'missing' || continuation?.status === 'upcoming' || (!hasChildren && item.availability !== 'available')" />
                   <TrailerButton v-if="item.trailer" :key="item.id" :trailer="item.trailer" :title="item.title" />
                   <WatchlistButton v-if="item.followed_tmdb_id && (item.kind === 'movie' || item.kind === 'series')" :key="item.id"

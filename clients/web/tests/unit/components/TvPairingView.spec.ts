@@ -23,7 +23,7 @@ it("previews QR codes, requires confirmation, and revokes a paired TV", async ()
     await flushPromises();
     expect(view.text()).toContain("My TV");
     expect(tvPairing.approve).not.toHaveBeenCalled();
-    await view.get("input").setValue("EFGH6789");
+    await view.get("input").setValue("efgh 6789");
     await view.get("form").trigger("submit");
     await flushPromises();
     expect(tvPairing.approve).not.toHaveBeenCalled();

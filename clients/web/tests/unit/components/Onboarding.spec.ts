@@ -59,6 +59,7 @@ beforeEach(() => {
 it("opens the admin wizard after initial account creation", async () => {
     vi.mocked(auth.checkSetupStatus).mockResolvedValue({ setup_complete: false });
     const wrapper = mount(SetupView, { global });
+    expect(wrapper.get('[aria-current="step"]').text()).toContain(fr.onboarding.account);
     await wrapper.get("#username").setValue("admin");
     await wrapper.get("#password").setValue("test-password");
     await wrapper.get("#confirmPassword").setValue("test-password");
@@ -92,7 +93,7 @@ it("shows slow volumes, presets a TV library and keeps Internet access opt-in", 
         await wrapper.get("footer button.button-primary").trigger("click");
         await flushPromises();
     };
-    await next();
+    expect(wrapper.get('[aria-current="step"]').text()).toContain(fr.onboarding.libraries);
     await wrapper.get("section .grid button:nth-child(2)").trigger("click");
     const dialog = wrapper.getComponent(LibraryForm);
     expect(dialog.props("preset")).toBe("tv_show");
@@ -137,7 +138,6 @@ it("finishes only after saving, retaining the chosen mode on failure", async () 
         await wrapper.get("footer button.button-primary").trigger("click");
         await flushPromises();
     };
-    await advance();
     await advance();
     await wrapper.get('input[value="true"]').setValue();
     await wrapper.get("select").setValue("external");
@@ -196,7 +196,6 @@ it("reflects existing remote access and disables it only on Finish", async () =>
         await flushPromises();
     };
     await advance();
-    await advance();
     expect(wrapper.get<HTMLInputElement>('input[value="true"]').element.checked).toBe(true);
     expect(wrapper.get("select").element.value).toBe("domain");
     await wrapper.get('input[value="false"]').setValue();
@@ -226,7 +225,6 @@ it("waits for the automatic IP and copies the full public URL without another sa
             await wrapper.get("footer button.button-primary").trigger("click");
             await flushPromises();
         };
-        await advance();
         await advance();
         await wrapper.get('input[value="true"]').setValue();
         expect(remoteAccess.preview).not.toHaveBeenCalled();
@@ -274,10 +272,8 @@ it("ignores late address previews after switching to an external proxy and handl
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const wrapper = mount(OnboardingView, { global, attachTo: document.body });
     try {
-        for (let step = 0; step < 2; step++) {
-            await wrapper.get("footer button.button-primary").trigger("click");
-            await flushPromises();
-        }
+        await wrapper.get("footer button.button-primary").trigger("click");
+        await flushPromises();
         await vi.advanceTimersByTimeAsync(1000);
         expect(remoteAccess.preview).not.toHaveBeenCalled();
         const response = Promise.withResolvers<string>();

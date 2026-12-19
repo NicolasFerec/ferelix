@@ -5,11 +5,14 @@ import { dashboardUsers, getAccessToken, type User, type UserCreate, type UserUp
 import { useToast } from "@/composables/useToast";
 import { useUser } from "@/composables/useUser";
 import AccountLanguageSelect from "./AccountLanguageSelect.vue";
+import CopyCredentials from "./auth/CopyCredentials.vue";
 import PasswordField from "./auth/PasswordField.vue";
 import DashboardTable from "./DashboardTable.vue";
 import ImageUploadEditor from "./ImageUploadEditor.vue";
 import ModalDialog from "./ModalDialog.vue";
 
+const invitation = ref<{username: string; password: string; temporary: boolean}>();
+const props = defineProps<{ createOnOpen?: boolean }>();
 const modalFormId = useId();
 
 type UserRole = "reader" | "admin";
@@ -125,7 +128,10 @@ async function submitForm(): Promise<void> {
 
     savedUser = await saveProfileImageChanges(savedUser);
     upsertUser(savedUser);
-    toast.success(editingUser.value ? t("users.updateSuccess") : t("users.createSuccess"));
+    if (editingUser.value) toast.success(t("users.updateSuccess"));
+    if (!editingUser.value) {
+      invitation.value = { username: savedUser.username, password: form.password, temporary: form.temporary };
+    }
     dismissModal();
   } catch (err) {
     console.error("Failed to save user:", err);
@@ -257,6 +263,7 @@ function upsertUser(user: User): void {
 }
 
 onMounted(async () => {
+  if (props.createOnOpen) openCreateModal();
   await Promise.all([loadUser(), loadUsers()]);
 });
 </script>
@@ -384,6 +391,13 @@ onMounted(async () => {
     </DashboardTable>
 
     <teleport to="body">
+      <ModalDialog v-if="invitation" :label="t('users.createSuccess')" width="md" @close="invitation = undefined">
+        <p class="mb-4">{{ t("recovery.shareCreated", { name: invitation.username }) }}</p>
+        <div class="flex flex-wrap gap-3 text-sm"><CopyCredentials v-bind="invitation" /></div>
+        <template #footer>
+          <button type="button" class="button-primary" @click="invitation = undefined">{{ t("common.close") }}</button>
+        </template>
+      </ModalDialog>
       <ModalDialog v-if="isModalOpen" :label="modalTitle" width="md" :busy="saving" @close="closeModal">
         <form :id="modalFormId" @submit.prevent="submitForm">
           <div v-if="error" role="alert" class="mt-4 rounded-md border border-red-800 bg-red-950/50 px-4 py-3 text-sm text-red-200">
@@ -413,7 +427,7 @@ onMounted(async () => {
               />
             </label>
             <RouterLink v-if="isEditingCurrentUser" to="/settings" class="self-center text-sm text-primary-300 underline underline-offset-4">{{ t("auth.changePassword") }}</RouterLink>
-            <PasswordField v-else id="managed-user-password" generate-option :username="form.username" v-model="form.password" :label="t('users.password')" autocomplete="new-password" :required="!editingUser" :help="editingUser ? t('users.passwordPlaceholder') : undefined" />
+            <PasswordField v-else id="managed-user-password" generate-option :username="form.username" :temporary="form.temporary" v-model="form.password" :label="t('users.password')" autocomplete="new-password" :required="!editingUser" :help="editingUser ? t('users.passwordPlaceholder') : undefined" />
             <label v-if="!isEditingCurrentUser && form.password" class="flex items-center gap-2 text-sm sm:col-span-2">
               <input v-model="form.temporary" type="checkbox" />{{ t("recovery.force") }}
             </label>

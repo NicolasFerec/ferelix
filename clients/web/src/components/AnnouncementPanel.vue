@@ -79,7 +79,7 @@ async function save(n: NoticeDraft, key?: number) {
           {{ $t("community.seen") }} · {{ Object.keys(n.seen_by).length }}
         </summary>
         <p v-for="u in users.filter((u) => !n.targeted || n.recipients.includes(u.id))" :key="u.id">
-          {{ u.username }} · {{ n.seen_by[u.id] ? new Date(n.seen_by[u.id]!).toLocaleString() : "—" }}
+          {{ u.username }} · {{ n.seen_by[u.id] ? new Date(n.seen_by[u.id]!).toLocaleString() : "-" }}
         </p>
       </details>
       <div class="flex flex-wrap gap-2">

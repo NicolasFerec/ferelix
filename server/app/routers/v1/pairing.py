@@ -104,6 +104,14 @@ async def approve(request: Request, data: PairCode, user: Viewer) -> None:
     entry.owner = (user.id, user.credentials_version)
 
 
+@generic.post("/cancel", status_code=204)
+async def cancel_pairing(data: Poll) -> None:
+    """Only the initiating device can retire an unused or unclaimed ticket."""
+    entry = pending.get(data.code)
+    if entry and secrets.compare_digest(entry.secret, data.secret):
+        del pending[data.code]
+
+
 @generic.post("/poll")
 @router.post("/poll")
 async def poll(data: Poll, session: DB) -> TokenResponse | None:
