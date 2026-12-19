@@ -330,6 +330,25 @@ export async function checkAccount(id: string, remove = false) {
     });
 }
 export const removeAccount = (id: string) => checkAccount(id, true);
+export const recovery = {
+    async request(username: string) {
+        const { response } = await publicClient.POST("/api/v1/auth/forgot-password", { body: { username } });
+        if (!response.ok) throw new Error("Request failed");
+    },
+    async inbox() {
+        const { data } = await client.GET("/api/v1/dashboard/recovery");
+        if (!data) throw new Error("Cannot load requests");
+        return data;
+    },
+    async resolve(key: string, password?: string) {
+        const params = { path: { key } };
+        const { response } = password
+            ? await client.POST("/api/v1/dashboard/recovery/{key}", { params, body: { password } })
+            : await client.DELETE("/api/v1/dashboard/recovery/{key}", { params });
+        if (!response.ok) throw new Error("Cannot resolve request");
+    },
+};
+
 export const auth = {
     /**
      * Login
@@ -338,12 +357,14 @@ export const auth = {
         username: string,
         password: string,
         deviceInfo?: string | null,
+        newPassword?: string,
     ): Promise<{ access_token: string; refresh_token: string; user?: User }> {
         const { data, error, response } = await publicClient.POST("/api/v1/auth/login", {
             signal: AbortSignal.timeout(15000),
             body: {
                 username,
                 password,
+                new_password: newPassword,
                 ...installation(),
                 device_info: deviceInfo?.slice(0, 64) || installation().device_info,
             },
