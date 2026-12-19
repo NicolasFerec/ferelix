@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.community import MediaIssue
 from app.models.metadata import (
     Artwork,
     EpisodeArtworkJob,
@@ -392,6 +393,7 @@ async def _merge_collection_movie(session: AsyncSession, movie: MediaItem, dupli
                 art.source,
             )
 
+    await session.execute(update(MediaIssue).where(MediaIssue.item_id == duplicate.id).values(item_id=movie.id))
     await _merge_movie_ratings(session, movie.id, duplicate.id)
     await _merge_movie_watch_state(session, movie.id, duplicate.id)
     await session.execute(

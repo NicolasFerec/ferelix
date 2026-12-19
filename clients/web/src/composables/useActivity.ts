@@ -162,3 +162,4 @@ export function useCatalogueRefresh(refresh: () => void, busy?: Ref<boolean>) {
     });
     onScopeDispose(() => clearTimeout(timer));
 }
+export const communityRevision = computed(() => current.value?.community_revision);

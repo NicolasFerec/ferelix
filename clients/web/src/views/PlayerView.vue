@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import IssueDialog from "@/components/IssueDialog.vue";
+
+const reporting=ref(false);
+
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
@@ -159,6 +163,8 @@ onUnmounted(() => { cancelContinuation(); window.removeEventListener("keydown", 
     </CustomVideoPlayer>
     <div v-else-if="loading" role="status" class="flex h-full items-center justify-center text-white"><p>{{ $t('player.loading') }}</p></div>
     <div v-else-if="error" role="alert" class="flex h-full flex-col items-center justify-center gap-5 p-6 text-white">
+      <button type="button" v-if="positiveQuery(route.query.item)" class="button-secondary" @click="reporting=true">{{$t("community.report")}}</button>
+      <IssueDialog v-if="reporting" :item-id="Number(route.query.item)" :file-id="Number(route.params.id)" :error="error" @close="reporting=false" />
       <p>{{ error }}</p><div class="flex gap-3"><button type="button" class="button-primary" @click="reload++">{{ $t('player.retry') }}</button><button type="button" class="button-secondary" @click="handleClose">{{ $t('player.close') }}</button></div>
     </div>
   </div>

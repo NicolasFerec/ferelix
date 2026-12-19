@@ -1376,6 +1376,7 @@ export function usePlayerPlayback(
         selectResolution,
         seek,
         absolutePosition,
+        playbackSessionId,
         onLoadedMetadata,
         onTimeUpdate,
         onProgress,

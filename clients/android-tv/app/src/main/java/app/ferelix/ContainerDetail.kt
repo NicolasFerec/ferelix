@@ -144,6 +144,21 @@ fun ContainerGrid(
         Text(tr(R.string.empty), Modifier.padding(start = 34.dp), color = Muted)
         return
     }
+    val reported by
+        produceState(emptySet<Int>(), parent, revision, api.catalogueRevision) {
+            if (!collection)
+                try {
+                    value =
+                        api.get("items/$parent/issues")
+                            .list("issues")
+                            .mapNotNull { it.int("item_id") }
+                            .toSet()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    value = emptySet()
+                }
+        }
     val columns = if (collection) GRID_COLUMNS else 4
     val context = if (collection) PosterContext.Collection else PosterContext.Season
     Column(Modifier.padding(horizontal = 29.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -163,18 +178,28 @@ fun ContainerGrid(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = spacing) {
                 row.forEach { card ->
                     key(card.int("id")) {
-                        var mod = Modifier.weight(1f)
+                        var mod: Modifier = Modifier.fillMaxWidth()
                         if (index == 0 && tabs != null) mod = mod.focusProperties { up = tabs }
                         if ((initial || pageChanged) && card.int("id") == focusId)
                             mod = mod.initialFocus(page)
-                        Poster(
-                            api,
-                            card,
-                            mod,
-                            context = context,
-                        ) {
-                            selected = it.int("id")
-                            open(it)
+                        Box(Modifier.weight(1f)) {
+                            Poster(
+                                api,
+                                card,
+                                mod,
+                                context = context,
+                            ) {
+                                selected = it.int("id")
+                                open(it)
+                            }
+                            if (card.int("id") in reported)
+                                Text(
+                                    "⚠",
+                                    Modifier.align(Alignment.TopEnd)
+                                        .background(Night, Corners)
+                                        .padding(5.dp),
+                                    color = androidx.compose.ui.graphics.Color.Yellow,
+                                )
                         }
                     }
                 }

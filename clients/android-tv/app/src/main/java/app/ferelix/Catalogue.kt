@@ -264,6 +264,7 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
             last = it
             if (it == "home") retry++ else go(it)
         }
+        TvNotices(api)
         when {
             error && !loaded -> Failure { retry++ }
             !loaded -> CatalogueSkeleton()
@@ -511,6 +512,7 @@ fun Detail(
                 !childSelected,
                 start,
                 { play(0, it, 0, -2, -2) },
+                playReport = { target, media, position -> play(target, media, position, -2, -2) },
             ) {
                 retry++
             }

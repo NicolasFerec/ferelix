@@ -3,6 +3,9 @@ import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { Library } from "@/api/client";
 import AdminIcon from "@/components/AdminIcon.vue";
+import AnnouncementPanel from "@/components/AnnouncementPanel.vue";
+import InboxPanel from "@/components/InboxPanel.vue";
+import Notices from "@/components/Notices.vue";
 
 import { serverBuild } from "@/composables/useActivity";
 import { buildInfo } from "@/services/buildInfo";
@@ -21,11 +24,11 @@ const build = computed(() => {
 const menuLibraries = ref<Library[]>();
 const route = useRoute();
 const router = useRouter();
-const sectionIds = ["dashboard", "libraries", "jobs", "logs", "users", "settings", "playback", "transcoding"] as const;
+const sectionIds = ["dashboard", "issues", "announcements", "libraries", "jobs", "logs", "users", "settings", "playback", "transcoding"] as const;
 type DashboardSection = (typeof sectionIds)[number];
 
 const groups = [
-    { title: "admin.server", sections: ["dashboard", "libraries", "users"] },
+    { title: "admin.server", sections: ["dashboard", "issues", "announcements", "libraries", "users"] },
     { title: "admin.activity", sections: ["jobs", "logs"] },
     { title: "dashboard.settings", sections: ["settings", "playback", "transcoding"] },
 ] as const;
@@ -52,7 +55,7 @@ watch(
 
 <template>
     <div class="dashboard min-h-screen bg-background">
-        <MenuBar :menu-libraries="menuLibraries" />
+        <MenuBar hide-notices :menu-libraries="menuLibraries" />
         <div class="lg:grid lg:grid-cols-[minmax(230px,1fr)_min(1600px,100%_-_230px)_minmax(0,1fr)]">
             <aside class="border-b border-outline lg:col-start-1 lg:row-start-1 lg:w-[230px] lg:justify-self-start lg:bg-[#0e1219] lg:border-b-0 lg:border-r">
                 <nav
@@ -102,7 +105,10 @@ watch(
                 </nav>
             </aside>
             <main id="main-content" class="min-w-0 px-3 py-8 sm:p-8 lg:col-start-2 lg:row-start-1 lg:px-12 lg:py-10">
-                <StreamsPanel v-if="activeSection === 'dashboard'" />
+                <Notices inline />
+                <template v-if="activeSection === 'dashboard'"><InboxPanel compact/><StreamsPanel /></template>
+                <InboxPanel v-else-if="activeSection === 'issues'" />
+                <AnnouncementPanel v-else-if="activeSection === 'announcements'" />
                 <LibraryList v-else-if="activeSection === 'libraries'" @libraries-change="menuLibraries = $event" />
                 <JobsPanel v-else-if="activeSection === 'jobs'" />
                 <ServerLogsPanel v-else-if="activeSection === 'logs'" />

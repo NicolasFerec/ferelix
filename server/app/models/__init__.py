@@ -1,5 +1,6 @@
 """Database models for the media server."""
 
+from . import community as community
 from .base import Base
 from .library import (
     Library,

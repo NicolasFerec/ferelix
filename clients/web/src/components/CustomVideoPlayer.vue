@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import IssueDialog from "./IssueDialog.vue";
+import Notices from "./Notices.vue";
+
+const reporting=ref<number>();
+
 import { computed, onMounted, onUnmounted, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { usePlayerGamma } from "@/composables/usePlayerGamma";
@@ -13,7 +18,7 @@ const { t } = useI18n();
 const videoElement = ref<HTMLVideoElement | null>(null);
 const volume = ref(props.restoreState?.volume ?? 1);
 const isMuted = ref(props.restoreState?.muted ?? false);
-const { togglePlay, canRetry, videoSrc, currentJobId, isPlaying, currentTime, duration, isLoading, loadingMessage, errorMessage, audioTracks, subtitleTracks, progressPercent, displayCurrentTime, bufferedPercentages, selectedResolutionLabel, isHdrVideo, playbackInfo, mediaInfo, codecInfo, transcodeReasons, selectedAudioTrack, selectedSubtitleTrack, selectedResolution, availableResolutions, isHlsPlayback, initializePlayback, applyInitialTrackSelection, selectAudioTrack, selectSubtitleTrack, selectResolution, seek, absolutePosition, onLoadedMetadata, onTimeUpdate, onProgress, onPlay, onEnded, onPause, onError, onCanPlay, onWaiting, onPlaying } = usePlayerPlayback(props, videoElement, volume, isMuted, showControls, { onSuspend: suspendControls, onRestore: state => emit("restore", state) });
+const { playbackSessionId,togglePlay, canRetry, videoSrc, currentJobId, isPlaying, currentTime, duration, isLoading, loadingMessage, errorMessage, audioTracks, subtitleTracks, progressPercent, displayCurrentTime, bufferedPercentages, selectedResolutionLabel, isHdrVideo, playbackInfo, mediaInfo, codecInfo, transcodeReasons, selectedAudioTrack, selectedSubtitleTrack, selectedResolution, availableResolutions, isHlsPlayback, initializePlayback, applyInitialTrackSelection, selectAudioTrack, selectSubtitleTrack, selectResolution, seek, absolutePosition, onLoadedMetadata, onTimeUpdate, onProgress, onPlay, onEnded, onPause, onError, onCanPlay, onWaiting, onPlaying } = usePlayerPlayback(props, videoElement, volume, isMuted, showControls, { onSuspend: suspendControls, onRestore: state => emit("restore", state) });
 const { gamma, gammaProfile, setGamma } = usePlayerGamma(isHdrVideo);
 const filterId = useId();
 const controlsVisible = ref(true);
@@ -200,6 +205,7 @@ async function handleEnded() {
 }
 
 function handleKeyDown(e: KeyboardEvent) {
+  if(reporting.value!=null)return;
   if (!videoElement.value) return;
   if (e.target instanceof Element && e.target.closest("button, input, select, textarea, [contenteditable=true]")) return;
 
@@ -296,6 +302,9 @@ function toggleInfoPanel() {
       @playing="onPlaying"
     />
 
+    <Notices player />
+    <IssueDialog v-if="reporting!=null && (itemId||mediaFile.item_id)" :item-id="itemId||mediaFile.item_id||0" :file-id="mediaFile.id" :session="playbackSessionId" :error="errorMessage" :position="reporting" :audio="selectedAudioTrack?.stream_index" :subtitle="selectedSubtitleTrack?.stream_index" @close="reporting=undefined" />
+    <button type="button" v-if="errorMessage && (itemId||mediaFile.item_id)" class="button-secondary absolute top-5 left-5 z-50" @click="reporting=absolutePosition()">{{t("community.report")}}</button>
     <PlayerStatusOverlays
       :can-retry="canRetry"
       :is-loading="isLoading"
@@ -348,7 +357,7 @@ function toggleInfoPanel() {
       @toggle-fullscreen="toggleFullscreen"
       @close="$emit('close')"
     >
-      <template #heading><slot name="heading" /></template>
+      <template #heading><slot name="heading" /><button type="button" v-if="itemId||mediaFile.item_id" class="pointer-events-auto text-sm text-gray-300 hover:text-white" @click.stop="reporting=absolutePosition()">⚑ {{t("community.report")}}</button></template>
     </PlayerControls>
 
     <!-- Player Info Panel -->

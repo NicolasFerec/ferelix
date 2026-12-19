@@ -17,6 +17,7 @@ from app.dependencies import set_scheduler
 from app.routers.v1 import (
     activity,
     auth,
+    community,
     dashboard,
     items,
     media,
@@ -30,6 +31,7 @@ from app.routers.v1 import (
     users,
     viewing,
 )
+from app.services.community import monitor_issues
 from app.services.discovery import discoverable
 from app.services.jobs import init_job_tracking
 from app.services.library_watch import monitor_libraries
@@ -85,6 +87,7 @@ async def lifespan(app: FastAPI):
         consumers.append(get_transcoder().start_detection())
         consumers.append(asyncio.create_task(discoverable()))
         consumers.append(asyncio.create_task(monitor_libraries()))
+        consumers.append(asyncio.create_task(monitor_issues()))
         consumers.append(asyncio.create_task(monitor_transcode_resources()))
         app.state.remote = RemoteAccess(app)
         remote_task = asyncio.create_task(app.state.remote.run())
@@ -150,6 +153,7 @@ app.include_router(viewing.router)
 app.include_router(items.router)
 app.include_router(metadata.router)
 app.include_router(metadata_associations.router)
+app.include_router(community.router)
 
 
 @app.get("/health")
