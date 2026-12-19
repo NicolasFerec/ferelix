@@ -14,14 +14,36 @@ The Windows tray and the Linux installer companion on KDE or GNOME show a generi
 
 ## Unraid
 
-Docker Manager normally supplies `HOST_OS=Unraid`. Compose users can set it explicitly. Detection alone makes no outbound requests. The [Unraid API](https://docs.unraid.net/API/) is bundled with Unraid 7.2 and newer. To enable direct notifications:
+Docker Manager normally supplies `HOST_OS=Unraid`. Compose users can set it explicitly. Detection alone makes no outbound requests. Use an Unraid version with [API key authorization](https://docs.unraid.net/API/api-key-app-developer-authorization-flow/). The NAS web interface needs a trusted HTTPS certificate and must be reachable by both your browser and the Ferelix container.
 
-1. Create a dedicated API key with only [CREATE_ANY on NOTIFICATIONS](https://github.com/unraid/api/blob/main/api/src/unraid-api/graph/resolvers/notifications/notifications.resolver.ts). Do not use an administrator key.
-2. Store the key as a file readable by the container's runtime UID. Bind-mount just that file read-only at `/run/secrets/unraid_api_key`, outside the media and configuration folders. Override the container path with `FERELIX_UNRAID_KEY_FILE` if needed.
-3. In the template's advanced settings, set **Unraid notification API** (`FERELIX_UNRAID_URL`) to the full trusted HTTPS endpoint, for example `https://nas.example.org/graphql`. The container must be able to reach it and validate its certificate. Apply the container configuration.
-4. Request a reset for a test account. Check the Ferelix bell and the Unraid notification list. The NAS receives a generic message, without username, password or reset link. If delivery fails, check the Ferelix logs. Delivery is best effort, with no retries. Clear the URL to turn it off.
+### Connect from the dashboard
 
-No Docker socket, privileged container or host script is required.
+1. Open Ferelix over HTTPS. Sign in as an administrator and choose **Dashboard → Settings → Unraid notifications**. The bell also links to this section.
+2. Enter the origin of the Unraid management interface, for example `https://nas.example.org:8443`. Leave out `/graphql`. Choose **Authorize in Unraid**.
+3. Verify that only [notification creation](https://github.com/unraid/api/blob/main/api/src/unraid-api/graph/resolvers/notifications/notifications.resolver.ts) is selected. Approve and click the return button in the same tab within ten minutes.
+4. Check for the test notification in Unraid. Ferelix saves the credential only after a successful test. A reset request sends a generic message without account details. Delivery failures leave the web request intact.
+
+Unraid returns the key as a query parameter. Ferelix redacts it in access logs and immediately redirects to a clean URL. If using a reverse proxy, disable query string logging for `/api/v1/unraid/return` before connecting. The key is encrypted in `/config/.unraid-notifications` using the server secret. Protect that directory and its backups. Changing the server secret requires reconnecting. **Disconnect** deletes the local copy. Revoke unused keys separately in Unraid, including after a cancelled or failed setup.
+
+### Ferelix on plain HTTP in the LAN
+
+[Unraid allows a return over HTTP only to localhost](https://github.com/unraid/api/blob/main/web/src/utils/authorizationScopes.ts). You can leave the regular installation on HTTP and authorize once through an SSH tunnel. If SSH is already available on the NAS, run the following command on your computer, replacing the host and published port as needed.
+
+```sh
+ssh -N -L 18659:127.0.0.1:8659 root@tower.local
+```
+
+Open [Ferelix through the tunnel](http://localhost:18659/dashboard/settings#unraid) in a private browser window. Use the same steps above. Close that window and stop the tunnel with Ctrl+C after the test. The browser address must use the literal name `localhost`. No public port or permanent SSH connection is needed.
+
+Without SSH, select **Alternative without SSH**. Enter the HTTPS origin of Unraid and create the scoped key there. In the NAS's trusted HTTPS terminal, run the following command with your actual container name. Enter the HTTPS origin and paste the key at the hidden prompt. Refresh the settings page after the test. Never paste the key into an HTTP page or into a shell command.
+
+```sh
+docker exec -it --user ferelix Ferelix /app/.venv/bin/python -m app.services.unraid
+```
+
+### Docker-managed credentials
+
+To manage credentials outside Ferelix, bind-mount just the notification key file read-only at `/run/secrets/unraid_api_key` and set `FERELIX_UNRAID_URL` to the full HTTPS GraphQL endpoint. The key must be readable by the runtime UID. Override its path with `FERELIX_UNRAID_KEY_FILE`. This configuration takes precedence over the dashboard until the URL override is removed. No Docker socket or privileged container is required.
 
 ## Locked out of the only administrator account
 

@@ -11,8 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_session
 from app.dependencies import require_admin
 from app.models import User
+from app.services import unraid
 from app.services.accounts import change_password
-from app.services.recovery import is_unraid
 
 router = APIRouter(prefix="/recovery")
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -46,7 +46,7 @@ async def inbox(session: Session, admin: Annotated[User, Depends(require_admin)]
         .order_by(User.recovery_at.desc())
     )
     return Inbox(
-        unraid=is_unraid(),
+        unraid=unraid.detected(),
         requests=[
             Notice(id=key, username=name, requested_at=at.replace(tzinfo=UTC), own_account=uid == admin.id)
             for uid, name, key, at in rows

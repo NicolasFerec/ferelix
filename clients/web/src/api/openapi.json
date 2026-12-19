@@ -8828,6 +8828,226 @@
         }
       }
     },
+    "/api/v1/unraid": {
+      "get": {
+        "tags": [
+          "Unraid"
+        ],
+        "summary": "Status",
+        "operationId": "status_api_v1_unraid_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Unraid"
+        ],
+        "summary": "Disconnect",
+        "operationId": "disconnect_api_v1_unraid_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/unraid/start": {
+      "post": {
+        "tags": [
+          "Unraid"
+        ],
+        "summary": "Start",
+        "operationId": "start_api_v1_unraid_start_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Start"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ticket"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/unraid/finish": {
+      "post": {
+        "tags": [
+          "Unraid"
+        ],
+        "summary": "Finish",
+        "operationId": "finish_api_v1_unraid_finish_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ticket"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/items/resume": {
       "get": {
         "tags": [
@@ -19598,6 +19818,48 @@
         ],
         "title": "Share"
       },
+      "Start": {
+        "properties": {
+          "nas": {
+            "type": "string",
+            "maxLength": 512,
+            "title": "Nas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nas"
+        ],
+        "title": "Start"
+      },
+      "Status": {
+        "properties": {
+          "detected": {
+            "type": "boolean",
+            "title": "Detected"
+          },
+          "managed": {
+            "type": "boolean",
+            "title": "Managed"
+          },
+          "connected": {
+            "type": "boolean",
+            "title": "Connected"
+          },
+          "nas": {
+            "type": "string",
+            "title": "Nas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detected",
+          "managed",
+          "connected",
+          "nas"
+        ],
+        "title": "Status"
+      },
       "StorageVolume": {
         "properties": {
           "locations": {
@@ -20261,6 +20523,24 @@
           "title"
         ],
         "title": "TasteTitle"
+      },
+      "Ticket": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "verifier": {
+            "type": "string",
+            "title": "Verifier"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "verifier"
+        ],
+        "title": "Ticket"
       },
       "TitleSearch": {
         "properties": {

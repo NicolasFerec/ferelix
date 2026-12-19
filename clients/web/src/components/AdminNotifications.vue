@@ -92,7 +92,7 @@ onUnmounted(() => window.clearInterval(timer));
           <button type="button" class="button-secondary" :disabled="busy" @click="resolve(item, false)">{{ $t('recovery.ignore') }}</button>
         </div>
       </article>
-      <p v-if="inbox?.unraid" class="text-xs text-muted">{{ $t('recovery.unraid') }}</p>
+      <RouterLink v-if="inbox?.unraid" class="text-sm text-primary-300 hover:underline" to="/dashboard/settings#unraid" @click="close">{{ $t('recovery.unraid') }}</RouterLink>
     </div>
   </ModalDialog>
 </template>

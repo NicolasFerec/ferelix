@@ -9,12 +9,12 @@ from collections import OrderedDict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import httpx
 from sqlalchemy import or_, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import database
 from app.models import User
+from app.services import unraid
 
 logger = logging.getLogger(__name__)
 _recent: OrderedDict[str, tuple[float, int]] = OrderedDict()
@@ -56,10 +56,6 @@ async def request_recovery(username: str) -> None:
         await notify_host()
 
 
-def is_unraid() -> bool:
-    return os.getenv("HOST_OS", "").casefold() == "unraid" or bool(os.getenv("FERELIX_UNRAID_URL"))
-
-
 async def notify_host() -> None:
     # The marker is only a wake-up signal. Never share account data or a recovery identifier.
     directory = os.getenv("FERELIX_WINDOWS_DATA") if os.name == "nt" else os.getenv("FERELIX_NOTICE_DIR")
@@ -69,36 +65,4 @@ async def notify_host() -> None:
         except OSError:
             logger.warning("Desktop notification unavailable")
 
-    url = os.getenv("FERELIX_UNRAID_URL")
-    if not url:
-        return
-    try:
-        endpoint = httpx.URL(url)
-        if endpoint.scheme != "https" or not endpoint.host or endpoint.userinfo:
-            raise ValueError
-        key_path = Path(os.getenv("FERELIX_UNRAID_KEY_FILE", "/run/secrets/unraid_api_key"))
-        key = (await asyncio.to_thread(key_path.read_text)).strip()
-        if not key:
-            raise ValueError
-        async with httpx.AsyncClient(timeout=5, trust_env=False) as client:
-            response = await client.post(
-                endpoint,
-                headers={"x-api-key": key},
-                json={
-                    "query": "mutation($input: NotificationData!) { createNotification(input: $input) { id } }",
-                    "variables": {
-                        "input": {
-                            "title": "Ferelix",
-                            "subject": "Ferelix · Account recovery",
-                            "description": "Open Ferelix as an administrator to review a password reset request.",
-                            "importance": "INFO",
-                        }
-                    },
-                },
-            )
-            response.raise_for_status()
-            body = response.json()
-            if body.get("errors") or not body["data"]["createNotification"]["id"]:
-                raise ValueError
-    except OSError, ValueError, httpx.HTTPError, httpx.InvalidURL, KeyError, TypeError, AttributeError:
-        logger.warning("Unraid notification failed. Check HTTPS endpoint and notification key permissions.")
+    await unraid.notify()

@@ -330,6 +330,27 @@ export async function checkAccount(id: string, remove = false) {
     });
 }
 export const removeAccount = (id: string) => checkAccount(id, true);
+export const unraid = {
+    async status() {
+        const { data } = await client.GET("/api/v1/unraid");
+        if (!data) throw new Error("Cannot read Unraid settings");
+        return data;
+    },
+    async start(nas: string) {
+        const { data } = await client.POST("/api/v1/unraid/start", { body: { nas } });
+        if (!data) throw new Error("Cannot start authorization");
+        return data;
+    },
+    async finish(ticket: components["schemas"]["Ticket"]) {
+        const { response } = await client.POST("/api/v1/unraid/finish", { body: ticket });
+        return response.status;
+    },
+    async disconnect() {
+        const { response } = await client.DELETE("/api/v1/unraid");
+        if (!response.ok) throw new Error("Cannot disconnect Unraid");
+    },
+};
+
 export const recovery = {
     async request(username: string) {
         const { response } = await publicClient.POST("/api/v1/auth/forgot-password", { body: { username } });
