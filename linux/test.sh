@@ -38,7 +38,11 @@ for name in runtime ffmpeg server; do
     revision=$2
     if [[ $name != server ]]; then revision=$(jq -er ".$name.revision" cache/plan.json); fi
     candidate="out/ferelix-$name-$revision-$arch.$1"
-    if cmp -s "$candidate" "cache/baseline/$name.$1"; then continue; fi
+    if [[ $name == server ]]; then
+        if jq -e .maintenance cache/plan.json >/dev/null; then continue; fi
+    elif [[ $revision != "$(jq -er .stamp cache/plan.json)" ]]; then
+        continue
+    fi
     podman cp "$candidate" "$id:/tmp/new.$1"
     if inside "${install[@]}" "/tmp/new.$1" >"cache/${base/:/-}-busy.log" 2>&1; then
         echo "Upgrade of $name during playback was not rejected" >&2

@@ -29,6 +29,13 @@ jobs:
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y rpm apt-utils createrepo-c gnupg
+      - name: Restore package metadata for unchanged components
+        run: |
+          if jq -e '.previous > 0' packages/plan.json >/dev/null; then
+            git fetch --no-tags --depth=1 origin refs/heads/linux-repository
+            mkdir previous
+            git archive FETCH_HEAD -- parts ':(glob)*.json' | tar -xf - -C previous
+          fi
       - name: Sign RPM packages and repository metadata before publishing
         env:
           VERSION: ${{ inputs.version }}

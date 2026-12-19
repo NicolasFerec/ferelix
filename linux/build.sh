@@ -31,23 +31,27 @@ export RUNTIME FFMPEG UPSTREAM
 RUNTIME=$(plan .runtime.revision)
 FFMPEG=$(plan .ffmpeg.revision)
 stamp=$(plan .stamp)
-for name in runtime ffmpeg; do
-    file=ffmpeg.tar.xz
-    if [[ $name == runtime ]]; then file=python.tar.gz; fi
-    download "$file" "$(plan ".$name.assets.$arch.sha256")" "$(plan ".$name.assets.$arch.url")"
-done
-echo "$(plan .runtime.requirements)  cache/runtime.txt" | sha256sum --check
 rm -rf dist
-mkdir -p dist/{bin,server} cache/baseline
-tar -C dist/bin -xf cache/ffmpeg.tar.xz ffmpeg ffprobe
-tar -C dist -xf cache/python.tar.gz
-rm -rf dist/python/{include,share,lib/python*/site-packages}
-find dist/python/bin -type f ! -name "python3.[0-9][0-9]" -delete
-find dist/python/bin -xtype l -delete
-python=dist/python/bin/python3
-"$python" -I -B -c 'import sqlite3; assert sqlite3.sqlite_version_info >= (3,55,0)'
-uv pip install --target dist/packages --python "$python" --no-build --require-hashes --link-mode copy -r cache/runtime.txt
-rm -rf dist/packages/bin
+mkdir -p dist/{bin,server} cache/{baseline,published}
+if [[ $FFMPEG == "$stamp" ]]; then
+    download ffmpeg.tar.xz "$(plan ".ffmpeg.assets.$arch.sha256")" "$(plan ".ffmpeg.assets.$arch.url")"
+    tar -C dist/bin -xf cache/ffmpeg.tar.xz ffmpeg ffprobe
+    echo "https://github.com/jellyfin/jellyfin-ffmpeg/tree/v$(plan .ffmpeg.version)" >cache/ffmpeg.txt
+    dist/bin/ffmpeg -L >>cache/ffmpeg.txt 2>&1
+    dist/bin/ffmpeg -buildconf >>cache/ffmpeg.txt 2>&1
+fi
+if [[ $RUNTIME == "$stamp" ]]; then
+    download python.tar.gz "$(plan ".runtime.assets.$arch.sha256")" "$(plan ".runtime.assets.$arch.url")"
+    echo "$(plan .runtime.requirements)  cache/runtime.txt" | sha256sum --check
+    tar -C dist -xf cache/python.tar.gz
+    rm -rf dist/python/{include,share,lib/python*/site-packages}
+    find dist/python/bin -type f ! -name "python3.[0-9][0-9]" -delete
+    find dist/python/bin -xtype l -delete
+    python=dist/python/bin/python3
+    "$python" -I -B -c 'import sqlite3; assert sqlite3.sqlite_version_info >= (3,55,0)'
+    uv pip install --target dist/packages --python "$python" --no-build --require-hashes --link-mode copy -r cache/runtime.txt
+    rm -rf dist/packages/bin
+fi
 if [[ $maintenance == false ]]; then
     test -f ../clients/web/dist/index.html
     git -C .. archive HEAD:server app alembic alembic.ini LICENSE | tar -C dist/server -xf -
@@ -64,11 +68,8 @@ if [[ $1 == *-* ]]; then channel=preview; fi
 for file in ferelix.sources ferelix.repo; do
     sed -e 's/${CHANNEL}/'"$channel"'/g' -e 's/${PACKAGE_ARCH}/'"$PACKAGE_ARCH"'/g' "repository/$file" > "cache/$file"
 done
-echo "https://github.com/jellyfin/jellyfin-ffmpeg/tree/v$(plan .ffmpeg.version)" >cache/ffmpeg.txt
-dist/bin/ffmpeg -L >>cache/ffmpeg.txt 2>&1
-dist/bin/ffmpeg -buildconf >>cache/ffmpeg.txt 2>&1
-
 # Test each upgrade independently, even on the first release of a channel.
+outputs=()
 for name in runtime ffmpeg server; do
     config=$name.yml
     if [[ $name == server ]]; then
@@ -86,21 +87,22 @@ for name in runtime ffmpeg server; do
     for type in deb rpm; do
         pkg="ferelix-$name-$revision-$arch.$type"
         package=(cache/nfpm package --config "$config" --packager "$type" --target)
-        if [[ $maintenance == false ]]; then
-            VERSION=0.0.0~alpha.0 RUNTIME=0 FFMPEG=0 "${package[@]}" "cache/baseline/$name.$type"
-        elif [[ $reuse == false ]]; then
+        if [[ $reuse == true ]]; then
+            # Reuse exactly the published files for integration tests only.
+            download "published/$pkg" "$(plan ".hashes[\"$pkg\"]")" "https://github.com/NicolasFerec/ferelix-server/releases/download/$tag/$pkg"
+            cp "cache/published/$pkg" "cache/baseline/$name.$type"
+            continue
+        fi
+        if [[ $maintenance == true ]]; then
             previous=$(plan ".baseline.$name")
             old="ferelix-$name-$previous-$arch.$type"
-            download "$old" "$(plan ".hashes[\"$old\"]")" "https://github.com/NicolasFerec/ferelix-server/releases/download/linux/v$previous/$old"
-            cp "cache/$old" "cache/baseline/$name.$type"
-        fi
-        if [[ $reuse == true ]]; then
-            download "$pkg" "$(plan ".hashes[\"$pkg\"]")" "https://github.com/NicolasFerec/ferelix-server/releases/download/$tag/$pkg"
-            cp "cache/$pkg" out/
-            if [[ $maintenance == true ]]; then cp "cache/$pkg" "cache/baseline/$name.$type"; fi
+            download "published/$old" "$(plan ".hashes[\"$old\"]")" "https://github.com/NicolasFerec/ferelix-server/releases/download/linux/v$previous/$old"
+            cp "cache/published/$old" "cache/baseline/$name.$type"
         else
-            VERSION=${revision/-/\~} "${package[@]}" "out/$pkg"
+            VERSION=0.0.0~alpha.0 RUNTIME=0 FFMPEG=0 "${package[@]}" "cache/baseline/$name.$type"
         fi
+        VERSION=${revision/-/\~} "${package[@]}" "out/$pkg"
+        outputs+=("$pkg")
     done
 done
-(cd out && sha256sum ferelix-{server-"$1",runtime-"$RUNTIME",ffmpeg-"$FFMPEG"}-"$arch".{deb,rpm} >"ferelix-server-$1-linux-$arch.sha256")
+(cd out && sha256sum "${outputs[@]}" >"ferelix-server-$1-linux-$arch.sha256")

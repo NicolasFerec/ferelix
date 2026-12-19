@@ -28,6 +28,7 @@ class LinuxRepositoryTests(unittest.TestCase):
         path.write_text("test data")
 
     def prepare(self, channel):
+        self.write(f"parts/{channel}/x86_64/server/Packages")
         for arch in ("amd64", "arm64"):
             self.write(f"apt/{channel}/{arch}/InRelease")
         for arch in ("x86_64", "aarch64"):

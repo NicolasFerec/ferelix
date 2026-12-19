@@ -17,8 +17,6 @@ cp linux/repository/ferelix.asc indexes/keys/
 manifest="indexes/$channel.json"
 jq -e --arg v "$version" 'select(.server == $v) | .hashes = {}' packages/plan.json > "$manifest"
 stamp=$(jq -er .stamp "$manifest")
-runtime=$(jq -er .runtime.revision "$manifest")
-ffmpeg=$(jq -er .ffmpeg.revision "$manifest")
 for arch in x86_64 arm64; do
     deb=amd64 rpm_arch=x86_64
     if [[ $arch == arm64 ]]; then deb=arm64 rpm_arch=aarch64; fi
@@ -27,43 +25,64 @@ for arch in x86_64 arm64; do
     mkdir -p "$dir" "$repo"
     sums="ferelix-server-$version-linux-$arch.sha256"
     (cd packages && sha256sum --check "$sums")
-    for name in "ferelix-server-$version-$arch" "ferelix-runtime-$runtime-$arch" "ferelix-ffmpeg-$ffmpeg-$arch"; do
-        pkg=${name%%-[0-9]*}
+    parts="indexes/parts/$channel/$arch"
+    mkdir -p "$parts"
+    for component in server runtime ffmpeg; do
+        pkg="ferelix-$component"
+        part="$parts/$component"
+        if [[ $component == server ]]; then
+            revision=$version
+            reuse=$(jq -r .maintenance "$manifest")
+        else
+            revision=$(jq -er ".$component.revision" "$manifest")
+            reuse=false
+            if [[ $revision != "$stamp" ]]; then reuse=true; fi
+        fi
+        name="$pkg-$revision-$arch"
+        if [[ $reuse == true ]]; then
+            # The previous index contains only metadata. The native runners
+            # verified and installed the corresponding signed dependencies.
+            test "$(jq -er .stamp "previous/$channel.json")" = "$(jq -er .previous "$manifest")"
+            cp -r "previous/parts/$channel/$arch/$component" "$part"
+            for file in "$name".{deb,rpm}; do
+                hash=$(jq -er --arg f "$file" '.hashes[$f]' "previous/$channel.json")
+                test "$hash" = "$(jq -er --arg f "$file" '.hashes[$f]' packages/plan.json)"
+                jq --arg file "$file" --arg hash "$hash" '.hashes[$file]=$hash' "$manifest" > "$manifest.tmp"
+                mv "$manifest.tmp" "$manifest"
+            done
+            continue
+        fi
         test "$(dpkg-deb -f "packages/$name.deb" Architecture)" = "$deb"
         test "$(dpkg-deb -f "packages/$name.deb" Package)" = "$pkg"
         test "$(rpm -qp --qf '%{NAME}.%{ARCH}' "packages/$name.rpm")" = "$pkg.$rpm_arch"
-        if [[ $name == *-"$stamp"-* ]] || { [[ $pkg == ferelix-server ]] && ! jq -e .maintenance "$manifest" >/dev/null; }; then
-            rpmsign --define '_gpg_name '"$key" --define '__gpg /usr/bin/gpg' --addsign "packages/$name.rpm"
-        else
-            for file in "$name".{deb,rpm}; do
-                echo "$(jq -er --arg f "$file" '.hashes[$f]' packages/plan.json)  packages/$file" | sha256sum --check
-            done
-        fi
+        rpmsign --define '_gpg_name '"$key" --define '__gpg /usr/bin/gpg' --addsign "packages/$name.rpm"
         rpmkeys --dbpath "$GNUPGHOME/rpm" --checksig "packages/$name.rpm" | grep 'signatures OK'
-        ln -s "$PWD/packages/$name.deb" "$dir/"
-        ln -s "$PWD/packages/$name.rpm" "$repo/"
+        mkdir "$part"
+        ln -s "$PWD/packages/$name.deb" "$PWD/packages/$name.rpm" "$part/"
+        (cd "$part" && apt-ftparchive packages . > Packages && createrepo_c --no-database .)
+        rm "$part/$name.deb" "$part/$name.rpm"
     done
     (cd packages && sha256sum ferelix-*-"$arch".{deb,rpm} > "$sums")
     while read -r hash file; do
         jq --arg file "$file" --arg hash "$hash" '.hashes[$file]=$hash' "$manifest" > "$manifest.tmp"
         mv "$manifest.tmp" "$manifest"
     done <"packages/$sums"
+    cat "$parts"/*/Packages > "$dir/Packages"
     (
         cd "$dir"
-        apt-ftparchive packages . > Packages
         test "$(grep -c '^Package: ferelix-' Packages)" = 3
-        rm ./*.deb
         gzip -kn Packages
         apt-ftparchive -o APT::FTPArchive::Release::Origin=Ferelix release . > "$GNUPGHOME/Release"
         mv "$GNUPGHOME/Release" .
         gpg --batch -u "$key" --clearsign -o InRelease Release
     )
-    createrepo_c "$repo"
-    rm "$repo"/*.rpm
+    mergerepo_c --omit-baseurl --no-database -o "$repo" \
+        -r "$PWD/$parts/server" -r "$PWD/$parts/runtime" -r "$PWD/$parts/ffmpeg"
     grep -q 'type="primary"' "$repo/repodata/repomd.xml"
     gpg --batch -u "$key" --armor --detach-sign "$repo/repodata/repomd.xml"
 done
 cp "$manifest" packages/plan.json
+if jq -e .maintenance "$manifest" >/dev/null; then exit 0; fi
 sed -e "s/@CHANNEL@/$channel/" -e '/^@KEY@$/r linux/repository/ferelix.asc' -e '/^@KEY@$/d' \
     linux/repository/install.sh > "packages/ferelix-install-$channel.sh"
 gpg --batch -u "$key" --armor --detach-sign "packages/ferelix-install-$channel.sh"

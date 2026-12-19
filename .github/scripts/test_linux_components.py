@@ -64,6 +64,26 @@ class ComponentTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 plan.revision(previous, dict(current, **override), 20)
 
+    def test_server_release_reuses_both_components_until_an_input_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            output = cache / "outputs"
+            with (
+                patch.object(plan, "CACHE", cache),
+                patch.dict(os.environ, GITHUB_OUTPUT=str(output)),
+                patch.object(plan, "published", return_value={}) as published,
+                patch.object(plan, "upstream", side_effect=lambda *_: {"version": "1.0", "assets": {}}),
+                patch.object(plan, "requirements", side_effect=["lock", "lock", "new-lock"]),
+                patch.object(plan.time, "time", side_effect=[100, 200, 300]),
+            ):
+                for server, expected in (("1.0.0", 100), ("1.0.1", 100), ("1.0.2", 300)):
+                    with patch.object(plan.sys, "argv", ["plan.py", server, ""]):
+                        plan.main()
+                    current = json.loads((cache / "plan.json").read_text())
+                    self.assertEqual(current["ffmpeg"]["revision"], 100)
+                    self.assertEqual(current["runtime"]["revision"], expected)
+                    published.return_value = current
+
     def test_release_contains_only_changed_components(self):
         with tempfile.TemporaryDirectory() as tmp:
             packages = Path(tmp, "packages")

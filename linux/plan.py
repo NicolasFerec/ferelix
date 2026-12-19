@@ -192,18 +192,26 @@ def main():
     plan = {"server": server, "stamp": stamp, "maintenance": maintenance, "previous": old.get("stamp", 0)}
     for name in COMPONENTS:
         item = upstream(name, policy[name], python)
+        # A packaging fix can require a new revision even at the same upstream version.
+        recipe = hashlib.sha256()
+        for file in (f"{name}.yml", "preinstall.sh", "resume.sh", "postremove.sh"):
+            recipe.update((Path("linux") / file).read_bytes())
+        item["recipe"] = recipe.hexdigest()
         if name == "runtime":
             item["requirements"] = requirements()
         plan[name] = revision(old.get(name), item, stamp)
     if maintenance and all(plan[n]["revision"] != stamp for n in COMPONENTS):
         print("No changes")
         return
-    if maintenance:
+    if old:
         plan["baseline"] = {name: old[name]["revision"] for name in COMPONENTS}
     plan["hashes"] = old.get("hashes", {})
     (CACHE / "plan.json").write_text(json.dumps(plan, indent=2))
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
         print(f"version={server}", file=out)
+        print(f"runtime={str(plan['runtime']['revision'] == stamp).lower()}", file=out)
+        if old:
+            print(f"baseline={old['runtime']['revision']}-{old['ffmpeg']['revision']}", file=out)
 
 
 if __name__ == "__main__":

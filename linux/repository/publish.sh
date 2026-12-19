@@ -35,6 +35,7 @@ if find indexes \( -type l -o -name '*.deb' -o -name '*.rpm' \) | grep .; then e
 echo "$version" >"indexes/$channel.version"
 # Keep prior content-addressed repodata for clients with cached repomd.xml.
 git --work-tree="$PWD/indexes" add --ignore-removal -f -- "apt/$channel" "rpm/$channel" keys "$channel.version" "$channel.json"
+git --work-tree="$PWD/indexes" add -f -A -- "parts/$channel"
 commit=$(git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
     commit-tree "$(git write-tree)" "${parent[@]}" -m "Publish Linux $channel $version")
 git push origin "$commit:$branch"

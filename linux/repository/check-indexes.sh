@@ -12,8 +12,9 @@ for arch in amd64 arm64; do
     echo "deb [arch=$arch signed-by=$PWD/indexes/keys/ferelix.asc] file:$PWD/indexes/apt/$channel/$arch ./" > "$dir/test.list"
     opts=(-o "Dir::Etc::sourcelist=$dir/test.list" -o Dir::Etc::sourceparts=- -o "Dir::State::lists=$dir/lists" -o "APT::Architecture=$arch")
     apt-get "${opts[@]}" update --error-on=any
-    for pkg in ferelix-ffmpeg ferelix-runtime; do
-        apt-cache "${opts[@]}" show "$pkg" | grep -Fx "Package: $pkg"
+    for component in ffmpeg runtime; do
+        revision=$(jq -er ".$component.revision" "indexes/$channel.json")
+        apt-cache "${opts[@]}" show "ferelix-$component" | grep -Fx "Version: $revision-1"
     done
     apt-cache "${opts[@]}" show ferelix-server | grep -Fx "Version: ${version/-/\~}-1"
 done
@@ -27,6 +28,8 @@ for arch in x86_64 aarch64; do
               repoquery --available --queryformat "%{name} %{version}-%{release}\n" "ferelix-*"
         ' _ "$arch" "${arch/aarch64/arm64}" "$channel" > "$dir/rpms"
     grep -F "ferelix-server ${version/-/\~}-1" "$dir/rpms"
-    grep '^ferelix-runtime ' "$dir/rpms"
-    grep '^ferelix-ffmpeg ' "$dir/rpms"
+    for component in ffmpeg runtime; do
+        revision=$(jq -er ".$component.revision" "indexes/$channel.json")
+        grep -Fx "ferelix-$component $revision-1" "$dir/rpms"
+    done
 done
