@@ -4,9 +4,9 @@ import { useI18n } from "vue-i18n";
 import { dashboardUsers, getAccessToken, type User, type UserCreate, type UserUpdate } from "@/api/client";
 import { useToast } from "@/composables/useToast";
 import { useUser } from "@/composables/useUser";
+import AccountLanguageSelect from "./AccountLanguageSelect.vue";
 import PasswordField from "./auth/PasswordField.vue";
 import DashboardTable from "./DashboardTable.vue";
-import DropdownSelect from "./DropdownSelect.vue";
 import ImageUploadEditor from "./ImageUploadEditor.vue";
 import ModalDialog from "./ModalDialog.vue";
 
@@ -24,10 +24,6 @@ interface UserForm {
 }
 
 const { t, locale } = useI18n();
-const languageOptions = [
-  { value: "en", label: "English", flag: "GB" },
-  { value: "fr", label: "Français", flag: "FR" },
-];
 const toast = useToast();
 const { user: currentUser, loadUser, updateUser: updateCurrentUser } = useUser();
 
@@ -457,7 +453,7 @@ onMounted(async () => {
             </label>
             <div class="space-y-1">
               <label for="managed-user-language" class="text-sm text-gray-300">{{ t("users.language") }}</label>
-              <DropdownSelect id="managed-user-language" v-model="form.language" field :options="languageOptions" />
+              <AccountLanguageSelect id="managed-user-language" v-model="form.language" />
             </div>
             <label v-if="editingUser && !isEditingCurrentUser" class="flex items-end gap-2 pb-2 text-sm text-gray-200">
               <input
