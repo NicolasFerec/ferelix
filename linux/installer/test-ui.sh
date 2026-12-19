@@ -16,12 +16,18 @@ module = runpy.run_path("/usr/libexec/ferelix-installer/tray", run_name="ferelix
 app = module["Tray"]()
 assert app.register()
 assert app.state == "active" and app.open_item.get_sensitive()
-assert app.lookup_action("open") and app.lookup_action("remove")
+assert all(app.lookup_action(name) for name in ("open", "start", "remove"))
 assert app.indicator.get_menu()
 notices = []
 app.send_notification = lambda name, notice: notices.append(name)
 app.notify_without_host()
 assert notices == ["server"]
+app.state = "setup"
+app.refresh()
+assert notices == ["server", "server"]
+app.toggle = lambda: notices.append("unexpected toggle")
+app.start_server()
+assert len(notices) == 2
 PY
 
 # Replace dialogs, privilege prompts and the browser. Never click through a

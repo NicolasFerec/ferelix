@@ -29,6 +29,7 @@ class Tray(Gtk.Application):
     def __init__(self):
         super().__init__(application_id=ICON)
         self.state = None
+        self.notifications_enabled = False
         self.removing = False
 
     def do_startup(self):
@@ -61,7 +62,7 @@ class Tray(Gtk.Application):
         menu.show_all()
         self.indicator.set_menu(menu)
         self.indicator.set_status(AppIndicator.IndicatorStatus.ACTIVE)
-        for name, callback in (("open", self.open_server), ("remove", self.uninstall)):
+        for name, callback in (("open", self.open_server), ("start", self.start_server), ("remove", self.uninstall)):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", lambda *_, fn=callback: fn())
             self.add_action(action)
@@ -74,6 +75,12 @@ class Tray(Gtk.Application):
 
     def open_server(self):
         launch(SERVER if self.state == "active" else HERE / "status")
+
+    def start_server(self):
+        # A stale notification must never toggle a running server off.
+        self.refresh()
+        if self.state in ("inactive", "failed"):
+            self.toggle()
 
     def uninstall(self):
         if self.removing:
@@ -130,16 +137,27 @@ class Tray(Gtk.Application):
                                    label("Start server", "Démarrer le serveur"))
             self.control.set_sensitive(state in ("active", "inactive", "failed"))
             self.setup.set_visible(state == "setup")
+            if self.notifications_enabled:
+                self.notify_without_host()
         return True
 
     def notify_without_host(self):
         # GNOME without an indicator extension still supports actionable notifications.
+        self.notifications_enabled = True
         if not self.indicator.props.connected and not self.removing:
             notice = Gio.Notification.new(self.status.get_label())
             notice.set_icon(Gio.ThemedIcon.new(ICON))
-            notice.set_default_action("app.open")
-            notice.add_button(self.open_label, "app.open")
-            notice.add_button(self.remove_label, "app.remove")
+            if self.state == "active":
+                notice.set_default_action("app.open")
+                notice.add_button(self.open_label, "app.open")
+            elif self.state in ("inactive", "failed"):
+                notice.set_default_action("app.start")
+                notice.add_button(self.control.get_label(), "app.start")
+            else:
+                notice.set_default_action("app.open")
+                notice.add_button(self.setup.get_label(), "app.open")
+            if self.state != "setup":
+                notice.add_button(self.remove_label, "app.remove")
             self.send_notification("server", notice)
         return False
 
