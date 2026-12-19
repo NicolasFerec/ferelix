@@ -61,6 +61,8 @@ def terminate_process(process_id: int, output_path: str | None = None) -> bool:
         return False
     if not _owned_process_running(process_id, output_path):
         return True
+    if os.name == "nt":
+        return False  # POSIX signals are unavailable. Never signal an unverified PID.
     try:
         os.kill(process_id, signal.SIGCONT)
         os.kill(process_id, signal.SIGTERM)

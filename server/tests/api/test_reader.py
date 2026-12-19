@@ -115,7 +115,7 @@ async def test_discovery_and_tastes(client, auth_headers, admin_auth_headers, mo
 async def test_person_crew_and_local_cast(client, auth_headers, monkeypatch, film):
     movie, _ = film
     row = {"media_type": "movie", "id": 42, "title": "Example"}
-    crew = [
+    crew: list[dict[str, str | float]] = [
         {**row, "job": job}
         for job in ("Writer", "Producer", "Producer", "Executive Producer", "Director of Photography")
     ]
@@ -473,7 +473,7 @@ async def test_person_department_comes_only_from_tmdb(client, auth_headers, monk
 async def test_series_status_batch(client, auth_headers, monkeypatch):
     from datetime import UTC, datetime
 
-    async def lookup(path):
+    def lookup(path):
         if path == "tv/1":
             raise ProviderUnavailable("offline")
         return {

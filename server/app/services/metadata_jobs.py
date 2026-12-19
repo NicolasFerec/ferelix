@@ -123,7 +123,9 @@ async def _consume(operation: Callable[[], Awaitable[int]], idle: float) -> None
         try:
             work = await operation()
         except Exception:
-            logger.exception("Maintenance failed in %s, will retry", operation.__name__)
+            logger.exception(
+                "Maintenance failed in %s, will retry", getattr(operation, "__name__", type(operation).__name__)
+            )
             work = 0
         await asyncio.sleep(0.05 if work else idle)
 

@@ -162,7 +162,7 @@ async def test_external_does_nothing(monkeypatch):
 )
 def test_invalid_config(data):
     with pytest.raises(ValueError):
-        remote.RemoteConfig(enabled=True, **{"accept_terms": True, **data})
+        remote.RemoteConfig.model_validate({"enabled": True, "accept_terms": True, **data})
 
 
 async def test_bind_before_mapping_and_address_change(monkeypatch):

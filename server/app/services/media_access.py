@@ -10,7 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
-from app.dependencies import get_current_user, security
+from app.dependencies import authenticate_playback_bearer, security
 from app.models import PlaybackSession, PlaybackSessionStatus, TranscodingJob, User
 from app.models.refresh_token import DeviceSession
 from app.services.devices import stream_signal
@@ -67,7 +67,7 @@ async def get_playback_media_session(
             and secrets.compare_digest(hash_media_token(media_token), playback.media_token_hash)
         )
     elif credentials:
-        requesting_user = await get_current_user(session, credentials, None)
+        requesting_user = await authenticate_playback_bearer(session, credentials.credentials)
         authorized = requesting_user.id == playback.user_id and playback.device_session_id == session.info.get("sid")
     else:
         authorized = False

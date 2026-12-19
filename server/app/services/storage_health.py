@@ -50,6 +50,8 @@ def locations(transcode: Path) -> dict[Role, Path]:
 def windows_medium(folder: Path) -> Medium:
     # Query the volume without requesting read/write access. Mounted directories
     # and UNC shares may not refer to the drive letter's physical disk.
+    if sys.platform != "win32":
+        return "unknown"
     kernel = ctypes.WinDLL("kernel32")
     root = ctypes.create_unicode_buffer(32768)
     if not kernel.GetVolumePathNameW(str(folder), root, len(root)) or len(root.value) != 3 or root.value[1] != ":":

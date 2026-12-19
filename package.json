@@ -16,7 +16,7 @@
     "type-check": "pnpm type-check:server && pnpm type-check:web",
     "test:server": "uv run --directory server pytest",
     "test:web": "pnpm --dir clients/web test",
-    "type-check:server": "uv run --directory server basedpyright",
+    "type-check:server": "uv run --directory server ty check",
     "type-check:web": "pnpm --dir clients/web exec vue-tsc --noEmit",
     "tc": "pnpm type-check",
     "test:dev": "node --test dev/*.test.mjs"

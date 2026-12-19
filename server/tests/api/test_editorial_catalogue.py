@@ -432,6 +432,7 @@ async def test_absolute_series_list_resume_and_gap(client, auth_headers, db_sess
         episodes[number] = episode
         files[number] = file
     root = episodes[1].series_id
+    assert root is not None
     db_session.add(UserItemState(user_id=test_user.id, item_id=episodes[1].id, watched=True))
     db_session.add(
         MediaView(

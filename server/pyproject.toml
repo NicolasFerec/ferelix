@@ -33,7 +33,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "ruff",
-    "basedpyright",
+    "ty>=1.5.0",
     "pytest>=8.0",
     "pytest-asyncio>=0.24",
     "pytest-cov>=6.0",
@@ -59,11 +59,8 @@ prepend_sys_path = "."
 script_location = "alembic"
 version_path_separator = "os"
 
-[tool.pyright]
-typeCheckingMode = "standard"
-reportDeprecated = "warning"
-venvPath = "."
-venv = ".venv"
+[tool.ty.rules]
+deprecated = "warn"
 
 [tool.ruff]
 target-version = "py315"

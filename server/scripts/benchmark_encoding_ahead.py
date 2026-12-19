@@ -6,7 +6,6 @@ import contextlib
 import json
 import os
 import shutil
-import signal
 import subprocess
 import tempfile
 import threading
@@ -21,6 +20,8 @@ from app.services.transcoding.throttling import PlaybackBuffer
 
 
 def cpu_seconds(pid: int) -> float:
+    if os.name == "nt":
+        raise RuntimeError("This benchmark requires Linux process counters")
     fields = Path(f"/proc/{pid}/stat").read_text().split()
     return (int(fields[13]) + int(fields[14])) / os.sysconf("SC_CLK_TCK")
 
@@ -28,7 +29,7 @@ def cpu_seconds(pid: int) -> float:
 def kill_if_running(process: asyncio.subprocess.Process) -> None:
     if process.returncode is None:
         with contextlib.suppress(ProcessLookupError):
-            os.kill(process.pid, signal.SIGKILL)
+            process.kill()
 
 
 def probe_source(source: Path) -> tuple[int, str, int | None]:

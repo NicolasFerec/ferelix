@@ -285,10 +285,10 @@ def extract_video_metadata(file_path: Path) -> dict:  # ruff: ignore[complex-str
         # Keep legacy fields consistent with playback track selection.
         if video_tracks:
             first_video = next((track for track in video_tracks if track["is_default"]), video_tracks[0])
-            if first_video.get("width"):
-                metadata["width"] = int(first_video["width"])
-            if first_video.get("height"):
-                metadata["height"] = int(first_video["height"])
+            if width := first_video.get("width"):
+                metadata["width"] = int(width)
+            if height := first_video.get("height"):
+                metadata["height"] = int(height)
             if first_video.get("codec"):
                 metadata["codec"] = first_video["codec"]
 
