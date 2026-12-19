@@ -1,0 +1,17 @@
+Package: ferelix-ffmpeg
+Architecture: arm64
+Version: 1797691913-1
+Priority: optional
+Section: video
+Maintainer: Ferelix <noreply@github.com>
+Installed-Size: 150812
+Depends: systemd, passwd, ca-certificates, libc6 (>= 2.35), libstdc++6, libgcc-s1, zlib1g
+Filename: ./ferelix-ffmpeg-1797691913-arm64.deb
+Size: 72836234
+MD5sum: 09b03d863c77f8a8c405ca1ef56042d1
+SHA1: e3e85441006c2cf48768b54ca442054ac8305b9a
+SHA256: 979a891ca2e3c0b0245edba20a67032e980bf930ed7ea170e077ab67d0a72444
+SHA512: b6cf27afb582134f36d9038ff3cb752ce41e6afa1d8c6ae4003ddd159865913643aca8c19be72af31562122e70ef6a6323d7111e893c9a49e865daeda53f1553
+Homepage: https://github.com/NicolasFerec/ferelix-server
+Description: Jellyfin FFmpeg and ffprobe packaged by Ferelix (7.1.4-3)
+

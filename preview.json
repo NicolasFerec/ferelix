@@ -1,0 +1,51 @@
+{
+  "server": "0.1.0-alpha.3",
+  "stamp": 1797691913,
+  "maintenance": false,
+  "previous": 0,
+  "runtime": {
+    "version": "3.15.3+20261215",
+    "assets": {
+      "x86_64": {
+        "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+        "sha256": "8b24d2ebd7326059c68fabc9101526523421fc54b3a56e89e77b113111677da5"
+      },
+      "arm64": {
+        "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3%2B20261215-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz",
+        "sha256": "f3cc37a6c2bc9e6e7b1dbae6c4b831a9c40721e06030b8421d0dc1669057e46d"
+      }
+    },
+    "recipe": "8ac75168cbff5340e0fa48c3ba442ad75dc8a7fd658ed3fa25c407b73ce9c767",
+    "requirements": "ed52781deccc13054b7a036a95f063b370147d0e43cd0fdb183e7099bc10eea9",
+    "revision": 1797691913
+  },
+  "ffmpeg": {
+    "version": "7.1.4-3",
+    "assets": {
+      "x86_64": {
+        "url": "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v7.1.4-3/jellyfin-ffmpeg_7.1.4-3_portable_linux64-gpl.tar.xz",
+        "sha256": "cab9ff40a47e4232d231e4eb7e4e85fabfeec56c6905266bc94291fc0881f83f"
+      },
+      "arm64": {
+        "url": "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v7.1.4-3/jellyfin-ffmpeg_7.1.4-3_portable_linuxarm64-gpl.tar.xz",
+        "sha256": "77e4b5d044ab73e1f26c9aadaa5d6014d1782500bf2c29afb3ab81f5bea98b1f"
+      }
+    },
+    "recipe": "361fa44977350a5ed0aea41ef27033bfbf215bfa56a5f01107a64c914526740d",
+    "revision": 1797691913
+  },
+  "hashes": {
+    "ferelix-ffmpeg-1797691913-x86_64.deb": "03668666011e08d1c163e1b8a8e5ab386d0add161b1c67773b7249939465f5de",
+    "ferelix-runtime-1797691913-x86_64.deb": "aaa2b53d5893e5697dae1f2c149697366ea1fbd0f26beb84fedc01079af00c42",
+    "ferelix-server-0.1.0-alpha.3-x86_64.deb": "8ab8e2fbe5370121edd431454b486c556ceb5a441829f4c56fc3c3b30dc7d385",
+    "ferelix-ffmpeg-1797691913-x86_64.rpm": "4e8c163c644207a4457691d5050cfa339a65ac77ab9f8d3ec1f63fb0bb385c8f",
+    "ferelix-runtime-1797691913-x86_64.rpm": "61e8bd75a1f268ecfb3df8747b60f8ab80414db1b2246c1fa0d523c67ef23ee9",
+    "ferelix-server-0.1.0-alpha.3-x86_64.rpm": "3f4a2e1386408c7324a454373e8c06983e7066e780258b6527ce575aff2d14fe",
+    "ferelix-ffmpeg-1797691913-arm64.deb": "979a891ca2e3c0b0245edba20a67032e980bf930ed7ea170e077ab67d0a72444",
+    "ferelix-runtime-1797691913-arm64.deb": "3828f7154abd77c0db2c0046b6b440a4fca6787e18c395f1f2b83f9e8b2a45ec",
+    "ferelix-server-0.1.0-alpha.3-arm64.deb": "8ebaac36e0ccca0fd84194029092a5dc20f1eb4275033eb585091e0ff72c7e92",
+    "ferelix-ffmpeg-1797691913-arm64.rpm": "f3b2e9cf64de55f04d3d689af3588c283951d9d0b9bb6e14c4d37175266409d3",
+    "ferelix-runtime-1797691913-arm64.rpm": "ad3aee8f2dd176ffd00f22300280dd966890772fc6e876064e794b71e9666c29",
+    "ferelix-server-0.1.0-alpha.3-arm64.rpm": "f3abcf7264d4b945a8e5d01b7391b3748d2b7c79bdf93864adb8fc2d4d6df6f7"
+  }
+}

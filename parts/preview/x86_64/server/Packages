@@ -1,0 +1,17 @@
+Package: ferelix-server
+Architecture: amd64
+Version: 0.1.0~alpha.3-1
+Priority: optional
+Section: video
+Maintainer: Ferelix <noreply@github.com>
+Installed-Size: 4526
+Depends: ferelix-runtime (>= 1797691913), ferelix-ffmpeg (>= 1797691913), systemd, passwd, ca-certificates, libc6 (>= 2.35), libstdc++6, libgcc-s1, zlib1g
+Filename: ./ferelix-server-0.1.0-alpha.3-x86_64.deb
+Size: 1310844
+MD5sum: 8cdc3cccc68d0a5a8cba0572433c8da3
+SHA1: e2ed31920a00b067c17d5965f473f83702a86940
+SHA256: 8ab8e2fbe5370121edd431454b486c556ceb5a441829f4c56fc3c3b30dc7d385
+SHA512: 11b159e7ee29fd286c16bb4b0a93ccc94f3d8a1eeb9b6479d69842c418daf43951f0f0188b9fa4ddf21c6f84c6880ae91e218e891c0a999705b41d27d920b670
+Homepage: https://github.com/NicolasFerec/ferelix-server
+Description: Ferelix media server with the web client
+
