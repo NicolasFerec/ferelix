@@ -1,5 +1,5 @@
 version = 1
-name = "ferelix-server"
+name = "ferelix"
 
 [setup]
 script = '''

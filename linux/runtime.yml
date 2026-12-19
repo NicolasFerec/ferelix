@@ -5,7 +5,7 @@ version: "${VERSION}"
 version_schema: none
 release: "1"
 maintainer: Ferelix <noreply@github.com>
-homepage: https://github.com/NicolasFerec/ferelix-server
+homepage: https://github.com/NicolasFerec/ferelix
 description: CPython and locked Python libraries (${UPSTREAM})
 license: Python-2.0
 section: video

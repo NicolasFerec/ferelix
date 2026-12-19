@@ -2,7 +2,7 @@
 
 See the [public launch checklist](launch.md) for distribution accounts, signing, stores and repositories.
 
-The [release list](https://github.com/NicolasFerec/ferelix-server/releases) contains two independently versioned products. A release only builds the selected product. The server embeds the web client. Android TV can ship separately, even from the same commit.
+The [release list](https://github.com/NicolasFerec/ferelix/releases) contains two independently versioned products. A release only builds the selected product. The server embeds the web client. Android TV can ship separately, even from the same commit.
 
 | Product | Git tag example | Delivery |
 | --- | --- | --- |

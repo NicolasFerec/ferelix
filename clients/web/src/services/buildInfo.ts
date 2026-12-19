@@ -1,4 +1,4 @@
-export function buildInfo(revision: string, ref = "", repository = "NicolasFerec/ferelix-server") {
+export function buildInfo(revision: string, ref = "", repository = "NicolasFerec/ferelix") {
     if (!/^[a-f0-9]{40}$/.test(revision) || !/^[\w.-]+\/[\w.-]+$/.test(repository)) return null;
     const tag = /^refs\/tags\/(?:server\/)?(v.+)$/.exec(ref)?.[1] ?? "";
     const channel = !tag ? "dev" : tag.split("+")[0].includes("-") ? "preview" : "stable";

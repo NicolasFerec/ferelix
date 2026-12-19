@@ -31,7 +31,7 @@ def server_build() -> ServerBuild | None:
     return ServerBuild(
         revision=revision,
         ref=os.getenv("FERELIX_REF", ""),
-        repository=os.getenv("FERELIX_REPOSITORY") or "NicolasFerec/ferelix-server",
+        repository=os.getenv("FERELIX_REPOSITORY") or "NicolasFerec/ferelix",
     )
 
 

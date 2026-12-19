@@ -13,8 +13,8 @@
   <developer id="io.github.nicolasferec">
     <name>Ferelix</name>
   </developer>
-  <url type="homepage">https://github.com/NicolasFerec/ferelix-server</url>
-  <url type="bugtracker">https://github.com/NicolasFerec/ferelix-server/issues</url>
+  <url type="homepage">https://github.com/NicolasFerec/ferelix</url>
+  <url type="bugtracker">https://github.com/NicolasFerec/ferelix/issues</url>
   <launchable type="desktop-id">io.github.nicolasferec.FerelixServer.desktop</launchable>
   <pkgname>ferelix-server</pkgname>
   <content_rating type="oars-1.1"/>

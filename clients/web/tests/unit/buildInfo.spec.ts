@@ -16,9 +16,9 @@ it.each([
         channel,
         label,
         revision: sha,
-        repositoryUrl: "https://github.com/NicolasFerec/ferelix-server",
-        name: "NicolasFerec / ferelix-server",
-        url: `https://github.com/NicolasFerec/ferelix-server/commit/${sha}`,
+        repositoryUrl: "https://github.com/NicolasFerec/ferelix",
+        name: "NicolasFerec / ferelix",
+        url: `https://github.com/NicolasFerec/ferelix/commit/${sha}`,
     });
 });
 it("respects the repository used to build the image", () => {

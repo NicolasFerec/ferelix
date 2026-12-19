@@ -89,14 +89,14 @@ for name in runtime ffmpeg server; do
         package=(cache/nfpm package --config "$config" --packager "$type" --target)
         if [[ $reuse == true ]]; then
             # Reuse exactly the published files for integration tests only.
-            download "published/$pkg" "$(plan ".hashes[\"$pkg\"]")" "https://github.com/NicolasFerec/ferelix-server/releases/download/$tag/$pkg"
+            download "published/$pkg" "$(plan ".hashes[\"$pkg\"]")" "https://github.com/NicolasFerec/ferelix/releases/download/$tag/$pkg"
             cp "cache/published/$pkg" "cache/baseline/$name.$type"
             continue
         fi
         if [[ $maintenance == true ]]; then
             previous=$(plan ".baseline.$name")
             old="ferelix-$name-$previous-$arch.$type"
-            download "published/$old" "$(plan ".hashes[\"$old\"]")" "https://github.com/NicolasFerec/ferelix-server/releases/download/linux/v$previous/$old"
+            download "published/$old" "$(plan ".hashes[\"$old\"]")" "https://github.com/NicolasFerec/ferelix/releases/download/linux/v$previous/$old"
             cp "cache/published/$old" "cache/baseline/$name.$type"
         else
             VERSION=0.0.0~alpha.0 RUNTIME=0 FFMPEG=0 "${package[@]}" "cache/baseline/$name.$type"

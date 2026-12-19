@@ -5,7 +5,7 @@ version: "${VERSION}"
 version_schema: none
 release: "1"
 maintainer: Ferelix <noreply@github.com>
-homepage: https://github.com/NicolasFerec/ferelix-server
+homepage: https://github.com/NicolasFerec/ferelix
 description: Jellyfin FFmpeg and ffprobe packaged by Ferelix (${UPSTREAM})
 license: GPL-3.0-or-later
 section: video

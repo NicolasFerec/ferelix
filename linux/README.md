@@ -8,7 +8,7 @@ The Linux release has three native packages. `ferelix-server` contains the serve
 
 ### Desktop
 
-Download **ferelix-installer-stable.deb** for Debian or Ubuntu, or **ferelix-installer-stable.rpm** for Fedora from the [server release](https://github.com/NicolasFerec/ferelix-server/releases). For an alpha, beta or release candidate, use the corresponding **preview** installer. Each format works on both x86-64 and ARM64.
+Download **ferelix-installer-stable.deb** for Debian or Ubuntu, or **ferelix-installer-stable.rpm** for Fedora from the [server release](https://github.com/NicolasFerec/ferelix/releases). For an alpha, beta or release candidate, use the corresponding **preview** installer. Each format works on both x86-64 and ARM64.
 
 1. Open the downloaded file with the system software center, select **Install** and authenticate. A desktop supporting local DEB/RPM installation is required.
 2. Keep the computer online. The software center installs the small setup package first. A systemd job downloads about 150 MB from the selected signed repository and installs the latest server, runtime and FFmpeg.
@@ -75,7 +75,7 @@ nvm use
 uv python install "$(cat .python-version)"
 pnpm --dir clients/web install --frozen-lockfile
 pnpm --dir clients/web build
-export GITHUB_REPOSITORY=NicolasFerec/ferelix-server
+export GITHUB_REPOSITORY=NicolasFerec/ferelix
 GITHUB_OUTPUT=/dev/null python3 linux/plan.py 0.1.0-alpha.3 ''
 linux/build.sh 0.1.0-alpha.3
 (cd linux && bash installer/build.sh 0.1.0-alpha.3)

@@ -14,7 +14,7 @@ people tell who publishes, operates and supports the software they use.
 - Run Ferelix on your own server and keep the branding in its interface.
 - Mirror an unchanged official APK or Docker image under its original name.
   To help users verify the source, we recommend linking to the
-  [upstream project](https://github.com/NicolasFerec/ferelix-server).
+  [upstream project](https://github.com/NicolasFerec/ferelix).
 
 ## Forks, builds and hosted services
 
@@ -37,7 +37,7 @@ or service, or in a way that suggests official endorsement or partnership.
 This includes app store listings, package names, domains and social accounts
 that users could reasonably mistake for the project's own channels.
 
-To request permission, [open an issue](https://github.com/NicolasFerec/ferelix-server/issues/new)
+To request permission, [open an issue](https://github.com/NicolasFerec/ferelix/issues/new)
 describing the intended use and where it will appear. Include a mockup or
 link if available. Wait for explicit approval before proceeding.
 

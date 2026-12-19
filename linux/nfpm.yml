@@ -5,7 +5,7 @@ version: "${VERSION}"
 version_schema: none
 release: "1"
 maintainer: Ferelix <noreply@github.com>
-homepage: https://github.com/NicolasFerec/ferelix-server
+homepage: https://github.com/NicolasFerec/ferelix
 description: Ferelix media server with the web client
 license: AGPL-3.0-only AND GPL-3.0-only
 section: video

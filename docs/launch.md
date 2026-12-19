@@ -8,11 +8,11 @@ Une case cochée indique une vérification terminée. Ajouter à côté la date,
 
 ## Première alpha · 0.1.0-alpha.1
 
-Les deux préversions publiques du 19 décembre 2026 proviennent de [`05c42e5`](https://github.com/NicolasFerec/ferelix-server/commit/05c42e5). Pour la prochaine publication, suivre le [mode opératoire](releases.md#publishing).
+Les deux préversions publiques du 19 décembre 2026 proviennent de [`05c42e5`](https://github.com/NicolasFerec/ferelix/commit/05c42e5). Pour la prochaine publication, suivre le [mode opératoire](releases.md#publishing).
 
-- [x] [Serveur 0.1.0-alpha.1](https://github.com/NicolasFerec/ferelix-server/releases/tag/server/v0.1.0-alpha.1) · [CI réussie](https://github.com/NicolasFerec/ferelix-server/actions/runs/50478109249), dont les tests d’installation Windows et Linux. Sommes SHA-256 de l’EXE, du DEB et du RPM vérifiées après téléchargement. Le manifeste signé est valide et les cinq blocs reconstituent l’EXE. Authenticode est désactivé.
+- [x] [Serveur 0.1.0-alpha.1](https://github.com/NicolasFerec/ferelix/releases/tag/server/v0.1.0-alpha.1) · [CI réussie](https://github.com/NicolasFerec/ferelix/actions/runs/50478109249), dont les tests d’installation Windows et Linux. Sommes SHA-256 de l’EXE, du DEB et du RPM vérifiées après téléchargement. Le manifeste signé est valide et les cinq blocs reconstituent l’EXE. Authenticode est désactivé.
 - [x] Docker · Index public `ghcr.io/nicolasferec/ferelix-server:0.1.0-alpha.1` vérifié pour amd64 et arm64. Son empreinte correspond à celle des notes de version. Le tag `dev` reste accessible et `latest` est absent.
-- [x] [Android TV 0.1.0-alpha.1](https://github.com/NicolasFerec/ferelix-server/releases/tag/android-tv/v0.1.0-alpha.1) · [CI réussie](https://github.com/NicolasFerec/ferelix-server/actions/runs/50478795815). APK téléchargé et vérifié avec `apksigner` et `aapt`. Certificat conforme à la copie locale, somme SHA-256 valide, identifiant `app.ferelix`, code `100003`.
+- [x] [Android TV 0.1.0-alpha.1](https://github.com/NicolasFerec/ferelix/releases/tag/android-tv/v0.1.0-alpha.1) · [CI réussie](https://github.com/NicolasFerec/ferelix/actions/runs/50478795815). APK téléchargé et vérifié avec `apksigner` et `aapt`. Certificat conforme à la copie locale, somme SHA-256 valide, identifiant `app.ferelix`, code `100003`.
 - [ ] Tester sur des machines vierges les installations depuis les fichiers publiés et le téléchargement complet de l’image Docker. Vérifier la connexion, l’appairage Android TV et la lecture. Tester la restauration des sauvegardes des clés.
 - [ ] Pour `0.1.0-alpha.2`, tester les mises à niveau manuelles avec conservation des données. Le [client de mise à jour Windows](../windows/Host/ServerRelease.cs) ignore les préversions. Tester séparément la mise à jour automatique avec une version stable en environnement isolé.
 
@@ -39,7 +39,7 @@ Les deux préversions publiques du 19 décembre 2026 proviennent de [`05c42e5`](
 
 - [ ] Créer le [compte développeur Play Console](https://support.google.com/googleplay/android-developer/answer/13628312?hl=fr), régler les frais et valider l’identité. Pour une organisation, anticiper la demande de numéro D‑U‑N‑S si nécessaire.
 - [ ] **Avant le premier APK public**, confirmer la stratégie de signature. Pour autoriser les mises à jour entre GitHub et Google Play, conserver la même identité de signature. Préparer sa propre clé de signature d’application, en fournir une copie à [Play App Signing](https://developer.android.com/studio/publish/app-signing) et utiliser une clé d’import distincte pour les AAB. Tester le passage d’un canal à l’autre sans désinstallation.
-- [x] 19 décembre 2026 · Préparation de `0.1.0-alpha.1` · Présence des [quatre secrets Android](releases.md#android-signing) vérifiée dans les [paramètres Actions](https://github.com/NicolasFerec/ferelix-server/settings/secrets/actions). La signature de l’alpha a été vérifiée.
+- [x] 19 décembre 2026 · Préparation de `0.1.0-alpha.1` · Présence des [quatre secrets Android](releases.md#android-signing) vérifiée dans les [paramètres Actions](https://github.com/NicolasFerec/ferelix/settings/secrets/actions). La signature de l’alpha a été vérifiée.
 - [ ] Produire aussi un Android App Bundle avec `bundleRelease`. Vérifier que les versions GitHub et Play utilisent une même séquence croissante de `versionCode`, y compris entre préversion et stable.
 - [ ] Préparer la fiche FR/EN, la bannière, l’icône, les captures TV, la classification et les pays de diffusion. Contrôler les [critères TV](https://developer.android.com/develop/adaptive-apps/quality-guidelines/tv-app-quality) et le niveau d’API exigé au moment du dépôt.
 - [ ] Publier la politique de confidentialité et compléter la [fiche Sécurité des données](https://support.google.com/googleplay/android-developer/answer/10787469?hl=fr) après inventaire des échanges réels, y compris les bibliothèques tierces.
@@ -65,8 +65,8 @@ Les deux préversions publiques du 19 décembre 2026 proviennent de [`05c42e5`](
 
 **Existant.** Le [packaging Windows](../windows/README.md) distingue la signature obligatoire du manifeste et la signature Authenticode facultative des exécutables. Le certificat public est un objectif pour la diffusion stable.
 
-- [x] 19 décembre 2026 · Préparation de `0.1.0-alpha.1` · [Environnement GitHub](https://github.com/NicolasFerec/ferelix-server/settings/environments) `windows-release` limité à la branche `main` et secret `WINDOWS_UPDATE_KEY` présent.
-- [x] 19 décembre 2026 · Build de test `236a200` · [CI Windows](https://github.com/NicolasFerec/ferelix-server/actions/runs/50386999586) réussie avec les tests d’installation, de signature et de mise à jour sur runner Windows.
+- [x] 19 décembre 2026 · Préparation de `0.1.0-alpha.1` · [Environnement GitHub](https://github.com/NicolasFerec/ferelix/settings/environments) `windows-release` limité à la branche `main` et secret `WINDOWS_UPDATE_KEY` présent.
+- [x] 19 décembre 2026 · Build de test `236a200` · [CI Windows](https://github.com/NicolasFerec/ferelix/actions/runs/50386999586) réussie avec les tests d’installation, de signature et de mise à jour sur runner Windows.
 - [ ] Vérifier la taille de la clé RSA de production (3 072 bits minimum) et restaurer sa sauvegarde chiffrée. Tester le rejet d’un manifeste altéré. Ne jamais distribuer les builds à clé jetable de la CI.
 - [ ] Choisir un fournisseur de signature reconnu. Vérifier l’éligibilité à [Microsoft Artifact Signing Public Trust](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) sous l’identité retenue. Pour Azure, adapter [le script](../windows/sign.ps1) et configurer [OIDC](https://github.com/Azure/artifact-signing-action/blob/main/docs/OIDC.md). Le chemin PFX actuel utilise ensemble `WINDOWS_PFX` et `WINDOWS_PFX_PASSWORD`.
 - [ ] Signer et horodater le programme, l’assistant de préparation, l’installateur et le désinstallateur. Contrôler la chaîne et l’éditeur affiché sur Windows 11 vierge. Prévoir le renouvellement avant expiration. Une installation signée exige Authenticode pour les mises à jour suivantes.
@@ -86,7 +86,7 @@ Les deux préversions publiques du 19 décembre 2026 proviennent de [`05c42e5`](
 
 ## 6. Site, conformité et assistance
 
-- [x] 19 décembre 2026 · Avant `0.1.0-alpha.1` · [Site publié](https://nicolasferec.github.io/ferelix-server/). Le [script de téléchargement](https://nicolasferec.github.io/ferelix-server/site.js) exclut les brouillons et les préversions.
+- [x] 19 décembre 2026 · Avant `0.1.0-alpha.1` · [Site publié](https://ferelix.app/). Le [script de téléchargement](https://ferelix.app/site.js) exclut les brouillons et les préversions.
 - [ ] Après l’alpha, vérifier que les boutons APK, EXE, DEB et RPM restent masqués en l’absence de stable. À la première stable, vérifier la version, l’architecture et la taille. Tester aussi une panne de l’API GitHub.
 - [ ] Vérifier tous les liens d’installation depuis une session anonyme. Corriger les exemples Docker et Unraid qui utilisent encore `latest` alors que ce tag n’existe pas au 19 décembre 2026. Masquer ces instructions jusqu’à la première stable. Ajouter les liens Play Store et Community Apps après acceptation.
 - [ ] Vérifier les mentions AGPL/GPL, l’accès aux sources correspondant aux binaires, les licences des dépendances et de FFmpeg, les droits sur les visuels de démonstration, la [politique de marque](../TRADEMARKS.md) et les [attributions TMDB](https://developer.themoviedb.org/docs/faq). Réévaluer les conditions avant toute exploitation commerciale.

@@ -5,13 +5,13 @@
   <Registry>https://ghcr.io/nicolasferec/ferelix-server</Registry>
   <Network>bridge</Network>
   <Privileged>false</Privileged>
-  <Support>https://github.com/NicolasFerec/ferelix-server/issues</Support>
-  <Project>https://github.com/NicolasFerec/ferelix-server</Project>
+  <Support>https://github.com/NicolasFerec/ferelix/issues</Support>
+  <Project>https://github.com/NicolasFerec/ferelix</Project>
   <Overview>A self-hosted media server.</Overview>
   <Category>MediaApp:Video MediaServer:Video</Category>
   <WebUI>http://[IP]:[PORT:8659]/</WebUI>
-  <TemplateURL>https://raw.githubusercontent.com/NicolasFerec/ferelix-server/main/docker/unraid-template.xml</TemplateURL>
-  <Icon>https://raw.githubusercontent.com/NicolasFerec/ferelix-server/main/docker/icon.png</Icon>
+  <TemplateURL>https://raw.githubusercontent.com/NicolasFerec/ferelix/main/docker/unraid-template.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/NicolasFerec/ferelix/main/docker/icon.png</Icon>
   <Config Name="WebUI Port" Target="8000" Default="8659" Mode="tcp" Description="Web interface and API port" Type="Port" Display="always" Required="true" Mask="false">8659</Config>
   <Config Name="Config Directory" Target="/config" Default="/mnt/user/appdata/ferelix" Mode="rw" Description="Directory where Ferelix stores its database and configuration files" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/ferelix</Config>
   <Config Name="Media Directory" Target="/media" Default="/mnt/user/media" Mode="ro" Description="Directory containing your video files (read-only). You can add multiple paths by adding more path mappings." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/media/movies</Config>

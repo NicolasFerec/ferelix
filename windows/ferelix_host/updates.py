@@ -22,7 +22,7 @@ from .release import (
     version_key,
 )
 
-REPO = "NicolasFerec/ferelix-server"
+REPO = "NicolasFerec/ferelix"
 CACHE = host.ROOT / "updates"
 STATE = CACHE / "status.json"
 SETTINGS = host.DATA / "config/updates.json"
