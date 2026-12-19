@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.nicolasferec.FerelixInstaller</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <name>Ferelix Setup</name>
+  <name xml:lang="fr">Installation de Ferelix</name>
+  <summary>Install Ferelix Server and enable updates</summary>
+  <summary xml:lang="fr">Installer Ferelix Server et activer les mises à jour</summary>
+  <description>
+    <p>Downloads about 150 MB in the background from the signed Ferelix repository. Open Ferelix Setup to follow progress or retry. Once installed, open Ferelix Server to set up your library.</p>
+    <p xml:lang="fr">Environ 150 Mo seront téléchargés en arrière-plan depuis le dépôt signé de Ferelix. Ouvrez Installation de Ferelix pour suivre l’avancement ou réessayer. Une fois l’installation terminée, ouvrez Ferelix Server pour configurer votre bibliothèque.</p>
+  </description>
+  <developer id="io.github.nicolasferec"><name>Ferelix</name></developer>
+  <url type="homepage">https://ferelix.app</url>
+  <launchable type="desktop-id">io.github.nicolasferec.FerelixInstaller.desktop</launchable>
+  <pkgname>ferelix-installer</pkgname>
+  <content_rating type="oars-1.1"/>
+  <categories><category>System</category><category>PackageManager</category></categories>
+  <icon type="stock">io.github.nicolasferec.FerelixInstaller</icon>
+</component>

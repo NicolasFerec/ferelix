@@ -105,10 +105,24 @@ jobs:
           if [[ "$ARCH" == arm64 ]]; then deb_arch=arm64; fi
           for pkg in *.deb; do test "$(dpkg-deb -f "$pkg" Architecture)" = "$deb_arch"; done
           for sums in *.sha256; do sha256sum --check "$sums"; done
+      - name: Build both universal desktop installers for server releases
+        if: inputs.channel == ''
+        run: |
+          cd linux
+          bash installer/build.sh "$VERSION"
+          test "$(dpkg-deb -f cache/installer/*.deb Architecture)" = all
+          if [[ $(uname -m) == x86_64 ]]; then
+            cp cache/installer/ferelix-installer-*.{deb,rpm} out/
+          fi
       - name: Exercise install, playback guard, upgrade and removal under systemd
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y podman
+          if [[ -d linux/cache/installer ]]; then
+            sudo apt-get install -y rpm apt-utils createrepo-c gnupg desktop-file-utils
+            desktop-file-validate linux/installer/*.desktop
+            test "$(rpm -qp --qf '%{ARCH}' linux/cache/installer/*.rpm)" = noarch
+          fi
           for type in deb rpm; do
             sudo linux/test.sh "$type" "$VERSION"
           done

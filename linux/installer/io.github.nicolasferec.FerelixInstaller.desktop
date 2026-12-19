@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Ferelix Setup
+Name[fr]=Installation de Ferelix
+Comment=Follow the installation or retry after a network error
+Comment[fr]=Suivre l’installation ou réessayer après une erreur réseau
+Exec=/usr/libexec/ferelix-installer/status
+Icon=io.github.nicolasferec.FerelixInstaller
+Terminal=false
+Categories=System;PackageManager;

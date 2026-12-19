@@ -1,0 +1,36 @@
+name: ferelix-installer
+arch: all
+platform: linux
+version: "${VERSION}"
+version_schema: none
+release: "1"
+maintainer: Ferelix <noreply@github.com>
+homepage: https://ferelix.app
+description: Install Ferelix Server from the signed ${CHANNEL} repository (downloads about 150 MB)
+license: AGPL-3.0-only
+section: video
+contents:
+  - src: cache/installer/install
+    dst: /usr/libexec/ferelix-installer/install
+    file_info:
+      mode: 0755
+  - src: installer/status
+    dst: /usr/libexec/ferelix-installer/status
+    file_info:
+      mode: 0755
+  - src: installer/ferelix-installer.service
+    dst: /usr/lib/systemd/system/ferelix-installer.service
+  - src: installer/io.github.nicolasferec.FerelixInstaller.desktop
+    dst: /usr/share/applications/io.github.nicolasferec.FerelixInstaller.desktop
+  - src: installer/io.github.nicolasferec.FerelixInstaller.metainfo.xml
+    dst: /usr/share/metainfo/io.github.nicolasferec.FerelixInstaller.metainfo.xml
+  - src: ../clients/web/public/assets/brand/ferelix-icon.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/io.github.nicolasferec.FerelixInstaller.svg
+scripts:
+  postinstall: installer/postinstall.sh
+  postremove: installer/postremove.sh
+overrides:
+  deb:
+    depends: [apt, bash, ca-certificates, systemd, zenity, xdg-utils, passwd, "libc6 (>= 2.35)", libstdc++6, libgcc-s1, zlib1g]
+  rpm:
+    depends: [dnf, bash, ca-certificates, systemd, zenity, xdg-utils, shadow-utils, "glibc >= 2.35", libstdc++, libgcc, libz.so.1()(64bit)]

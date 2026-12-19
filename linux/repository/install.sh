@@ -16,15 +16,23 @@ cat >"$key" <<'KEY'
 @KEY@
 KEY
 chmod 644 "$key"
+flags=()
+if [[ ${1:-} == --desktop ]]; then
+    flags=(-y)
+fi
 if command -v apt-get >/dev/null; then
     arch=$(dpkg --print-architecture)
     [[ $arch == amd64 || $arch == arm64 ]] || exit 1
     echo "deb [arch=$arch signed-by=$key] $base/apt/$channel/$arch ./" > "$dir/bootstrap.list"
-    opts=(-o "Dir::Etc::sourcelist=$dir/bootstrap.list")
-    apt-get "${opts[@]}" update --error-on=any
-    apt-get "${opts[@]}" install ferelix-server
+    opts=(-o "Dir::Etc::sourcelist=$dir/bootstrap.list" -o DPkg::Lock::Timeout=180)
+    # The desktop package already pulled system dependencies from the distribution.
+    apt-get "${opts[@]}" -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false update --error-on=any
+    if [[ ${1:-} == --desktop ]]; then opts+=(-o Dir::Etc::sourceparts=-); fi
+    apt-get "${opts[@]}" "${flags[@]}" --no-remove install ferelix-server
 elif command -v dnf >/dev/null; then
-    dnf --refresh --repofrompath="ferelix-bootstrap,$base/rpm/$channel/\$basearch/" \
+    case $(uname -m) in x86_64|aarch64) ;; *) exit 1 ;; esac
+    if [[ ${1:-} == --desktop ]]; then flags+=(--repo=ferelix-bootstrap); fi
+    dnf "${flags[@]}" --refresh --repofrompath="ferelix-bootstrap,$base/rpm/$channel/\$basearch/" \
         --setopt=ferelix-bootstrap.gpgcheck=1 --setopt=ferelix-bootstrap.repo_gpgcheck=1 \
         --setopt="ferelix-bootstrap.gpgkey=file://$key" install ferelix-server
 else

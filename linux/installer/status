@@ -1,0 +1,43 @@
+#!/bin/bash
+# Runs only in the user's graphical session. The package manager runs in systemd.
+set -eu
+unit=ferelix-installer.service
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}" in
+    fr*)
+        title="Installation de Ferelix"
+        message="Téléchargement et installation de Ferelix Server (environ 150 Mo). Vous pouvez fermer cette fenêtre sans interrompre l’installation."
+        close="Fermer"
+        retry="Réessayer"
+        failed="L’installation n’a pas abouti. Vérifiez votre connexion et fermez la logithèque avant de réessayer."
+        denied="Impossible de relancer l’installation. Une autorisation administrateur est nécessaire."
+        ;;
+    *)
+        title="Ferelix Setup"
+        message="Downloading and installing Ferelix Server (about 150 MB). Closing this window will not interrupt installation."
+        close="Close"
+        retry="Retry"
+        failed="Installation did not finish. Check your connection and close the software center before retrying."
+        denied="Could not restart installation. Administrator authorization is required."
+        ;;
+esac
+busy() {
+    case "$(systemctl show --property=ActiveState --value "$unit")" in
+        activating|active|deactivating) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+while true; do
+    if busy; then
+        while busy; do echo 1; sleep 1; done |
+            zenity --progress --pulsate --auto-close --title="$title" --text="$message" --cancel-label="$close" || exit 0
+    fi
+    if [[ -x /opt/ferelix/bin/open-ferelix ]]; then
+        exec /opt/ferelix/bin/open-ferelix
+    fi
+    zenity --question --title="$title" --text="$failed" --ok-label="$retry" --cancel-label="$close" || exit 0
+    if ! systemctl --no-block start "$unit"; then
+        zenity --error --title="$title" --text="$denied"
+        exit 1
+    fi
+    sleep 1
+done

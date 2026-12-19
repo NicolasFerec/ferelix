@@ -1,0 +1,12 @@
+[Unit]
+Description=Install Ferelix Server from the signed Ferelix repository
+After=network.target
+ConditionPathExists=!/opt/ferelix/server/launch.py
+
+[Service]
+Type=oneshot
+Environment=DEBIAN_FRONTEND=noninteractive
+ExecStartPre=/bin/sleep 3
+ExecStart=/usr/libexec/ferelix-installer/install --desktop
+# Do not interrupt a package manager while it is writing its database.
+TimeoutStartSec=infinity

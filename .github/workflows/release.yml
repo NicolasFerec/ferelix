@@ -273,7 +273,9 @@ jobs:
           if [[ "$PRODUCT" == server ]]; then
             if [[ "$LINUX_PACKAGES" == true ]]; then
               linux/repository/components.sh
-              args+=(packages/ferelix-install-*.sh{,.asc})
+              channel=stable
+              if [[ "$PRERELEASE" == true ]]; then channel=preview; fi
+              args+=(packages/ferelix-installer-"$channel".{deb,rpm}{,.asc} packages/ferelix-install-"$channel".sh{,.asc})
               args+=(packages/ferelix-server-"$VERSION"-{x86_64,arm64}.{deb,rpm} packages/ferelix-server-"$VERSION"-linux-{x86_64,arm64}.sha256)
             fi
             if [[ "$WINDOWS" == true ]]; then
@@ -293,8 +295,15 @@ jobs:
           fi
           cat "$RUNNER_TEMP/changes.md" >> notes.md
           if [[ "$PRODUCT" == server && "$LINUX_PACKAGES" == true ]]; then
-            printf 'Linux first install: download and inspect `ferelix-install-%s.sh`, then run it with sudo bash. It installs the server, runtime and FFmpeg from the signed channel. The server package alone requires an existing repository.\n\n' \
-              "$([[ "$PRERELEASE" == true ]] && echo preview || echo stable)" >> notes.md
+            {
+              echo '## Linux'
+              echo
+              echo "Open **ferelix-installer-$channel.deb** (Debian / Ubuntu) or **ferelix-installer-$channel.rpm** (Fedora) in your software center and select **Install**. Both support x86-64 and ARM64."
+              echo
+              echo "Open **Ferelix Setup** to check progress or retry. It downloads the latest server, runtime and FFmpeg from the signed $channel channel. The small server package alone requires an existing repository."
+              echo
+              echo "For headless systems, inspect **ferelix-install-$channel.sh** and run it with sudo bash."
+            } >> notes.md
           fi
           bash .github/scripts/publish.sh "${args[@]}"
 

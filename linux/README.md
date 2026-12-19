@@ -6,7 +6,20 @@ The x86-64 and ARM64 packages include the web client, embedded CPython and SQLit
 
 The Linux release has three native packages. `ferelix-server` contains the server and web client. It depends on `ferelix-runtime` (CPython, SQLite and Python libraries) and `ferelix-ffmpeg` (Jellyfin FFmpeg and ffprobe). The two dependencies can receive updates without replacing the server.
 
-For a new installation download **ferelix-install-stable.sh** or **ferelix-install-preview.sh** from the corresponding [server release](https://github.com/NicolasFerec/ferelix-server/releases) and inspect it. The installer uses a temporary repository with an embedded public key to resolve all three packages. It installs the latest version in that channel. The server then owns the permanent repository configuration.
+### Desktop
+
+Download **ferelix-installer-stable.deb** for Debian or Ubuntu, or **ferelix-installer-stable.rpm** for Fedora from the [server release](https://github.com/NicolasFerec/ferelix-server/releases). For an alpha, beta or release candidate, use the corresponding **preview** installer. Each format works on both x86-64 and ARM64.
+
+1. Open the downloaded file with the system software center, select **Install** and authenticate. A desktop supporting local DEB/RPM installation is required.
+2. Keep the computer online. The software center installs the small setup package first. A systemd job downloads about 150 MB from the selected signed repository and installs the latest server, runtime and FFmpeg.
+3. Open **Ferelix Setup** to follow progress or retry after a network failure. Closing this window leaves installation running. A retry may require administrator authorization.
+4. Open **Ferelix Server** to create your administrator account. Once installed, the setup package can be removed separately without removing the server.
+
+The installer is for a fresh installation. It will not switch an existing server to another channel. The server owns the permanent update configuration. Removing the server does not automatically reinstall it.
+
+### Headless
+
+Download **ferelix-install-stable.sh** or **ferelix-install-preview.sh** from the corresponding server release and inspect it. The installer uses a temporary repository with an embedded public key to resolve all three packages.
 
 For example, to check the detached signature using the [public key](repository/ferelix.asc) and install preview:
 
@@ -59,9 +72,10 @@ pnpm --dir clients/web build
 export GITHUB_REPOSITORY=NicolasFerec/ferelix-server
 GITHUB_OUTPUT=/dev/null python3 linux/plan.py 0.1.0-alpha.3 ''
 linux/build.sh 0.1.0-alpha.3
+(cd linux && bash installer/build.sh 0.1.0-alpha.3)
 linux/test.sh deb 0.1.0-alpha.3
 DEB_BASE=ubuntu:24.04 linux/test.sh deb 0.1.0-alpha.3
 linux/test.sh rpm 0.1.0-alpha.3
 ```
 
-Planning requires an authenticated GitHub CLI, uv and jq. Use a clean checkout. Packages and checksums are written to `linux/out/`. The lifecycle tests require Podman with systemd support. They create disposable containers and never install packages on the host. The manual Linux packaging workflow produces unsigned test artifacts.
+Planning requires an authenticated GitHub CLI, uv and jq. The desktop installer tests also use GnuPG, apt-utils, rpm and createrepo-c to build a disposable signed repository. Use a clean checkout. Packages and checksums are written to `linux/out/`. The standalone installer builds are in `linux/cache/installer/`. The lifecycle tests require Podman with systemd support. They create disposable containers and never install packages on the host. The manual Linux packaging workflow produces unsigned test artifacts.

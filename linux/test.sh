@@ -11,11 +11,13 @@ case "$1" in
 esac
 image=localhost/ferelix-test-${base/:/-}
 mkdir -p cache/empty
-podman build -t "$image" --build-arg BASE="docker.io/library/$base" -f test.Dockerfile cache/empty
+desktop=false
+if ! jq -e .maintenance cache/plan.json >/dev/null; then desktop=true; fi
+podman build -t "$image" --build-arg DESKTOP="$desktop" --build-arg BASE="docker.io/library/$base" -f test.Dockerfile cache/empty
 id=$(podman run -d --systemd always "$image")
 inside() { podman exec "$id" "$@"; }
 trap 'podman rm -f "$id" >/dev/null' EXIT
-trap 'inside journalctl -u ferelix -n 25 --no-pager || true' ERR
+trap 'inside journalctl -u ferelix -u ferelix-installer -n 50 --no-pager || true' ERR
 check() {
     inside /opt/ferelix/python/bin/python3 -ISB /tmp/test-desktop.py
     inside systemctl is-enabled ferelix
@@ -27,10 +29,30 @@ play() { inside /opt/ferelix/python/bin/python3 -I -B /tmp/test-playback.py "$1"
 inside systemctl is-system-running --wait || inside test -d /run/systemd/system
 podman cp test-desktop.py "$id:/tmp/"
 podman cp test-playback.py "$id:/tmp/"
-for name in server runtime ffmpeg; do
-    podman cp "cache/baseline/$name.$1" "$id:/tmp/$name.$1"
-done
-inside "${install[@]}" "/tmp/server.$1" "/tmp/runtime.$1" "/tmp/ffmpeg.$1"
+if [[ $desktop == true ]]; then
+    # Keep the actual post-install hook and systemd transaction. Only replace
+    # the network and public key with a disposable signed repository.
+    fixture=$(mktemp -d)
+    bash installer/test-repository.sh "$1" "$fixture"
+    podman cp "$fixture" "$id:/srv/installer-test"
+    rm -rf "$fixture"
+    inside sh -ec 'mkdir -p /etc/systemd/system/ferelix-installer.service.d
+        printf "%s\n" "[Service]" "ExecStart=" "ExecStart=/srv/installer-test/install --desktop" \
+          > /etc/systemd/system/ferelix-installer.service.d/test.conf'
+    podman cp cache/installer/ferelix-installer-*."$1" "$id:/tmp/setup.$1"
+    inside "${install[@]}" "/tmp/setup.$1"
+    inside cat /usr/libexec/ferelix-installer/install | cmp - cache/installer/install
+    inside test -x /usr/libexec/ferelix-installer/status
+    inside timeout 180 sh -ec 'while systemctl show -p ActiveState --value ferelix-installer | grep -q activating; do sleep 1; done
+        systemctl is-active --quiet ferelix'
+    inside "${remove[@]}" ferelix-installer
+    inside test ! -e /usr/libexec/ferelix-installer/install
+else
+    for name in server runtime ffmpeg; do
+        podman cp "cache/baseline/$name.$1" "$id:/tmp/$name.$1"
+    done
+    inside "${install[@]}" "/tmp/server.$1" "/tmp/runtime.$1" "/tmp/ffmpeg.$1"
+fi
 check
 inside sh -c 'echo "# keep me" >> /etc/ferelix.conf'
 play start
