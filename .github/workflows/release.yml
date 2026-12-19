@@ -277,7 +277,14 @@ jobs:
               args+=(packages/ferelix-server-"$VERSION"-{x86_64,arm64}.{deb,rpm} packages/ferelix-server-"$VERSION"-linux-{x86_64,arm64}.sha256)
             fi
             if [[ "$WINDOWS" == true ]]; then
-              args+=(signed/Ferelix-Server-"$VERSION"-win-{x64,arm64}.exe{,.sha256} signed/windows-{x64,arm64}.json{,.sig} signed/windows-{x64,arm64}-{0..4}.bin)
+              args+=(signed/Ferelix-Server-"$VERSION"-win-{x64,arm64}.exe{,.sha256} signed/windows-{x64,arm64}.json{,.sig} signed/windows-{x64,arm64}-{0,4}.bin)
+              for arch in x64 arm64; do
+                for index in 1 2 3; do
+                  if ! jq -e ".parts[$index].source" "signed/windows-$arch.json" >/dev/null; then
+                    args+=("signed/windows-$arch-$index.bin")
+                  fi
+                done
+              done
             fi
             printf 'Docker (amd64, arm64)\n\n`docker pull %s:%s`\n\nDigest `%s`\n\n' "$IMAGE" "$VERSION" "$DIGEST" > notes.md
           else

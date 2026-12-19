@@ -18,13 +18,15 @@ internal record ServerRelease(NuGetVersion Current, long Sequence)
         NuGetVersion.Parse(build.GetProperty("version").GetString()!),
         build.TryGetProperty("sequence", out var value) ? value.GetInt64() : 0);
 
-    internal static NuGetVersion? Match(string tag, bool prerelease)
+    internal NuGetVersion? Match(string tag, bool prerelease)
     {
-        if (prerelease || !Regex.IsMatch(tag, @"^server/v\d+\.\d+\.\d+\z") ||
-            !NuGetVersion.TryParse(tag[8..], out var version) || version.ToNormalizedString() != tag[8..]) return null;
+        if (prerelease != Current.IsPrerelease ||
+            !Regex.IsMatch(tag, @"^server/v[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc)\.[1-9][0-9]*)?\z") ||
+            !NuGetVersion.TryParse(tag[8..], out var version) || version.IsPrerelease != prerelease ||
+            version.ToNormalizedString() != tag[8..]) return null;
         return version;
     }
 
     internal bool IsUpgrade(NuGetVersion candidate, long sequence) =>
-        sequence >= Sequence && candidate > Current;
+        candidate.IsPrerelease == Current.IsPrerelease && sequence >= Sequence && candidate > Current;
 }

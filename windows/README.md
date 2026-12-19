@@ -13,13 +13,17 @@ The database, settings, service logs and caches live under `%ProgramData%\Fereli
 
 ## Updates
 
-Under General settings, administrators can enable automatic installation or check for updates manually. The updater only accepts stable server releases with a Windows manifest and never rolls back the database.
+Under General settings, administrators can enable automatic installation or check for updates manually. The installed version selects the channel for both scheduled and manual checks. Stable installations follow stable releases. Alpha, beta and RC installations follow Preview releases only. The GitHub prerelease flag and version suffix must agree. Changing channels requires running a newer installer from the other channel. Installations through alpha.3 need one manual upgrade to a Preview build with channel support. The updater never rolls back the database.
 
 The privileged task checks for instructions every minute. Scheduled release checks are spaced 12 hours apart. Installing automatically is on by default and waits for idle playback. The service blocks new playback during handover. It verifies the manifest against the embedded RSA public key, then checks the exact file name, version, byte count, SHA-256 and, when required, Authenticode trust before starting the installer.
 
 Updates are incremental on the network. The installer saves one compressed copy of itself in `updates\base.bin` under the protected installation directory. The signed release manifest lists the length and SHA-256 of each block in order. Setup, FFmpeg, Python (including dependencies), the .NET runtime and the application occupy separate blocks. The updater reuses matching blocks, downloads changed ones and checks the reconstructed installer byte for byte against the signed digest before any Authenticode validation. The size in settings estimates the download. Missing cache or a legacy manifest means a full installer download. Corrupt downloads fail the update.
 
-The `windows-x64-*.bin` and `windows-arm64-*.bin` release assets are for the updater only. For manual installation download the official `.exe`. Keep enough free space for the cached installer, the reconstructed installer and the new version alongside the previous one. Removing the cached copy when the update task is idle only affects the next download.
+The `windows-x64-*.bin` and `windows-arm64-*.bin` release assets are for the updater only. For manual installation download the official `.exe`.
+
+Each release still builds and tests the full standalone installer. For FFmpeg, Python and .NET, the workflow looks for an uploaded block with the same architecture, slot, size and SHA-256 among the 100 most recent GitHub releases on the same channel. The signed manifest records the source version for each match. Only changed or missing runtime blocks are uploaded alongside the setup and application blocks. A missing digest or unavailable history causes a fresh upload. Clients prefer the local cache, then fetch the named block directly from the source release. If an older asset has been removed (404 or 410), the client verifies and uses the full current installer. Corrupt blocks still fail the update.
+
+Keep enough free space for the cached installer, the reconstructed installer and the new version alongside the previous one. Removing the cached copy when the update task is idle only affects the next download.
 
 Versioned folders allow the installer to switch back to the previous service if startup fails. After stopping the service it saves SQLite to `backups\pre-update.db`. The update task checks for an unfinished switch in `HKLM\Software\Ferelix` and retries recovery. Check `logs\service.log` and `logs\ferelix.log` in the data directory when investigating startup failures.
 

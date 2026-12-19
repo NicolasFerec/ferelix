@@ -8,8 +8,9 @@ namespace Ferelix;
 // are executable until the entire installer passes the normal trust checks.
 internal sealed class InstallerParts
 {
-    internal record Block(long Size, string Sha256);
+    internal record Block(long Size, string Sha256, string? Source = null);
     static readonly string[] Groups = ["ffmpeg", "python", "dotnet", "app"];
+    readonly Block whole;
     readonly Block[] parts;
     readonly long?[] offsets;
     readonly string cache;
@@ -19,7 +20,7 @@ internal sealed class InstallerParts
     {
         this.cache = cache;
         long size = manifest.GetProperty("size").GetInt64();
-        Block whole = new(size, manifest.GetProperty("sha256").GetString()!);
+        whole = new(size, manifest.GetProperty("sha256").GetString()!);
         parts = [whole];
         offsets = [null];
         if (!manifest.TryGetProperty("parts", out var recipe) || !File.Exists(cache)) return;
@@ -75,14 +76,29 @@ internal sealed class InstallerParts
         return Convert.ToHexString(hash.GetHashAndReset()).Equals(block.Sha256, StringComparison.OrdinalIgnoreCase);
     }
 
-    public void Assemble(string destination, Func<string, Stream> fetch)
+    public void Assemble(string destination, Func<string, string?, Stream> fetch)
     {
         using var output = File.Create(destination);
         byte[] buffer = new byte[128 * 1024];
+        void FullInstaller() {
+            output.SetLength(0);
+            using var input = fetch(Path.GetFileName(destination), null);
+            if (!Matches(input, output, whole, buffer) || input.ReadByte() != -1)
+                throw new InvalidDataException("Invalid full installer");
+        }
+        if (parts.Length == 1) { FullInstaller(); return; }
         for (int i = 0; i < parts.Length; i++) {
             bool reuse = offsets[i].HasValue;
-            using var input = reuse ? File.OpenRead(cache)
-                : fetch(parts.Length == 1 ? Path.GetFileName(destination) : $"windows-{ServerRelease.Arch}-{i}.bin");
+            Stream stream;
+            try {
+                stream = reuse ? File.OpenRead(cache) : fetch($"windows-{ServerRelease.Arch}-{i}.bin", parts[i].Source);
+            } catch (HttpRequestException ex) when (parts[i].Source != null &&
+                ex.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Gone) {
+                // Older releases may be retired after the manifest is signed.
+                FullInstaller();
+                return;
+            }
+            using var input = stream;
             if (reuse) input.Position = offsets[i]!.Value;
             if (!Matches(input, output, parts[i], buffer) || (!reuse && input.ReadByte() != -1))
                 throw new InvalidDataException("Invalid installer block");

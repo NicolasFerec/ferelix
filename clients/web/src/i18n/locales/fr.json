@@ -28,8 +28,10 @@
     "windows": {
         "title": "Mises à jour du serveur",
         "version": "Version installée · {version}",
-        "ahead": "La version installée est plus récente que la dernière version stable.",
-        "unpublished": "Aucune version stable de Ferelix pour Windows n’est disponible.",
+        "stableChannel": "Canal de mise à jour · Stable",
+        "previewChannel": "Canal de mise à jour · Preview",
+        "ahead": "La version installée est plus récente que la dernière version de ce canal.",
+        "unpublished": "Aucune version Windows n’est disponible sur ce canal.",
         "auto": "Installer automatiquement les mises à jour hors lecture",
         "check": "Vérifier maintenant",
         "install": "Installer hors lecture",
