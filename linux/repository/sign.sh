@@ -86,3 +86,15 @@ if jq -e .maintenance "$manifest" >/dev/null; then exit 0; fi
 sed -e "s/@CHANNEL@/$channel/" -e '/^@KEY@$/r linux/repository/ferelix.asc' -e '/^@KEY@$/d' \
     linux/repository/install.sh > "packages/ferelix-install-$channel.sh"
 gpg --batch -u "$key" --armor --detach-sign "packages/ferelix-install-$channel.sh"
+
+# These are release assets only. The native repositories keep exactly three packages.
+installer="packages/ferelix-installer-$channel"
+test "$(dpkg-deb -f "$installer.deb" Package)" = ferelix-installer
+test "$(dpkg-deb -f "$installer.deb" Architecture)" = all
+test "$(rpm -qp --qf '%{NAME}.%{ARCH}' "$installer.rpm")" = ferelix-installer.noarch
+rpmsign --define '_gpg_name '"$key" --define '__gpg /usr/bin/gpg' --addsign "$installer.rpm"
+rpmkeys --dbpath "$GNUPGHOME/rpm" --checksig "$installer.rpm" | grep 'signatures OK'
+for file in "$installer".{deb,rpm}; do
+    gpg --batch -u "$key" --armor --detach-sign "$file"
+    gpg --batch --verify "$file.asc" "$file"
+done
