@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import PersonPlaceholder from "@/components/PersonPlaceholder.vue";
 
 type MaskShape = "circle" | "square";
 
@@ -15,7 +16,7 @@ const props = withDefaults(
   }>(),
   {
     currentImageUrl: null,
-    fallbackInitial: "?",
+    fallbackInitial: "",
     mask: "square",
     aspectRatio: 1,
     outputSize: 512,
@@ -45,7 +46,7 @@ const previewSize = 220;
 const hasSelectedImage = computed(() => Boolean(selectedImage.value));
 const hasImage = computed(() => hasSelectedImage.value || Boolean(props.currentImageUrl));
 const isCircle = computed(() => props.mask === "circle");
-const safeInitial = computed(() => (props.fallbackInitial || "?").slice(0, 1).toUpperCase());
+const safeInitial = computed(() => props.fallbackInitial.slice(0, 1).toUpperCase());
 
 watch([selectedImage, zoom], () => {
   clampOffset();
@@ -260,7 +261,8 @@ onBeforeUnmount(() => {
           :alt="t('users.profileImage')"
           class="h-full w-full object-cover"
         />
-        <span v-else>{{ safeInitial }}</span>
+        <span v-else-if="safeInitial">{{ safeInitial }}</span>
+        <PersonPlaceholder v-else class="size-3/5 text-white/60" />
 
         <div
           class="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 bg-black/45 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"

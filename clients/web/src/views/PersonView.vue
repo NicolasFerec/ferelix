@@ -7,6 +7,7 @@ import BackLink from "@/components/BackLink.vue";
 import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import MenuBar from "@/components/MenuBar.vue";
 import PersonFilmography from "@/components/PersonFilmography.vue";
+import PersonPlaceholder from "@/components/PersonPlaceholder.vue";
 
 const route = useRoute();
 const { locale, t, te } = useI18n();
@@ -73,7 +74,7 @@ watch([() => route.params.id, locale, reload], async ([id, language], old, clean
       <header class="person-intro">
         <img v-if="person.portrait" :src="person.portrait" referrerpolicy="no-referrer" alt="" width="192" height="288" class="person-portrait" />
         <div v-else aria-hidden="true" class="person-portrait grid place-items-center">
-          <svg aria-hidden="true" class="w-3/5 text-white/25" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="5"/><path d="M2 22a10 8 0 0 1 20 0Z"/></svg>
+          <PersonPlaceholder class="w-3/5 text-white/25" />
         </div>
         <div class="max-w-3xl space-y-3">
           <div>

@@ -6,6 +6,7 @@ import { useToast } from "@/composables/useToast";
 import { useUser } from "@/composables/useUser";
 import PasswordField from "./auth/PasswordField.vue";
 import DashboardTable from "./DashboardTable.vue";
+import DropdownSelect from "./DropdownSelect.vue";
 import ImageUploadEditor from "./ImageUploadEditor.vue";
 import ModalDialog from "./ModalDialog.vue";
 
@@ -22,7 +23,11 @@ interface UserForm {
   language: string;
 }
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const languageOptions = [
+  { value: "en", label: "English", flag: "GB" },
+  { value: "fr", label: "Français", flag: "FR" },
+];
 const toast = useToast();
 const { user: currentUser, loadUser, updateUser: updateCurrentUser } = useUser();
 
@@ -43,7 +48,7 @@ const form = reactive<UserForm>({
   password: "",
   role: "reader",
   is_active: true,
-  language: "en",
+  language: locale.value,
 });
 
 const sortedUsers = computed(() =>
@@ -51,7 +56,7 @@ const sortedUsers = computed(() =>
 );
 const modalTitle = computed(() => (editingUser.value ? t("users.edit") : t("users.create")));
 const modalAction = computed(() => (editingUser.value ? t("common.save") : t("users.createAction")));
-const isEditingCurrentUser = computed(() => editingUser.value?.id === currentUser.value?.id);
+const isEditingCurrentUser = computed(() => editingUser.value !== null && editingUser.value.id === currentUser.value?.id);
 const modalProfileImageUrl = computed(() => {
   if (shouldRemoveProfileImage.value) return null;
   return authenticatedProfileImageUrl(editingUser.value);
@@ -190,7 +195,7 @@ function resetForm(): void {
   form.password = "";
   form.role = "reader";
   form.is_active = true;
-  form.language = "en";
+  form.language = locale.value;
 }
 
 function resetProfileImageForm(): void {
@@ -226,7 +231,7 @@ function authenticatedProfileImageUrl(user: User | null): string | null {
 }
 
 function userInitial(user: User | null): string {
-  return (user?.username || form.username || "?").slice(0, 1).toUpperCase();
+  return (user?.username || form.username.trim()).slice(0, 1).toUpperCase();
 }
 
 function markProfileImageSelected(): void {
@@ -450,16 +455,10 @@ onMounted(async () => {
                 <option value="admin">{{ roleLabel("admin") }}</option>
               </select>
             </label>
-            <label class="block">
-              <span class="text-sm text-gray-300">{{ t("users.language") }}</span>
-              <select
-                v-model="form.language"
-                class="field-input mt-1"
-              >
-                <option value="en">English</option>
-                <option value="fr">Français</option>
-              </select>
-            </label>
+            <div class="space-y-1">
+              <label for="managed-user-language" class="text-sm text-gray-300">{{ t("users.language") }}</label>
+              <DropdownSelect id="managed-user-language" v-model="form.language" field :options="languageOptions" />
+            </div>
             <label v-if="editingUser && !isEditingCurrentUser" class="flex items-end gap-2 pb-2 text-sm text-gray-200">
               <input
                 v-model="form.is_active"
