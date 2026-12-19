@@ -9601,7 +9601,8 @@
                 "year",
                 "decade",
                 "director",
-                "actor"
+                "actor",
+                "technology"
               ],
               "type": "string",
               "title": "Field"
@@ -9817,6 +9818,24 @@
                 }
               ],
               "title": "Preset"
+            }
+          },
+          {
+            "name": "technology",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Technology"
             }
           },
           {
@@ -10089,6 +10108,24 @@
                 }
               ],
               "title": "Preset"
+            }
+          },
+          {
+            "name": "technology",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Technology"
             }
           },
           {
@@ -14127,6 +14164,13 @@
             "type": "integer",
             "title": "Media File Id"
           },
+          "technologies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Technologies"
+          },
           "stream_index": {
             "type": "integer",
             "title": "Stream Index"
@@ -14436,6 +14480,19 @@
             ],
             "title": "Preset"
           },
+          "technology": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technology"
+          },
           "director": {
             "anyOf": [
               {
@@ -14559,6 +14616,19 @@
               }
             ],
             "title": "Preset"
+          },
+          "technology": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technology"
           },
           "director": {
             "anyOf": [
@@ -22585,6 +22655,13 @@
             "type": "string",
             "title": "Source Label"
           },
+          "technologies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Technologies"
+          },
           "target_label": {
             "anyOf": [
               {
@@ -23772,6 +23849,13 @@
           "media_file_id": {
             "type": "integer",
             "title": "Media File Id"
+          },
+          "technologies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Technologies"
           },
           "stream_index": {
             "type": "integer",

@@ -35,6 +35,7 @@ function filterQuery(filters: CatalogueFilters | NonNullable<HomepageRow["browse
         rules: filters.advanced ? JSON.stringify(filters.advanced) : undefined,
         genre: filters.genres?.length ? filters.genres : undefined,
         preset: filters.preset ?? undefined,
+        technology: filters.technology ?? undefined,
         actor: filters.actor ?? undefined,
         director: filters.director ?? undefined,
         from: filters.year_from ?? undefined,
@@ -75,6 +76,8 @@ export function useCatalogueFilters() {
                 const name = query[role];
                 if (typeof name === "string" && name && name.length <= 250) result[role] = name;
             }
+            if (typeof query.technology === "string" && query.technology && query.technology.length <= 64)
+                result.technology = query.technology;
             const from = numberInRange(query.from, 1, 9999);
             const to = numberInRange(query.to, from ?? 1, 9999);
             const score = numberInRange(query.score, 0, 100);

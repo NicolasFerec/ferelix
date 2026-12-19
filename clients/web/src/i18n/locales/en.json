@@ -744,6 +744,7 @@
         }
     },
     "filters": {
+        "technology": "Audio / video technology",
         "title": "Filters",
         "everything": "All",
         "unseen": "Unwatched",
@@ -1077,6 +1078,7 @@
             "channels": "Channels:",
             "channelsValue": "{channels} channels",
             "sampleRate": "Sample Rate:",
+            "sourceOnly": "Transcoding does not preserve these formats.",
             "transcodeReasons": "Transcode Reasons",
             "transcodingJob": "Transcoding Job",
             "jobId": "Job ID:"

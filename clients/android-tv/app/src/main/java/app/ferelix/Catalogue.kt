@@ -719,9 +719,8 @@ fun TrackButtons(
         if (!compact)
             TrackLine(Glyph.VideoTrack, tr(R.string.info_video)) {
                 TrackField(
-                    file.track("video")?.videoLabel().orEmpty().ifBlank {
-                        tr(R.string.track_unknown)
-                    }
+                    file.track("video")?.videoLabel().orEmpty().ifBlank { tr(R.string.track_unknown) },
+                    technologies = file.track("video")?.technologies().orEmpty(),
                 )
             }
         val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
@@ -786,6 +785,11 @@ fun TrackButtons(
                         },
                     onMenuHeight,
                     flags = remember(tracks) { tracks.associate { it.index to it.flagRegion() } },
+                    technologies = remember(tracks) { tracks.associate { it.index to it.technologies() } },
+                    languageTracks = remember(tracks, isAudio) {
+                        if (isAudio) tracks.filter { it.audioLanguage().isNotBlank() }.map { it.index }.toSet()
+                        else emptySet()
+                    },
                     field = !compact,
                     choose = if (isAudio) pickAudio else pickSub,
                 )

@@ -7,6 +7,7 @@ import { streamRevision } from "@/composables/useActivity";
 import { useToast } from "@/composables/useToast";
 import ActivityTasks from "./ActivityTasks.vue";
 import AdminIcon from "./AdminIcon.vue";
+import TrackBadges from "./TrackBadges.vue";
 
 const { t, locale } = useI18n();
 const toast = useToast();
@@ -292,7 +293,7 @@ onBeforeUnmount(() => {
                             t(key === "subtitle" ? "streams.subtitles" : "streams." + key)
                         }}</span>
                         <span
-                            >{{ stream[key].source_label }}
+                            >{{ stream[key].source_label }}<TrackBadges :technologies="stream[key].technologies" />
                             <strong v-if="stream[key].target_label" class="font-medium text-primary-200"
                                 >→ {{ stream[key].target_label }}</strong
                             >

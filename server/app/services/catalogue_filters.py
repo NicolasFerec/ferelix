@@ -4,10 +4,10 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, Json, model_validator
-from sqlalchemy import ColumnElement, Integer, and_, case, cast, func, or_, select
+from sqlalchemy import ColumnElement, Integer, and_, case, cast, func, or_, select, true, union_all
 from sqlalchemy.orm import aliased
 
-from app.models import MediaFile, MediaItem, MediaItemFile, MediaView, UserItemState
+from app.models import AudioTrack, MediaFile, MediaItem, MediaItemFile, MediaView, UserItemState, VideoTrack
 from app.services.catalogue_rules import CatalogueGroup
 from app.services.remote_members import released_references
 from app.services.titles import sort_title_sql
@@ -39,7 +39,7 @@ genre_name = case(
 )
 
 
-CatalogueFacet = Literal["genre", "year", "decade", "director", "actor"]
+CatalogueFacet = Literal["genre", "year", "decade", "director", "actor", "technology"]
 release_year = cast(
     func.coalesce(func.strftime("%Y", MediaItem.release_date), MediaItem.provider_data["year"].as_integer()), Integer
 )
@@ -65,6 +65,36 @@ def credit_role(role: str, rows=credit_rows):
     )
     director = or_(group == "director", job == "Director")
     return and_(rows.c.type == "object", director if role == "director" else actor)
+
+
+def track_technologies(library_id: int | None):
+    """Match the exact edition in scope, grouping episodes under their series."""
+    from app.services.catalogue import visible_media_filter
+
+    leaf = aliased(MediaItem)
+    audio = func.ferelix_audio_tags(AudioTrack.codec, AudioTrack.profile)
+    video = func.ferelix_video_tags(
+        VideoTrack.dv_profile,
+        VideoTrack.codec_tag,
+        VideoTrack.profile,
+        VideoTrack.hdr10_plus,
+        VideoTrack.color_transfer,
+        VideoTrack.bit_depth,
+        VideoTrack.color_primaries,
+    )
+    queries = []
+    for model, tags in ((AudioTrack, audio), (VideoTrack, video)):
+        values = func.json_each(tags).table_valued("value")
+        queries.append(
+            select(func.coalesce(leaf.series_id, leaf.id).label("title_id"), values.c.value.label("name"))
+            .select_from(model)
+            .join(MediaFile, MediaFile.id == model.media_file_id)
+            .join(MediaItemFile, MediaItemFile.media_file_id == MediaFile.id)
+            .join(leaf, leaf.id == MediaItemFile.item_id)
+            .join(values, true())
+            .where(leaf.kind.in_(("movie", "episode")), visible_media_filter(library_id))
+        )
+    return union_all(*queries).subquery()
 
 
 def duplicate_titles(library_id: int | None):
@@ -238,6 +268,7 @@ class CatalogueFilters(BaseModel):
     year_to: int | None = Field(default=None, ge=1, le=9999)
     watched: bool | None = None
     preset: Literal["duplicates", "unmatched"] | None = None
+    technology: str | None = Field(default=None, min_length=1, max_length=64)
     director: str | None = Field(default=None, min_length=1, max_length=250)
     actor: str | None = Field(default=None, min_length=1, max_length=250)
     min_score: int | None = Field(default=None, ge=0, le=100)
@@ -269,6 +300,9 @@ class CatalogueFilters(BaseModel):
                     .correlate(MediaItem)
                     .exists()
                 )
+        if self.technology:
+            tags = track_technologies(library_id)
+            yield MediaItem.id.in_(select(tags.c.title_id).where(tags.c.name == self.technology))
         if self.genres:
             yield select(1).select_from(genre_rows).where(genre_name.in_(self.genres)).correlate(MediaItem).exists()
         if self.year_from:

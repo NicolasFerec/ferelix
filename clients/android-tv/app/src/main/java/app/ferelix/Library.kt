@@ -310,9 +310,10 @@ private fun LibraryGrid(
                     tr(R.string.decade),
                     tr(R.string.film_director),
                     tr(R.string.actor),
+                    tr(R.string.track_technology),
                     tr(R.string.advanced),
                 )
-            val fields = listOf("genre", "year", "decade", "director", "actor", "advanced")
+            val fields = listOf("genre", "year", "decade", "director", "actor", "technology", "advanced")
             if (choosing >= 5) {
                 val picked = fields[choosing - 5]
                 val submit: (String) -> Unit = {
@@ -334,7 +335,7 @@ private fun LibraryGrid(
             }
             ChoiceMenu(
                 if (rowActive && row != null) row.str("title").take(26)
-                else if (filter in 5..9) value else filters[filter],
+                else if (filter in 5 until filters.lastIndex) value else filters[filter],
                 null,
                 filters.mapIndexed { i, s -> i to s },
                 filter,

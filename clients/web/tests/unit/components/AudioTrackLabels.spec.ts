@@ -100,3 +100,28 @@ it("uses identical labels in file details and in the player while keeping the se
     player.unmount();
     details.unmount();
 });
+
+it("keeps HDR and immersive badges attached to their own stream", async () => {
+    const file = {
+        video_tracks: [
+            { stream_index: 0, codec: "hevc", technologies: ["Dolby Vision", "HDR10+"], color_transfer: "smpte2084" },
+        ],
+        audio_tracks: [
+            { ...tracks[0], codec: "eac3", display_title: "VFF", technologies: ["Dolby Atmos"] },
+            { ...tracks[1], technologies: ["DTS:X"] },
+        ],
+        default_video_stream_index: 0,
+        default_audio_stream_index: 1,
+    };
+    const details = mount(PlaybackTrackOptions, { props: { file: file as never, modelValue: {} } });
+    expect(details.find('#video-stream [aria-label="Dolby Vision"]').exists()).toBe(true);
+    expect(details.find('#video-stream [aria-label="HDR10+"]').exists()).toBe(true);
+    expect(details.get("#video-stream").text()).not.toContain(" · HDR");
+    expect(details.find('#audio-stream [aria-label="Dolby Atmos"]').exists()).toBe(true);
+    expect(details.get("#audio-stream").text()).toMatch(/French \(VFF\)\s*ATMOS · EAC3/);
+    await details.setProps({ modelValue: { audio: 2 } });
+    expect(details.find('[aria-label="Dolby Atmos"]').exists()).toBe(false);
+    expect(details.find('#audio-stream [aria-label="DTS:X"]').exists()).toBe(true);
+    expect(details.get("#audio-stream").text()).toMatch(/English\s*DTS:X · DTS 5\.1/);
+    details.unmount();
+});

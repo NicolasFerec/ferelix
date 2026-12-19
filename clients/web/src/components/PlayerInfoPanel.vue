@@ -43,8 +43,9 @@
         <h4>{{ $t("player.info.video") }}</h4>
         <div class="info-row">
           <span class="label">{{ $t("player.info.codec") }}</span>
-          <span class="value">{{ codecInfo.video.codec }}</span>
+          <span class="value">{{ codecInfo.video.codec }}<TrackBadges :technologies="codecInfo.video.technologies" /></span>
         </div>
+        <p v-if="codecInfo.video.converted && codecInfo.video.technologies?.length" class="text-xs text-amber-200">{{ $t("player.info.sourceOnly") }}</p>
         <div v-if="codecInfo.video.profile" class="info-row">
           <span class="label">{{ $t("player.info.profile") }}</span>
           <span class="value">{{ codecInfo.video.profile }}</span>
@@ -64,8 +65,9 @@
         <h4>{{ $t("player.info.audio") }}</h4>
         <div class="info-row">
           <span class="label">{{ $t("player.info.codec") }}</span>
-          <span class="value">{{ codecInfo.audio.codec }}</span>
+          <span class="value">{{ codecInfo.audio.codec }}<TrackBadges :technologies="codecInfo.audio.technologies" /></span>
         </div>
+        <p v-if="codecInfo.audio.converted && codecInfo.audio.technologies?.length" class="text-xs text-amber-200">{{ $t("player.info.sourceOnly") }}</p>
         <div v-if="codecInfo.audio.channels" class="info-row">
           <span class="label">{{ $t("player.info.channels") }}</span>
           <span class="value">{{ formatChannels(codecInfo.audio.channels) }}</span>
@@ -100,6 +102,7 @@
 
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
+import TrackBadges from "./TrackBadges.vue";
 
 const { t } = useI18n();
 
@@ -118,12 +121,16 @@ interface MediaInfo {
 interface CodecInfo {
   video?: {
     codec: string;
+    technologies?: string[];
+    converted?: boolean;
     profile?: string;
     level?: string;
     bitDepth?: number;
   };
   audio?: {
     codec: string;
+    technologies?: string[];
+    converted?: boolean;
     channels?: number;
     sampleRate?: number;
   };

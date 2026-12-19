@@ -1,6 +1,7 @@
 """Database configuration and session management."""
 
 import hashlib
+import json
 import logging
 import os
 import sqlite3
@@ -11,6 +12,7 @@ from typing import Any
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
+from app.services.track_technologies import audio_technologies, video_technologies
 from app.sql_logging import install_slow_query_logging
 
 logger = logging.getLogger(__name__)
@@ -58,6 +60,12 @@ def _shuffle_key(item_id: int, seed: int) -> bytes:
 def configure_sqlite(dbapi_connection: Any, _connection_record: Any) -> None:
     dbapi_connection.create_function("ferelix_search_key", 1, _search_key, deterministic=True)
     dbapi_connection.create_function("ferelix_shuffle", 2, _shuffle_key, deterministic=True)
+    dbapi_connection.create_function(
+        "ferelix_audio_tags", 2, lambda *args: json.dumps(audio_technologies(*args)), deterministic=True
+    )
+    dbapi_connection.create_function(
+        "ferelix_video_tags", 7, lambda *args: json.dumps(video_technologies(*args)), deterministic=True
+    )
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.close()

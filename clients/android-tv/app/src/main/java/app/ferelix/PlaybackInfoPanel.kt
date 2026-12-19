@@ -174,10 +174,19 @@ internal fun InfoWindow(close: () -> Unit, content: @Composable ColumnScope.() -
 }
 
 @Composable
+private fun SourceFormats(track: Obj, converted: Boolean) {
+    val tags = track.technologies()
+    if (tags.isEmpty()) return
+    Row { TrackBadges(tags, fontSize = 12.sp, lineHeight = 17.sp) }
+    if (converted) Text(tr(R.string.source_only), color = Color(0xffffd7a3), fontSize = 11.sp)
+}
+
+@Composable
 fun PlaybackInfoPanel(session: Playback, close: () -> Unit) {
     InfoWindow(close) {
         val plan = session.plan
         val file = session.file
+        val converted = plan?.str("TranscodingType")
         val video = file?.track("video")
         val audio = file?.track("audio", session.audio)
         val format = if (session.waiting) null else session.player.videoFormat
@@ -213,6 +222,7 @@ fun PlaybackInfoPanel(session: Playback, close: () -> Unit) {
         if (video != null)
             Section(R.string.info_video) {
                 Field(R.string.info_codec, video.str("codec"))
+                SourceFormats(video, converted == "full" || converted == "video-only")
                 Field(R.string.info_profile, video.str("profile"))
                 Field(R.string.info_level, video.int("level")?.takeIf { it > 0 }?.toString())
                 video
@@ -228,6 +238,7 @@ fun PlaybackInfoPanel(session: Playback, close: () -> Unit) {
         if (audio != null)
             Section(R.string.audio) {
                 Field(R.string.info_codec, audio.str("codec"))
+                SourceFormats(audio, converted == "full" || converted == "audio-only")
                 audio
                     .int("channels")
                     ?.takeIf { it > 0 }

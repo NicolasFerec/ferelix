@@ -3496,6 +3496,8 @@ export interface components {
             id: number;
             /** Media File Id */
             media_file_id: number;
+            /** Technologies */
+            technologies?: string[];
             /** Stream Index */
             stream_index: number;
             /** Codec */
@@ -3588,6 +3590,8 @@ export interface components {
             watched?: boolean | null;
             /** Preset */
             preset?: ("duplicates" | "unmatched") | null;
+            /** Technology */
+            technology?: string | null;
             /** Director */
             director?: string | null;
             /** Actor */
@@ -3614,6 +3618,8 @@ export interface components {
             watched?: boolean | null;
             /** Preset */
             preset?: ("duplicates" | "unmatched") | null;
+            /** Technology */
+            technology?: string | null;
             /** Director */
             director?: string | null;
             /** Actor */
@@ -6431,6 +6437,8 @@ export interface components {
             label: string;
             /** Source Label */
             source_label: string;
+            /** Technologies */
+            technologies?: string[];
             /** Target Label */
             target_label?: string | null;
             /** Decision */
@@ -6868,6 +6876,8 @@ export interface components {
             id: number;
             /** Media File Id */
             media_file_id: number;
+            /** Technologies */
+            technologies?: string[];
             /** Stream Index */
             stream_index: number;
             /** Codec */
@@ -11693,7 +11703,7 @@ export interface operations {
             query: {
                 library_id: number;
                 kind: "movie" | "series";
-                field: "genre" | "year" | "decade" | "director" | "actor";
+                field: "genre" | "year" | "decade" | "director" | "actor" | "technology";
                 q?: string;
                 skip?: number;
                 limit?: number;
@@ -11735,6 +11745,7 @@ export interface operations {
                 year_to?: number | null;
                 watched?: boolean | null;
                 preset?: ("duplicates" | "unmatched") | null;
+                technology?: string | null;
                 director?: string | null;
                 actor?: string | null;
                 min_score?: number | null;
@@ -11781,6 +11792,7 @@ export interface operations {
                 year_to?: number | null;
                 watched?: boolean | null;
                 preset?: ("duplicates" | "unmatched") | null;
+                technology?: string | null;
                 director?: string | null;
                 actor?: string | null;
                 min_score?: number | null;

@@ -140,6 +140,8 @@
         <item quantity="other">%1$d collections</item>
     </plurals>
     <string name="age_years">%1$d years</string>
+    <string name="source_only">Transcoding does not preserve these formats.</string>
+    <string name="track_technology">Audio / video technology</string>
     <string name="actor">Actor</string>
     <string name="actress">Actress</string>
     <string name="film_director">Director</string>

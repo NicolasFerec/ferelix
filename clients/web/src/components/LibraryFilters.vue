@@ -10,7 +10,7 @@ const filters = defineModel<CatalogueFilters>({ required: true });
 const advanced = defineModel<boolean>("advanced", { required: true });
 const { t } = useI18n();
 const presets = ["everything", "unseen", "unmatched", "duplicates"] as const;
-const fields: CatalogueFacet[] = ["genre", "year", "decade", "director", "actor"];
+const fields: CatalogueFacet[] = ["genre", "year", "decade", "director", "actor", "technology"];
 const field = ref<CatalogueFacet>();
 const search = ref("");
 const input = ref<HTMLInputElement>();
@@ -20,7 +20,7 @@ const preset = computed(() => filters.value.preset ?? (filters.value.watched ===
 const values = computed(() => {
   const { genres, actor, director, year_from: from, year_to: to } = filters.value;
   return {
-    actor, director, genre: genres?.join(", "),
+    actor, director, technology: filters.value.technology, genre: genres?.join(", "),
     year: from && from === to ? String(from) : undefined,
     decade: from && from % 10 === 0 && to === from + 9 ? String(from) : undefined,
   };
@@ -63,13 +63,14 @@ function choose(key: CatalogueFacet, value: string) {
   advanced.value = false;
   const remove = values.value[key] === value;
   delete next.genres;
+  delete next.technology;
   delete next.actor;
   delete next.director;
   delete next.year_from;
   delete next.year_to;
   if (!remove) {
     if (key === "genre") next.genres = [value];
-    else if (key === "actor" || key === "director") next[key] = value;
+    else if (key === "actor" || key === "director" || key === "technology") next[key] = value;
     else {
       next.year_from = Number(value);
       next.year_to = Number(value) + (key === "decade" ? 9 : 0);

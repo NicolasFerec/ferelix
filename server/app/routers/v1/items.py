@@ -26,6 +26,7 @@ from app.services.catalogue_filters import (
     genre_rows,
     letter,
     release_year,
+    track_technologies,
 )
 from app.services.collections import member_filter
 from app.services.item_catalogue import (
@@ -113,6 +114,9 @@ async def library_filter_values(
     if field in ("year", "decade"):
         value = release_year if field == "year" else release_year - release_year % 10
         query = select(cast(value, String).label("name")).where(*scope, release_year.between(10, 9999))
+    elif field == "technology":
+        tags = track_technologies(library_id)
+        query = select(tags.c.name).join(MediaItem, MediaItem.id == tags.c.title_id).where(*scope)
     elif field == "genre":
         query = select(genre_name.label("name")).select_from(MediaItem).join(genre_rows, true()).where(*scope)
     else:

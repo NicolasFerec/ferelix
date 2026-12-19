@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,6 +82,81 @@ fun Symbol(icon: Glyph, tint: Color, size: Dp = 18.dp) {
 }
 
 @Composable
+internal fun TrackBadges(
+    technologies: List<String>,
+    ink: Color = LocalContentColor.current,
+    fontSize: TextUnit = 14.sp,
+    lineHeight: TextUnit = TextUnit.Unspecified,
+) {
+    for (name in technologies) {
+        Row(
+            Modifier.padding(start = 7.dp)
+                .clearAndSetSemantics { contentDescription = name },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (name.startsWith("Dolby ")) {
+                val mark = remember {
+                    PathParser().parsePathString(
+                        "M0 0h4a7 7 0 0 1 0 14H0zM25 0h-4a7 7 0 0 0 0 14h4z"
+                    ).toPath()
+                }
+                // Match Roboto capital height and respect the system font scale.
+                val capHeight = with(LocalDensity.current) { fontSize.toDp() * 0.71f }
+                Canvas(Modifier.size(capHeight * (25f / 14f), capHeight)) {
+                    scale(size.width / 25f, size.height / 14f, androidx.compose.ui.geometry.Offset.Zero) {
+                        drawPath(mark, ink)
+                    }
+                }
+                Spacer(Modifier.width(3.dp))
+            }
+            Text(
+                name.removePrefix("Dolby ").uppercase(),
+                color = ink,
+                fontSize = fontSize,
+                fontWeight = FontWeight.ExtraBold,
+                lineHeight = lineHeight,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun RowScope.TrackLabel(
+    label: String,
+    technologies: List<String>,
+    afterLanguage: Boolean,
+    fontSize: TextUnit,
+    tint: Color = LocalContentColor.current,
+    weight: FontWeight? = null,
+    lineHeight: TextUnit = TextUnit.Unspecified,
+    lines: Int = 1,
+    fill: Boolean = false,
+    modifier: Modifier = Modifier.weight(1f, fill = fill),
+) {
+    // The first segment includes the language and optional dubbing variant.
+    val split = if (afterLanguage && technologies.isNotEmpty()) label.indexOf(" · ") else -1
+    val style = LocalTextStyle.current.copy(
+        color = tint,
+        fontSize = fontSize,
+        fontWeight = weight ?: LocalTextStyle.current.fontWeight,
+        lineHeight = lineHeight,
+    )
+    if (split > 0) {
+        Text(label.take(split), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        TrackBadges(technologies, tint, fontSize, lineHeight)
+    }
+    Text(
+        if (split > 0) label.drop(split) else label,
+        modifier,
+        style = style,
+        maxLines = lines,
+        overflow = TextOverflow.Ellipsis,
+    )
+    if (split <= 0) TrackBadges(technologies, tint, fontSize, lineHeight)
+}
+
+@Composable
 fun Action(
     label: String,
     modifier: Modifier = Modifier,
@@ -88,6 +164,8 @@ fun Action(
     icon: Glyph? = null,
     iconOnly: Boolean = false,
     flag: String? = null,
+    technologies: List<String> = emptyList(),
+    afterLanguage: Boolean = false,
     click: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -127,13 +205,10 @@ fun Action(
         if (icon != null) Symbol(icon, tint, if (iconOnly) 22.dp else 17.dp)
         if (flag != null) rememberFlagSheet().Flag(flag, 0.dp)
         if (!iconOnly)
-            Text(
-                label,
-                color = tint,
-                fontWeight = if (primary) FontWeight.Bold else FontWeight.Medium,
-                fontSize = 14.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            TrackLabel(
+                label, technologies, afterLanguage, 14.sp, tint,
+                weight = if (primary) FontWeight.Bold else FontWeight.Medium,
+                modifier = if (technologies.isEmpty()) Modifier else Modifier.weight(1f, fill = false),
             )
     }
 }
@@ -174,6 +249,8 @@ fun ChoiceMenu(
     field: Boolean = false,
     menuWidth: Dp = if (field) 430.dp else 262.dp,
     allowReselect: Boolean = false,
+    technologies: Map<Int, List<String>> = emptyMap(),
+    languageTracks: Set<Int> = emptySet(),
     choose: (Int) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -198,8 +275,14 @@ fun ChoiceMenu(
                 flags[selected],
                 expanded,
                 if (values.size > 1) ({ show(true) }) else null,
+                technologies[selected].orEmpty(),
+                selected in languageTracks,
             )
-        else Action(label, icon = icon, flag = flags[selected]) { show(true) }
+        else Action(
+            label, icon = icon, flag = flags[selected],
+            technologies = technologies[selected].orEmpty(),
+            afterLanguage = selected in languageTracks,
+        ) { show(true) }
         if (expanded)
             Popup(
                 popupPositionProvider = ControlMenuPosition,
@@ -249,13 +332,9 @@ fun ChoiceMenu(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             flags[value]?.let { sheet?.Flag(it) }
-                            Text(
-                                title,
-                                Modifier.weight(1f),
-                                fontSize = 14.sp,
-                                lineHeight = 18.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                            TrackLabel(
+                                title, technologies[value].orEmpty(), value in languageTracks, 14.sp,
+                                lineHeight = 18.sp, lines = 2, fill = true,
                             )
                             if (value == selected)
                                 Symbol(Glyph.Check, if (focused) Color.White else Highlight, 16.dp)

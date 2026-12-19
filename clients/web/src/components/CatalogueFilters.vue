@@ -28,6 +28,7 @@ watch([group, legacyGenres], (_, __, cleanup) => {
   if (!props.live && group.value.rules.some((rule, index) => !optionalTitle(index) && !validRule(rule))) return;
   const next: CatalogueFilters = {};
   if (filters.value.available_titles) next.available_titles = true;
+  if (filters.value.technology) next.technology = filters.value.technology;
   if (filters.value.row_id) next.row_id = filters.value.row_id;
   if (rules.length) next.advanced = { mode, rules: rules.map(rule => ({...rule})) };
   if (legacyGenres.value.length) next.genres = [...legacyGenres.value];

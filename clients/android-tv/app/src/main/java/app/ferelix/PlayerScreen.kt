@@ -325,6 +325,7 @@ fun PlayerScreen(
                             session.height,
                             session.videoSize,
                             { menuHeight = it },
+                            session.file?.track("video")?.technologies().orEmpty(),
                         ) {
                             session.height = it
                             session.restart(session.position)
@@ -434,17 +435,18 @@ internal fun QualityMenu(
     height: Int,
     size: VideoSize,
     onMenuHeight: (Int) -> Unit,
+    technologies: List<String> = emptyList(),
     choose: (Int) -> Unit,
 ) {
     val original = resolutions.firstOrNull { it.str("is_original") == "true" }
     val w = original?.int("width")
     val h = original?.int("height")
+    val scaled = height == 0 && size.width > 0 && size.height > 0 &&
+        (w != size.width || h != size.height)
+    val showSource = !scaled && w != null && h != null
     val auto =
         when {
-            height == 0 &&
-                size.width > 0 &&
-                size.height > 0 &&
-                (w != size.width || h != size.height) ->
+            scaled ->
                 tr(R.string.auto) + " (${size.width}x${size.height})"
             w != null && h != null -> tr(R.string.original_quality) + " (${w}x${h})"
             else -> tr(R.string.auto)
@@ -463,6 +465,7 @@ internal fun QualityMenu(
             Glyph.Quality,
             values,
             height,
+            technologies = if (showSource) mapOf(0 to technologies) else emptyMap(),
             onMenuHeight = onMenuHeight,
             choose = choose,
         )
@@ -473,5 +476,6 @@ internal fun QualityMenu(
         ) {
             Symbol(Glyph.Quality, Color.White, 17.dp)
             Text(label, fontSize = 14.sp, maxLines = 1)
+            if (height == 0 && showSource) TrackBadges(technologies)
         }
 }

@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.VideoSize
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -92,7 +93,12 @@ class PlayerControlsTest {
                                 "stream_index" to 1,
                                 "bitrate" to 640000,
                             ),
-                            json("language" to "en", "codec" to "dts", "stream_index" to 2),
+                            json(
+                                "language" to "en",
+                                "codec" to "dts",
+                                "stream_index" to 2,
+                                "technologies" to JsonArray(listOf(JsonPrimitive("DTS:X"))),
+                            ),
                         )
                     ),
                 "subtitle_tracks" to
@@ -121,7 +127,7 @@ class PlayerControlsTest {
                     compact = true,
                     modifier = Modifier.weight(1f),
                 )
-                QualityMenu(choices, height, size, {}) { height = it }
+                QualityMenu(choices, height, size, {}, listOf("Dolby Vision")) { height = it }
                 Action("Info") {}
             }
         }
@@ -132,13 +138,16 @@ class PlayerControlsTest {
         }
         val original = context.getString(R.string.original_quality) + " (3840x1600)"
         rule.onNodeWithText(original).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Dolby Vision").assertIsDisplayed()
         rule.runOnIdle { size = VideoSize(1280, 720) }
         rule.onNodeWithText(context.getString(R.string.auto) + " (1280x720)").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Dolby Vision").assertDoesNotExist()
         rule.runOnIdle { size = VideoSize(3840, 1600) }
         key("Play", Key.DirectionRight)
         key("AC3 5.1", Key.DirectionCenter)
         key("640 Kbps", Key.DirectionDown)
         key("DTS", Key.DirectionCenter)
+        rule.onNodeWithContentDescription("DTS:X").assertIsDisplayed()
         key("DTS", Key.DirectionRight)
         key(context.getString(R.string.off), Key.DirectionCenter)
         rule.onNode(isFocused() and hasAnyAncestor(isPopup())).performKeyInput {

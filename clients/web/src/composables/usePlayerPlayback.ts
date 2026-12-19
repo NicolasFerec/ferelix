@@ -295,6 +295,7 @@ export function usePlayerPlayback(
 
     const codecInfo = computed(() => {
         const videoTrack = selectedVideoTrack.value;
+        const converted = currentSource.value?.TranscodingType;
         const audioTrack = selectedAudioTrack.value
             ? props.mediaFile?.audio_tracks?.find((track) => track.id === selectedAudioTrack.value?.id)
             : props.mediaFile?.audio_tracks?.[0];
@@ -302,6 +303,8 @@ export function usePlayerPlayback(
         return {
             video: videoTrack
                 ? {
+                      technologies: videoTrack.technologies,
+                      converted: converted === "full" || converted === "video-only",
                       codec: videoTrack.codec || t("common.unknown"),
                       profile: videoTrack.profile,
                       level: videoTrack.level,
@@ -310,6 +313,8 @@ export function usePlayerPlayback(
                 : null,
             audio: audioTrack
                 ? {
+                      technologies: audioTrack.technologies,
+                      converted: converted === "full" || converted === "audio-only",
                       codec: audioTrack.codec || t("common.unknown"),
                       channels: audioTrack.channels,
                       sampleRate: audioTrack.sample_rate,
@@ -1359,6 +1364,7 @@ export function usePlayerPlayback(
         displayCurrentTime,
         bufferedPercentages,
         selectedResolutionLabel,
+        selectedVideoTrack,
         playbackInfo,
         isHdrVideo,
         mediaInfo,

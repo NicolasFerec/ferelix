@@ -4,10 +4,17 @@ import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToLong
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 // Keep the display rules in sync with playerUi.ts and PlaybackTrackOptions.vue.
 private fun parts(vararg values: String?) =
     values.filterNot { it.isNullOrBlank() }.joinToString(" · ")
+
+fun Obj.technologies(): List<String> =
+    (get("technologies") as? JsonArray)
+        ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
 
 fun Obj.videoLabel(): String {
     val metadata =
@@ -16,8 +23,9 @@ fun Obj.videoLabel(): String {
             .lowercase()
     val range =
         when {
+            technologies().isNotEmpty() -> null
             listOf("dolby", "dvhe", "dovi").any { it in metadata } -> "DV"
-            listOf("bt2020", "smpte2084", "arib-std-b67", "hlg").any { it in metadata } -> "HDR"
+            listOf("smpte2084", "arib-std-b67", "hlg").any { it in metadata } -> "HDR"
             num("bit_depth") > 8 -> "${int("bit_depth")}-bit"
             else -> null
         }
@@ -39,12 +47,10 @@ private fun languageName(code: String, locale: Locale): String {
 private val variant = Regex("""^\(?(VFF|VFQ|VFI|TRUEFRENCH)\)?$""", RegexOption.IGNORE_CASE)
 private val whitespace = Regex("""\s+""")
 
+fun Obj.audioLanguage() = str(if ("effective_language" in this) "effective_language" else "language")
+
 fun Obj.audioLabel(locale: Locale, compact: Boolean = false): String {
-    val language =
-        languageName(
-            str(if ("effective_language" in this) "effective_language" else "language"),
-            locale,
-        )
+    val language = languageName(audioLanguage(), locale)
     val codec = str("codec").uppercase()
     val layout =
         when (val n = int("channels")) {
