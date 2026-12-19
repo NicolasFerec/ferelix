@@ -12,11 +12,11 @@ on:
       linux:
         description: Include Linux x86_64 and ARM64 DEB and RPM packages (server only)
         type: boolean
-        default: false
+        default: true
       windows:
         description: Include Windows x64 and ARM64 installers and signed update manifests (server only)
         type: boolean
-        default: false
+        default: true
       version:
         description: Version without v (e.g. 0.1.0-alpha.1 or 0.1.0)
         type: string
