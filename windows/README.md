@@ -41,8 +41,8 @@ The package uses the embedded CPython distribution, hash-checked Windows wheels 
 
 Run **Windows Server** manually to test both architectures without uploading an installer. Enable **migrate_alpha5** to start with the published, checksum-pinned alpha 5 instead of a fresh installation. Both paths test a second incremental upgrade, rollback and uninstall. Packaging tests do not run automatically on pull requests. **Publish release** includes Windows by default for server releases and pre-releases from main. Before publishing, restrict the GitHub environment `windows-release` to approved main deployments. Configure its secrets:
 
-- **Required** — `WINDOWS_UPDATE_KEY` holds the independent RSA private key in PEM format (at least 3072 bits). Keep the key stable and backed up. Existing installations trust its public key. Release builds fail without it.
-- **Optional pair** — `WINDOWS_PFX` holds a base64-encoded Authenticode signing identity with a publicly trusted chain. `WINDOWS_PFX_PASSWORD` unlocks the PFX. Set both or neither. Partial configuration or a failed signature stops the build.
+- **Required** · `WINDOWS_UPDATE_KEY` holds the independent RSA private key in PEM format (at least 3072 bits). Keep the key stable and backed up. Existing installations trust its public key. Release builds fail without it.
+- **Optional pair** · `WINDOWS_PFX` holds a base64-encoded Authenticode signing identity with a publicly trusted chain. `WINDOWS_PFX_PASSWORD` unlocks the PFX. Set both or neither. Partial configuration or a failed signature stops the build.
 
 Without the pair, Windows may show an unknown publisher warning or block execution. Obtain the initial installer from the official release. The updater always verifies the signed manifest and installer digest. The installed version and the verified manifest must both explicitly allow an installer without Authenticode. Once a signed build is installed, subsequent automatic upgrades require Authenticode too.
 

@@ -108,7 +108,7 @@ function compactTime(seconds: number) {
 }
 
 function nextRun(value: string | null) {
-  if (!value) return "—";
+  if (!value) return "-";
   const date = new Date(value);
   if (date.toDateString() !== new Date(now.value).toDateString()) return formatDate(value);
   const seconds = Math.ceil((date.getTime() - now.value) / 1000);
@@ -124,7 +124,7 @@ function frequency(job: Job) {
     return t("jobs.dailyAt", { time });
   }
   const seconds = job.interval_seconds;
-  if (!seconds) return "—";
+  if (!seconds) return "-";
   if (seconds === 60) return t("jobs.everyMinute");
   if (seconds === 3600) return t("jobs.everyHour");
   if (seconds === 86400) return t("jobs.everyDay");
@@ -390,7 +390,7 @@ onBeforeUnmount(() => {
             <dt>{{ $t('jobs.nextRun') }}</dt>
             <dd class="text-right font-medium tabular-nums text-primary-300">
               <time v-if="job.next_run_time" :datetime="job.next_run_time" :title="formatDate(job.next_run_time)">{{ nextRun(job.next_run_time) }}</time>
-              <span v-else>—</span>
+              <span v-else>-</span>
             </dd>
             <dt>{{ $t('jobs.frequency') }}</dt>
             <dd class="text-right text-gray-200">{{ frequency(job) }}</dd>

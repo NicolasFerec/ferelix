@@ -1,4 +1,5 @@
 <resources>
+    <string name="no_servers">No servers found. Check that the TV and server are on the same network.</string>
     <string name="server">Connect</string>
     <string name="address">Server address</string>
     <string name="manual">Enter a server address</string>
@@ -228,5 +229,5 @@
     <string name="forgot_password">Forgot password?</string>
     <string name="enter_username">Enter your username first.</string>
     <string name="recovery_sent">If this account is active, contact your administrator to confirm the request.</string>
-    <string name="finish_on_web">Sign in on the web to replace your temporary password first.</string>
+    <string name="finish_on_web">Scan the code to choose a personal password on your phone, then approve this TV. Or enter the code at</string>
 </resources>

@@ -1,4 +1,4 @@
-# Ferelix — architecture et fiabilité du lecteur
+# Ferelix · architecture et fiabilité du lecteur
 
 Audit du 6 novembre 2026, référence `cf3248ca49e300b5d9f08fd74061f60b173b97f6`. Les corrections sont locales, sans commit ni déploiement. Les fichiers `dev/start.mjs` et `dev/guardian*`, déjà modifiés avant l'audit, ont été préservés.
 

@@ -72,7 +72,7 @@ onUnmounted(() => window.clearInterval(timer));
       <template v-if="temporary">
         <p>{{ $t('recovery.share') }}</p>
         <code class="block select-all rounded-lg bg-background p-3 text-center">{{ temporary }}</code>
-        <div class="flex flex-wrap gap-3 text-sm"><CopyCredentials :username="selected.username" :password="temporary" /></div>
+        <div class="flex flex-wrap gap-3 text-sm"><CopyCredentials temporary :username="selected.username" :password="temporary" /></div>
       </template>
       <template v-else>
         <p>{{ $t('recovery.verify') }}</p>

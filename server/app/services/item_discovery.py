@@ -270,7 +270,7 @@ async def attach_file(  # ruff: ignore[complex-structure]
                 session,
                 library,
                 "episode",
-                f"{title} — S{season_number:02d}E{number:02d}",
+                f"{title} · S{season_number:02d}E{number:02d}",
                 batch=batch,
                 parent=season,
                 series=series,

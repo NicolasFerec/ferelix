@@ -87,3 +87,16 @@ async def test_tv_logout_revokes_rotated_token(client, admin_auth_headers):
     assert (await client.get("/api/v1/libraries", headers=tv)).status_code == 401
     assert (await client.post("/api/v1/auth/refresh", json=body)).status_code == 401
     assert (await client.get(url + "/devices", headers=admin_auth_headers)).json() == []
+
+
+@pytest.mark.asyncio
+async def test_switching_login_method_retires_only_the_devices_own_ticket(client, admin_auth_headers):
+    limits.clear()
+    url = "/api/v1/auth/pairing"
+    ticket = (await client.post(url + "/start", json={"name": "TV"})).json()
+    code = {"code": ticket["code"]}
+    await client.post(url + "/cancel", json={**code, "secret": "a" * 43})
+    assert (await client.post(url + "/preview", json=code, headers=admin_auth_headers)).status_code == 200
+    assert (await client.post(url + "/cancel", json=ticket)).status_code == 204
+    assert (await client.post(url + "/approve", json=code, headers=admin_auth_headers)).status_code == 404
+    assert (await client.post(url + "/poll", json=ticket)).status_code == 410

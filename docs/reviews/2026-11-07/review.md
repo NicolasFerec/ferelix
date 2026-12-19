@@ -1,4 +1,4 @@
-# Ferelix — second lot : lecture, architecture et expérience utilisateur
+# Ferelix · second lot : lecture, architecture et expérience utilisateur
 
 Lot du 7 novembre 2026, sur `db5fede`, qui contient les corrections et mesures du [premier audit](../2026-11-06/review.md). Les deux lots sont réunis dans la première PR. Les modifications préexistantes de `dev/` sont préservées hors de cette PR.
 

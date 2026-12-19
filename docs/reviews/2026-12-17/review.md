@@ -1,4 +1,4 @@
-# Ferelix — catalogue, lecture et navigation du 17 décembre 2026
+# Ferelix · catalogue, lecture et navigation du 17 décembre 2026
 
 ## Catalogue de 100 000 fichiers
 

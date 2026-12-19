@@ -1,4 +1,4 @@
-# Ferelix — découverte et préférences personnelles
+# Ferelix · découverte et préférences personnelles
 
 Cette seconde PR se base sur `codex/playback-architecture-ux` (PR #6), pas directement sur `main`. Elle ajoute trois fonctionnalités au socle fiabilisé : recherche globale, Ma liste et préférences audio/sous-titres. Le [rapport précédent](review.md) contient les comparaisons de performance du premier lot.
 

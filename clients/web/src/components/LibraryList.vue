@@ -17,7 +17,8 @@ const emit = defineEmits<{ librariesChange: [libraries: Library[]] }>();
 watch(libraries, (list) => emit("librariesChange", list.filter((library) => library.enabled)));
 const loading = ref(false);
 const error = ref("");
-const showForm = ref(false);
+const props = defineProps<{ createOnOpen?: boolean }>();
+const showForm = ref(Boolean(props.createOnOpen));
 const editingLibrary = ref<Library | null>(null);
 
 const selectedId = ref<number>();

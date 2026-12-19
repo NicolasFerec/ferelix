@@ -20,6 +20,7 @@ defineProps<{
   help?: string;
   generateOption?: boolean;
   username?: string;
+  temporary?: boolean;
 }>();
 const visible = ref(false);
 </script>
@@ -51,7 +52,7 @@ const visible = ref(false);
     </div>
     <div v-if="generateOption" class="flex flex-wrap gap-x-4 gap-y-2 text-xs">
       <button type="button" class="text-primary-300 hover:underline" @click="generate">{{ $t('recovery.generate') }}</button>
-      <CopyCredentials v-if="model" :password="model" :username="username" />
+      <CopyCredentials v-if="model" :password="model" :username="username" :temporary="temporary" />
     </div>
     <p v-if="help" :id="`${id}-help`" class="text-xs leading-relaxed text-muted">{{ help }}</p>
   </div>

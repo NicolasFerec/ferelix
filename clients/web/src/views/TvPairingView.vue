@@ -8,7 +8,15 @@ import {account} from "@/services/accounts";
 
 const { t } = useI18n();
 const route = useRoute();
-const code = ref(String(route.query.code ?? ""));
+function normalize(value: string) {
+  return value.replace(/\s/g, "").toUpperCase();
+}
+const code = ref(normalize(String(route.query.code ?? "")));
+function updateCode(event: Event) {
+  const input = event.target as HTMLInputElement;
+  code.value = input.value = normalize(input.value);
+  preview.value = message.value = "";
+}
 const preview = ref("");
 const devices = ref<Awaited<ReturnType<typeof tvPairing.devices>>>([]);
 const busy = ref(false);
@@ -34,7 +42,7 @@ function revoke(device: {name: string; id: string}) {
 }
 
 async function submit() {
-  const value = code.value.trim().toUpperCase();
+  const value = code.value;
   if (!preview.value) {
     preview.value = await tvPairing.preview(value);
     return;
@@ -54,8 +62,9 @@ onMounted(() => run(async () => { if (code.value) await submit(); }));
     <RouterLink class="text-primary-300" :to="{ name:'accounts',query:{redirect:route.fullPath} }">{{ t("accounts.switch") }}</RouterLink>
     <form class="my-8 grid gap-4 rounded-lg bg-surface p-6" @submit.prevent="run(submit)">
       <label for="tv-code">{{ t("tv.code") }}</label>
-      <input id="tv-code" v-model="code" maxlength="8" required pattern="[a-zA-Z2-9]{8}" :disabled="busy"
-        class="rounded-lg border border-outline bg-background p-3 font-mono text-2xl uppercase tracking-widest" @input="preview = ''" />
+      <input id="tv-code" :value="code" autocapitalize="characters" :spellcheck="false" aria-describedby="code-format" required pattern="[a-zA-Z2-9]{8}" :disabled="busy"
+        class="rounded-lg border border-outline bg-background p-3 font-mono text-2xl uppercase tracking-widest" @input="updateCode" />
+      <p id="code-format" class="text-sm text-muted">{{ t("tv.format") }}</p>
       <p v-if="preview">{{ t("tv.confirm", { name: preview }) }}</p>
       <button type="submit" class="button-primary" :disabled="busy">{{ t(preview ? "tv.approve" : "tv.preview") }}</button>
       <p role="status">{{ message }}</p>

@@ -1,20 +1,24 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, type Ref, ref, shallowRef } from "vue";
+import { computed, onMounted, onUnmounted, type Ref, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { type FollowedCard, type HomepageRow, type ItemCard, items, libraries as libraryApi, type MediaCardInfo, watchlist } from "@/api/client";
+import ActivityTasks from "@/components/ActivityTasks.vue";
 import FollowedTitleCard from "@/components/FollowedTitleCard.vue";
 import HorizontalRow from "@/components/HorizontalRow.vue";
 import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import MediaList from "@/components/MediaList.vue";
-import { useCatalogueRefresh } from "@/composables/useActivity";
+import { runningTasks, useCatalogueRefresh } from "@/composables/useActivity";
 import { newSeed, rowDestination } from "@/composables/useCatalogueFilters";
 import { provideSeriesStatuses } from "@/composables/useSeriesStatuses";
+import { useUser } from "@/composables/useUser";
 import MediaRow from "../components/MediaRow.vue";
 import MenuBar from "../components/MenuBar.vue";
 
 provideSeriesStatuses();
 const { t } = useI18n();
 
+const { isAdmin } = useUser();
+const scanning = computed(() => runningTasks.value?.some(task => task.id.startsWith("scan_library_")));
 const recommendationSeed = newSeed();
 const rows = shallowRef<HomepageRow[]>([]);
 const followed = shallowRef<FollowedCard[]>([]);
@@ -111,7 +115,18 @@ onMounted(async () => {
 
       <div v-else>
         <div v-if="rows.length === 0 && continueWatchingItems.length === 0 && watchlistItems.length === 0 && !followed.length && nextUpItems.length===0" class="text-center text-gray-400 py-12">
-          <p>{{ $t('home.noRows') }}</p>
+          <section v-if="isAdmin" class="surface-panel mx-auto max-w-xl space-y-5 p-7">
+            <h2 class="text-2xl font-semibold text-white">{{ t(scanning ? "home.scanning" : "home.start") }}</h2>
+            <ActivityTasks v-if="scanning" />
+            <p v-else>{{ t("home.startHelp") }}</p>
+            <div class="flex flex-wrap justify-center gap-3">
+              <RouterLink class="button-primary" to="/dashboard/libraries#create">{{ t("libraries.add") }}</RouterLink>
+              <RouterLink class="button-secondary" to="/dashboard/users#create">{{ t("users.create") }}</RouterLink>
+              <RouterLink class="button-secondary" to="/tv">{{ t("home.tv") }}</RouterLink>
+              <RouterLink class="button-secondary" to="/dashboard/onboarding">{{ t("onboarding.reopen") }}</RouterLink>
+            </div>
+          </section>
+          <p v-else>{{ t("home.readerEmpty") }}</p>
         </div>
         <div v-else>
           <MediaRow v-if="nextUpItems.length" :display-name="$t('items.nextUp')" :items="nextUpItems" @changed="loadRows" />

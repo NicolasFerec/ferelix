@@ -33,7 +33,7 @@ internal fun Obj.displayMethod(): String =
             }
         str("PlayMethod") == "DirectStream" || str("IsRemuxOnly") == "true" ->
             "DirectStream (remux)"
-        else -> str("PlayMethod").ifBlank { "—" }
+        else -> str("PlayMethod").ifBlank { "-" }
     }
 
 internal fun formatBitrate(rate: Double): String =
@@ -192,7 +192,7 @@ fun PlaybackInfoPanel(session: Playback, close: () -> Unit) {
         val format = if (session.waiting) null else session.player.videoFormat
         Section(R.string.info_playback_method) {
             Text(
-                plan?.displayMethod() ?: "—",
+                plan?.displayMethod() ?: "-",
                 color = Color(0xff10b981),
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
@@ -208,7 +208,7 @@ fun PlaybackInfoPanel(session: Playback, close: () -> Unit) {
                         video?.int("width") ?: file.int("width"),
                         video?.int("height") ?: file.int("height"),
                     )
-                Field(R.string.info_original_resolution, original ?: "—")
+                Field(R.string.info_original_resolution, original ?: "-")
                 Field(
                     R.string.info_current_resolution,
                     resolution(format?.width, format?.height)?.takeUnless { it == original },

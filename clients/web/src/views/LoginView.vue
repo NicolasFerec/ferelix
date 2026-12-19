@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { auth, recovery } from "@/api/client";
@@ -58,7 +58,7 @@ async function handleLogin() {
     await router.replace(safeReturnTo(route.query.redirect));
   } catch (cause) {
     const status = cause && typeof cause === "object" && "status" in cause ? cause.status : undefined;
-    if (status === 428) { mode.value = "change"; return; }
+    if (status === 428) { mode.value = "change"; await nextTick(); document.getElementById("replacement")?.focus(); return; }
     if (mode.value === "change" && (status === 401 || status === 409)) reset("login");
     error.value = t(status === 401 || status === 403 ? "login.failed" : "auth.unavailable");
     if (status === 401 || status === 403) document.getElementById("username")?.focus();
@@ -69,29 +69,29 @@ async function handleLogin() {
 </script>
 
 <template>
-  <AuthLayout :title="$t('login.title')" :subtitle="$t('auth.accountHelp')">
+  <AuthLayout :title="mode === 'change' ? t('recovery.welcome', { name: username.trim() }) : mode === 'login' ? t('login.title') : t('recovery.forgot')"
+    :subtitle="mode === 'login' ? t('auth.accountHelp') : mode === 'change' ? t('recovery.choose') : undefined">
     <p v-if="notice" role="status" class="mb-6 rounded-xl border border-primary-400/20 bg-primary-500/10 p-4 text-sm leading-6 text-primary-200">{{ notice }}</p>
-    <p class="mb-5 text-sm text-muted">{{ $t('accounts.warning') }}</p>
+    <p v-if="mode === 'login'" class="mb-5 text-sm text-muted">{{ $t('accounts.warning') }}</p>
     <QrLogin v-if="qr" :destination="safeReturnTo(route.query.redirect)" />
     <p v-else-if="mode === 'sent'" role="status">{{ $t('recovery.sent') }}</p>
     <form v-else class="space-y-6" :aria-busy="loading" @submit.prevent="handleLogin">
       <p v-if="error" role="alert" class="form-error">{{ error }}</p>
-      <div class="space-y-2">
+      <div v-show="mode !== 'change'" class="space-y-2">
         <label for="username" class="field-label">{{ $t('login.username') }}</label>
         <input id="username" :readonly="mode === 'change'" maxlength="255" v-model="username" name="username" type="text" autocomplete="username" autocapitalize="none" :spellcheck="false" required class="field-input" />
       </div>
       <template v-if="mode === 'change'">
-        <p>{{ $t('recovery.choose') }}</p>
         <PasswordField id="replacement" v-model="replacement" :label="$t('settings.password')" autocomplete="new-password" generate-option required @generated="confirmation = $event" />
         <PasswordField id="confirmation" v-model="confirmation" :label="$t('settings.confirmPassword')" autocomplete="new-password" required />
       </template>
       <PasswordField v-if="mode === 'login'" id="password" v-model="password" :label="$t('login.password')" autocomplete="current-password" required />
       <button type="submit" :disabled="loading" class="button-primary w-full">
         <span v-if="loading" class="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" aria-hidden="true"></span>
-        {{ $t(mode === 'forgot' ? 'recovery.send' : mode === 'change' ? 'auth.changePassword' : loading ? 'login.signingIn' : 'login.signIn') }}
+        {{ $t(mode === 'forgot' ? 'recovery.send' : mode === 'change' ? 'recovery.continue' : loading ? 'login.signingIn' : 'login.signIn') }}
       </button>
     </form>
-    <button v-if="!qr" type="button" class="mt-4 w-full text-sm text-primary-300" :disabled="loading" @click="reset(mode === 'login' ? 'forgot' : 'login')">{{ $t(mode === 'login' ? 'recovery.forgot' : 'login.signIn') }}</button>
+    <button v-if="!qr" type="button" class="mt-4 w-full text-sm text-primary-300" :disabled="loading" @click="reset(mode === 'login' ? 'forgot' : 'login')">{{ $t(mode === 'login' ? 'recovery.forgot' : 'recovery.back') }}</button>
     <button v-if="mode === 'login'" type="button" class="button-secondary mt-4 w-full" :disabled="loading" @click="qr=!qr">{{ $t(qr ? 'login.password' : 'accounts.qr') }}</button>
     <RouterLink v-if="accounts().length" class="mt-5 block text-center text-primary-300" to="/accounts">{{ $t('accounts.switch') }}</RouterLink>
   </AuthLayout>

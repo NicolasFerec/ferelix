@@ -464,7 +464,10 @@ it.each([
         position_seconds: resume ? 90 : 0,
     } as never);
     const { view } = await open();
-    expect(view.get('a.button-primary[href^="/player/22"]').text()).toBe(label);
+    expect(view.get('a.button-primary[href^="/player/22"]').text()).toBe(resume ? label + " 1:30" : label);
+    const restart = view.find('a.button-secondary[href^="/player/22"]');
+    expect(restart.exists()).toBe(resume);
+    if (resume) expect(restart.attributes("href")).toContain("position=0");
     expect(view.get('a[href^="/items/12?"]').text()).toContain("Pilot");
 });
 
@@ -652,11 +655,11 @@ it.each([
         expect(media.getMediaFile).toHaveBeenCalledWith(22, expect.any(AbortSignal));
         expect(view.get('section[aria-label="items.playbackOptions"] a').text()).toBe("Matrix");
         const button = view.get("a.button-primary");
-        expect(button.text()).toBe(label);
+        expect(button.text()).toBe(resume ? label + " 21:00" : label);
         expect(button.attributes("href")).toContain("/player/22?");
         expect(button.attributes("href")).toContain("item=12");
         expect(button.attributes("href")).toContain("position=" + (resume ? 1260 : 0));
-        expect(view.findAll('a[href^="/player/22"]')).toHaveLength(2);
+        expect(view.findAll('a[href^="/player/22"]')).toHaveLength(resume ? 3 : 2);
     },
 );
 

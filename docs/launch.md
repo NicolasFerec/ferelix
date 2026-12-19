@@ -79,8 +79,8 @@ Les deux préversions publiques du 19 décembre 2026 proviennent de [`05c42e5`](
 
 - [ ] Choisir l’hébergement HTTPS, les distributions maintenues et la durée de conservation des paquets. Séparer stable et préversions. Réserver les URL avant de diffuser la configuration des dépôts.
 - [ ] Générer les clés OpenPGP, protéger la clé de signature et publier les empreintes. Prévoir la rotation avec chevauchement des clés et tester la révocation.
-- [ ] **APT** — Générer les index `Packages` et `Release`, signer `InRelease` et fournir un fichier `.sources` avec `Signed-By` limité au dépôt Ferelix. [Guide Debian](https://wiki.debian.org/DebianRepository/UseThirdParty).
-- [ ] **DNF** — Signer les RPM, générer les métadonnées avec `createrepo_c`, signer `repomd.xml` et publier un fichier `.repo` avec vérification des paquets et des métadonnées. [Référence DNF](https://dnf5.readthedocs.io/en/latest/dnf5.conf.5.html).
+- [ ] **APT** · Générer les index `Packages` et `Release`, signer `InRelease` et fournir un fichier `.sources` avec `Signed-By` limité au dépôt Ferelix. [Guide Debian](https://wiki.debian.org/DebianRepository/UseThirdParty).
+- [ ] **DNF** · Signer les RPM, générer les métadonnées avec `createrepo_c`, signer `repomd.xml` et publier un fichier `.repo` avec vérification des paquets et des métadonnées. [Référence DNF](https://dnf5.readthedocs.io/en/latest/dnf5.conf.5.html).
 - [ ] Automatiser la publication après validation des paquets. Déposer les nouvelles versions avant de basculer les index. Garder les anciennes versions nécessaires aux installations en cours.
 - [ ] Sur Debian, Ubuntu et Fedora vierges, vérifier la découverte d’une nouvelle version, le refus d’un paquet altéré, le maintien d’une lecture active et la nouvelle tentative après lecture. Tester aussi les mises à jour sans intervention et documenter la procédure si une transaction est reportée.
 

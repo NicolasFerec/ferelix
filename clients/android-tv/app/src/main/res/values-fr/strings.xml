@@ -1,4 +1,5 @@
 <resources>
+    <string name="no_servers">Aucun serveur détecté. Vérifiez que la TV et le serveur utilisent le même réseau.</string>
     <string name="server">Connexion</string>
     <string name="address">Adresse du serveur</string>
     <string name="manual">Saisir une adresse</string>
@@ -76,9 +77,9 @@
     <string name="info_fps">Fréquence :</string>
     <string name="info_delivery">Sous-titres :</string>
     <string name="info_container">Conteneur :</string>
-    <string name="watchlist">Watchlist</string>
-    <string name="save_title">Ajouter à ma Watchlist</string>
-    <string name="remove_title">Retirer de ma Watchlist</string>
+    <string name="watchlist">Ma liste</string>
+    <string name="save_title">Ajouter à ma liste</string>
+    <string name="remove_title">Retirer de ma liste</string>
     <string name="mark_seen">Marquer comme vu</string>
     <string name="mark_unseen">Marquer comme non vu</string>
     <plurals name="confirm_change">
@@ -95,7 +96,7 @@
     <string name="not_available">Non disponibles</string>
     <string name="collection_titles">Titres de la collection</string>
     <string name="series_link">Voir la série</string>
-    <string name="empty_list">Votre Watchlist est vide</string>
+    <string name="empty_list">Votre liste est vide</string>
     <plurals name="minutes_left">
         <item quantity="one">%1$d min restante</item>
         <item quantity="other">%1$d min restantes</item>
@@ -228,5 +229,5 @@
     <string name="forgot_password">Mot de passe oublié ?</string>
     <string name="enter_username">Saisissez d’abord votre identifiant.</string>
     <string name="recovery_sent">Si ce compte est actif, contactez votre administrateur pour confirmer la demande.</string>
-    <string name="finish_on_web">Connectez-vous sur le Web pour remplacer votre mot de passe temporaire.</string>
+    <string name="finish_on_web">Scannez le code pour choisir votre mot de passe sur votre téléphone et autoriser la TV, ou saisissez ce code sur</string>
 </resources>

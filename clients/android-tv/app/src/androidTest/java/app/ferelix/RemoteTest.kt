@@ -142,7 +142,7 @@ class RemoteTest {
     fun passwordLoginMovesDownToConnect() {
         val context =
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
-        rule.setContent { PasswordLogin("http://127.0.0.1", {}, {}) }
+        rule.setContent { PasswordLogin("http://127.0.0.1", {}, {}, {}) }
         val fields = rule.onAllNodes(hasSetTextAction())
         fields[0].assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
         fields[1].assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
@@ -161,6 +161,8 @@ class RemoteTest {
         rule
             .onNode(hasText(context.getString(R.string.server)) and !hasClickAction())
             .assertIsDisplayed()
+        rule.onNode(hasSetTextAction()).assertDoesNotExist()
+        rule.onNodeWithText(context.getString(R.string.manual)).performClick()
         val connect = rule.onNode(hasText(context.getString(R.string.connect)) and hasClickAction())
         connect.assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(39.dp)
         rule.onNode(hasSetTextAction()).assertIsFocused().performKeyInput {

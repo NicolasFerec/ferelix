@@ -461,7 +461,12 @@ private fun Secret(value: String, modifier: Modifier = Modifier, change: (String
 }
 
 @Composable
-fun PasswordLogin(server: String, back: () -> Unit, connected: (Api) -> Unit) {
+fun PasswordLogin(
+    server: String,
+    back: () -> Unit,
+    connected: (Api) -> Unit,
+    onTemporary: () -> Unit,
+) {
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val submit = remember { FocusRequester() }
@@ -512,7 +517,7 @@ fun PasswordLogin(server: String, back: () -> Unit, connected: (Api) -> Unit) {
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: HttpFailure) {
-                                message = if (e.status == 428) R.string.finish_on_web else R.string.error
+                                if (e.status == 428) onTemporary() else message = R.string.error
                             } catch (_: Exception) {
                                 message = R.string.error
                             } finally {

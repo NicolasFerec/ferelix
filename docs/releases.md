@@ -34,9 +34,9 @@ Never pre-create tags. Pushing a tag alone does not publish. Stable server relea
 
 Before the first public release, back up a dedicated signing key securely and set these Actions secrets. Preserve the same key across versions so installed apps can upgrade.
 
-- `ANDROID_TV_RELEASE_KEYSTORE_BASE64` — base64-encoded keystore
-- `ANDROID_TV_RELEASE_STORE_PASSWORD` — keystore password
-- `ANDROID_TV_RELEASE_KEY_ALIAS` — signing key alias
-- `ANDROID_TV_RELEASE_KEY_PASSWORD` — signing key password
+- `ANDROID_TV_RELEASE_KEYSTORE_BASE64` · base64-encoded keystore
+- `ANDROID_TV_RELEASE_STORE_PASSWORD` · keystore password
+- `ANDROID_TV_RELEASE_KEY_ALIAS` · signing key alias
+- `ANDROID_TV_RELEASE_KEY_PASSWORD` · signing key password
 
 The release job signs the optimized unsigned build with apksigner. There is no debug-key fallback. The numeric version code reserves 100 slots per patch, with 30 slots each for alpha, beta and rc (1–30), followed by stable. Minor and patch must be below 1000 and the code must fit Android's 2,100,000,000 limit. Normal debug and optimized test builds keep their development versions.

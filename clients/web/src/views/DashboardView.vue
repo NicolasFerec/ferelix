@@ -7,7 +7,7 @@ import AnnouncementPanel from "@/components/AnnouncementPanel.vue";
 import InboxPanel from "@/components/InboxPanel.vue";
 import Notices from "@/components/Notices.vue";
 
-import { serverBuild } from "@/composables/useActivity";
+import { activityStatus, serverBuild } from "@/composables/useActivity";
 import { buildInfo } from "@/services/buildInfo";
 import JobsPanel from "../components/JobsPanel.vue";
 import LibraryList from "../components/LibraryList.vue";
@@ -106,13 +106,21 @@ watch(
             </aside>
             <main id="main-content" class="min-w-0 px-3 py-8 sm:p-8 lg:col-start-2 lg:row-start-1 lg:px-12 lg:py-10">
                 <Notices inline />
-                <template v-if="activeSection === 'dashboard'"><InboxPanel compact/><StreamsPanel /></template>
+                <template v-if="activeSection === 'dashboard'"><StreamsPanel>
+                    <template #status>
+                        <span role="status" class="inline-flex items-center gap-2 text-sm text-muted">
+                            <span class="size-2 rounded-full" :class="activityStatus === 'online' ? 'bg-emerald-400' : 'bg-amber-400'"></span>
+                            {{ $t('dashboard.' + activityStatus) }}
+                        </span>
+                    </template>
+                    <InboxPanel compact />
+                </StreamsPanel></template>
                 <InboxPanel v-else-if="activeSection === 'issues'" />
                 <AnnouncementPanel v-else-if="activeSection === 'announcements'" />
-                <LibraryList v-else-if="activeSection === 'libraries'" @libraries-change="menuLibraries = $event" />
+                <LibraryList :create-on-open="route.hash === '#create'" v-else-if="activeSection === 'libraries'" @libraries-change="menuLibraries = $event" />
                 <JobsPanel v-else-if="activeSection === 'jobs'" />
                 <ServerLogsPanel v-else-if="activeSection === 'logs'" />
-                <UserManagementPanel v-else-if="activeSection === 'users'" />
+                <UserManagementPanel :create-on-open="route.hash === '#create'" v-else-if="activeSection === 'users'" />
                 <SettingsPanel v-else :key="activeSection" :section="activeSection" :target="route.hash" />
             </main>
         </div>
