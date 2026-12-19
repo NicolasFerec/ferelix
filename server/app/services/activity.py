@@ -46,6 +46,7 @@ queues = {
 }
 
 revision = 0
+community_revision: int = 0
 manual_revision = 0
 stream_revision = 0
 # Manual jobs may start and finish between two WebSocket snapshots. Bound
@@ -125,6 +126,7 @@ class RunningTask(BaseModel):
 
 
 class ActivitySnapshot(BaseModel):
+    community_revision: int = 0
     server_build: ServerBuild | None = None
     tasks: list[RunningTask]
     item_ids: list[int]
@@ -184,6 +186,7 @@ def snapshot(admin: bool) -> ActivitySnapshot:
                     )
                 )
     return ActivitySnapshot(
+        community_revision=community_revision,
         server_build=SERVER_BUILD if admin else None,
         stream_revision=stream_revision if admin else 0,
         tasks=tasks,

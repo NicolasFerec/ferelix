@@ -198,7 +198,13 @@ class RemoteTest {
         save.performKeyInput { pressKey(Key.DirectionRight) }
         assertExpanded(seen)
         org.junit.Assert.assertEquals(compact, save.fetchSemanticsNode().boundsInRoot.width, 1f)
+        seen.performKeyInput { pressKey(Key.DirectionRight) }
+        val report = rule.onNodeWithContentDescription(context.getString(R.string.community_report))
+        assertExpanded(report)
         play.assertIsDisplayed()
+        report.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.onNode(isDialog()).assertIsDisplayed()
+        rule.onNodeWithText(context.getString(R.string.community_close)).assertIsFocused()
     }
 
     @Test

@@ -123,6 +123,8 @@ internal fun ReaderProfile(
             },
         )
     }
+    var mine by remember { mutableStateOf(false) }
+    if (mine) IssueSheet(api, null, null) { mine = false }
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyColumn(
         Modifier.fillMaxSize().revealTopOnFocus(list),
@@ -141,6 +143,12 @@ internal fun ReaderProfile(
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
+                )
+                CatalogueButton(
+                    tr(R.string.community_mine),
+                    icon = Glyph.Report,
+                    iconOnly = true,
+                    onClick = { mine = true },
                 )
                 CatalogueButton(
                     tr(R.string.devices),

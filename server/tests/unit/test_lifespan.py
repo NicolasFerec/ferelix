@@ -18,6 +18,7 @@ async def test_lifespan_always_stops_scheduler(monkeypatch, body_fails: bool, cl
     monkeypatch.setattr(main, "initialize_scheduler_jobs", MagicMock())
     monkeypatch.setattr(main, "async_session_maker", MagicMock(return_value=MagicMock()))
     monkeypatch.setattr(main, "get_or_create_settings", AsyncMock())
+    monkeypatch.setattr(main, "monitor_issues", AsyncMock())
     cleanup = AsyncMock(side_effect=[0, RuntimeError("cleanup failed") if cleanup_fails else 0])
     monkeypatch.setattr(main, "cleanup_stalled_jobs_job", cleanup)
 

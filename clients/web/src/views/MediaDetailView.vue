@@ -6,6 +6,7 @@ import { items, type MediaFile, media } from "@/api/client";
 import AnalysisBadge from "@/components/AnalysisBadge.vue";
 import BackLink from "@/components/BackLink.vue";
 import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
+import MediaIssues from "@/components/MediaIssues.vue";
 import PlaybackTrackOptions, { type TrackSelection } from "@/components/PlaybackTrackOptions.vue";
 import PosterOverlay from "@/components/PosterOverlay.vue";
 import WatchedBadge from "@/components/WatchedBadge.vue";
@@ -192,6 +193,7 @@ function thumbnailUrl(): string | null {
               <span v-if="resumePosition > 0">{{ t("mediaDetail.resume") }} {{ formatRuntime(resumePosition, t) }}</span>
             </div>
 
+            <MediaIssues v-if="mediaFile.item_id" :item-id="mediaFile.item_id" :file-id="mediaFile.id" :title="getMediaTitle()" />
             <PlaybackTrackOptions :file="mediaFile" v-model="tracks" />
           </div>
         </div>

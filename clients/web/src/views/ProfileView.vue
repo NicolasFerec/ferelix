@@ -3,6 +3,7 @@ import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { items, type ReaderActivity, reader, type TasteList } from "@/api/client";
 import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
+import MediaIssues from "@/components/MediaIssues.vue";
 import MenuBar from "@/components/MenuBar.vue";
 import ModalDialog from "@/components/ModalDialog.vue";
 import PosterImage from "@/components/PosterImage.vue";
@@ -76,6 +77,7 @@ onMounted(() => load());
         {{ $t('reader.editProfile') }}
       </RouterLink>
     </header>
+    <MediaIssues mine />
     <RouterLink to="/devices" class="button-secondary">{{ $t("accounts.devices") }}</RouterLink>
     <section v-if="tastes || !failed" class="surface-panel space-y-4 overflow-hidden p-5 sm:p-6">
       <div class="flex flex-wrap items-center justify-between gap-4">

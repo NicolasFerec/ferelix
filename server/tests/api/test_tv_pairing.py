@@ -31,6 +31,10 @@ async def test_tv_pairing(client, admin_auth_headers, monkeypatch):
     assert (await client.get("/api/v1/libraries", headers=tv)).status_code == 200
     assert (await client.get(url + "/devices", headers=tv)).status_code == 403
     assert (await client.get("/api/v1/dashboard/libraries", headers=tv)).status_code == 403
+    for path in ("issues", "announcements", "community/accounts"):
+        assert (await client.get(f"/api/v1/dashboard/{path}", headers=tv)).status_code == 403
+    for path in ("announcements", "users/me/issues"):
+        assert (await client.get(f"/api/v1/{path}", headers=tv)).status_code == 200
     assert (await client.get("/api/v1/users/me/watchlist-page", headers=tv)).status_code == 200
     assert (await client.put("/api/v1/users/me/watchlist/999999", headers=tv)).status_code == 404
     assert (await client.put("/api/v1/profile/ratings/999999", headers=tv, json={"stars": 3})).status_code == 404

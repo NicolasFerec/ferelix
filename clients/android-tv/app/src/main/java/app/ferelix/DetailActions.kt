@@ -59,6 +59,7 @@ fun DetailActions(
     start: ((Long) -> Unit)?,
     trailer: (Int) -> Unit,
     menu: Boolean = false,
+    playReport: ((Int, Int, Long) -> Unit)? = null,
     refresh: () -> Unit,
 ) {
     val context = api.context
@@ -191,6 +192,17 @@ fun DetailActions(
             CatalogueButton(watchLabel, icon = Glyph.Seen, iconOnly = !menu, active = watched) {
                 mark()
             }
+        if (item.str("remote") != "true" && item.str("kind") != "collection") {
+            val target = if (isFile) item.int("item_id") else id
+            if (target != null)
+                IssueButton(
+                    api,
+                    target,
+                    if (isFile) id else item.int("playable_file_id"),
+                    menu,
+                    playReport,
+                )
+        }
         if (pending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
     }
 

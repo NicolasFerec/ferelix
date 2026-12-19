@@ -71,6 +71,7 @@ class Playback(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val gate = Mutex()
     private var session = ""
+    val reportSession get() = session.takeIf { it.isNotBlank() }
     private var token = ""
     private var generation = 0
     var jobId by mutableStateOf<String?>(null)

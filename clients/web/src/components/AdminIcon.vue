@@ -1,5 +1,7 @@
 <script setup lang="ts">
 const paths = {
+    issues: "M5 22V3h9l1 3h6v10h-8l-1-3H5",
+    announcements: "M3 9h6l11-6v18L9 15H3z M9 9v6 M5 15l2 6h3l-2-6",
     activity: "M2 12h5l3-9 4 18 3-9h5",
     server: "M4 3h16a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M4 14h16a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z M6 6.5h.5 M6 17.5h.5",
     dashboard: "M3 3h7v10H3z M14 3h7v6h-7z M3 17h7v4H3z M14 13h7v8h-7z",

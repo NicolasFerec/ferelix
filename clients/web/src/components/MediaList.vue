@@ -13,6 +13,7 @@ const props = defineProps<{
   horizontal?: boolean;
   showKind?: boolean;
   seasonContext?: boolean;
+  reported?: number[];
   resumeRow?: boolean;
   sourceLibraryId?: number | string | null;
 }>();
@@ -37,6 +38,7 @@ watch(() => route?.fullPath, clear);
 <template>
   <div v-for="({ item, id, title }, index) in entries" :key="('file_name' in item ? 'file:' : 'item:') + item.id" class="group/select relative min-w-0"
     :class="{ 'poster-tile': horizontal, 'select-none': active }">
+    <span v-if="id && reported?.includes(id)" class="pointer-events-none absolute right-2 top-2 z-10 rounded bg-black/80 px-2 text-amber-300" :title="$t('community.known')">⚠</span>
     <div :inert="active && !!id" :class="{ 'opacity-70': id && active && !displayed.has(id) }">
       <slot v-if="!('file_name' in item)" name="editorial" :item="item" :index="index">
       <ItemCard :resume-row="resumeRow" @opened="emit('opened')" :item="item" :return-to="route?.fullPath" :show-kind="showKind" :season-context="seasonContext"

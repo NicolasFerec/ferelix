@@ -154,6 +154,7 @@ async def test_health_responds_before_gpu_detection_finishes(client, monkeypatch
     monkeypatch.setattr(main, "cleanup_stalled_jobs_job", AsyncMock(return_value=0))
     monkeypatch.setattr(main, "start_consumers", list)
     monkeypatch.setattr(main, "monitor_libraries", AsyncMock())
+    monkeypatch.setattr(main, "monitor_issues", AsyncMock())
     async with main.lifespan(main.app):
         try:
             assert await asyncio.to_thread(entered.wait, 2)

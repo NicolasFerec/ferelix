@@ -30,6 +30,7 @@ enum class Glyph(val path: String, val filled: Boolean = false) {
     Quality(
         "M4 4H20Q22 4 22 6V16Q22 18 20 18H4Q2 18 2 16V6Q2 4 4 4ZM8 21H16M6 14V12M10 14V10M14 14V8M18 14V7"
     ),
+    Report("M5 22V3H14L15 6H21V16H13L12 13H5"),
     Info("M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M12 16V11H11M12 7V7.3"),
     Close("M5 5L19 19M19 5L5 19"),
     Search("M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M15 15L21 21"),

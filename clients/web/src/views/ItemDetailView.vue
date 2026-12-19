@@ -9,6 +9,7 @@ import ItemCredits from "@/components/ItemCredits.vue";
 import ItemHeading from "@/components/ItemHeading.vue";
 import ItemMetadataActions from "@/components/ItemMetadataActions.vue";
 import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
+import MediaIssues from "@/components/MediaIssues.vue";
 import MediaList from "@/components/MediaList.vue";
 import MediaRow from "@/components/MediaRow.vue";
 import MenuBar from "@/components/MenuBar.vue";
@@ -55,6 +56,7 @@ const selectedSeason=ref<number|null>(null);
 const deepSeason=ref<ItemCard|null>(null);
 const displaySeasons=computed(()=>deepSeason.value && !seasons.value.some(season=>season.id===deepSeason.value?.id) ? [...seasons.value,deepSeason.value] : seasons.value);
 let seasonSelectionRevision=0;
+const reported=ref<number[]>([]);
 const children=ref<ItemCard[]>([]);
 const firstCollection = computed(() => item.value?.collections?.[0]);
 const collectionItems = ref<ItemCard[]>([]);
@@ -268,6 +270,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                 </div>
                 <p v-if="item.tagline" class="text-base italic text-gray-300">{{ item.tagline }}</p>
                 <p v-if="item.overview" class="max-w-3xl whitespace-pre-line text-sm leading-7 text-gray-300">{{ item.overview }}</p>
+                  <MediaIssues v-if="!item.remote && item.kind!=='collection'" :key="item.id" :item-id="item.id" :title="item.title" :file-id="item.playable_file_id" :container="['series','season'].includes(item.kind)" @reported="reported=$event"/>
                 <section v-if="playableFileId" class="max-w-2xl" :aria-label="$t('items.playbackOptions')">
                   <RouterLink v-if="playable && playable.id !== item.id"
                     :to="{ name: 'item-detail', params: { id: playable.id }, state: {previewId:playable.id,previewKind:playable.kind}, query: { returnTo: route.fullPath } }"
@@ -299,7 +302,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
           </nav>
           <p v-if="seasonsError || childrenError" role="alert" class="form-error">{{ seasonsError || childrenError }}<button type="button" class="ml-3 underline" @click="revision++">{{ $t('common.retry') }}</button></p>
           <LoadingSkeleton v-else-if="showChildrenSkeleton" :kind="item.kind === 'collection' ? 'movie' : 'episode'" />
-          <div v-else-if="children.length" :inert="childrenLoading" class="grid poster-grid"><MediaList :items="children" :season-context="item.kind==='series' || item.kind==='season'" :show-kind="item.kind==='collection'" @changed="revision++" /></div>
+          <div v-else-if="children.length" :inert="childrenLoading" class="grid poster-grid"><MediaList :reported="reported" :items="children" :season-context="item.kind==='series' || item.kind==='season'" :show-kind="item.kind==='collection'" @changed="revision++" /></div>
           <p v-else class="empty-state">{{ $t(item.hierarchy_complete ? 'items.noChildren' : 'items.hierarchyPending') }}</p>
           <nav v-if="!showChildrenSkeleton && (page>1 || hasNext)" class="mt-8 flex justify-between gap-4" :aria-label="$t('library.pagination')"><RouterLink v-if="page>1" :to="{query:{...route.query,page:String(page-1)}}" class="button-secondary">← {{ $t('common.previous') }}</RouterLink><span v-else></span><RouterLink v-if="hasNext" :to="{query:{...route.query,page:String(page+1)}}" class="button-secondary">{{ $t('common.next') }} →</RouterLink></nav>
         </section>

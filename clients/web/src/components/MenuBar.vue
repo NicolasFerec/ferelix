@@ -9,13 +9,15 @@ import { useWatchlistArrivals } from "@/composables/useWatchlistArrivals";
 import {viewer} from "@/services/accounts";
 import ActivityIndicator from "./ActivityIndicator.vue";
 import AdminNotifications from "./AdminNotifications.vue";
+import InboxPanel from "./InboxPanel.vue";
 import ModalDialog from "./ModalDialog.vue";
+import Notices from "./Notices.vue";
 
 const route = useRoute();
 
 const { user, isAdmin, clearUser, loadUser } = useUser();
 const arrivals = useWatchlistArrivals(user);
-const props = defineProps<{ menuLibraries?: Library[] }>();
+const props = defineProps<{ menuLibraries?: Library[]; hideNotices?: boolean }>();
 const fetchedLibraries = ref<Library[]>([]);
 const libraries = computed(() => props.menuLibraries ?? fetchedLibraries.value);
 const aboutOpen = ref(false);
@@ -69,6 +71,7 @@ watch(() => route.fullPath, () => closeMenus());
       <div class="ml-auto flex min-w-0 items-center gap-1 sm:gap-3 md:ml-0 md:grow md:shrink-0">
         <InlineSearch class="md:mr-auto md:shrink-0" />
         <AdminNotifications v-if="isAdmin" :key="user?.id" />
+        <InboxPanel v-if="isAdmin" badge />
         <ActivityIndicator v-if="isAdmin" />
         <RouterLink v-if="isAdmin" to="/dashboard" :title="$t('common.dashboard')"
           class="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:text-white focus-visible:outline-2">
@@ -112,4 +115,5 @@ watch(() => route.fullPath, () => closeMenus());
       </div>
     </ModalDialog>
   </header>
+  <Notices v-if="user && !hideNotices" :key="user.id" />
 </template>

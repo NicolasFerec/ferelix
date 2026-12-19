@@ -104,6 +104,7 @@ fun PlayerScreen(
                 }
             }
         }
+    var reporting by remember { mutableStateOf(false) }
     var menuHeight by remember { mutableIntStateOf(0) }
     var timeline by remember { mutableStateOf(false) }
     var controls by remember { mutableStateOf(false) }
@@ -135,9 +136,9 @@ fun PlayerScreen(
             else -> exit()
         }
     }
-    LaunchedEffect(controls, timer, session.paused, info, menuHeight) {
+    LaunchedEffect(controls, timer, session.paused, info, menuHeight, reporting) {
         if (!controls) focus.requestFocus()
-        else if (!session.paused && !info && menuHeight == 0) {
+        else if (!session.paused && !info && !reporting && menuHeight == 0) {
             delay(5000)
             timeline = false
             controls = false
@@ -257,6 +258,8 @@ fun PlayerScreen(
                             playNext()
                         }
                 } else Text(tr(R.string.failed) + " · " + session.failure)
+                if (!session.ended && detailId != null)
+                    Action(tr(R.string.community_report)) { reporting = true }
                 Action(tr(R.string.back), Modifier.initialFocus()) { exit() }
             }
         } else if (controls) {
@@ -327,10 +330,21 @@ fun PlayerScreen(
                             session.restart(session.position)
                         }
                     Spacer(Modifier.width(4.dp))
+                    if (detailId != null)
+                        Action(
+                            tr(R.string.community_report),
+                            icon = Glyph.Report,
+                            iconOnly = true,
+                        ) {
+                            reporting = true
+                        }
                     Action(tr(R.string.info), icon = Glyph.Info, iconOnly = true) { info = !info }
                 }
             }
         }
+        TvNotices(api, true)
+        if (reporting && detailId != null)
+            IssueSheet(api, detailId, file, session) { reporting = false }
         if (info && !session.ended && session.failure.isEmpty()) {
             PlaybackInfoPanel(session) { info = false }
         }

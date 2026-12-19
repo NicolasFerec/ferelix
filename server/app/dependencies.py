@@ -117,7 +117,13 @@ async def _authenticate(
         is_logout = request and request.method == "POST" and request.url.path == "/api/v1/auth/logout"
         # Allow viewing data, never account credentials or changes to the account itself.
         viewer_action = request and (
-            (
+            (request.method == "GET" and request.url.path in {"/api/v1/users/me/issues", "/api/v1/announcements"})
+            or (
+                request.method == "POST"
+                and re.fullmatch(r"/api/v1/issues(/[0-9]+/(confirm|verify))?", request.url.path)
+            )
+            or (request.method == "PUT" and re.fullmatch(r"/api/v1/announcements/[0-9]+/receipt", request.url.path))
+            or (
                 web_viewer
                 and request.method == "GET"
                 and request.url.path in {"/api/v1/activity", "/api/v1/users/me/watchlist", "/api/v1/users/me/followed"}

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import IssueDialog from "./IssueDialog.vue";
+
+const reporting=ref(false);
+
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { type ItemCard, type ItemDetail, items } from "@/api/client";
@@ -124,10 +128,12 @@ async function confirmBulk() {
     <MetadataEditor v-if="canEdit && editor" :key="editor" :item-id="itemId" :poster="poster"
       :duration-seconds="durationSeconds" :association="editor === 'associate'"
       @associate="editor='associate'" @close="editor=null" @saved="savedMetadata" @associated="savedMetadata" />
+    <IssueDialog v-if="reporting" :item-id="itemId" :file-id="actionItem?.playable_file_id" @close="reporting=false" />
     <PosterMenu v-if="!direct" ref="posterMenu" v-model="menuOpen"
       :label="$t(canEdit ? 'metadata.actions' : 'items.watchActions')" :title="canEdit ? $t('metadata.actions') : watchLabel"
       :disabled="metadataPending" :busy="pending || metadataPending" :keep-mounted="canEdit && !!actionItem">
         <button v-if="menuOpen" type="button" :disabled="pending" class="watch-state-action block w-full px-3 py-3 text-left text-sm hover:bg-white/5 disabled:opacity-50" @click="setWatched(!currentWatched)">{{ $t(currentWatched ? 'items.markUnwatched' : 'items.markWatched') }}</button>
+        <button type="button" v-if="menuOpen && actionItem?.playable_file_id && (kind==='episode' || kind==='movie')" class="block w-full px-3 py-3 text-left text-sm hover:bg-white/5" @click="dismissMenu(); reporting=true">{{ $t("community.report") }}</button>
         <WatchlistButton v-if="menuOpen && actionItem && (actionItem.playable_file_id || followTarget)" menu
           :media-id="actionItem.playable_file_id" :target="followTarget" :language="actionItem.metadata_locale"
           :in-watchlist="actionItem.in_watchlist" @updated="dismissMenu(); emit('changed')" />

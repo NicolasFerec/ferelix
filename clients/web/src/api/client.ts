@@ -2001,3 +2001,51 @@ export async function serverStorage(measure = false): Promise<StorageVolume[]> {
     if (error || !data) throw new Error("Storage diagnostics unavailable");
     return data;
 }
+
+type Schema = components["schemas"];
+export type PublicIssue = Schema["PublicIssue"];
+export type InboxQuery = NonNullable<paths["/api/v1/dashboard/issues"]["get"]["parameters"]["query"]>;
+export type IssuePage = Schema["IssuePage"];
+export type Notice = Schema["AnnouncementView"];
+export type NoticeDraft = Schema["Publish"];
+export type IssueEdit = Partial<Schema["Edit"]>;
+async function result<T>(request: Promise<{ data?: T; response: Response }>) {
+    const { data, response } = await request;
+    if (data === undefined || !response.ok) throw new Error(String(response.status));
+    return data;
+}
+export const community = {
+    page: (item_id: number) => result(client.GET("/api/v1/items/{item_id}/issues", { params: { path: { item_id } } })),
+    mine: () => result(client.GET("/api/v1/users/me/issues")),
+    create: (body: Schema["NewIssue"]) => result(client.POST("/api/v1/issues", { body })),
+    respond: (issue_id: number, body: Schema["Feedback"]) =>
+        result(
+            client.POST(body.corrected ? "/api/v1/issues/{issue_id}/verify" : "/api/v1/issues/{issue_id}/confirm", {
+                params: { path: { issue_id } },
+                body,
+            }),
+        ),
+    inbox: (query: InboxQuery) => result(client.GET("/api/v1/dashboard/issues", { params: { query } })),
+    detail: (issue_id: number) =>
+        result(client.GET("/api/v1/dashboard/issues/{issue_id}", { params: { path: { issue_id } } })),
+    edit: (issue_id: number, body: IssueEdit) =>
+        result(
+            client.PATCH("/api/v1/dashboard/issues/{issue_id}", {
+                params: { path: { issue_id } },
+                body: { note: "", ...body },
+            }),
+        ),
+    accounts: () => result(client.GET("/api/v1/dashboard/community/accounts")),
+    notices: () => result(client.GET("/api/v1/announcements")),
+    seen: (notice_id: number, revision: number) =>
+        result(
+            client.PUT("/api/v1/announcements/{notice_id}/receipt", {
+                params: { path: { notice_id }, query: { revision } },
+            }),
+        ),
+    manage: () => result(client.GET("/api/v1/dashboard/announcements")),
+    publish: (body: NoticeDraft, notice_id?: number) =>
+        result(client.POST("/api/v1/dashboard/announcements", { params: { query: { notice_id } }, body })),
+};
+export const reportTargets = (item_id: number, skip = 0) =>
+    result(client.GET("/api/v1/items/{item_id}/report-targets", { params: { path: { item_id }, query: { skip } } }));
