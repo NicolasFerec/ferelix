@@ -10,6 +10,8 @@ foreach ($path in @($setup, "$setup.sha256", $manifest, "$manifest.sig")) {
 try {
     $install = Start-Process $setup -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$root`" /LOG=`"$env:TEMP\install.log`""
     if ($install.ExitCode) { throw "Install failed: $($install.ExitCode)" }
+    $shortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Ferelix Server.lnk'
+    if (!(Test-Path -LiteralPath $shortcut -PathType Leaf)) { throw "Missing Start menu shortcut: $shortcut" }
     if ((Get-Service Ferelix).Status -ne 'Running') { throw 'Service not running' }
     if ((Invoke-RestMethod http://127.0.0.1:8659/health).status -ne 'ok') { throw 'Unhealthy' }
     $api = 'http://127.0.0.1:8659/api/v1'
