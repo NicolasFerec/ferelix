@@ -18,6 +18,8 @@ import httpx
 
 def server_cpu_seconds(pid: int) -> float:
     # comm may contain spaces, so split fields only after its closing parenthesis.
+    if os.name == "nt":
+        raise RuntimeError("This benchmark requires Linux process counters")
     fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
     return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
 

@@ -30,7 +30,7 @@ class RecommendationRow(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), onupdate=func.now())
 
     # Relationship
-    library: Mapped[Library] = relationship("Library", back_populates="recommendation_rows")  # type: ignore[type-arg]
+    library: Mapped[Library] = relationship("Library", back_populates="recommendation_rows")
 
 
 class RecommendationRowSchema(BaseModel):

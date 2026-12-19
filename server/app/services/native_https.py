@@ -88,7 +88,7 @@ class NativeHTTPS:
             # drain with keep-alive disabled, but terminate unrelated streams.
             if (
                 isinstance(connection, H11Protocol)
-                and connection.scope
+                and connection.scope is not None
                 and connection.scope.get("ferelix.finish_response")
             ):
                 connection.shutdown()

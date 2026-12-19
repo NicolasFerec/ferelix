@@ -62,7 +62,7 @@ async def set_memberships(session: AsyncSession, item: MediaItem, choices: list[
         if "" in names or any(len(name) > 100 for name in names.values()):
             raise ValueError("Invalid collection title")
         # The revision update has already acquired SQLite's write lock.
-        existing = {}
+        existing: dict[str, int] = {}
         for row in await session.execute(
             select(MediaItem.id, MediaItem.title).where(MediaItem.kind == "collection").order_by(MediaItem.id)
         ):

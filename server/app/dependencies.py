@@ -34,7 +34,8 @@ async def get_current_user(
     session: Annotated[AsyncSession, Depends(get_session)],
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)] = None,
     api_key: Annotated[str | None, Query(alias="api_key")] = None,
-    request: Request = None,  # type: ignore[assignment]
+    *,
+    request: Request,
 ) -> User:
     """Get the current authenticated user from JWT token.
 
@@ -55,6 +56,11 @@ async def get_current_user(
     """
     token = credentials.credentials if credentials else api_key
     return await _authenticate(session, token, request)
+
+
+async def authenticate_playback_bearer(session: AsyncSession, token: str) -> User:
+    # Preserve the restricted scope of the bearer fallback for playback URLs.
+    return await _authenticate(session, token, None)
 
 
 async def authenticate_activity_socket(session: AsyncSession, token: str) -> User:

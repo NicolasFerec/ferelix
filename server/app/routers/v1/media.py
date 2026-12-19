@@ -1,5 +1,6 @@
 """API endpoints for managing media library and files (v1 with authentication)."""
 
+from collections import Counter
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -463,46 +464,25 @@ async def get_homepage_rows(
             # Backward compatibility with old format
             display_name = display_name.replace("{library_name}", library.name)
 
-        rows.append({
-            "playlist_id": recommendation_row.id,
-            "browse": browse_spec(recommendation_row),
-            "library_id": library.id,
-            "library_name": library.name,
-            "name": recommendation_row.name,
-            "display_name": display_name,
-            "items": cards[recommendation_row.id],
-        })
-
-    # Auto-prefix duplicate names with library name
-    # First pass: count occurrences of each display name
-    display_name_counts: dict[str, int] = {}
-    for row in rows:
-        display_name = row["display_name"]
-        display_name_counts[display_name] = display_name_counts.get(display_name, 0) + 1
-
-    # Second pass: prefix duplicates
-    final_rows = []
-    for row in rows:
-        display_name = row["display_name"]
-
-        # If this name appears multiple times, prefix with library name
-        if display_name_counts[display_name] > 1:
-            display_name = f"{row['library_name']} - {display_name}"
-
-        final_rows.append(
+        rows.append(
             HomepageRow(
-                playlist_id=row["playlist_id"],
-                browse=row["browse"],
-                shuffle_seed=seeds.get(row["playlist_id"]),
-                library_id=row["library_id"],
-                library_name=row["library_name"],
-                name=row["name"],
+                playlist_id=recommendation_row.id,
+                browse=browse_spec(recommendation_row),
+                shuffle_seed=seeds.get(recommendation_row.id),
+                library_id=library.id,
+                library_name=library.name,
+                name=recommendation_row.name,
                 display_name=display_name,
-                items=row["items"],
+                items=cards[recommendation_row.id],
             )
         )
 
-    return final_rows
+    display_name_counts = Counter(row.display_name for row in rows)
+    for row in rows:
+        if display_name_counts[row.display_name] > 1:
+            row.display_name = f"{row.library_name} - {row.display_name}"
+
+    return rows
 
 
 # Library rows endpoint

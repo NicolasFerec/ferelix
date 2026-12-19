@@ -81,4 +81,4 @@ jobs:
           ./ffmpeg-bin/ffprobe -version
           echo "$RUNNER_TEMP/ffmpeg-bin" >> "$GITHUB_PATH"
       - run: uv run --locked --directory server pytest
-      - run: uv run --locked --directory server basedpyright
+      - run: uv run --locked --directory server ty check
