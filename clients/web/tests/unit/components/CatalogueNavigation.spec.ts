@@ -16,7 +16,13 @@ vi.mock("@/api/client", () => ({
     activity: { connect: vi.fn() },
     items: { artworkUrl: vi.fn(), list: vi.fn(), alphabet: vi.fn(), genres: vi.fn(), filterValues: vi.fn() },
     recommendationRows: { preview: vi.fn(), addLibraryRow: vi.fn() },
-    libraries: { scanLibrary: vi.fn(), getAllLibraries: vi.fn(), getLibraries: vi.fn(), getLibraryRows: vi.fn(), getLibraryItems: vi.fn() },
+    libraries: {
+        scanLibrary: vi.fn(),
+        getAllLibraries: vi.fn(),
+        getLibraries: vi.fn(),
+        getLibraryRows: vi.fn(),
+        getLibraryItems: vi.fn(),
+    },
 }));
 let wrapper: VueWrapper | undefined;
 beforeEach(() => {
@@ -98,7 +104,7 @@ it("lets admins edit and scan the current library from its heading", async () =>
     async function choose(label: string) {
         await trigger.trigger("click");
         const menu = document.getElementById(trigger.attributes("aria-controls"))!;
-        const action = Array.from(menu.querySelectorAll("button")).find(button => button.textContent === label);
+        const action = Array.from(menu.querySelectorAll("button")).find((button) => button.textContent === label);
         expect(action).toBeDefined();
         action!.click();
         await flushPromises();
@@ -387,7 +393,10 @@ it("combines a preset with local values and applies them to cards and letters", 
         expect.objectContaining({ ...filters, skip: 0 }),
         expect.any(AbortSignal),
     );
-    expect(items.alphabet).toHaveBeenLastCalledWith(1, "movie", expect.any(AbortSignal), { available_titles: true, ...filters });
+    expect(items.alphabet).toHaveBeenLastCalledWith(1, "movie", expect.any(AbortSignal), {
+        available_titles: true,
+        ...filters,
+    });
     await filterButton("filters.reset");
     expect(router.currentRoute.value.query).toEqual({ tab: "library" });
     expect(items.alphabet).toHaveBeenLastCalledWith(1, "movie", expect.any(AbortSignal), { available_titles: true });
@@ -479,7 +488,10 @@ it("combines advanced rules, compares fields and removes rules from both cards a
         };
         expect(JSON.parse(String(router.currentRoute.value.query.rules))).toEqual(advanced);
         expect(items.list).toHaveBeenLastCalledWith(expect.objectContaining({ advanced }), expect.any(AbortSignal));
-        expect(items.alphabet).toHaveBeenLastCalledWith(1, "movie", expect.any(AbortSignal), { available_titles: true, advanced });
+        expect(items.alphabet).toHaveBeenLastCalledWith(1, "movie", expect.any(AbortSignal), {
+            available_titles: true,
+            advanced,
+        });
         await control("remove").trigger("click");
         await vi.advanceTimersByTimeAsync(300);
         expect(JSON.parse(String(router.currentRoute.value.query.rules)).rules).toEqual(advanced.rules.slice(1));
@@ -512,7 +524,7 @@ it("configures dynamic rows from the same advanced editor", async () => {
     expect(wrapper.findAll('[aria-label="rules.field"]')).toHaveLength(1);
     expect((control("value").element as HTMLInputElement).required).toBe(false);
     const visibility = wrapper.findAll('input[type="checkbox"]');
-    expect(visibility.map(input => (input.element as HTMLInputElement).checked)).toEqual([false, true]);
+    expect(visibility.map((input) => (input.element as HTMLInputElement).checked)).toEqual([false, true]);
     await visibility[0].setValue(true);
     await visibility[1].setValue(false);
     await control("field").setValue("score");
@@ -575,7 +587,10 @@ it("disables row arrows when there is no content left to scroll", async () => {
             disconnect() {}
         },
     );
-    wrapper = mount(MediaRow, { props: { displayName: "Films", items: [] }, global: { stubs: { RouterLink: true, MediaCard: true } } });
+    wrapper = mount(MediaRow, {
+        props: { displayName: "Films", items: [] },
+        global: { stubs: { RouterLink: true, MediaCard: true } },
+    });
     const scroller = wrapper.get(".overflow-x-auto");
     const element = scroller.element;
     Object.defineProperties(element, {
@@ -656,7 +671,10 @@ it("opens a recommendation with its own order and full filters without changing 
     const link = wrapper!.getComponent(MediaRow).props("titleTo")!;
     await router.push(router.resolve(link).fullPath);
     await flushPromises();
-    expect(items.alphabet).toHaveBeenLastCalledWith(1, "movie", expect.any(AbortSignal), { available_titles: true, ...catalogue });
+    expect(items.alphabet).toHaveBeenLastCalledWith(1, "movie", expect.any(AbortSignal), {
+        available_titles: true,
+        ...catalogue,
+    });
     expect(items.list).toHaveBeenLastCalledWith(
         expect.objectContaining({ ...catalogue, sort: "title_desc", limit: 40 }),
         expect.any(AbortSignal),
@@ -667,7 +685,10 @@ it("opens a recommendation with its own order and full filters without changing 
     expect(router.currentRoute.value.query.tab).toBe("recommended");
 });
 
-it.each([["movie", "movie"], ["tv_show", "series"]])("limits the %s grid and its index to local titles", async (library_type, kind) => {
+it.each([
+    ["movie", "movie"],
+    ["tv_show", "series"],
+])("limits the %s grid and its index to local titles", async (library_type, kind) => {
     vi.mocked(libraries.getLibraries).mockResolvedValue([{ id: 1, name: "Local", library_type }] as never);
     await openLibrary("/library/1?tab=library");
     expect(items.alphabet).toHaveBeenCalledWith(1, kind, expect.any(AbortSignal), { available_titles: true });
@@ -679,7 +700,10 @@ it.each([["movie", "movie"], ["tv_show", "series"]])("limits the %s grid and its
 
 it("applies legacy row scope to counts and titles and clears it on reset", async () => {
     const router = await openLibrary("/library/1?tab=library&row=4&sort=row");
-    expect(items.alphabet).toHaveBeenCalledWith(1, "movie", expect.any(AbortSignal), { available_titles: true, row_id: 4 });
+    expect(items.alphabet).toHaveBeenCalledWith(1, "movie", expect.any(AbortSignal), {
+        available_titles: true,
+        row_id: 4,
+    });
     expect(items.list).toHaveBeenLastCalledWith(
         expect.objectContaining({ row_id: 4, sort: "row" }),
         expect.any(AbortSignal),
@@ -832,14 +856,14 @@ it("retains the last preview across a transient sort failure and retries in the 
         .mockResolvedValueOnce(cards as never)
         .mockRejectedValueOnce(new TypeError("Network error"))
         .mockResolvedValueOnce([...cards].reverse() as never)
-        .mockRejectedValueOnce({status:422})
+        .mockRejectedValueOnce({ status: 422 })
         .mockResolvedValueOnce([] as never);
     wrapper = mount(RecommendationRowForm, {
         props: { libraryId: 1 },
         global: { stubs: { ModalDialog: { template: "<div><slot/><slot name='footer'/></div>" } } },
     });
     await vi.advanceTimersByTimeAsync(350);
-    const titles = () => wrapper!.findAll("p[title]").map(p => p.text());
+    const titles = () => wrapper!.findAll("p[title]").map((p) => p.text());
     expect(titles()).toEqual(["Revolutions", "Resurrections", "Matrix"]);
     await chooseSort("library.sortTitle");
     await vi.advanceTimersByTimeAsync(350);
@@ -862,7 +886,7 @@ it("skips empty recommendations while preserving populated rows", async () => {
         { playlist_id: 2, library_id: 1, name: "Mix", display_name: "Mix", items: [{ id: 5 }] },
     ] as never);
     await openLibrary("/library/1?tab=recommended");
-    expect(wrapper!.findAllComponents(MediaRow).map(row => row.props("displayName"))).toEqual(["Mix"]);
+    expect(wrapper!.findAllComponents(MediaRow).map((row) => row.props("displayName"))).toEqual(["Mix"]);
 });
 
 it("clamps row limits immediately and allows clearing the input while editing", async () => {
@@ -887,7 +911,14 @@ it("clamps row limits immediately and allows clearing the input while editing", 
     await wrapper.get("form").trigger("submit");
     expect(recommendationRows.preview).toHaveBeenCalledOnce();
     expect(recommendationRows.addLibraryRow).not.toHaveBeenCalled();
-    for (const [typed, value] of [[101, 100], [1000, 100], [0, 1], [-2, 1], [4.5, 4], [24, 24]]) {
+    for (const [typed, value] of [
+        [101, 100],
+        [1000, 100],
+        [0, 1],
+        [-2, 1],
+        [4.5, 4],
+        [24, 24],
+    ]) {
         await limit.setValue(String(typed));
         expect((limit.element as HTMLInputElement).value).toBe(String(value));
         await vi.advanceTimersByTimeAsync(350);
@@ -899,9 +930,12 @@ it("clamps row limits immediately and allows clearing the input while editing", 
 
 it("starts a filtered page without waiting for alphabet counts", async () => {
     let finish!: () => void;
-    vi.mocked(items.alphabet).mockImplementationOnce(() => new Promise(resolve => {
-        finish = () => resolve({ A: 1 });
-    }));
+    vi.mocked(items.alphabet).mockImplementationOnce(
+        () =>
+            new Promise((resolve) => {
+                finish = () => resolve({ A: 1 });
+            }),
+    );
     await openLibrary("/library/1?tab=library&watched=false");
     expect(items.list).toHaveBeenCalledWith(
         expect.objectContaining({ watched: false, skip: 0 }),

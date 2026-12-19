@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import PosterImage from "@/components/PosterImage.vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { metadata } from "@/api/client";
+import PosterImage from "@/components/PosterImage.vue";
 
 type Candidate = Awaited<ReturnType<typeof metadata.preview>>;
 const props = defineProps<{

@@ -17,7 +17,6 @@ let lastSearch: SearchSnapshot | undefined;
 </script>
 
 <script setup lang="ts">
-import LoadingSkeleton from "./LoadingSkeleton.vue";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import { useRouter } from "vue-router";
 import { useCatalogueRefresh } from "@/composables/useActivity";
@@ -25,6 +24,7 @@ import { useInfiniteGrid } from "@/composables/useInfiniteGrid";
 import { useUser } from "@/composables/useUser";
 import DiscoveryResults from "./DiscoveryResults.vue";
 import HorizontalRow from "./HorizontalRow.vue";
+import LoadingSkeleton from "./LoadingSkeleton.vue";
 import MediaList from "./MediaList.vue";
 
 const props = defineProps<{ query: string; language: string; page: number }>();

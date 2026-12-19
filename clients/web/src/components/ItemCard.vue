@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import PosterProgress from "@/components/PosterProgress.vue";
-import PosterImage from "@/components/PosterImage.vue";
-import SeriesStatusBanner from "./SeriesStatusBanner.vue";
-import CardDetails from "./CardDetails.vue";
-import WatchedBadge from "@/components/WatchedBadge.vue";
-import PosterOverlay from "./PosterOverlay.vue";
-import { isPlaybackContainer, playbackLabel, posterPlayback } from "@/services/posterPlayback";
-import AssociationWarning from "./AssociationWarning.vue";
-import AnalysisBadge from "./AnalysisBadge.vue";
-import type { RouteLocationRaw, Router } from "vue-router";
 import { computed, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import type { RouteLocationRaw, Router } from "vue-router";
 import { type ItemCard as Card, items } from "@/api/client";
+import PosterImage from "@/components/PosterImage.vue";
+import PosterProgress from "@/components/PosterProgress.vue";
+import WatchedBadge from "@/components/WatchedBadge.vue";
 import WatchStateMenu from "@/components/WatchStateMenu.vue";
 import { formatReleaseDate } from "@/services/mediaDisplay";
+import { isPlaybackContainer, playbackLabel, posterPlayback } from "@/services/posterPlayback";
+import AnalysisBadge from "./AnalysisBadge.vue";
+import AssociationWarning from "./AssociationWarning.vue";
+import CardDetails from "./CardDetails.vue";
+import PosterOverlay from "./PosterOverlay.vue";
+import SeriesStatusBanner from "./SeriesStatusBanner.vue";
 
 const {locale,t}=useI18n();
 const props=defineProps<{item:Card;returnTo?:string; hideWatchActions?: boolean;showKind?:boolean;resumeRow?:boolean;seasonContext?:boolean}>();

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { items, type ItemDetail } from "@/api/client";
+import { type ItemDetail, items } from "@/api/client";
 import HorizontalRow from "./HorizontalRow.vue";
 
 const props = defineProps<{ credits: ItemDetail["credits"]; remote?: boolean }>();

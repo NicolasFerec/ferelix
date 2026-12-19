@@ -34,7 +34,9 @@ it("uses server segment progress independently from physical file position", () 
     expect(badge.classes()).toEqual(expect.arrayContaining(["top-2", "right-2"]));
     expect(view.get("a").attributes("aria-label")).toBe("Episode · mediaDetail.watched");
     const menu = view.get("watch-state-menu-stub").element.parentElement;
-    expect(Array.from(menu?.classList ?? [])).toEqual(expect.arrayContaining(["absolute", "bottom-1", "left-1", "right-1"]));
+    expect(Array.from(menu?.classList ?? [])).toEqual(
+        expect.arrayContaining(["absolute", "bottom-1", "left-1", "right-1"]),
+    );
     expect(menu?.parentElement?.classList.contains("group/poster")).toBe(true);
     expect(view.get('img[alt="TMDB"]').attributes("src")).toMatch(/^data:image\/svg\+xml,/);
     expect(view.get('img[alt="TMDB"]').element.parentElement?.textContent).toContain("83%");
@@ -63,7 +65,9 @@ it("hides progress for an unavailable or ambiguous resume without hiding watched
     expect(badge.classes()).toEqual(expect.arrayContaining(["top-2", "right-2"]));
     expect(view.get("a").attributes("aria-label")).toBe("Episode · mediaDetail.watched");
     const menu = view.get("watch-state-menu-stub").element.parentElement;
-    expect(Array.from(menu?.classList ?? [])).toEqual(expect.arrayContaining(["absolute", "bottom-1", "left-1", "right-1"]));
+    expect(Array.from(menu?.classList ?? [])).toEqual(
+        expect.arrayContaining(["absolute", "bottom-1", "left-1", "right-1"]),
+    );
     expect(menu?.parentElement?.classList.contains("group/poster")).toBe(true);
     expect(view.find('img[alt="TMDB"]').exists()).toBe(false);
     view.unmount();
@@ -88,7 +92,9 @@ it("shows actual rewatch progress on physical recommendation cards", () => {
         expect.arrayContaining(["top-2", "right-2"]),
     );
     const menu = view.get("watch-state-menu-stub").element.parentElement;
-    expect(Array.from(menu?.classList ?? [])).toEqual(expect.arrayContaining(["absolute", "bottom-1", "left-1", "right-1"]));
+    expect(Array.from(menu?.classList ?? [])).toEqual(
+        expect.arrayContaining(["absolute", "bottom-1", "left-1", "right-1"]),
+    );
     expect(menu?.parentElement?.classList.contains("group/poster")).toBe(true);
     const links = view.findAll("a");
     expect(links[0].attributes("aria-label")).toBe("Film · mediaDetail.watched");
@@ -110,7 +116,10 @@ it("keeps films black without an image request and uses landscape episode slots"
     expect(view.find("img").exists()).toBe(false);
     expect(view.get(".bg-black").classes()).toContain("aspect-2/3");
     view.unmount();
-    const episode = mount(ItemCard, { props: { item: { ...cardState, id: 1, title: "Test", kind: "episode" } as never }, global });
+    const episode = mount(ItemCard, {
+        props: { item: { ...cardState, id: 1, title: "Test", kind: "episode" } as never },
+        global,
+    });
     expect(episode.get(".bg-black").classes()).toContain("aspect-video");
     episode.unmount();
 });
@@ -140,7 +149,12 @@ it("plays an episode at its segment position while its title links to details", 
         params: { id: "8" },
         query: { item: "32", position: "1200", returnTo },
     });
-    expect(detail.props("to")).toEqual({ name: "item-detail", params: { id: "32" }, state: { previewId: 32, previewKind: "episode" }, query: { returnTo } });
+    expect(detail.props("to")).toEqual({
+        name: "item-detail",
+        params: { id: "32" },
+        state: { previewId: 32, previewKind: "episode" },
+        query: { returnTo },
+    });
     expect(detail.find("h3").exists()).toBe(true);
     expect(poster.find("h3").exists()).toBe(false);
     view.unmount();
@@ -163,7 +177,12 @@ it.each(["ready", "unknown_order"])("resolves series playback on demand for %s",
     const push = vi.fn();
     vi.mocked(items.continuation)
         .mockReset()
-        .mockResolvedValue({ status, item: { ...cardState, id: 32 }, media_file_id: 8, position_seconds: 123 } as never);
+        .mockResolvedValue({
+            status,
+            item: { ...cardState, id: 32 },
+            media_file_id: 8,
+            position_seconds: 123,
+        } as never);
     const view = mount(ItemCard, {
         props: {
             item: { ...cardState, id: 12, kind: "series", title: "Show", availability: "available" } as never,
@@ -178,24 +197,45 @@ it.each(["ready", "unknown_order"])("resolves series playback on demand for %s",
     expect(push).toHaveBeenCalledWith(
         status === "ready"
             ? { name: "player", params: { id: "8" }, query: { item: "32", position: "123", returnTo: "/library/1" } }
-            : { name: "item-detail", params: { id: "12" }, state: { previewId: 12, previewKind: "series" }, query: { returnTo: "/library/1" } },
+            : {
+                  name: "item-detail",
+                  params: { id: "12" },
+                  state: { previewId: 12, previewKind: "series" },
+                  query: { returnTo: "/library/1" },
+              },
     );
     view.unmount();
 });
 
-it.each([[7200, "2h00"], [7500, "2h05"], [8820, "2h27"], [2700, "45m"]])(
-    "places the score after the year and compact duration for %i seconds",
-    (duration, label) => {
-        const view = mount(ItemCard, {
-            props: {
-                item: { ...cardState, id: 1, title: "Test", kind: "movie", year: 1999, duration_seconds: duration, tmdb_score: 8.267, availability: "available" } as never,
-            },
-            global,
-        });
-        expect(view.get("p").findAll("span").map(node => node.text())).toEqual(["1999", label, "83%"]);
-        view.unmount();
-    },
-);
+it.each([
+    [7200, "2h00"],
+    [7500, "2h05"],
+    [8820, "2h27"],
+    [2700, "45m"],
+])("places the score after the year and compact duration for %i seconds", (duration, label) => {
+    const view = mount(ItemCard, {
+        props: {
+            item: {
+                ...cardState,
+                id: 1,
+                title: "Test",
+                kind: "movie",
+                year: 1999,
+                duration_seconds: duration,
+                tmdb_score: 8.267,
+                availability: "available",
+            } as never,
+        },
+        global,
+    });
+    expect(
+        view
+            .get("p")
+            .findAll("span")
+            .map((node) => node.text()),
+    ).toEqual(["1999", label, "83%"]);
+    view.unmount();
+});
 
 it("shows the local series status once and clears it when the association changes", async () => {
     const item = { ...cardState, id: 24, title: "HAPPY!", kind: "series", watched: true };
@@ -217,10 +257,21 @@ it("uses the series portrait and title for a resumed episode", () => {
     const view = mount(ItemCard, {
         props: {
             item: {
-                ...cardState, id: 7, kind: "episode", title: "Pilot", poster_url: "/still.jpg",
+                ...cardState,
+                id: 7,
+                kind: "episode",
+                title: "Pilot",
+                poster_url: "/still.jpg",
                 series_preview: { title: "Happy!", poster_url: "/series.jpg" },
-                release_date: "2017-12-06", tmdb_score: 7.6, duration_seconds: 6000, position_seconds: 1200, remaining_seconds: 2690,
-                resume_active: true, progress_percent: 16, episode_number: 1, season_number: 1,
+                release_date: "2017-12-06",
+                tmdb_score: 7.6,
+                duration_seconds: 6000,
+                position_seconds: 1200,
+                remaining_seconds: 2690,
+                resume_active: true,
+                progress_percent: 16,
+                episode_number: 1,
+                season_number: 1,
             } as never,
             resumeRow: true,
         },
@@ -229,7 +280,12 @@ it("uses the series portrait and title for a resumed episode", () => {
     expect(view.get("h3").text()).toBe("Happy!");
     expect(view.find("time").exists()).toBe(false);
     expect(view.find('img[alt="TMDB"]').exists()).toBe(false);
-    expect(view.get("p").findAll("span").map(node => node.text())).toEqual(["items.episodeNumber", "45 min left"]);
+    expect(
+        view
+            .get("p")
+            .findAll("span")
+            .map((node) => node.text()),
+    ).toEqual(["items.episodeNumber", "45 min left"]);
     expect(view.get("a").classes()).toContain("aspect-2/3");
     expect(view.get("img").attributes("src")).toBe("/series.jpg");
     expect(view.get('[role="progressbar"]').attributes("aria-valuenow")).toBe("16");
@@ -251,13 +307,26 @@ it("keeps the air date on the episode inside its season", () => {
 it("shows a resumed movie's remaining minute only in the resume row", async () => {
     const view = mount(ItemCard, {
         props: {
-            item: { ...cardState, id: 8, kind: "movie", title: "Test", year: 1999, duration_seconds: 7200,
-                position_seconds: 7141, resume_active: true, tmdb_score: 8.3 } as never,
+            item: {
+                ...cardState,
+                id: 8,
+                kind: "movie",
+                title: "Test",
+                year: 1999,
+                duration_seconds: 7200,
+                position_seconds: 7141,
+                resume_active: true,
+                tmdb_score: 8.3,
+            } as never,
             resumeRow: true,
         },
         global,
     });
-    const details = () => view.get("p").findAll("span").map(node => node.text());
+    const details = () =>
+        view
+            .get("p")
+            .findAll("span")
+            .map((node) => node.text());
     expect(details()).toEqual(["1999", "1 min left"]);
     await view.setProps({ resumeRow: false });
     expect(details()).toEqual(["1999", "2h00", "83%"]);

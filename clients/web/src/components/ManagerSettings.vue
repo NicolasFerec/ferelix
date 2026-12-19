@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
-import { metadata, type ManagerName, type ManagerConfig } from "@/api/client";
+import { type ManagerConfig, type ManagerName, metadata } from "@/api/client";
 
 const names = { sonarr: "Sonarr", radarr: "Radarr" } as const;
 const empty = (): ManagerConfig => ({ url: "", api_key: "", local_root: "", remote_root: "" });

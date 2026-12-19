@@ -1,7 +1,7 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ref } from "vue";
-import { items, metadata, watchlist, type ItemDetail } from "@/api/client";
+import { type ItemDetail, items, metadata, watchlist } from "@/api/client";
 import WatchStateMenu from "@/components/WatchStateMenu.vue";
 
 const admin = ref(false);
@@ -9,10 +9,18 @@ vi.mock("@/composables/useUser", () => ({ useUser: () => ({ isAdmin: admin }) })
 vi.mock("@/api/client", () => ({
     metadata: { get: vi.fn(), refresh: vi.fn(), detach: vi.fn() },
     watchlist: { add: vi.fn(), remove: vi.fn(), follow: vi.fn() },
-    items: { setWatched: vi.fn(), bulkWatched: vi.fn(), get: vi.fn() } }));
+    items: { setWatched: vi.fn(), bulkWatched: vi.fn(), get: vi.fn() },
+}));
 let wrapper: VueWrapper | undefined;
-const movie = { id: 7, kind: "movie", title: "Matrix", provider_ids: { tmdb: "603" }, playable_file_id: 16,
-    in_watchlist: false, metadata_locale: "fr-FR" } as ItemDetail;
+const movie = {
+    id: 7,
+    kind: "movie",
+    title: "Matrix",
+    provider_ids: { tmdb: "603" },
+    playable_file_id: 16,
+    in_watchlist: false,
+    metadata_locale: "fr-FR",
+} as ItemDetail;
 beforeEach(() => {
     admin.value = false;
     vi.resetAllMocks();
@@ -23,7 +31,13 @@ afterEach(() => wrapper?.unmount());
 function open(kind: "episode" | "series" | "movie" = "episode") {
     const view = mount(WatchStateMenu, {
         props: { itemId: 7, kind, watched: false, stateRevision: 3 },
-        global: { stubs: { Teleport: { props: ['to'], template: '<slot />' }, MetadataEditor: true, ModalDialog: { template: '<div role="dialog"><slot /><slot name="footer" /></div>' } } },
+        global: {
+            stubs: {
+                Teleport: { props: ["to"], template: "<slot />" },
+                MetadataEditor: true,
+                ModalDialog: { template: '<div role="dialog"><slot /><slot name="footer" /></div>' },
+            },
+        },
     });
     wrapper = view;
     return view;
@@ -116,7 +130,7 @@ it("opens the selected episode editor for an admin and refreshes the list on sav
     expect(items.setWatched).not.toHaveBeenCalled();
 });
 
-it.each(["series", "episode"] as const)("hides episode editing outside an admin episode menu (%s)", async kind => {
+it.each(["series", "episode"] as const)("hides episode editing outside an admin episode menu (%s)", async (kind) => {
     admin.value = kind === "series";
     const view = open(kind);
     await view.get(".watch-state-trigger").trigger("click");
@@ -125,20 +139,29 @@ it.each(["series", "episode"] as const)("hides episode editing outside an admin 
 
 it("reveals horizontal poster actions on hover, keyboard focus and touch", () => {
     const trigger = open().get(".watch-state-trigger");
-    expect(trigger.classes()).toEqual(expect.arrayContaining([
-        "bg-transparent", "opacity-0", "group-hover/poster:opacity-100", "focus-visible:opacity-100",
-        "aria-expanded:opacity-100", "[@media(hover:none)]:opacity-100",
-        "text-gray-400", "hover:text-white", "focus-visible:text-white", "aria-expanded:text-white",
-    ]));
-    expect(trigger.findAll("circle").map(dot => dot.attributes("cy"))).toEqual(["12", "12", "12"]);
+    expect(trigger.classes()).toEqual(
+        expect.arrayContaining([
+            "bg-transparent",
+            "opacity-0",
+            "group-hover/poster:opacity-100",
+            "focus-visible:opacity-100",
+            "aria-expanded:opacity-100",
+            "[@media(hover:none)]:opacity-100",
+            "text-gray-400",
+            "hover:text-white",
+            "focus-visible:text-white",
+            "aria-expanded:text-white",
+        ]),
+    );
+    expect(trigger.findAll("circle").map((dot) => dot.attributes("cy"))).toEqual(["12", "12", "12"]);
 });
 
-it.each(["movie", "series", "episode"] as const)("opens the %s editor directly from its poster", async kind => {
+it.each(["movie", "series", "episode"] as const)("opens the %s editor directly from its poster", async (kind) => {
     admin.value = true;
     const view = open(kind);
     const pencil = view.get(".poster-edit");
     expect(pencil.classes()).toEqual(expect.arrayContaining(["left-0", "bottom-0", "group-hover/poster:opacity-100"]));
-    const actionStyles = (classes: string[]) => classes.filter(name => name.includes("text-")).sort();
+    const actionStyles = (classes: string[]) => classes.filter((name) => name.includes("text-")).sort();
     expect(actionStyles(pencil.classes())).toEqual(actionStyles(view.get(".watch-state-trigger").classes()));
     await pencil.trigger("click");
     expect(view.getComponent({ name: "MetadataEditor" }).props("itemId")).toBe(7);
@@ -171,7 +194,10 @@ it("only loads association actions on demand and opens the correction editor", a
     const view = await openActions();
     expect(view.text()).toContain("metadata.detach");
     expect(metadata.get).not.toHaveBeenCalled();
-    await view.findAll("button").find(b => b.text() === "metadata.correctAssociation")!.trigger("click");
+    await view
+        .findAll("button")
+        .find((b) => b.text() === "metadata.correctAssociation")!
+        .trigger("click");
     expect(view.getComponent({ name: "MetadataEditor" }).props("association")).toBe(true);
     expect(view.find(".watch-state-action").exists()).toBe(false);
 });
@@ -179,7 +205,11 @@ it("only loads association actions on demand and opens the correction editor", a
 it("cancels the request on close and checks the association again on reopen", async () => {
     admin.value = true;
     let resolve!: (value: ItemDetail) => void;
-    vi.mocked(items.get).mockReturnValueOnce(new Promise(done => { resolve = done; }));
+    vi.mocked(items.get).mockReturnValueOnce(
+        new Promise((done) => {
+            resolve = done;
+        }),
+    );
     const view = await openActions();
     expect(view.find(".watch-state-action").exists()).toBe(true);
     await view.get(".watch-state-trigger").trigger("click");
@@ -195,7 +225,10 @@ it("cancels the request on close and checks the association again on reopen", as
 it("requires confirmation and the current revision before detaching from the poster", async () => {
     admin.value = true;
     const view = await openActions();
-    await view.findAll("button").find(b => b.text() === "metadata.detach")!.trigger("click");
+    await view
+        .findAll("button")
+        .find((b) => b.text() === "metadata.detach")!
+        .trigger("click");
     await flushPromises();
     expect(metadata.detach).not.toHaveBeenCalled();
     await view.get('[role="dialog"] .button-primary').trigger("click");
@@ -208,7 +241,10 @@ it("refreshes the entire series from the poster", async () => {
     admin.value = true;
     vi.mocked(items.get).mockResolvedValue({ ...movie, kind: "series", playable_file_id: null });
     const view = await openActions("series");
-    await view.findAll("button").find(b => b.text() === "metadata.refresh")!.trigger("click");
+    await view
+        .findAll("button")
+        .find((b) => b.text() === "metadata.refresh")!
+        .trigger("click");
     await flushPromises();
     expect(metadata.refresh).toHaveBeenCalledExactlyOnceWith(7, 42, "unlocked");
 });
@@ -228,10 +264,15 @@ it("offers readers watchlist actions without metadata controls and uses the file
     expect(watchlist.remove).toHaveBeenCalledExactlyOnceWith(16);
 });
 
-it.each([true, false])("uses a series TMDB target with existing follow state %s", async followed => {
-    vi.mocked(items.get).mockResolvedValue({ ...movie, kind: "series", playable_file_id: null,
-        followed_tmdb_id: followed ? 603 : null, in_watchlist: followed });
+it.each([true, false])("uses a series TMDB target with existing follow state %s", async (followed) => {
+    vi.mocked(items.get).mockResolvedValue({
+        ...movie,
+        kind: "series",
+        playable_file_id: null,
+        followed_tmdb_id: followed ? 603 : null,
+        in_watchlist: followed,
+    });
     const view = await openActions("series");
-    await view.get('[aria-pressed]').trigger("click");
+    await view.get("[aria-pressed]").trigger("click");
     expect(watchlist.follow).toHaveBeenCalledExactlyOnceWith({ kind: "series", tmdb_id: 603 }, "fr-FR", !followed);
 });

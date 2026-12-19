@@ -9,7 +9,6 @@ import {
   type MetadataPatch,
   metadata,
 } from "@/api/client";
-import SeasonMappings from "./SeasonMappings.vue";
 import AssociationCandidate from "@/components/AssociationCandidate.vue";
 import EpisodeAssociationForm from "@/components/EpisodeAssociationForm.vue";
 import MetadataGallery from "@/components/MetadataGallery.vue";
@@ -17,6 +16,7 @@ import MetadataLockButton from "@/components/MetadataLockButton.vue";
 import MetadataValueInput from "@/components/MetadataValueInput.vue";
 import ModalDialog from "@/components/ModalDialog.vue";
 import { associationLabel, rankSuggestions } from "@/services/association";
+import SeasonMappings from "./SeasonMappings.vue";
 
 const modalFormId = useId();
 const props = defineProps<{

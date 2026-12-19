@@ -14,7 +14,13 @@ it("does not offer native updates on other installations", async () => {
 });
 
 it("saves automatic updates and supports manual installation", async () => {
-    vi.mocked(windowsApi.status).mockResolvedValue({ local_access: true, version: "1.0.0", automatic: false, status: "available", available: "1.1.0" });
+    vi.mocked(windowsApi.status).mockResolvedValue({
+        local_access: true,
+        version: "1.0.0",
+        automatic: false,
+        status: "available",
+        available: "1.1.0",
+    });
     const view = mount(WindowsUpdates);
     await flushPromises();
     expect(view.text()).toContain("1.1.0");

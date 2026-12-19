@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { windowsApi, type WindowsStatus } from "@/api/client";
+import { type WindowsStatus, windowsApi } from "@/api/client";
 
 const { t, locale } = useI18n();
 const info = ref<WindowsStatus>();

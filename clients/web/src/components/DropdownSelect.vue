@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { computed, nextTick, watch } from "vue";
+import { useFloatingDropdown } from "@/composables/useFloatingDropdown";
 import DropdownChevron from "./DropdownChevron.vue";
 import TrackFlag from "./TrackFlag.vue";
 import TranscodeWarning from "./TranscodeWarning.vue";
-import { computed, nextTick, watch } from "vue";
-import { useFloatingDropdown } from "@/composables/useFloatingDropdown";
 
 type DropdownValue = string | number | null;
 

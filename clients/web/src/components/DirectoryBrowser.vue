@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { windowsApi, libraries as libraryApi } from "@/api/client";
+import { libraries as libraryApi, windowsApi } from "@/api/client";
 import ModalDialog from "./ModalDialog.vue";
 
 const props = defineProps({

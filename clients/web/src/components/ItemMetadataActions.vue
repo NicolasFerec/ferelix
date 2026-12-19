@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref, useId } from "vue";
-import MetadataActionList, { type MetadataActionItem } from "./MetadataActionList.vue";
 import { useFloatingDropdown } from "@/composables/useFloatingDropdown";
+import MetadataActionList, { type MetadataActionItem } from "./MetadataActionList.vue";
 
 defineProps<{ item: MetadataActionItem }>();
 const emit = defineEmits<{ associate: []; queued: []; detached: [] }>();

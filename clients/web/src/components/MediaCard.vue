@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import PosterProgress from "@/components/PosterProgress.vue";
-import PosterImage from "@/components/PosterImage.vue";
-import CardDetails from "./CardDetails.vue";
-import WatchedBadge from "@/components/WatchedBadge.vue";
-import PosterOverlay from "./PosterOverlay.vue";
-import { posterPlayback } from "@/services/posterPlayback";
-import AssociationWarning from "./AssociationWarning.vue";
-import AnalysisBadge from "./AnalysisBadge.vue";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { items, type MediaCardInfo } from "@/api/client";
+import PosterImage from "@/components/PosterImage.vue";
+import PosterProgress from "@/components/PosterProgress.vue";
+import WatchedBadge from "@/components/WatchedBadge.vue";
 import { getMediaTitleInfo } from "@/services/mediaDisplay";
+import { posterPlayback } from "@/services/posterPlayback";
+import AnalysisBadge from "./AnalysisBadge.vue";
+import AssociationWarning from "./AssociationWarning.vue";
+import CardDetails from "./CardDetails.vue";
+import PosterOverlay from "./PosterOverlay.vue";
 import WatchStateMenu from "./WatchStateMenu.vue";
 
 const props = defineProps<{ mediaFile: MediaCardInfo; returnTo?: string; sourceLibraryId?: number | string | null; hideWatchActions?: boolean }>();

@@ -13,11 +13,31 @@ it("only shows the Watchlist row once a followed title is available", async () =
     const title = { kind: "movie" as const, tmdb_id: 42, title: "Test", year: 2000, poster: null };
     for (const item_id of [null, 15]) {
         vi.mocked(watchlist.followed).mockResolvedValue({
-            titles: [{ ...title, item_id, new_arrival: !!item_id, item: item_id ? {
-                id: item_id, kind: "series", title: "Available", availability: "available",
-                watched: false, watched_episode_count: 0, state_revision: 0, position_seconds: 0, progress_percent: 0,
-                resume_active: false, hierarchy_complete: true, metadata_status: "ready",
-            } : null }], arrivals: Number(!!item_id), has_more: false,
+            titles: [
+                {
+                    ...title,
+                    item_id,
+                    new_arrival: !!item_id,
+                    item: item_id
+                        ? {
+                              id: item_id,
+                              kind: "series",
+                              title: "Available",
+                              availability: "available",
+                              watched: false,
+                              watched_episode_count: 0,
+                              state_revision: 0,
+                              position_seconds: 0,
+                              progress_percent: 0,
+                              resume_active: false,
+                              hierarchy_complete: true,
+                              metadata_status: "ready",
+                          }
+                        : null,
+                },
+            ],
+            arrivals: Number(!!item_id),
+            has_more: false,
         });
         const view = mount(HomeView, {
             global: { stubs: { MenuBar: true, RouterLink: true, FollowedTitleCard: true } },
@@ -31,15 +51,23 @@ it("only shows the Watchlist row once a followed title is available", async () =
 });
 
 it("links the recently added heading to the source library with its availability filter", async () => {
-    vi.mocked(libraries.getHomepageRows).mockResolvedValueOnce([{
-        playlist_id: 1, library_id: 4, library_name: "Films", name: "Recently Added", display_name: "Recently Added",
-        items: [{ id: 5, title: "Test" } as never], browse: { catalogue: { available_titles: true }, sort: "added", limit: 20 },
-    }]);
+    vi.mocked(libraries.getHomepageRows).mockResolvedValueOnce([
+        {
+            playlist_id: 1,
+            library_id: 4,
+            library_name: "Films",
+            name: "Recently Added",
+            display_name: "Recently Added",
+            items: [{ id: 5, title: "Test" } as never],
+            browse: { catalogue: { available_titles: true }, sort: "added", limit: 20 },
+        },
+    ]);
     vi.mocked(watchlist.followed).mockResolvedValueOnce({ titles: [], arrivals: 0, has_more: false });
     const view = mount(HomeView, { global: { stubs: { MenuBar: true, RouterLink: true, MediaRow: true } } });
     await flushPromises();
     expect(view.getComponent({ name: "MediaRow" }).props("titleTo")).toMatchObject({
-        path: "/library/4", query: { tab: "library", available: "true", sort: "added" },
+        path: "/library/4",
+        query: { tab: "library", available: "true", sort: "added" },
     });
     view.unmount();
 });
@@ -47,10 +75,18 @@ it("links the recently added heading to the source library with its availability
 it("keeps the home shuffle until a new visit and opens the returned row order", async () => {
     const rows = vi.mocked(libraries.getHomepageRows);
     rows.mockClear();
-    rows.mockResolvedValue([{
-        playlist_id: 7, library_id: 4, library_name: "Films", name: "Mix", display_name: "Mix",
-        items: [{ id: 5, title: "Test" } as never], browse: { catalogue: { available_titles: true }, sort: "random", limit: 20 }, shuffle_seed: 123,
-    }]);
+    rows.mockResolvedValue([
+        {
+            playlist_id: 7,
+            library_id: 4,
+            library_name: "Films",
+            name: "Mix",
+            display_name: "Mix",
+            items: [{ id: 5, title: "Test" } as never],
+            browse: { catalogue: { available_titles: true }, sort: "random", limit: 20 },
+            shuffle_seed: 123,
+        },
+    ]);
     vi.mocked(watchlist.followed).mockResolvedValue({ titles: [], arrivals: 0, has_more: false });
     const visit = () => mount(HomeView, { global: { stubs: { MenuBar: true, MediaRow: true } } });
     const view = visit();
@@ -71,9 +107,19 @@ it("keeps the home shuffle until a new visit and opens the returned row order", 
 });
 
 it("hides empty home rows and removes the last row when it becomes empty", async () => {
-    const empty = { playlist_id: 1, library_id: 4, library_name: "Films", name: "Empty", display_name: "Empty", items: [] };
+    const empty = {
+        playlist_id: 1,
+        library_id: 4,
+        library_name: "Films",
+        name: "Empty",
+        display_name: "Empty",
+        items: [],
+    };
     vi.mocked(libraries.getHomepageRows)
-        .mockResolvedValueOnce([empty, { ...empty, playlist_id: 2, name: "Mix", display_name: "Mix", items: [{ id: 5 }] }] as never)
+        .mockResolvedValueOnce([
+            empty,
+            { ...empty, playlist_id: 2, name: "Mix", display_name: "Mix", items: [{ id: 5 }] },
+        ] as never)
         .mockResolvedValueOnce([empty] as never);
     vi.mocked(watchlist.followed).mockResolvedValue({ titles: [], arrivals: 0, has_more: false });
     const view = mount(HomeView, { global: { stubs: { MenuBar: true, MediaRow: true } } });
@@ -89,9 +135,12 @@ it("hides empty home rows and removes the last row when it becomes empty", async
 
 it("renders resume before slower recommendations and keeps the row mounted", async () => {
     let finish!: () => void;
-    vi.mocked(libraries.getHomepageRows).mockImplementationOnce(() => new Promise(resolve => {
-        finish = () => resolve([]);
-    }));
+    vi.mocked(libraries.getHomepageRows).mockImplementationOnce(
+        () =>
+            new Promise((resolve) => {
+                finish = () => resolve([]);
+            }),
+    );
     const resume = vi.spyOn(items, "resume").mockResolvedValueOnce([{ id: 8, title: "Test" } as never]);
     vi.mocked(watchlist.followed).mockResolvedValue({ titles: [], arrivals: 0, has_more: false });
     const view = mount(HomeView, { global: { stubs: { MenuBar: true, MediaRow: true, LoadingSkeleton: true } } });

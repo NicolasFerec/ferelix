@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { RouteLocationRaw } from "vue-router";
 import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import type { RouteLocationRaw } from "vue-router";
+
 const props = defineProps<{displayName:string; count:number; titleTo?:RouteLocationRaw}>();
 const scroller = ref<HTMLElement | null>(null);
 const canPrevious = ref(false);

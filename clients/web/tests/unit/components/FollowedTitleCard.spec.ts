@@ -81,7 +81,12 @@ it("keeps only the series status on the poster", async () => {
         expect(load).toHaveBeenCalledExactlyOnceWith([261579], expect.any(AbortSignal));
         expect(view.find("a .bottom-0").exists()).toBe(false);
         expect(view.get("a .poster-banner").text()).toBe("items.seriesStatus.returning");
-        expect(view.get("a .poster-banner").classes().some(name => name.endsWith("opacity-0"))).toBe(false);
+        expect(
+            view
+                .get("a .poster-banner")
+                .classes()
+                .some((name) => name.endsWith("opacity-0")),
+        ).toBe(false);
     } finally {
         view.unmount();
         vi.unstubAllGlobals();

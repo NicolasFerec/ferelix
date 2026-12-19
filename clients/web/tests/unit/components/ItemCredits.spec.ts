@@ -14,7 +14,8 @@ const actor = {
 };
 
 it("groups multiple roles under one portrait and hides the technical crew", async () => {
-    const view = mount(ItemCredits, { global: { stubs: { RouterLink: { template: "<a><slot/></a>" } } },
+    const view = mount(ItemCredits, {
+        global: { stubs: { RouterLink: { template: "<a><slot/></a>" } } },
         props: {
             credits: [
                 actor,
@@ -46,7 +47,10 @@ it("keeps all cast members and never loads an external image URL from editable c
         name: `Actor ${id}`,
         portrait_url: "https://other.invalid/img.jpg",
     }));
-    const view = mount(ItemCredits, { global: { stubs: { RouterLink: { template: "<a><slot/></a>" } } }, props: { credits } });
+    const view = mount(ItemCredits, {
+        global: { stubs: { RouterLink: { template: "<a><slot/></a>" } } },
+        props: { credits },
+    });
     expect(view.findAll("h3")).toHaveLength(30);
     expect(view.find("img").exists()).toBe(false);
     expect(view.find("details").exists()).toBe(false);

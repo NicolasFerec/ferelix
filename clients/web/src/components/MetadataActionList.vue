@@ -2,9 +2,9 @@
 import { computed, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { type ItemCard, metadata } from "@/api/client";
-import { associationLabel } from "@/services/association";
 import ModalDialog from "@/components/ModalDialog.vue";
 import { beginMetadataRefresh } from "@/composables/useActivity";
+import { associationLabel } from "@/services/association";
 
 export type MetadataActionItem = Pick<ItemCard, "id" | "kind" | "title" | "season_number" | "episode_number"> & { association_detached?: boolean; metadata_status?: string; provider_ids?: Record<string,string> };
 const props = defineProps<{ open: boolean; item: MetadataActionItem }>();

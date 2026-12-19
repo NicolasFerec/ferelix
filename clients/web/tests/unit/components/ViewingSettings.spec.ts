@@ -239,7 +239,10 @@ it("changes monitoring without editing the periodic interval", async () => {
     const toggle = view.get<HTMLInputElement>("#library_watch_enabled");
     expect(toggle.element.checked).toBe(true);
     await toggle.setValue(false);
-    await view.findAll("button").find(button => button.text() === "Save")?.trigger("click");
+    await view
+        .findAll("button")
+        .find((button) => button.text() === "Save")
+        ?.trigger("click");
     await flushPromises();
     expect(settings.updateSettings).toHaveBeenLastCalledWith({ library_watch_enabled: false });
     view.unmount();

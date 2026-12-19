@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
-import { provideSeriesStatuses } from "@/composables/useSeriesStatuses";
-import { newSeed, rowDestination } from "@/composables/useCatalogueFilters";
-import { useCatalogueRefresh } from "@/composables/useActivity";
 import { onMounted, onUnmounted, type Ref, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { type FollowedCard, type HomepageRow, type ItemCard, items, libraries as libraryApi, type MediaCardInfo, watchlist } from "@/api/client";
 import FollowedTitleCard from "@/components/FollowedTitleCard.vue";
 import HorizontalRow from "@/components/HorizontalRow.vue";
+import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import MediaList from "@/components/MediaList.vue";
+import { useCatalogueRefresh } from "@/composables/useActivity";
+import { newSeed, rowDestination } from "@/composables/useCatalogueFilters";
+import { provideSeriesStatuses } from "@/composables/useSeriesStatuses";
 import MediaRow from "../components/MediaRow.vue";
 import MenuBar from "../components/MenuBar.vue";
 

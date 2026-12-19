@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import PosterImage from "@/components/PosterImage.vue";
 import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { reader, type TasteKind, type TasteList, type TasteTitle } from "@/api/client";
+import PosterImage from "@/components/PosterImage.vue";
 import { useInfiniteGrid } from "@/composables/useInfiniteGrid";
 import ModalDialog from "./ModalDialog.vue";
 

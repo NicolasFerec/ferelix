@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
@@ -7,15 +6,16 @@ import type { LibrarySort } from "@/api/client";
 import { type HomepageRow, type Library, libraries } from "@/api/client";
 import CatalogueFilters from "@/components/CatalogueFilters.vue";
 import CatalogueSort from "@/components/CatalogueSort.vue";
-import LibraryForm from "@/components/LibraryForm.vue";
-import PosterMenu from "@/components/PosterMenu.vue";
-import { useToast } from "@/composables/useToast";
 import LibraryFilters from "@/components/LibraryFilters.vue";
+import LibraryForm from "@/components/LibraryForm.vue";
+import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import MediaRow from "@/components/MediaRow.vue";
 import MenuBar from "@/components/MenuBar.vue";
+import PosterMenu from "@/components/PosterMenu.vue";
 import VirtualLibraryGrid from "@/components/VirtualLibraryGrid.vue";
 import { useCatalogueRefresh } from "@/composables/useActivity";
 import { collectionSorts, hasSortCaption, legacyRowSorts, newSeed, rowDestination, sorts, useCatalogueFilters } from "@/composables/useCatalogueFilters";
+import { useToast } from "@/composables/useToast";
 import { useUser } from "@/composables/useUser";
 
 const { t } = useI18n();

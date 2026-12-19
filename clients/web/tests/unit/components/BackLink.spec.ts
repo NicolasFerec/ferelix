@@ -24,10 +24,18 @@ async function setup() {
         await done;
         expect(router.currentRoute.value.fullPath).toBe(expected);
     }
-    return { router, view, back, close: () => { view.unmount(); history.destroy(); } };
+    return {
+        router,
+        view,
+        back,
+        close: () => {
+            view.unmount();
+            history.destroy();
+        },
+    };
 }
 
-it.each(["/items/2", "/discovery/movie/9"])("unwinds a person and %s without adding history entries", async path => {
+it.each(["/items/2", "/discovery/movie/9"])("unwinds a person and %s without adding history entries", async (path) => {
     const { router, view, back, close } = await setup();
     try {
         const library = "/library/1?tab=library&page=3";
@@ -59,7 +67,7 @@ it("replaces a direct link when the requested page is not the previous entry", a
     }
 });
 
-it.each(["//elsewhere.test", "/people/13?foo=1", "/play/7"])("avoids returning to %s", async returnTo => {
+it.each(["//elsewhere.test", "/people/13?foo=1", "/play/7"])("avoids returning to %s", async (returnTo) => {
     const { router, back, close } = await setup();
     try {
         await router.push({ path: "/people/13", query: { returnTo } });

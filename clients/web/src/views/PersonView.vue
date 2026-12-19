@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
-import BackLink from "@/components/BackLink.vue";
 import { computed, ref, watch } from "vue";
-import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { reader, type PersonDetail } from "@/api/client";
-import PersonFilmography from "@/components/PersonFilmography.vue";
+import { useRoute } from "vue-router";
+import { type PersonDetail, reader } from "@/api/client";
+import BackLink from "@/components/BackLink.vue";
+import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import MenuBar from "@/components/MenuBar.vue";
+import PersonFilmography from "@/components/PersonFilmography.vue";
 
 const route = useRoute();
 const { locale, t, te } = useI18n();

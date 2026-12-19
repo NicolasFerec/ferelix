@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import PosterImage from "@/components/PosterImage.vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { type ItemCard, items as itemApi } from "@/api/client";
+import PosterImage from "@/components/PosterImage.vue";
 
 const route = useRoute();
 const router = useRouter();

@@ -3,8 +3,8 @@ import { computed, nextTick, onMounted, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { type Library, type LibraryCreate, libraries as libraryApi, settings } from "@/api/client";
 import AdminIcon from "./AdminIcon.vue";
-import DropdownSelect from "./DropdownSelect.vue";
 import DirectoryBrowser from "./DirectoryBrowser.vue";
+import DropdownSelect from "./DropdownSelect.vue";
 import ModalDialog from "./ModalDialog.vue";
 
 const props = defineProps<{ library?: Library | null; preset?: "movie" | "tv_show" }>();

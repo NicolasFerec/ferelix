@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
-import { items as api, type CatalogueFilters, type ItemCard, type LibrarySort } from "@/api/client";
 import { useI18n } from "vue-i18n";
-import { hasSortCaption } from "@/composables/useCatalogueFilters";
-import { formatReleaseDate } from "@/services/mediaDisplay";
+import { items as api, type CatalogueFilters, type ItemCard, type LibrarySort } from "@/api/client";
 import { useCatalogueRefresh } from "@/composables/useActivity";
+import { hasSortCaption } from "@/composables/useCatalogueFilters";
 import { useDelayedLoading } from "@/composables/useDelayedLoading";
-import LoadingSkeleton from "./LoadingSkeleton.vue";
+import { formatReleaseDate } from "@/services/mediaDisplay";
 import LibraryAlphabet from "./LibraryAlphabet.vue";
+import LoadingSkeleton from "./LoadingSkeleton.vue";
 import MediaList from "./MediaList.vue";
 
 const props = defineProps<{

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import type { MetadataItem, SeasonMapping } from "@/api/client";
+
 const props = defineProps<{ item: MetadataItem }>();
 const emit = defineEmits<{ save: [mappings: SeasonMapping[]] }>();
 const original = (props.item.provider_data?.season_mappings ?? []) as SeasonMapping[];
