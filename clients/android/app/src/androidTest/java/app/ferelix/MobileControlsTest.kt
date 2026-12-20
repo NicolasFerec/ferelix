@@ -130,6 +130,29 @@ class MobileControlsTest {
     }
 
     @Test
+    fun passwordLoginScrollsInsideTheSafeAreaOnShortScreens() {
+        val config =
+            Configuration(context.resources.configuration).apply {
+                uiMode = Configuration.UI_MODE_TYPE_NORMAL
+            }
+        rule.setContent {
+            CompositionLocalProvider(LocalConfiguration provides config) {
+                Box(Modifier.fillMaxWidth().height(240.dp)) {
+                    Box(Modifier.fillMaxSize().safeDrawingPadding().testTag("safeArea"))
+                    PasswordLogin("http://127.0.0.1", {}, {}, {}, browser = {})
+                }
+            }
+        }
+        val safe = rule.onNodeWithTag("safeArea").fetchSemanticsNode().boundsInRoot
+        val last = rule.onNodeWithText(context.getString(R.string.forgot_password))
+        last.performScrollTo().assertIsDisplayed()
+        assertTrue(last.fetchSemanticsNode().boundsInRoot.bottom <= safe.bottom)
+        val first = rule.onNodeWithText(context.getString(R.string.add_account))
+        first.performScrollTo().assertIsDisplayed()
+        assertTrue(first.fetchSemanticsNode().boundsInRoot.top >= safe.top)
+    }
+
+    @Test
     fun playbackHidesNavigationAndRestoresItOnExit() {
         var playing by mutableStateOf(false)
         lateinit var decor: android.view.View
