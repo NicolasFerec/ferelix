@@ -5,7 +5,7 @@ services:
     image: ${FERELIX_IMAGE:-ghcr.io/nicolasferec/ferelix-server:dev}
     network_mode: host
     user: ferelix
-    entrypoint: ["python", "-m", "app.services.discovery"]
+    entrypoint: ["/app/.venv/bin/python", "-m", "app.services.discovery"]
     command: []
     environment:
       FERELIX_MDNS_PORT: ${FERELIX_MDNS_PORT:-8659}

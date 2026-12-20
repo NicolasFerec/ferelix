@@ -76,6 +76,7 @@ internal fun MobileConnect(
     Column(
         Modifier.fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xff10244b), Night, Night)))
+            .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -111,7 +112,7 @@ internal fun MobileConnect(
                 Text(tr(R.string.nearby), color = Muted)
                 if (hosts.isEmpty()) {
                     if (searching) LinearProgressIndicator()
-                    else Text(tr(R.string.manual), color = Muted)
+                    else Text(tr(R.string.no_nearby_servers), color = Muted)
                 }
                 for ((name, url) in hosts) CatalogueButton(name) { connect(url) }
             } else {
@@ -199,7 +200,10 @@ internal fun CatalogueLayout(
 }
 
 @Composable
-internal fun Modifier.touchScroll() =
-    if (mobile()) horizontalScroll(rememberScrollState()) else this
+internal fun Modifier.touchScroll(): Modifier {
+    if (!mobile()) return this
+    val state = rememberScrollState()
+    return horizontalScroll(state, enabled = false).panRow(state)
+}
 
 internal fun tapSeek(x: Float, width: Int) = if (x < width / 2f) -10_000L else 10_000L

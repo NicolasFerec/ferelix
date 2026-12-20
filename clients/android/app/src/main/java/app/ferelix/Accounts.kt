@@ -235,6 +235,7 @@ private fun AccountPicker(
     }
     Column(
         Modifier.fillMaxSize()
+            .then(if (mobile()) Modifier.safeDrawingPadding() else Modifier)
             .onPreviewKeyEvent { event ->
                 if (active == null) return@onPreviewKeyEvent false
                 val delta =

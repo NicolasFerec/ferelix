@@ -122,7 +122,7 @@ internal fun DetailSkeleton(kind: String?, back: () -> Unit) {
     Column(
         Modifier.fillMaxSize().clipToBounds().wrapContentHeight(Alignment.Top, unbounded = true)
     ) {
-        DetailIntro(null, episode, Modifier, back, { Block(it) }) {
+        DetailIntro(null, false, Modifier, back, { Block(it) }) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 SkeletonLine(.62f, 32.sp)
                 if (episode || kind == "movie") SkeletonLine(.32f, 32.sp)

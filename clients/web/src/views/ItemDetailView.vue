@@ -83,6 +83,7 @@ let itemRequest:AbortController|undefined;
 let childrenRequest:AbortController|undefined;
 const page=computed(()=>Math.max(1,Math.min(1000000,Math.floor(Number(route.query.page)||1))));
 const poster=computed(()=>items.artworkUrl(item.value?.poster_url));
+const seriesPoster=computed(()=>item.value?.kind==="episode" ? item.value.series_preview?.poster_url : null);
 const covers=computed(()=>item.value?.kind==="collection" && !poster.value
   ? children.value.flatMap(child=>child.poster_url ? [items.artworkUrl(child.poster_url) as string] : []).slice(0,4)
   : []);
@@ -241,8 +242,8 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
             <BackLink class="mb-5" :fallback="item.parent_id ? '/items/' + item.parent_id : '/'" />
             <div class="detail-intro">
               <div class="detail-poster">
-                <div class="group/poster relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' ? 'aspect-video' : 'aspect-2/3'">
-                  <PosterImage eager v-if="!covers.length" :src="poster" :alt="item.title" />
+                <div class="group/poster relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' && !seriesPoster ? 'aspect-video' : 'aspect-2/3'">
+                  <PosterImage eager v-if="!covers.length" :src="seriesPoster ? items.artworkUrl(seriesPoster) : poster" :alt="seriesPoster ? item.series_preview?.title || item.title : item.title" />
                   <div v-else class="grid size-full gap-0.5" :class="covers.length>=4?'grid-cols-2 grid-rows-2':'grid-cols-1'">
                     <img v-for="(cover,index) in covers" :key="index" :src="cover" alt="" class="size-full min-h-0 object-cover" />
                   </div>

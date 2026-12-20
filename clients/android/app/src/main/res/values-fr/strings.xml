@@ -5,6 +5,7 @@
     <string name="manual">Saisir une adresse</string>
     <string name="connect">Se connecter</string>
     <string name="nearby">Serveurs à proximité</string>
+    <string name="no_nearby_servers">Aucun serveur détecté à proximité.</string>
     <string name="pair">Associer cet appareil</string>
     <string name="pair_help">Scannez avec votre téléphone ou saisissez ce code sur</string>
     <string name="expiry">Code valable 5 minutes</string>

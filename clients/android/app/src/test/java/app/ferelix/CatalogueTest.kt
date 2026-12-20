@@ -158,6 +158,7 @@ class CatalogueTest {
                 "series_preview" to json("title" to "Happy!", "poster_url" to "/poster"),
             )
         assertEquals(PosterInfo("Happy!", "/poster", false), episode.posterInfo())
+        assertEquals("/poster", episode.detailSeriesPoster())
         assertEquals(7, episode.int("id"))
     }
 
@@ -171,6 +172,7 @@ class CatalogueTest {
                 "poster_url" to "/still",
             )
         assertEquals(PosterInfo("Pilot", "/still", true), episode.posterInfo())
+        assertEquals(null, episode.detailSeriesPoster())
         val movie = json("kind" to "movie", "title" to "Matrix", "poster_url" to "/film")
         assertEquals(PosterInfo("Matrix", "/film", false), movie.posterInfo())
     }

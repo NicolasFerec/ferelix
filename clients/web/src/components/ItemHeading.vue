@@ -10,6 +10,12 @@ const props = defineProps<{ item: Heading }>();
 const item = toRef(props, "item");
 const i18n = useI18n();
 const { t, locale } = i18n;
+const seriesLocation = computed(() => {
+  const { kind, series_id, parent_id } = item.value;
+  if (kind !== "episode" || !series_id) return null;
+  const season = parent_id === series_id ? "direct" : parent_id ? String(parent_id) : undefined;
+  return { path: `/items/${series_id}`, query: { season } };
+});
 const directors = computed(() => {
   const credits = item.value?.credits ?? [];
   return directorParts(directorNames(credits), locale.value).map(part => {
@@ -36,20 +42,25 @@ const genres = computed(() => item.value?.genres
 
 <template>
   <header>
+    <h1 class="page-heading">
+      <RouterLink v-if="seriesLocation && item.series_preview?.title" :to="seriesLocation"
+        class="inline-flex max-w-full items-center gap-2 rounded-sm hover:text-primary-300 focus-visible:outline-2 focus-visible:outline-primary-400">
+        <span class="wrap-anywhere">{{ item.series_preview.title }}</span>
+        <svg aria-hidden="true" class="size-6 shrink-0 text-primary-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 5 7 7-7 7"/></svg>
+      </RouterLink>
+      <template v-else>{{ item.kind === 'episode' ? item.series_preview?.title || item.title : item.title }}</template>
+    </h1>
     <template v-if="item.kind === 'episode'">
-      <h1 class="page-heading">{{ item.series_preview?.title || item.title }}</h1>
-      <div class="mt-2 flex items-center gap-2 text-sm text-muted">
-        <RouterLink v-if="item.series_id" class="text-primary-300 hover:underline"
-          :to="{ path: `/items/${item.series_id}`, query: { season: item.parent_id === item.series_id ? 'direct' : item.parent_id ? String(item.parent_id) : undefined } }">
+      <div class="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted">
+        <RouterLink v-if="seriesLocation && (item.season_number != null || !item.series_preview?.title)" class="text-primary-300 hover:underline" :to="seriesLocation">
           {{ item.season_number == null ? t('items.viewSeries') : t('items.seasonNumber', { number: item.season_number }) }}
         </RouterLink>
         <span v-else-if="item.season_number != null">{{ t('items.seasonNumber', { number: item.season_number }) }}</span>
-        <span v-if="item.series_id || item.season_number != null" aria-hidden="true">·</span>
+        <span v-if="item.season_number != null || (seriesLocation && !item.series_preview?.title)" aria-hidden="true">·</span>
         {{ t('items.episodeLabel', { episode: item.episode_number ?? '?' }) }}
       </div>
       <h2 v-if="item.series_preview?.title" class="mt-2 text-xl font-semibold">{{ item.title }}</h2>
     </template>
-    <h1 v-else class="page-heading">{{ item.title }}</h1>
     <i18n-t :i18n="i18n" v-if="directors.length" keypath="metadata.directedBy" tag="p" class="mt-1 text-sm text-muted">
       <template #names><template v-for="(part,index) in directors" :key="index"><RouterLink v-if="part.url" :to="part.url" :aria-label="part.name" class="hover:text-white hover:underline" :title="part.name">{{ part.text }}</RouterLink><template v-else>{{ part.text }}</template></template></template>
     </i18n-t>
