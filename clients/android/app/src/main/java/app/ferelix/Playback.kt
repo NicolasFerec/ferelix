@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.compose.runtime.*
 import androidx.media3.common.*
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import io.github.peerless2012.ass.media.AssHandler
@@ -140,7 +141,8 @@ class Playback(
         get() = plan?.str("PlayMethod") == "DirectPlay"
 
     private var action: Job? = null
-    private var seekJob: Job? = null
+    private val jumps = SeekBurst(scope) { seekTo(it, quick = true) }
+    val previewPosition get() = jumps.target ?: position
 
     fun start() {
         player.addListener(this)
@@ -230,7 +232,7 @@ class Playback(
     fun restart(at: Long, fallback: Int = prefs.choice(key)) {
         val f = file ?: return
         if (closed || session.isEmpty()) return
-        seekJob?.cancel()
+        jumps.cancel()
         stage = fallback
         val current = ++epoch
         position = at.coerceIn(0, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)
@@ -375,20 +377,22 @@ class Playback(
             throw HttpFailure(410)
     }
 
-    fun seek(delta: Long) {
-        val at = (position + delta).coerceIn(0, (duration - 500).coerceAtLeast(0))
-        position = at
-        if (direct && !waiting) player.seekTo(at)
-        else {
-            // Coalesce held D-pad events into one encoder restart.
-            seekJob?.cancel()
-            waiting = true
-            seekJob = scope.launch {
-                delay(300)
-                seekJob = null
-                restart(at)
-            }
-        }
+    fun jump(delta: Long, keyDown: Boolean): Long =
+        jumps.step(position, duration, delta, keyDown)
+
+    fun releaseJump() = jumps.release()
+
+    fun seekTo(target: Long, quick: Boolean = false) {
+        jumps.cancel()
+        val at = target.coerceIn(0, (duration - 500).coerceAtLeast(0))
+        if (direct && !waiting) {
+            position = at
+            // With no sync frame in range Media3 falls back to the earliest allowed time.
+            // Keep the requested position as that lower bound. Slider and resume stay exact.
+            if (quick) player.setSeekParameters(SeekParameters(0, 500_000))
+            player.seekTo(at)
+            if (quick) player.setSeekParameters(SeekParameters.EXACT)
+        } else restart(at)
     }
 
     fun toggle() {
@@ -471,6 +475,12 @@ class Playback(
     override fun onPlaybackStateChanged(state: Int) {
         if (state == Player.STATE_READY) waiting = false
         if (state == Player.STATE_ENDED && !ended) {
+            val pending = jumps.target
+            if (pending != null && pending < position) {
+                seekTo(pending)
+                return
+            }
+            jumps.cancel()
             resolvingNext = true
             ended = true
             if (duration > 0) position = duration
@@ -517,6 +527,7 @@ class Playback(
     }
 
     private fun fail(e: Exception) {
+        jumps.cancel()
         Log.w("Ferelix", "Playback failed: ${e.javaClass.simpleName}")
         player.pause()
         failure =

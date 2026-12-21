@@ -1042,6 +1042,7 @@ export function usePlayerPlayback(
         const position = Math.max(0, Math.min(duration.value, absoluteSeek));
         if (!isHlsPlayback.value && transitionPosition.value === null) {
             videoElement.value.currentTime = position;
+            onTimeUpdate();
             return;
         }
         void handleSeekForHls(position);

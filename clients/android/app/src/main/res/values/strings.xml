@@ -47,6 +47,7 @@
     <string name="end">Playback ended</string>
     <string name="failed">Playback failed</string>
     <string name="play_now">Play now</string>
+    <string name="seek_distance">%1$+d s</string>
     <string name="next_countdown">Starting in %1$d s</string>
     <string name="play_next">Next episode</string>
     <string name="size">Subtitle size</string>

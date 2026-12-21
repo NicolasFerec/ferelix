@@ -1180,3 +1180,53 @@ it("requests fullscreen on the persistent player view so it survives episode cha
     await player.get("video").trigger("dblclick");
     expect(view.requestFullscreen).toHaveBeenCalledOnce();
 });
+
+it("previews six rapid jumps and seeks the direct stream only once", async () => {
+    vi.useFakeTimers();
+    vi.mocked(media.getPlaybackInfo).mockResolvedValue({
+        MediaSources: [{ PlayMethod: "DirectPlay", DirectStreamUrl: "/direct" }],
+    } as never);
+    const player = await openPlayer();
+    const video = player.get("video");
+    Object.defineProperty(video.element, "duration", { value: 120 });
+    await video.trigger("loadedmetadata");
+    const writes = vi.spyOn(video.element, "currentTime", "set");
+    for (let press = 0; press < 6; press++) {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+        await vi.advanceTimersByTimeAsync(100);
+    }
+    const controls = player.getComponent(PlayerControls);
+    expect(controls.props("displayCurrentTime")).toBe(60);
+    expect(controls.props("progressPercent")).toBe(50);
+    expect(player.get('[data-feedback="forward"]').text()).toContain("+60 s");
+    expect(writes).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(writes).toHaveBeenCalledExactlyOnceWith(60);
+    expect(controls.props("displayCurrentTime")).toBe(60);
+});
+
+it("cancels opposite jumps and never applies pending jumps after unmount", async () => {
+    vi.useFakeTimers();
+    const player = await openPlayer();
+    const key = (key: string) => window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+    key("ArrowRight");
+    key("ArrowLeft");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(media.startRemux).toHaveBeenCalledTimes(1);
+    key("ArrowRight");
+    player.unmount();
+    wrapper = undefined;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(media.startRemux).toHaveBeenCalledTimes(1);
+});
+
+it("replaces a pending keyboard jump with the exact slider target", async () => {
+    vi.useFakeTimers();
+    const player = await openPlayer();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    player.getComponent(PlayerControls).vm.$emit("seek", 75);
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(media.startRemux).toHaveBeenCalledTimes(2);
+    expect(media.startRemux).toHaveBeenLastCalledWith(1, expect.objectContaining({ startTime: 75 }));
+});

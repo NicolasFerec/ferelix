@@ -95,6 +95,7 @@ fun PlayerScreen(
                 )
                 .setSubtitleParserFactory(subtitles)
         ExoPlayer.Builder(context)
+            .setLoadControl(playbackBuffer(context))
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .setHandleAudioBecomingNoisy(true)
             .setVideoChangeFrameRateStrategy(
@@ -178,20 +179,22 @@ fun PlayerScreen(
         }
     }
     var feedback by remember { mutableStateOf<TransportFeedback?>(null) }
-    fun indicate(icon: Glyph) {
+    fun indicate(icon: Glyph, distance: Long = 0) {
         controls = true
         timer++
-        feedback = TransportFeedback(icon)
+        feedback = TransportFeedback(icon, distance)
     }
     LaunchedEffect(session.paused) {
         if (session.paused && !session.ended && session.failure.isEmpty()) indicate(Glyph.Pause)
         else if (feedback?.icon == Glyph.Pause) feedback = null
     }
-    fun jump(delta: Long) {
+    fun jump(delta: Long, keyDown: Boolean = false) {
         if (session.duration <= 0 || delta == 0L) return
-        val before = session.position
-        session.seek(delta)
-        if (session.position != before) indicate(if (delta > 0) Glyph.Forward else Glyph.Rewind)
+        val distance = session.jump(delta, keyDown)
+        if (distance == 0L) {
+            controls = true
+            feedback = null
+        } else indicate(if (distance > 0) Glyph.Forward else Glyph.Rewind, distance)
     }
     val following = session.following
     // Keep the preview separate from the end-of-playback heartbeat and countdown.
@@ -228,6 +231,12 @@ fun PlayerScreen(
             .background(Color.Black)
             .onPreviewKeyEvent { key ->
                 val e = key.nativeKeyEvent
+                if (e.action == KeyEvent.ACTION_UP && timeline &&
+                    (e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+                ) {
+                    session.releaseJump()
+                    return@onPreviewKeyEvent true
+                }
                 if (
                     e.action != KeyEvent.ACTION_DOWN ||
                         session.ended ||
@@ -274,7 +283,8 @@ fun PlayerScreen(
                             timeline = true
                             jump(
                                 (if (e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1) *
-                                    (if (e.repeatCount > 5) 30000L else 10000L)
+                                    (if (e.repeatCount > 5) 30000L else 10000L),
+                                keyDown = true,
                             )
                             true
                         } else false
@@ -288,6 +298,7 @@ fun PlayerScreen(
             factory = {
                 PlayerView(it).apply {
                     useController = false
+                    setKeepContentOnPlayerReset(true)
                     isFocusable = false
                     keepScreenOn = true
                     this.player = player
@@ -317,7 +328,7 @@ fun PlayerScreen(
                     controls = it
                     timer++
                 },
-                seek = ::jump,
+                seek = { jump(it) },
             )
         }
         if (session.ended && session.resolvingNext && detail?.str("kind") == "episode") {
@@ -379,16 +390,16 @@ fun PlayerScreen(
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     val duration = session.duration.coerceAtLeast(1)
-                    val progress = (session.position.toFloat() / duration).coerceIn(0f, 1f)
+                    val progress = (session.previewPosition.toFloat() / duration).coerceIn(0f, 1f)
                     val loaded =
                         if (session.duration > 0)
-                            (progress + player.totalBufferedDuration.toFloat() / duration).coerceIn(
+                            ((session.position + player.totalBufferedDuration).toFloat() / duration).coerceIn(
                                 progress,
                                 1f,
                             )
                         else progress
                     val split = narrow()
-                    val current = scrub?.let { (it * duration).toLong() } ?: session.position
+                    val current = scrub?.let { (it * duration).toLong() } ?: session.previewPosition
                     val time = clock(current) + " / " + clock(session.duration)
                     @Composable
                     fun Transport() {
@@ -411,7 +422,10 @@ fun PlayerScreen(
                             onValueChange = { scrub = it },
                             onValueChangeFinished = {
                                 scrub?.let {
-                                    jump((it * duration).toLong() - session.position)
+                                    val target = (it * duration).toLong()
+                                    val delta = target - session.position
+                                    session.seekTo(target)
+                                    if (delta != 0L) indicate(if (delta > 0) Glyph.Forward else Glyph.Rewind)
                                 }
                                 timer++
                                 scrub = null

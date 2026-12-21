@@ -1072,6 +1072,7 @@
         "loading": "Loading video...",
         "error": "Failed to load video",
         "retry": "Retry",
+        "seekDistance": "{seconds} s",
         "seeking_to": "Seeking to {time}...",
         "start_failed": "Failed to start playback: {error}",
         "retry_failed": "Playback failed after multiple retries. Please try again later.",

@@ -8,6 +8,7 @@ import { computed, onMounted, onUnmounted, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { usePlayerGamma } from "@/composables/usePlayerGamma";
 import { type PlaybackRestoreState, type PlayerProps, usePlayerPlayback } from "@/composables/usePlayerPlayback";
+import { useSeekBurst } from "@/composables/useSeekBurst";
 import PlayerInfoPanel from "./PlayerInfoPanel.vue";
 import PlayerControls from "./player/PlayerControls.vue";
 import PlayerStatusOverlays from "./player/PlayerStatusOverlays.vue";
@@ -24,17 +25,33 @@ const filterId = useId();
 const controlsVisible = ref(true);
 
 const feedback = ref<"pause" | "forward" | "rewind" | null>(null);
+const feedbackDistance = ref(0);
+const { target: seekPreview, step, cancel: cancelSeek } = useSeekBurst(seek);
+watch([errorMessage, videoSrc], cancelSeek);
 let feedbackTimeout: ReturnType<typeof setTimeout> | undefined;
-function indicate(action: NonNullable<typeof feedback.value>) {
+function indicate(action: NonNullable<typeof feedback.value>, distance = 0) {
+  feedbackDistance.value = Math.round(distance);
   showControls();
   feedback.value = action;
   clearTimeout(feedbackTimeout);
   feedbackTimeout = setTimeout(() => { feedback.value = null; }, 750);
 }
 
+function jump(delta: number) {
+  if (!(duration.value > 0) || errorMessage.value) return;
+  playbackActivity();
+  const distance = step(absolutePosition(), duration.value, delta);
+  if (distance) indicate(distance > 0 ? "forward" : "rewind", distance);
+  else {
+    feedback.value = null;
+    showControls();
+  }
+}
+
 function seekWithFeedback(target: number) {
   playbackActivity();
-  const current = absolutePosition();
+  const current = seekPreview.value ?? absolutePosition();
+  cancelSeek();
   const bounded = Math.max(0, Math.min(duration.value, target));
   if (bounded !== current) indicate(bounded > current ? "forward" : "rewind");
   else showControls();
@@ -218,6 +235,7 @@ function setupKeyboardShortcuts() {
 }
 
 function suspendControls() {
+  cancelSeek();
   if (controlsTimeout.value) clearTimeout(controlsTimeout.value);
   activeMenu.value = null;
   playbackActivity();
@@ -225,6 +243,8 @@ function suspendControls() {
 let activityRevision = 0;
 function playbackActivity() { cancelVideoClick(); activityRevision++; emit("activity"); }
 async function handleEnded() {
+  if (seekPreview.value !== null && seekPreview.value < duration.value) return;
+  cancelSeek();
   const revision = activityRevision;
   if (await onEnded() && revision === activityRevision) emit("ended");
 }
@@ -242,11 +262,11 @@ function handleKeyDown(e: KeyboardEvent) {
       break;
     case "ArrowLeft":
       e.preventDefault();
-      seekWithFeedback(absolutePosition() - 10);
+      jump(-10);
       break;
     case "ArrowRight":
       e.preventDefault();
-      seekWithFeedback(absolutePosition() + 10);
+      jump(10);
       break;
     case "ArrowUp":
       e.preventDefault();
@@ -341,23 +361,26 @@ function toggleInfoPanel() {
 
     <Transition leave-active-class="transition-opacity duration-150 motion-reduce:transition-none" leave-to-class="opacity-0">
       <div v-if="feedback && !errorMessage" :key="feedback" aria-hidden="true" :data-feedback="feedback"
-        class="pointer-events-none absolute grid size-16 place-items-center rounded-full bg-black/70 text-white sm:size-20"
+        class="pointer-events-none absolute flex size-16 flex-col items-center justify-center rounded-full bg-black/70 text-white sm:size-20"
         :class="{ 'left-[20%]': feedback === 'rewind', 'right-[20%]': feedback === 'forward' }">
-        <svg aria-hidden="true" class="size-8 sm:size-10" fill="currentColor" viewBox="0 0 24 24" :class="{ 'rotate-180': feedback === 'rewind' }">
+        <svg aria-hidden="true" class="size-7 sm:size-9" fill="currentColor" viewBox="0 0 24 24" :class="{ 'rotate-180': feedback === 'rewind' }">
           <path v-if="feedback === 'pause'" d="M6 4h4v16H6zM14 4h4v16h-4z"/>
           <path v-else d="M2 5v14l10-7zM12 5v14l10-7z"/>
         </svg>
+        <span v-if="feedbackDistance" class="text-xs font-semibold tabular-nums sm:text-sm">
+          {{ t("player.seekDistance", { seconds: feedbackDistance > 0 ? `+${feedbackDistance}` : feedbackDistance }) }}
+        </span>
       </div>
     </Transition>
     <PlayerControls
       :visible="controlsVisible && !errorMessage && !showingNext"
       :is-playing="isPlaying"
-      :display-current-time="displayCurrentTime"
+      :display-current-time="seekPreview ?? displayCurrentTime"
       :duration="duration"
       :volume="volume"
       :is-muted="isMuted"
       :is-fullscreen="isFullscreen"
-      :progress-percent="progressPercent"
+      :progress-percent="seekPreview !== null && duration > 0 ? seekPreview / duration * 100 : progressPercent"
       :hover-time="hoverTime"
       :hover-percent="hoverPercent"
       :buffered-percentages="bufferedPercentages"
@@ -384,11 +407,11 @@ function toggleInfoPanel() {
       @set-volume="setVolume"
       @toggle-mute="toggleMute"
       @toggle-audio-menu="toggleMenu('audio')"
-      @select-audio-track="playbackActivity(); closeAllMenus(); selectAudioTrack($event)"
+      @select-audio-track="cancelSeek(); playbackActivity(); closeAllMenus(); selectAudioTrack($event)"
       @toggle-subtitle-menu="toggleMenu('subtitle')"
-      @select-subtitle-track="playbackActivity(); closeAllMenus(); selectSubtitleTrack($event)"
+      @select-subtitle-track="cancelSeek(); playbackActivity(); closeAllMenus(); selectSubtitleTrack($event)"
       @toggle-resolution-menu="toggleMenu('resolution')"
-      @select-resolution="playbackActivity(); closeAllMenus(); selectResolution($event)"
+      @select-resolution="cancelSeek(); playbackActivity(); closeAllMenus(); selectResolution($event)"
       @toggle-info-panel="toggleInfoPanel"
       @toggle-fullscreen="toggleFullscreen"
       @close="$emit('close')"
