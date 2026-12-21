@@ -235,6 +235,7 @@ private fun AccountPicker(
     }
     Column(
         Modifier.fillMaxSize()
+            .then(if (mobile()) Modifier.safeDrawingPadding() else Modifier)
             .onPreviewKeyEvent { event ->
                 if (active == null) return@onPreviewKeyEvent false
                 val delta =
@@ -514,7 +515,10 @@ fun PasswordLogin(
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<Int?>(null) }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.fillMaxSize().then(if (mobile()) Modifier.safeDrawingPadding() else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
         Column(
             Modifier.width(420.dp)
                 .padding(horizontal = if (mobile()) 20.dp else 0.dp)

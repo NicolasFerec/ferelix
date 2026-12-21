@@ -13,7 +13,7 @@ it("keeps the shelf heading and card gutters even when scrolling arrows are abse
 
 it("reserves the right poster shape for an episode, a movie and a person", async () => {
     const view = mount(LoadingSkeleton, { props: { layout: "detail", kind: "episode" } });
-    expect(view.get(".detail-intro .detail-poster").classes()).toContain("aspect-video");
+    expect(view.get(".detail-intro .detail-poster").classes()).toContain("aspect-2/3");
     await view.setProps({ kind: "movie" });
     expect(view.get(".detail-poster").classes()).toContain("aspect-2/3");
     await view.setProps({ layout: "person" });

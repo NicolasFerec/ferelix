@@ -5,8 +5,10 @@ import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -43,6 +45,10 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalFoundationApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!isTelevision(resources.configuration.uiMode)) {
+            val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+        }
         setContent {
             MaterialTheme(
                 colorScheme =
@@ -54,9 +60,7 @@ class MainActivity : ComponentActivity() {
                     )
             ) {
                 Surface(Modifier.fillMaxSize(), color = Night, contentColor = Color.White) {
-                    Box(if (mobile()) Modifier.safeDrawingPadding() else Modifier) {
-                        Accounts(applicationContext)
-                    }
+                    Accounts(applicationContext)
                 }
             }
         }
@@ -459,7 +463,14 @@ fun Catalogue(api: Api, switchAccount: () -> Unit, logout: () -> Unit) {
             SelectablePage(api) { body(state.libraries) }
         }
     }
-    NavHost(nav, startDestination = "home") {
+    val entry by nav.currentBackStackEntryAsState()
+    val fullscreen = mobile() && entry?.destination?.route?.startsWith("play/") == true
+    if (fullscreen) ImmersivePlayback()
+    NavHost(
+        nav,
+        startDestination = "home",
+        modifier = if (mobile() && !fullscreen) Modifier.safeDrawingPadding() else Modifier,
+    ) {
         composable("profile") { entry ->
             Page(entry, "profile") {
                 ReaderProfile(api, account.username, open, { devices = true }) {

@@ -10,7 +10,13 @@ import ItemDetailView from "@/views/ItemDetailView.vue";
 vi.mock("@/api/client", () => ({
     activity: { connect: vi.fn() },
     media: { getMediaFile: vi.fn() },
-    items: { seasonEpisode: vi.fn(), get: vi.fn(), list: vi.fn(), continuation: vi.fn(), artworkUrl: () => null },
+    items: {
+        seasonEpisode: vi.fn(),
+        get: vi.fn(),
+        list: vi.fn(),
+        continuation: vi.fn(),
+        artworkUrl: (url?: string) => url || null,
+    },
 }));
 const access = vi.hoisted(() => ({ admin: false }));
 vi.mock("@/composables/useUser", () => ({ useUser: () => ({ isAdmin: access.admin }) }));
@@ -76,6 +82,23 @@ async function open(path = "/items/1", realCards = false) {
     await flushPromises();
     return { view, router };
 }
+it.each([
+    ["/series.jpg", "/series.jpg", "aspect-2/3"],
+    [null, "/still.jpg", "aspect-video"],
+])("uses the series poster when available (%s)", async (poster, expected, aspect) => {
+    vi.mocked(items.get).mockResolvedValueOnce({
+        ...series,
+        kind: "episode",
+        title: "Pilot",
+        poster_url: "/still.jpg",
+        series_preview: { title: "Full series", poster_url: poster },
+    } as never);
+    const { view } = await open();
+    const image = view.get(".detail-poster img");
+    expect(image.attributes("src")).toBe(expected);
+    expect(image.element.parentElement?.classList.contains(aspect)).toBe(true);
+});
+
 it.each([true, false])("shows episode poster progress only for active resumes (active=%s)", async (active) => {
     vi.mocked(items.get).mockResolvedValueOnce({
         ...series,

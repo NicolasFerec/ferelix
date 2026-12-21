@@ -30,6 +30,10 @@ private val Obj.identity
 private val Obj.poster
     get() = str("poster_url").ifBlank { str("thumbnail_url") }
 
+internal fun Obj.detailSeriesPoster(): String? =
+    if (str("kind") == "episode") obj("series_preview")?.poster?.takeIf { it.isNotBlank() }
+    else null
+
 data class PosterInfo(val title: String, val url: String, val landscape: Boolean)
 
 internal fun Obj.posterInfo(): PosterInfo {
@@ -218,7 +222,7 @@ fun Shelf(
     val row = rememberLazyListState()
     val active = remember { mutableStateOf(false) }
     ShelfPrefetch(api, items, row, active)
-    LazyRow(
+    CatalogueRow(
         Modifier.fillMaxWidth()
             .onFocusChanged { active.value = it.hasFocus }
             .focusRestorer()
@@ -465,6 +469,7 @@ fun Detail(
             }
         }
     }
+    val seriesPoster = d.detailSeriesPoster()
     val selectedSeason = d.seasonFor(seasons, season, continuation?.obj("item"))
     val start: ((Long) -> Unit)? = playback?.let { choice ->
         { at ->
@@ -478,13 +483,13 @@ fun Detail(
     ) {
         DetailIntro(
             api.art(d.str("backdrop_url")),
-            d.str("kind") == "episode",
+            d.str("kind") == "episode" && seriesPoster == null,
             if (f == null && !childSelected) Modifier.initialFocus() else Modifier,
             back,
             { modifier ->
                 Box(modifier) {
                     AsyncImage(
-                        api.art(d.poster),
+                        api.art(seriesPoster ?: d.poster),
                         null,
                         Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
@@ -563,7 +568,7 @@ fun Detail(
                     fontSize = 18.sp,
                 )
                 if (seasons.isNotEmpty())
-                    LazyRow(
+                    CatalogueRow(
                         Modifier.fillMaxWidth()
                             .focusRequester(tabsFocus)
                             .focusRestorer()
@@ -648,7 +653,7 @@ fun Detail(
 @Composable
 internal fun DetailIntro(
     backdrop: String?,
-    episode: Boolean,
+    landscape: Boolean,
     backModifier: Modifier,
     back: () -> Unit,
     poster: @Composable (Modifier) -> Unit,
@@ -686,8 +691,8 @@ internal fun DetailIntro(
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     poster(Modifier.align(Alignment.CenterHorizontally)
-                        .width(if (episode) 240.dp else 132.dp)
-                        .aspectRatio(if (episode) StillAspect else PosterAspect)
+                        .width(if (landscape) 240.dp else 132.dp)
+                        .aspectRatio(if (landscape) StillAspect else PosterAspect)
                         .clip(Corners).background(Panel))
                     content()
                 }
@@ -697,7 +702,7 @@ internal fun DetailIntro(
             ) {
                 poster(
                     Modifier.width(186.dp)
-                        .aspectRatio(if (episode) StillAspect else PosterAspect)
+                        .aspectRatio(if (landscape) StillAspect else PosterAspect)
                         .clip(Corners)
                         .background(Panel)
                 )

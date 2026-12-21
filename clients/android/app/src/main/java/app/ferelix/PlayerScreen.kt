@@ -4,6 +4,7 @@ package app.ferelix
 
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -22,6 +23,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.*
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.*
@@ -42,6 +47,27 @@ fun clock(ms: Long): String {
     val sec = ms / 1000
     return if (sec >= 3600) "%d:%02d:%02d".format(sec / 3600, sec / 60 % 60, sec % 60)
     else "%d:%02d".format(sec / 60, sec % 60)
+}
+
+@Composable
+internal fun ImmersivePlayback() {
+    val window = LocalActivity.current?.window ?: return
+    DisposableEffect(window) {
+        val decor = window.decorView
+        val controller = WindowCompat.getInsetsController(window, decor)
+        val behavior = controller.systemBarsBehavior
+        val insets = ViewCompat.getRootWindowInsets(decor)
+        val status = WindowInsetsCompat.Type.statusBars()
+        val navigation = WindowInsetsCompat.Type.navigationBars()
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(status or navigation)
+        onDispose {
+            controller.systemBarsBehavior = behavior
+            if (insets?.isVisible(status) == true) controller.show(status)
+            if (insets?.isVisible(navigation) != false) controller.show(navigation)
+        }
+    }
 }
 
 @Composable
@@ -249,9 +275,12 @@ fun PlayerScreen(
         if (touch && !session.ended && session.failure.isEmpty()) {
             TouchPlaybackSurface(
                 Modifier.matchParentSize(),
-                toggle = {
+                toggle = session::toggle,
+                paused = session.paused,
+                showControls = {
                     timeline = false
-                    controls = !controls
+                    controls = it
+                    timer++
                 },
                 seek = {
                     if (session.duration > 0) session.seek(it)
@@ -260,163 +289,179 @@ fun PlayerScreen(
                 },
             )
         }
-        if (session.waiting) Busy()
-        if (session.failure.isNotEmpty() || session.ended) {
-            Column(
-                Modifier.fillMaxSize().background(Night.copy(alpha = .87f)),
-                verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (session.ended) {
-                    Text(tr(R.string.end))
-                    if (following != null)
-                        Action(
-                            tr(R.string.play_next) +
-                                " · " +
-                                following.obj("item")?.str("title") +
-                                if (api.autoplay) "  ($countdown)" else "",
-                            Modifier.initialFocus(),
-                            true,
-                        ) {
-                            playNext()
-                        }
-                } else Text(tr(R.string.failed) + " · " + session.failure)
-                if (!session.ended && detailId != null)
-                    Action(tr(R.string.community_report)) { reporting = true }
-                Action(tr(R.string.back), Modifier.initialFocus()) { exit() }
-            }
-        } else if (controls) {
-            PlayerHeading(detail, media)
-            if (touch)
-                Action(
-                    tr(R.string.back),
-                    Modifier.align(Alignment.TopEnd),
-                    icon = Glyph.Close,
-                    iconOnly = true,
-                    click = exit,
-                )
-            Column(
-                Modifier.align(Alignment.BottomCenter)
-                    .onSizeChanged { controlsHeight = it.height }
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(.88f)))
-                    )
-                    .padding(
-                        horizontal = if (touch) 12.dp else 22.dp,
-                        vertical = if (touch) 4.dp else 12.dp,
-                    )
-                    .padding(top = if (touch) 0.dp else 80.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                val duration = session.duration.coerceAtLeast(1)
-                val progress = (session.position.toFloat() / duration).coerceIn(0f, 1f)
-                val loaded =
-                    if (session.duration > 0)
-                        (progress + player.totalBufferedDuration.toFloat() / duration).coerceIn(
-                            progress,
-                            1f,
-                        )
-                    else progress
-                @Composable
-                fun Transport() {
+        Box(
+            Modifier.matchParentSize().then(if (touch) Modifier.safeDrawingPadding() else Modifier)
+        ) {
+            if (session.waiting) Busy()
+            if (session.failure.isNotEmpty() || session.ended) {
+                Column(
+                    Modifier.fillMaxSize().background(Night.copy(alpha = .87f)),
+                    verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (session.ended) {
+                        Text(tr(R.string.end))
+                        if (following != null)
+                            Action(
+                                tr(R.string.play_next) +
+                                    " · " +
+                                    following.obj("item")?.str("title") +
+                                    if (api.autoplay) "  ($countdown)" else "",
+                                Modifier.initialFocus(),
+                                true,
+                            ) {
+                                playNext()
+                            }
+                    } else Text(tr(R.string.failed) + " · " + session.failure)
+                    if (!session.ended && detailId != null)
+                        Action(tr(R.string.community_report)) { reporting = true }
+                    Action(tr(R.string.back), Modifier.initialFocus()) { exit() }
+                }
+            } else if (controls) {
+                PlayerHeading(detail, media)
+                if (touch)
                     Action(
-                        tr(if (session.paused) R.string.play else R.string.pause),
-                        Modifier.initialFocus(),
-                        icon = if (session.paused) Glyph.Play else Glyph.Pause,
+                        tr(R.string.back),
+                        Modifier.align(Alignment.TopEnd),
+                        icon = Glyph.Close,
                         iconOnly = true,
-                    ) {
-                        timer++
-                        session.toggle()
-                    }
-                    val current = scrub?.let { (it * duration).toLong() } ?: session.position
-                    Text(
-                        clock(current) + " / " + clock(session.duration),
-                        fontSize = 13.sp,
-                        maxLines = 1,
+                        click = exit,
                     )
-                    Spacer(Modifier.width(6.dp))
-                }
-                if (touch) {
-                    Slider(
-                        value = scrub ?: progress,
-                        enabled = session.duration > 0,
-                        onValueChange = { scrub = it },
-                        onValueChangeFinished = {
-                            scrub?.let { session.seek((it * duration).toLong() - session.position) }
-                            timer++
-                            scrub = null
-                        },
-                    )
-                } else PlaybackTimeline(progress, loaded, timeline)
-                @Composable
-                fun RowScope.Tracks() {
-                    session.file?.let { file ->
-                        TrackButtons(
-                            file,
-                            session.audio,
-                            session.sub,
-                            session::changeAudio,
-                            {
-                                session.sub = it
-                                session.restart(session.position)
-                            },
-                            compact = true,
-                            modifier = Modifier.weight(1f),
-                            onMenuHeight = { menuHeight = it },
+                Column(
+                    Modifier.align(Alignment.BottomCenter)
+                        .onSizeChanged { controlsHeight = it.height }
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(.88f))
+                            )
                         )
-                    }
-                    if (session.file == null) Spacer(Modifier.weight(1f))
-                    val resolutions = session.plan?.list("AvailableResolutions").orEmpty()
-                    if (resolutions.isNotEmpty())
-                        QualityMenu(
-                            resolutions,
-                            session.height,
-                            session.videoSize,
-                            { menuHeight = it },
-                            session.file?.track("video")?.technologies().orEmpty(),
-                        ) {
-                            session.height = it
-                            session.restart(session.position)
-                        }
-                }
-                val split = narrow()
-                if (
-                    split &&
-                        (session.file?.let {
-                            it.list("audio_tracks").isNotEmpty() ||
-                                it.list("subtitle_tracks").isNotEmpty()
-                        } == true || !session.plan?.list("AvailableResolutions").isNullOrEmpty())
+                        .padding(
+                            horizontal = if (touch) 12.dp else 22.dp,
+                            vertical = if (touch) 4.dp else 12.dp,
+                        )
+                        .padding(top = if (touch) 0.dp else 80.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Tracks()
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth().graphicsLayer { alpha = if (timeline) .55f else 1f },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Transport()
-                    if (split) Spacer(Modifier.weight(1f)) else Tracks()
-                    Spacer(Modifier.width(4.dp))
-                    if (detailId != null)
+                    val duration = session.duration.coerceAtLeast(1)
+                    val progress = (session.position.toFloat() / duration).coerceIn(0f, 1f)
+                    val loaded =
+                        if (session.duration > 0)
+                            (progress + player.totalBufferedDuration.toFloat() / duration).coerceIn(
+                                progress,
+                                1f,
+                            )
+                        else progress
+                    @Composable
+                    fun Transport() {
                         Action(
-                            tr(R.string.community_report),
-                            icon = Glyph.Report,
+                            tr(if (session.paused) R.string.play else R.string.pause),
+                            Modifier.initialFocus(),
+                            icon = if (session.paused) Glyph.Play else Glyph.Pause,
                             iconOnly = true,
                         ) {
-                            reporting = true
+                            timer++
+                            session.toggle()
                         }
-                    Action(tr(R.string.info), icon = Glyph.Info, iconOnly = true) { info = !info }
+                        val current = scrub?.let { (it * duration).toLong() } ?: session.position
+                        Text(
+                            clock(current) + " / " + clock(session.duration),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    if (touch) {
+                        Slider(
+                            value = scrub ?: progress,
+                            enabled = session.duration > 0,
+                            onValueChange = { scrub = it },
+                            onValueChangeFinished = {
+                                scrub?.let {
+                                    session.seek((it * duration).toLong() - session.position)
+                                }
+                                timer++
+                                scrub = null
+                            },
+                        )
+                    } else PlaybackTimeline(progress, loaded, timeline)
+                    @Composable
+                    fun RowScope.Tracks() {
+                        session.file?.let { file ->
+                            TrackButtons(
+                                file,
+                                session.audio,
+                                session.sub,
+                                session::changeAudio,
+                                {
+                                    session.sub = it
+                                    session.restart(session.position)
+                                },
+                                compact = true,
+                                modifier = Modifier.weight(1f),
+                                onMenuHeight = { menuHeight = it },
+                            )
+                        }
+                        if (session.file == null) Spacer(Modifier.weight(1f))
+                        val resolutions = session.plan?.list("AvailableResolutions").orEmpty()
+                        if (resolutions.isNotEmpty())
+                            QualityMenu(
+                                resolutions,
+                                session.height,
+                                session.videoSize,
+                                { menuHeight = it },
+                                session.file?.track("video")?.technologies().orEmpty(),
+                            ) {
+                                session.height = it
+                                session.restart(session.position)
+                            }
+                    }
+                    val split = narrow()
+                    if (
+                        split &&
+                            (session.file?.let {
+                                it.list("audio_tracks").isNotEmpty() ||
+                                    it.list("subtitle_tracks").isNotEmpty()
+                            } == true ||
+                                !session.plan?.list("AvailableResolutions").isNullOrEmpty())
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Tracks()
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().graphicsLayer {
+                            alpha = if (timeline) .55f else 1f
+                        },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Transport()
+                        if (split) Spacer(Modifier.weight(1f)) else Tracks()
+                        Spacer(Modifier.width(4.dp))
+                        if (detailId != null)
+                            Action(
+                                tr(R.string.community_report),
+                                icon = Glyph.Report,
+                                iconOnly = true,
+                            ) {
+                                reporting = true
+                            }
+                        Action(tr(R.string.info), icon = Glyph.Info, iconOnly = true) {
+                            info = !info
+                        }
+                    }
                 }
             }
-        }
-        TvNotices(api, true)
-        if (reporting && detailId != null)
-            IssueSheet(api, detailId, file, session) { reporting = false }
-        if (info && !session.ended && session.failure.isEmpty()) {
-            PlaybackInfoPanel(session) { info = false }
+            TvNotices(api, true)
+            if (reporting && detailId != null)
+                IssueSheet(api, detailId, file, session) { reporting = false }
+            if (info && !session.ended && session.failure.isEmpty()) {
+                PlaybackInfoPanel(session) { info = false }
+            }
         }
     }
 }
@@ -554,8 +599,17 @@ internal fun QualityMenu(
 }
 
 @Composable
-internal fun TouchPlaybackSurface(modifier: Modifier, toggle: () -> Unit, seek: (Long) -> Unit) {
-    val tap by rememberUpdatedState(toggle)
+internal fun TouchPlaybackSurface(
+    modifier: Modifier,
+    paused: Boolean,
+    toggle: () -> Unit,
+    showControls: (Boolean) -> Unit,
+    seek: (Long) -> Unit,
+) {
+    val tap by rememberUpdatedState {
+        showControls(!paused)
+        toggle()
+    }
     val jump by rememberUpdatedState(seek)
     Box(
         modifier.pointerInput(Unit) {

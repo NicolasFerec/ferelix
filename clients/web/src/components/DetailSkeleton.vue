@@ -42,7 +42,7 @@ defineProps<{ layout: "detail" | "person" | "file"; kind?: string }>();
     </div>
   </div>
   <div v-else aria-hidden="true" class="detail-intro">
-    <div class="detail-poster self-start rounded-sm bg-white/10" :class="kind === 'episode' ? 'aspect-video' : 'aspect-2/3'" />
+    <div class="detail-poster self-start rounded-sm bg-white/10 aspect-2/3" />
     <div class="min-w-0 flex-1 space-y-5">
       <div v-if="kind === 'season'" class="h-4 w-20 rounded-sm bg-white/5" />
       <div>

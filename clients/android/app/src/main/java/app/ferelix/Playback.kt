@@ -377,7 +377,9 @@ class Playback(
     }
 
     fun toggle() {
-        player.playWhenReady = !player.playWhenReady
+        // Before the first prepare, playWhenReady is still false even with autoplay pending.
+        paused = !paused
+        player.playWhenReady = !paused
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {

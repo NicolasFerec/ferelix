@@ -166,7 +166,7 @@ class SkeletonLayoutTest {
             Box(Modifier.fillMaxSize().background(Night)) {
                 if (loading) DetailSkeleton(kind) {}
                 else
-                    DetailIntro(null, kind == "episode", Modifier, {}, { Box(it) }) {
+                    DetailIntro(null, false, Modifier, {}, { Box(it) }) {
                         Text("Title")
                     }
             }

@@ -81,7 +81,7 @@ fun CastRow(api: Api, cast: List<Actor>, open: (Obj) -> Unit, label: String = tr
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
     )
-    LazyRow(
+    CatalogueRow(
         Modifier.fillMaxWidth().focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(9.dp),
         contentPadding = PaddingValues(horizontal = 32.dp, vertical = 10.dp),
@@ -155,25 +155,46 @@ fun DetailHeading(d: Obj, file: Obj?, isFile: Boolean, rate: (Int) -> Unit, open
     val directors = remember(d) { d.directors() }
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         val episode = d.str("kind") == "episode"
-        val series = d.obj("series_preview")?.str("title").orEmpty()
+        val series = if (episode) d.obj("series_preview")?.str("title").orEmpty() else ""
         val title = d.str("title").ifBlank { d.str("file_name") }
-        Text(
-            if (episode && series.isNotBlank()) series else title,
-            fontSize = 29.sp,
-            lineHeight = 32.sp,
-            fontWeight = FontWeight.Bold,
-        )
+        val id = if (episode) d.int("series_id") else null
+        fun openSeries() = open(json("item_id" to id, "selected_season" to d.int("parent_id")))
+        if (id != null && series.isNotBlank()) {
+            var focused by remember { mutableStateOf(false) }
+            Row(
+                Modifier.heightIn(min = if (mobile()) 48.dp else 36.dp)
+                    .onFocusChanged { focused = it.isFocused }
+                    .border(1.dp, if (focused) Highlight else Color.Transparent, Corners)
+                    .clickable { openSeries() },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    series,
+                    Modifier.weight(1f, fill = false),
+                    color = if (focused) Highlight else Color.White,
+                    fontSize = 29.sp,
+                    lineHeight = 32.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Symbol(Glyph.Right, Highlight, 22.dp)
+            }
+        } else {
+            Text(
+                series.ifBlank { title },
+                fontSize = 29.sp,
+                lineHeight = 32.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
         if (episode) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val season = d.int("season_number")?.let { tr(R.string.card_season) + " " + it }
-                val id = d.int("series_id")
-                if (id != null)
-                    TextLink(season ?: tr(R.string.series_link)) {
-                        open(json("item_id" to id, "selected_season" to d.int("parent_id")))
-                    }
+                val link = id != null && (season != null || series.isBlank())
+                if (link) TextLink(season ?: tr(R.string.series_link), ::openSeries)
                 else if (season != null) Text(season, color = Muted)
                 Text(
-                    (if (id != null || season != null) " · " else "") +
+                    (if (link || season != null) " · " else "") +
                         stringResource(
                             R.string.card_episode_number,
                             d.str("episode_number").ifBlank { "?" },

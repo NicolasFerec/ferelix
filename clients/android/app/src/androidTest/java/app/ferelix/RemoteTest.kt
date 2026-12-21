@@ -261,9 +261,15 @@ class RemoteTest {
             )
         var target: Obj? = null
         rule.setContent { Column { DetailHeading(episode, null, false, {}, { target = it }) } }
-        rule.onNodeWithText("Happy!").assertIsDisplayed()
-        rule.onNodeWithText("Pilot").assertIsDisplayed()
-        rule.onNodeWithText(context.getString(R.string.card_season) + " 5").performClick()
+        val series = rule.onNodeWithText("Happy!").assertIsDisplayed()
+        val season = rule.onNodeWithText(context.getString(R.string.card_season) + " 5")
+        val title = rule.onNodeWithText("Pilot").assertIsDisplayed().assertHasNoClickAction()
+        val number = season.fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(series.fetchSemanticsNode().boundsInRoot.bottom <= number.top)
+        org.junit.Assert.assertTrue(number.bottom <= title.fetchSemanticsNode().boundsInRoot.top)
+        if (isTelevision(context.resources.configuration.uiMode))
+            series.requestFocus().performKeyInput { pressKey(Key.DirectionCenter) }
+        else series.performTouchInput { click() }
         org.junit.Assert.assertEquals(28, target?.int("selected_season"))
         org.junit.Assert.assertEquals("item/7", target?.destination())
         rule.onNodeWithText("Jane").performClick()
