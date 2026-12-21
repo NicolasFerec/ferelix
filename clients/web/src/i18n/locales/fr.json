@@ -1093,6 +1093,7 @@
         "loading": "Chargement de la vidéo...",
         "error": "Échec du chargement de la vidéo",
         "retry": "Réessayer",
+        "seekDistance": "{seconds} s",
         "seeking_to": "Recherche à {time}...",
         "start_failed": "Échec du démarrage de la lecture : {error}",
         "retry_failed": "La lecture a échoué après plusieurs tentatives. Veuillez réessayer plus tard.",
