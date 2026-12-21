@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import IssueDialog from "@/components/IssueDialog.vue";
+import NextEpisodeScreen from "@/components/player/NextEpisodeScreen.vue";
 
 const reporting=ref(false);
 
@@ -25,13 +26,19 @@ const error = ref("");
 const reload = ref(0);
 const playerVersion = ref(0);
 const restoredState = ref<PlaybackRestoreState>();
-const continuation = ref<Awaited<ReturnType<typeof items.continuation>> | null>(null);
+type Continuation = Awaited<ReturnType<typeof items.continuation>>;
+const continuation = ref<Continuation | null>(null);
+const preview = ref<Continuation | null>(null);
 const continuationLoading = ref(false);
 const continuationError = ref("");
 const navigating = ref(false);
 let nextRequest: AbortController | undefined;
+let previewRequest: AbortController | undefined;
 const countdown = usePlaybackCountdown(() => { void playNext(); });
-const readyNext = computed(() => continuation.value?.status === "ready" && continuation.value.item && continuation.value.media_file_id ? continuation.value : null);
+function playableNext(result: Continuation | null) {
+  return result?.status === "ready" && result.item && result.media_file_id ? result : null;
+}
+const readyNext = computed(() => playableNext(continuation.value));
 
 const episodeDetail = computed(() => {
   const episode = item.value;
@@ -74,11 +81,13 @@ function cancelContinuation() {
 }
 watch(() => [route.params.id, route.query.item, reload.value], async (_, __, onCleanup) => {
   const controller = new AbortController();
-  onCleanup(() => controller.abort());
+  onCleanup(() => { controller.abort(); previewRequest?.abort(); });
   cancelContinuation();
+  reporting.value = false;
   restoredState.value=undefined;
   mediaFile.value = null;
   item.value = null;
+  preview.value = null;
   loading.value = true;
   error.value = "";
   navigating.value = false;
@@ -90,6 +99,14 @@ watch(() => [route.params.id, route.query.item, reload.value], async (_, __, onC
     controller.signal.throwIfAborted();
     item.value = resolved;
     mediaFile.value = result;
+    // The toolbar preview never starts autoplay. Refresh availability at the actual end.
+    if (resolved?.kind === "episode") {
+      previewRequest = new AbortController();
+      const { signal } = previewRequest;
+      void items.continuation(resolved.id, "next", signal).then(result => {
+        if (!signal.aborted) preview.value = playableNext(result);
+      }).catch(() => { /* Optional shortcut. The end screen can retry. */ });
+    }
   } catch {
     if (!controller.signal.aborted) error.value = t("player.error");
   } finally {
@@ -101,6 +118,7 @@ async function handleEnded() {
   if (item.value?.kind !== "episode" || navigating.value) return;
   cancelContinuation();
   const controller = new AbortController();
+  previewRequest?.abort();
   nextRequest = controller;
   const itemId = item.value.id;
   continuationLoading.value = true;
@@ -108,6 +126,7 @@ async function handleEnded() {
     const result = await items.continuation(itemId, "next", controller.signal);
     controller.signal.throwIfAborted();
     continuation.value = result;
+    preview.value = playableNext(result);
     if (result.status === "ready" && result.item && result.media_file_id && user.value?.autoplay_next_episode === true) countdown.start();
   } catch {
     if (!controller.signal.aborted) continuationError.value = t("items.continuationFailed");
@@ -115,8 +134,7 @@ async function handleEnded() {
     if (!controller.signal.aborted) continuationLoading.value = false;
   }
 }
-async function playNext() {
-  const target = readyNext.value;
+async function playNext(target = readyNext.value) {
   const from = item.value?.id;
   if (!target?.item || !target.media_file_id || !from || navigating.value) return;
   navigating.value = true;
@@ -140,23 +158,41 @@ onUnmounted(() => { cancelContinuation(); window.removeEventListener("keydown", 
 
 <template>
   <div class="player-view fixed inset-0 z-50 bg-black">
-    <CustomVideoPlayer v-if="mediaFile" :key="`${mediaFile.id}/${item?.id}/${playerVersion}`" :restore-state="restoredState" :media-file="mediaFile"
+    <CustomVideoPlayer v-if="mediaFile" :showing-next="!!readyNext" :key="`${mediaFile.id}/${item?.id}/${playerVersion}`" :restore-state="restoredState" :media-file="mediaFile"
       :item-id="item?.id" :initial-position-seconds="numberQueryValue(route.query.position)" :continuation-from-item-id="positiveQuery(route.query.continuationFrom)"
       :initial-video-stream-index="numberQueryValue(route.query.video)" :initial-audio-stream-index="numberQueryValue(route.query.audio)"
       :initial-subtitle-stream-index="numberQueryValue(route.query.subtitle)" @close="handleClose" @ended="handleEnded" @activity="cancelContinuation" @restore="restorePlayer">
+      <template #transport>
+        <button v-if="preview && !continuation && !continuationLoading && !continuationError" type="button"
+          class="grid size-10 shrink-0 place-items-center rounded-full text-white hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-primary-400"
+          :aria-label="t('items.nextEpisode')" :title="[t('items.nextEpisode'), preview.item?.title].filter(Boolean).join(' · ')"
+          :disabled="navigating" @click="playNext(preview)">
+          <svg aria-hidden="true" class="size-6" fill="currentColor" viewBox="0 0 24 24"><path d="M5 5v14l11-7zM17 5h3v14h-3z"/></svg>
+        </button>
+      </template>
       <template #heading>
         <h1 class="truncate text-lg font-semibold sm:text-2xl">{{ item?.series_preview?.title || item?.title || mediaFile.file_name }}</h1>
         <p v-if="episodeDetail" class="mt-1 truncate text-sm text-gray-200 sm:text-base">{{ episodeDetail }}</p>
       </template>
       <template #overlay>
-        <section v-if="continuation || continuationLoading || continuationError" :aria-label="$t('items.nextEpisode')" class="absolute inset-x-5 bottom-28 z-50 ml-auto max-w-md rounded-sm bg-surface/95 p-5 shadow-xl sm:right-8">
-          <p v-if="continuationLoading" role="status" class="text-sm text-muted">{{ $t('common.loading') }}</p>
-          <template v-else-if="readyNext">
-            <p class="text-xs uppercase tracking-widest text-muted">{{ $t('items.nextEpisode') }}</p><h2 class="mt-2 text-lg font-semibold">{{ readyNext.item?.title }}</h2>
-            <p v-if="countdown.active.value" role="status" class="mt-3 text-sm text-muted">{{ $t('items.nextCountdown', { seconds: countdown.remaining.value }) }}</p>
-            <div class="mt-5 flex flex-wrap gap-3"><button type="button" :disabled="navigating" class="button-primary" @click="playNext">{{ $t('items.playNext') }}</button><button type="button" class="button-secondary" @click="cancelContinuation">{{ $t('common.cancel') }}</button></div>
-          </template>
-          <template v-else><p v-if="continuationError" role="alert" class="text-sm text-red-200">{{ continuationError }}</p><p v-else-if="continuation" class="text-sm text-muted">{{ $t(`items.continuation.${continuation.status}`) }}<span v-if="continuation.item"> · {{ continuation.item.title }}</span></p><div class="mt-4 flex gap-3"><button v-if="continuationError" type="button" class="button-secondary" @click="handleEnded">{{ $t('common.retry') }}</button><button type="button" class="button-secondary" @click="cancelContinuation">{{ $t('items.dismissContinuation') }}</button></div></template>
+        <NextEpisodeScreen v-if="readyNext?.item"
+          :episode="readyNext.item" :series="item?.series_preview?.title"
+          :backdrop="item?.backdrop_url" :season="seasonLocation" :busy="navigating"
+          :seconds="countdown.active.value ? countdown.remaining.value : null"
+          @play="playNext()" @cancel="cancelContinuation" @close="handleClose" />
+        <div v-else-if="continuationLoading" role="status" class="pointer-events-none absolute inset-0 z-50 grid place-items-center">
+          <span class="sr-only">{{ t("common.loading") }}</span>
+          <span class="size-9 animate-spin rounded-full border-3 border-white/25 border-t-blue-400" />
+        </div>
+        <section v-else-if="continuation || continuationError" :aria-label="t('items.nextEpisode')" class="absolute inset-x-5 bottom-28 z-50 ml-auto max-w-md rounded-xl bg-surface/95 p-5 shadow-xl sm:right-8">
+          <p v-if="continuationError" role="alert" class="text-sm text-red-200">{{ continuationError }}</p>
+          <p v-else-if="continuation" class="text-sm text-muted">
+            {{ t(`items.continuation.${continuation.status}`) }}<span v-if="continuation.item"> · {{ continuation.item.title }}</span>
+          </p>
+          <div class="mt-4 flex gap-3">
+            <button v-if="continuationError" type="button" class="button-secondary" @click="handleEnded">{{ t('common.retry') }}</button>
+            <button type="button" class="button-secondary" @click="cancelContinuation">{{ t('items.dismissContinuation') }}</button>
+          </div>
           <RouterLink v-if="seasonLocation" :to="seasonLocation" class="mt-5 inline-flex text-sm text-primary-300">{{ $t('items.openSeason') }} →</RouterLink>
         </section>
       </template>

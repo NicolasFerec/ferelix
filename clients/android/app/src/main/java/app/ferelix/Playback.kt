@@ -21,6 +21,17 @@ import kotlinx.serialization.json.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 
+internal fun Obj.readyEpisode(): DetailPlayback? {
+    if (str("status") != "ready") return null
+    val episode = obj("item") ?: return null
+    if (episode.int("id") == null) return null
+    return DetailPlayback(
+        episode,
+        int("media_file_id") ?: return null,
+        (num("position_seconds") * 1000).toLong(),
+    )
+}
+
 /** Owns exactly one server session. Serialize timeline changes against heartbeats and shutdown. */
 class Playback(
     val api: Api,
@@ -71,7 +82,9 @@ class Playback(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val gate = Mutex()
     private var session = ""
-    val reportSession get() = session.takeIf { it.isNotBlank() }
+    val reportSession
+        get() = session.takeIf { it.isNotBlank() }
+
     private var token = ""
     private var generation = 0
     var jobId by mutableStateOf<String?>(null)
@@ -112,7 +125,9 @@ class Playback(
     var waiting by mutableStateOf(true)
     var failure by mutableStateOf("")
     var ended by mutableStateOf(false)
-    var following by mutableStateOf<Obj?>(null)
+    var resolvingNext by mutableStateOf(false)
+        private set
+    var following by mutableStateOf<DetailPlayback?>(null)
     var paused by mutableStateOf(false)
     var dropped by mutableIntStateOf(0)
     val duration
@@ -456,17 +471,17 @@ class Playback(
     override fun onPlaybackStateChanged(state: Int) {
         if (state == Player.STATE_READY) waiting = false
         if (state == Player.STATE_ENDED && !ended) {
+            resolvingNext = true
             ended = true
             if (duration > 0) position = duration
             scope.launch {
                 runCatching {
                     gate.withLock { beat() }
-                    if (itemId > 0)
-                        following =
-                            api.get("items/$itemId/continuation?mode=next").takeIf {
-                                it.str("status") == "ready"
-                            }
+                    val source = itemId.takeIf { it > 0 } ?: file?.int("item_id")
+                    if (source != null)
+                        following = api.get("items/$source/continuation?mode=next").readyEpisode()
                 }
+                resolvingNext = false
             }
         }
     }

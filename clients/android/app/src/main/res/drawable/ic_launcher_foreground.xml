@@ -1,0 +1,10 @@
+<!-- Ferelix mark from clients/web/public/assets/brand/ferelix-icon.svg.
+     Keep the tips inside the 66dp safe circle on the 108dp adaptive layer. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="144" android:viewportHeight="144">
+    <group android:translateX="10" android:translateY="10">
+        <path android:fillColor="#1a74ff"
+            android:pathData="M37 33h57L83 48H54v12h29L72 75H54v20H37Z"/>
+    </group>
+</vector>

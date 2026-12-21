@@ -81,7 +81,7 @@ fun PlayerScreen(
     sub: Int,
     from: Int,
     exit: () -> Unit,
-    next: (Int, Int, Long) -> Unit,
+    next: (Int, Int, Long, Int) -> Unit,
 ) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
@@ -168,7 +168,8 @@ fun PlayerScreen(
             else -> exit()
         }
     }
-    LaunchedEffect(controls, timer, session.paused, info, menuHeight, reporting, scrub != null) {
+    LaunchedEffect(controls, timer, session.paused, info, menuHeight, reporting, scrub != null, session.ended) {
+        if (session.ended) return@LaunchedEffect
         if (!controls) focus.requestFocus()
         else if (!session.paused && !info && !reporting && scrub == null && menuHeight == 0) {
             delay(5000)
@@ -176,14 +177,42 @@ fun PlayerScreen(
             controls = false
         }
     }
+    var feedback by remember { mutableStateOf<TransportFeedback?>(null) }
+    fun indicate(icon: Glyph) {
+        controls = true
+        timer++
+        feedback = TransportFeedback(icon)
+    }
+    LaunchedEffect(session.paused) {
+        if (session.paused && !session.ended && session.failure.isEmpty()) indicate(Glyph.Pause)
+        else if (feedback?.icon == Glyph.Pause) feedback = null
+    }
+    fun jump(delta: Long) {
+        if (session.duration <= 0 || delta == 0L) return
+        val before = session.position
+        session.seek(delta)
+        if (session.position != before) indicate(if (delta > 0) Glyph.Forward else Glyph.Rewind)
+    }
     val following = session.following
-    fun playNext() {
-        val id = following?.obj("item")?.int("id") ?: return
-        next(
-            id,
-            following.int("media_file_id") ?: return,
-            (following.num("position_seconds") * 1000).toLong(),
-        )
+    // Keep the preview separate from the end-of-playback heartbeat and countdown.
+    val preview by
+        produceState<DetailPlayback?>(null, detailId, detail?.str("kind"), session.ended) {
+            if (detailId != null && detail?.str("kind") == "episode" && !session.ended) {
+                try {
+                    value = api.get("items/$detailId/continuation?mode=next").readyEpisode()
+                } catch (_: java.io.IOException) {
+                    // Optional shortcut. Retry at the actual end.
+                } catch (_: IllegalArgumentException) {
+                    // Ignore malformed optional metadata.
+                }
+            }
+        }
+    var advancing by remember { mutableStateOf(false) }
+    fun playNext(target: DetailPlayback?) {
+        val id = target?.item?.int("id") ?: return
+        if (advancing || detailId == null) return
+        advancing = true
+        next(id, target.fileId, target.positionMs, detailId)
     }
     LaunchedEffect(following) {
         if (following != null && api.autoplay) {
@@ -191,7 +220,7 @@ fun PlayerScreen(
                 delay(1000)
                 countdown--
             }
-            playNext()
+            playNext(following)
         }
     }
     Box(
@@ -207,16 +236,21 @@ fun PlayerScreen(
                     return@onPreviewKeyEvent false
                 timer++
                 when (e.keyCode) {
+                    KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                        if (preview == null) return@onPreviewKeyEvent false
+                        playNext(preview)
+                        true
+                    }
                     KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                         session.toggle()
                         true
                     }
                     KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                        session.seek(10000)
+                        jump(10000)
                         true
                     }
                     KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                        session.seek(-10000)
+                        jump(-10000)
                         true
                     }
                     KeyEvent.KEYCODE_DPAD_UP -> {
@@ -237,7 +271,8 @@ fun PlayerScreen(
                     KeyEvent.KEYCODE_DPAD_LEFT,
                     KeyEvent.KEYCODE_DPAD_RIGHT ->
                         if (!controls || timeline) {
-                            session.seek(
+                            timeline = true
+                            jump(
                                 (if (e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1) *
                                     (if (e.repeatCount > 5) 30000L else 10000L)
                             )
@@ -282,14 +317,26 @@ fun PlayerScreen(
                     controls = it
                     timer++
                 },
-                seek = {
-                    if (session.duration > 0) session.seek(it)
-                    timer++
-                    controls = true
-                },
+                seek = ::jump,
             )
         }
-        Box(
+        if (session.ended && session.resolvingNext && detail?.str("kind") == "episode") {
+            Busy()
+        } else if (session.ended && following != null) {
+            NextEpisodeScreen(
+                episode = following.item,
+                series = detail?.obj("series_preview")?.str("title").orEmpty(),
+                artwork =
+                    api.art(
+                        following.item.str("poster_url").ifBlank {
+                            detail?.str("backdrop_url").orEmpty()
+                        }
+                    ),
+                seconds = countdown.takeIf { api.autoplay },
+                onPlay = { playNext(following) },
+                onBack = exit,
+            )
+        } else Box(
             Modifier.matchParentSize().then(if (touch) Modifier.safeDrawingPadding() else Modifier)
         ) {
             if (session.waiting) Busy()
@@ -299,20 +346,8 @@ fun PlayerScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (session.ended) {
-                        Text(tr(R.string.end))
-                        if (following != null)
-                            Action(
-                                tr(R.string.play_next) +
-                                    " · " +
-                                    following.obj("item")?.str("title") +
-                                    if (api.autoplay) "  ($countdown)" else "",
-                                Modifier.initialFocus(),
-                                true,
-                            ) {
-                                playNext()
-                            }
-                    } else Text(tr(R.string.failed) + " · " + session.failure)
+                    if (session.ended) Text(tr(R.string.end))
+                    else Text(tr(R.string.failed) + " · " + session.failure)
                     if (!session.ended && detailId != null)
                         Action(tr(R.string.community_report)) { reporting = true }
                     Action(tr(R.string.back), Modifier.initialFocus()) { exit() }
@@ -352,6 +387,9 @@ fun PlayerScreen(
                                 1f,
                             )
                         else progress
+                    val split = narrow()
+                    val current = scrub?.let { (it * duration).toLong() } ?: session.position
+                    val time = clock(current) + " / " + clock(session.duration)
                     @Composable
                     fun Transport() {
                         Action(
@@ -363,13 +401,8 @@ fun PlayerScreen(
                             timer++
                             session.toggle()
                         }
-                        val current = scrub?.let { (it * duration).toLong() } ?: session.position
-                        Text(
-                            clock(current) + " / " + clock(session.duration),
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                        )
-                        Spacer(Modifier.width(6.dp))
+                        if (preview != null) NextEpisodeButton { playNext(preview) }
+                        if (!split) Text(time, fontSize = 13.sp, maxLines = 1)
                     }
                     if (touch) {
                         Slider(
@@ -378,7 +411,7 @@ fun PlayerScreen(
                             onValueChange = { scrub = it },
                             onValueChangeFinished = {
                                 scrub?.let {
-                                    session.seek((it * duration).toLong() - session.position)
+                                    jump((it * duration).toLong() - session.position)
                                 }
                                 timer++
                                 scrub = null
@@ -416,7 +449,7 @@ fun PlayerScreen(
                                 session.restart(session.position)
                             }
                     }
-                    val split = narrow()
+                    if (split) Text(time, fontSize = 13.sp, maxLines = 1)
                     if (
                         split &&
                             (session.file?.let {
@@ -456,6 +489,8 @@ fun PlayerScreen(
                     }
                 }
             }
+            if (!session.ended && session.failure.isEmpty())
+                TransportIndicator(feedback) { feedback = null }
             TvNotices(api, true)
             if (reporting && detailId != null)
                 IssueSheet(api, detailId, file, session) { reporting = false }

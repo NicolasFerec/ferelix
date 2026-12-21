@@ -6,6 +6,23 @@ import org.junit.Test
 
 class CatalogueTest {
     @Test
+    fun onlyAReadyNextEpisodeCanBePlayed() {
+        val item = json("id" to 12, "title" to "Next")
+        fun result(status: String) =
+            json(
+                "status" to status,
+                "item" to item,
+                "media_file_id" to 22,
+                "position_seconds" to 12.5,
+            )
+        assertEquals(DetailPlayback(item, 22, 12500), result("ready").readyEpisode())
+        for (status in listOf("missing", "unknown_order", "upcoming", "complete")) assertNull(
+            result(status).readyEpisode()
+        )
+        assertNull(json("status" to "ready", "item" to item).readyEpisode())
+    }
+
+    @Test
     fun resolvedEpisodeRatingTargetsTheEpisodeNotTheSeason() {
         val detail = json("kind" to "episode", "parent_id" to 6, "episode_number" to 12, "id" to 81)
         assertEquals("profile/ratings/81", detail.ratingPath())

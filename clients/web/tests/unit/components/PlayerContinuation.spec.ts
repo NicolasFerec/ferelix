@@ -8,7 +8,7 @@ import PlayerView from "@/views/PlayerView.vue";
 
 const preference = vi.hoisted(() => ({ autoplay: true }));
 vi.mock("@/api/client", () => ({
-    items: { get: vi.fn(), forFile: vi.fn(), continuation: vi.fn() },
+    items: { artworkUrl: (path?: string) => path, get: vi.fn(), forFile: vi.fn(), continuation: vi.fn() },
     media: { getMediaFile: vi.fn() },
 }));
 vi.mock("@/composables/useUser", () => ({
@@ -26,7 +26,8 @@ vi.mock("@/components/CustomVideoPlayer.vue", () => ({
             "initialSubtitleStreamIndex",
         ],
         emits: ["ended", "activity", "close", "restore"],
-        template: '<div class="fake-player"><slot name="heading" /><slot name="overlay" /></div>',
+        template:
+            '<div class="fake-player"><slot name="heading" /><slot name="transport" /><slot name="overlay" /></div>',
     },
 }));
 let wrapper: VueWrapper | undefined;
@@ -51,7 +52,15 @@ beforeEach(() => {
     );
     vi.mocked(items.continuation).mockResolvedValue({
         status: "ready",
-        item: { id: 12, title: "Second episode", series_id: 10, parent_id: 20 },
+        item: {
+            id: 12,
+            title: "Second episode",
+            season_number: 2,
+            episode_number: 1,
+            poster_url: "/still.jpg",
+            series_id: 10,
+            parent_id: 20,
+        },
         media_file_id: 2,
         position_seconds: 1200,
     } as never);
@@ -88,10 +97,12 @@ it("shows the film title without an episode line", async () => {
     expect(view.find("p").exists()).toBe(false);
 });
 
-it("does not request a successor until actual ended and waits ten seconds", async () => {
+it("previews the next episode without starting the ten second countdown until ended", async () => {
     const { view, router } = await open();
     await vi.advanceTimersByTimeAsync(20000);
-    expect(items.continuation).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.params.id).toBe("1");
+    expect(view.find("section").exists()).toBe(false);
+    expect(view.get('button[aria-label="items.nextEpisode"]').attributes("title")).toContain("Second episode");
     view.getComponent(CustomVideoPlayer).vm.$emit("ended");
     await flushPromises();
     expect(items.continuation).toHaveBeenCalledWith(11, "next", expect.any(AbortSignal));
@@ -126,6 +137,7 @@ it.each(["missing", "upcoming", "unknown_order", "complete"])(
         await flushPromises();
         await vi.advanceTimersByTimeAsync(20000);
         expect(router.currentRoute.value.params.id).toBe("1");
+        expect(view.find('button[aria-label="items.nextEpisode"]').exists()).toBe(false);
         expect(view.text()).toContain(`items.continuation.${status}`);
         expect(view.get("a").attributes("href")).toBe("/items/10?season=21");
         expect(view.find(".button-primary").exists()).toBe(false);
@@ -142,6 +154,22 @@ it("keeps a manual next action when autoplay is disabled", async () => {
     await flushPromises();
     expect(router.currentRoute.value.params.id).toBe("2");
 });
+it("shows the upcoming still and title and dismisses autoplay without leaving the player", async () => {
+    const { view, router } = await open();
+    view.getComponent(CustomVideoPlayer).vm.$emit("ended");
+    await flushPromises();
+    expect(view.get("section h2").text()).toBe("Second episode");
+    expect(view.get("section img").attributes("src")).toBe("/still.jpg");
+    expect(view.get("section").text()).toContain("Happy!");
+    expect(view.get('section [role="timer"] circle:last-child').attributes("stroke-dasharray")).toBe("10 10");
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(view.get('section [role="timer"] circle:last-child').attributes("stroke-dasharray")).toBe("7 10");
+    await view.get("section .button-secondary").trigger("click");
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(view.find("section").exists()).toBe(false);
+    expect(router.currentRoute.value.params.id).toBe("1");
+});
+
 it("ignores late continuation after a seek or replay action", async () => {
     let complete: (value: never) => void = () => {};
     vi.mocked(items.continuation).mockReturnValue(
@@ -157,7 +185,8 @@ it("ignores late continuation after a seek or replay action", async () => {
     await flushPromises();
     await vi.advanceTimersByTimeAsync(15000);
     expect(router.currentRoute.value.params.id).toBe("1");
-    expect(vi.mocked(items.continuation).mock.calls[0][2]?.aborted).toBe(true);
+    expect(items.continuation).toHaveBeenCalledTimes(2);
+    for (const call of vi.mocked(items.continuation).mock.calls) expect(call[2]?.aborted).toBe(true);
 });
 it("cancels an active countdown on close and on unmount", async () => {
     const { view, router } = await open();
@@ -198,4 +227,13 @@ it("recreates the player on bfcache restore and cancels a prior next-episode cou
     expect(restored.props("restoreState")).toEqual(state);
     await vi.advanceTimersByTimeAsync(15000);
     expect(router.currentRoute.value.params.id).toBe("1");
+});
+
+it("jumps from the toolbar without waiting for ended or enabling autoplay", async () => {
+    preference.autoplay = false;
+    const { view, router } = await open();
+    await view.get('button[aria-label="items.nextEpisode"]').trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toContain("/player/2?");
+    expect(router.currentRoute.value.query).toMatchObject({ item: "12", position: "1200", continuationFrom: "11" });
 });

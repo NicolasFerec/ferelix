@@ -24,6 +24,64 @@ class PlayerControlsTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
+    fun endScreenSeparatesMetadataFromActionsAndRespectsAutoplay() {
+        var seconds by mutableStateOf<Int?>(7)
+        var plays = 0
+        var exits = 0
+        rule.setContent {
+            NextEpisodeScreen(
+                episode = json("title" to "Le retour", "season_number" to 2, "episode_number" to 1),
+                series = "Orbite",
+                artwork = null,
+                seconds = seconds,
+                onPlay = { plays++ },
+                onBack = { exits++ },
+            )
+        }
+        rule.onNodeWithText("Le retour").assertIsDisplayed()
+        rule.onNodeWithText("Orbite · ", substring = true).assertIsDisplayed()
+        val timer = rule.onNodeWithText(context.getString(R.string.next_countdown, 7))
+        timer.assertIsDisplayed()
+        rule.runOnIdle { seconds = null }
+        timer.assertDoesNotExist()
+        val play = rule.onNodeWithText(context.getString(R.string.play_now))
+        if (isTelevision(context.resources.configuration.uiMode))
+            play.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        else play.performTouchInput { click() }
+        rule.onNodeWithText(context.getString(R.string.back)).performClick()
+        assertEquals(1, plays)
+        assertEquals(1, exits)
+    }
+
+    @Test
+    fun repeatedSeeksRefreshTheIndicatorAndReplaceThePreviousDirection() {
+        var feedback by mutableStateOf<TransportFeedback?>(TransportFeedback(Glyph.Pause))
+        rule.setContent { TransportIndicator(feedback) { feedback = null } }
+        rule.onNodeWithTag("feedback-Pause").assertIsDisplayed()
+        rule.runOnIdle { feedback = TransportFeedback(Glyph.Forward) }
+        rule.onNodeWithTag("feedback-Pause").assertDoesNotExist()
+        rule.onNodeWithTag("feedback-Forward").assertIsDisplayed()
+        rule.runOnIdle { feedback = TransportFeedback(Glyph.Rewind) }
+        rule.mainClock.advanceTimeBy(500)
+        rule.runOnIdle { feedback = TransportFeedback(Glyph.Rewind) }
+        rule.mainClock.advanceTimeBy(450)
+        rule.onNodeWithTag("feedback-Rewind").assertIsDisplayed()
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithTag("feedback-Rewind").assertDoesNotExist()
+    }
+
+    @Test
+    fun nextEpisodeAcceptsTouchOrRemoteActivation() {
+        var clicks = 0
+        rule.setContent { NextEpisodeButton { clicks++ } }
+        val next = rule.onNodeWithContentDescription(context.getString(R.string.play_next))
+        if (isTelevision(context.resources.configuration.uiMode))
+            next.requestFocus().performKeyInput { pressKey(Key.DirectionCenter) }
+        else next.performTouchInput { click() }
+        rule.runOnIdle { assertEquals(1, clicks) }
+    }
+
+    @Test
     fun timelineKeepsBlueAndShowsTheWholeThumbAtBothEnds() {
         var focused by mutableStateOf(false)
         var progress by mutableFloatStateOf(.5f)

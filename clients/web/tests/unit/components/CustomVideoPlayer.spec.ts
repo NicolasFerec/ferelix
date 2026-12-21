@@ -1143,3 +1143,40 @@ it("reports stalls, recovery and pauses without dropping a transition during a h
         expect.objectContaining({ isPaused: true, isBuffering: false }),
     );
 });
+
+it("reveals controls and briefly shows the latest transport action", async () => {
+    vi.useFakeTimers();
+    const player = await openPlayer();
+    const video = player.get("video");
+    const controls = player.getComponent(PlayerControls);
+    await video.trigger("play");
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(controls.props("visible")).toBe(false);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: " " }));
+    await flushPromises();
+    await video.trigger("pause");
+    expect(controls.props("visible")).toBe(true);
+    expect(player.find('[data-feedback="pause"]').exists()).toBe(true);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(player.find("[data-feedback]").exists()).toBe(false);
+    controls.vm.$emit("toggle-play");
+    await video.trigger("play");
+    await player.trigger("mouseleave");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    await flushPromises();
+    expect(controls.props("visible")).toBe(true);
+    expect(player.find('[data-feedback="forward"]').exists()).toBe(true);
+    controls.vm.$emit("seek", 0);
+    await flushPromises();
+    expect(player.find('[data-feedback="rewind"]').exists()).toBe(true);
+});
+
+it("requests fullscreen on the persistent player view so it survives episode changes", async () => {
+    const player = await openPlayer();
+    const view = document.createElement("div");
+    view.className = "player-view";
+    view.requestFullscreen = vi.fn().mockResolvedValue(undefined);
+    view.appendChild(player.element);
+    await player.get("video").trigger("dblclick");
+    expect(view.requestFullscreen).toHaveBeenCalledOnce();
+});

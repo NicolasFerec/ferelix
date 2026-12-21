@@ -1266,7 +1266,7 @@
         "viewCollection": "View collection",
         "playbackOptions": "Playback options",
         "nextEpisode": "Next episode",
-        "nextCountdown": "Starting in {seconds} seconds",
+        "nextCountdown": "Starting in {seconds} s",
         "playNext": "Play now",
         "dismissContinuation": "Close this panel",
         "openSeason": "Open season"

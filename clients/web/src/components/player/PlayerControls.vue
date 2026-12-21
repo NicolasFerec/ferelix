@@ -202,6 +202,7 @@ function onProgressHover(event: MouseEvent) {
         </svg>
       </button>
 
+      <slot name="transport" />
       <div class="whitespace-nowrap text-white text-sm">
         {{ formatTime(timelineTime) }} / {{ formatTime(duration) }}
       </div>

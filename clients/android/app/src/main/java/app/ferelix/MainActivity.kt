@@ -540,8 +540,8 @@ fun Catalogue(api: Api, switchAccount: () -> Unit, logout: () -> Unit) {
                 arg("sub").toInt(),
                 arg("from").toInt(),
                 exit = { nav.popBackStack() },
-                next = { item, file, pos ->
-                    nav.navigate(playRoute(item, file, pos, -2, -2, arg("item").toInt())) {
+                next = { item, file, pos, source ->
+                    nav.navigate(playRoute(item, file, pos, -2, -2, source)) {
                         popUpTo(entry.destination.id) { inclusive = true }
                     }
                 },
