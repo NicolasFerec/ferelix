@@ -1,26 +1,41 @@
 package app.ferelix
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.size.Scale
 import kotlinx.coroutines.*
 
-internal val PosterWidth = 175.dp
+internal enum class ShelfLayout(val posterWidth: Dp, val headingStart: Dp, inset: Dp) {
+    // The F starts 5 dp inside the 16 dp header inset. Cards add 3 dp of padding.
+    Phone(118.dp, 21.dp, 18.dp),
+    Regular(175.dp, 34.dp, 32.dp);
+
+    val padding = PaddingValues(horizontal = inset, vertical = 10.dp)
+    fun width(info: PosterInfo) = if (info.landscape) 207.dp else posterWidth
+}
+
+@Composable
+internal fun shelfLayout(): ShelfLayout =
+    if (mobile() && LocalConfiguration.current.smallestScreenWidthDp in 1..599)
+        ShelfLayout.Phone
+    else ShelfLayout.Regular
+
 internal const val PosterAspect = 2f / 3
 internal const val StillAspect = 16f / 9
 
-internal val PosterInfo.cardWidth
-    get() = if (landscape) 207.dp else PosterWidth
 internal val PosterInfo.aspect
     get() = if (landscape) StillAspect else PosterAspect
 
-internal fun Density.posterWidth(info: PosterInfo) =
-    info.cardWidth.roundToPx() - 2 * 3.dp.roundToPx()
+internal fun Density.artworkWidth(cardWidth: Dp) =
+    cardWidth.roundToPx() - 2 * 3.dp.roundToPx()
 
 // Keep the revision in the URL and the cache key. Older servers ignore the optional parameter.
 internal fun Obj.cardPath(info: PosterInfo, width: Int): String {
@@ -45,9 +60,10 @@ internal fun ShelfPrefetch(
     cards: List<Obj>,
     state: LazyListState,
     active: State<Boolean>,
+    layout: ShelfLayout,
 ) {
     val density = LocalDensity.current
-    LaunchedEffect(api, cards, state, density, active.value) {
+    LaunchedEffect(api, cards, state, density, layout, active.value) {
         if (!active.value) return@LaunchedEffect
         val pending = mutableMapOf<Int, Job>()
         snapshotFlow {
@@ -72,7 +88,7 @@ internal fun ShelfPrefetch(
                     pending[index] =
                         launch(Dispatchers.IO) {
                             val info = card.posterInfo()
-                            val width = density.posterWidth(info)
+                            val width = density.artworkWidth(layout.width(info))
                             val url = api.art(card.cardPath(info, width)) ?: return@launch
                             val request =
                                 ImageRequest.Builder(api.context)

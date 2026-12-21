@@ -54,7 +54,6 @@ internal fun PosterSkeleton(
     }
 }
 
-internal val shelfPadding = PaddingValues(horizontal = 32.dp, vertical = 10.dp)
 internal val shelfSpacing = Arrangement.spacedBy(9.dp)
 internal val homePadding = PaddingValues(top = 22.dp, bottom = 32.dp)
 internal val recommendedPadding = PaddingValues(vertical = 14.dp)
@@ -62,14 +61,15 @@ internal val shelfRowSpacing = Arrangement.spacedBy(10.dp)
 
 @Composable
 internal fun ShelfSkeleton() {
-    HeadingSkeleton(18.sp, Modifier.padding(start = 34.dp).width(174.dp))
+    val layout = shelfLayout()
+    HeadingSkeleton(18.sp, Modifier.padding(start = layout.headingStart).width(174.dp))
     LazyRow(
         Modifier.fillMaxWidth(),
         userScrollEnabled = false,
         horizontalArrangement = shelfSpacing,
-        contentPadding = shelfPadding,
+        contentPadding = layout.padding,
     ) {
-        items(10) { PosterSkeleton(Modifier.width(PosterWidth)) }
+        items(10) { PosterSkeleton(Modifier.width(layout.posterWidth)) }
     }
 }
 

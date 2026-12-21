@@ -128,6 +128,10 @@
     <string name="added_in">Récemment ajouté dans %1$s</string>
     <string name="card_season_episode">S%1$d · E%2$s</string>
     <string name="recommended">Recommandé</string>
+    <string name="libraries">Bibliothèques</string>
+    <string name="library_movies">Films</string>
+    <string name="library_shows">Séries</string>
+    <string name="libraries_empty">Aucune bibliothèque disponible</string>
     <string name="library">Bibliothèque</string>
     <string name="collections">Collections</string>
     <string name="title_desc">Titre (Z–A)</string>
