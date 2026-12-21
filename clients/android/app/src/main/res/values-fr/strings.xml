@@ -46,6 +46,8 @@
     <string name="dropped">Images perdues</string>
     <string name="end">Lecture terminée</string>
     <string name="failed">Échec de la lecture</string>
+    <string name="play_now">Lire maintenant</string>
+    <string name="next_countdown">Démarrage dans %1$d s</string>
     <string name="play_next">Épisode suivant</string>
     <string name="size">Taille des sous-titres</string>
     <string name="delay_label">Décalage des sous-titres</string>

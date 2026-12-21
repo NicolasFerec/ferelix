@@ -42,7 +42,8 @@ onMounted(async () => {
 <template>
   <div class="min-h-screen bg-background">
     <a v-if="$route.name !== 'player'" href="#main-content" class="skip-link">{{ $t('common.skipToContent') }}</a>
-    <router-view :key="$route.path" />
+    <!-- Keep the fullscreen container mounted as PlayerView replaces each episode. -->
+    <router-view :key="$route.name === 'player' ? 'player' : $route.path" />
     <ToastViewport />
   </div>
 </template>

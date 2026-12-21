@@ -1287,7 +1287,7 @@
         "viewCollection": "Voir la collection",
         "playbackOptions": "Options de lecture",
         "nextEpisode": "Épisode suivant",
-        "nextCountdown": "Démarrage dans {seconds} secondes",
+        "nextCountdown": "Démarrage dans {seconds} s",
         "playNext": "Lire maintenant",
         "dismissContinuation": "Fermer ce panneau",
         "openSeason": "Ouvrir la saison"

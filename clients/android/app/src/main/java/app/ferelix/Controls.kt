@@ -26,6 +26,9 @@ enum class Glyph(val path: String, val filled: Boolean = false) {
     Bookmark("M5 3H19V21L12 16L5 21Z"),
     Library("M3 4V20M8 4V20M13 4V20M17 4L21 20"),
     Play("M6 4L20 12L6 20Z", true),
+    Next("M5 5V19L16 12ZM17 5H20V19H17Z", true),
+    Forward("M2 5V19L12 12ZM12 5V19L22 12Z", true),
+    Rewind("M22 5V19L12 12ZM12 5V19L2 12Z", true),
     Pause("M5 4H10V20H5ZM14 4H19V20H14Z", true),
     Audio("M3 9H7L12 5V19L7 15H3ZM16 9Q19 12 16 15M19 6Q25 12 19 18"),
     Captions(

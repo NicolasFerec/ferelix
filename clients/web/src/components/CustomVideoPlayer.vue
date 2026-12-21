@@ -4,7 +4,7 @@ import Notices from "./Notices.vue";
 
 const reporting=ref<number>();
 
-import { computed, onMounted, onUnmounted, ref, useId } from "vue";
+import { computed, onMounted, onUnmounted, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { usePlayerGamma } from "@/composables/usePlayerGamma";
 import { type PlaybackRestoreState, type PlayerProps, usePlayerPlayback } from "@/composables/usePlayerPlayback";
@@ -12,7 +12,7 @@ import PlayerInfoPanel from "./PlayerInfoPanel.vue";
 import PlayerControls from "./player/PlayerControls.vue";
 import PlayerStatusOverlays from "./player/PlayerStatusOverlays.vue";
 
-const props = defineProps<PlayerProps>();
+const props = defineProps<PlayerProps & { showingNext?: boolean }>();
 const emit = defineEmits<{ close: []; ended: []; activity: []; restore: [state: PlaybackRestoreState] }>();
 const { t } = useI18n();
 const videoElement = ref<HTMLVideoElement | null>(null);
@@ -22,6 +22,30 @@ const { playbackSessionId,togglePlay, canRetry, videoSrc, currentJobId, isPlayin
 const { gamma, gammaProfile, setGamma } = usePlayerGamma(isHdrVideo);
 const filterId = useId();
 const controlsVisible = ref(true);
+
+const feedback = ref<"pause" | "forward" | "rewind" | null>(null);
+let feedbackTimeout: ReturnType<typeof setTimeout> | undefined;
+function indicate(action: NonNullable<typeof feedback.value>) {
+  showControls();
+  feedback.value = action;
+  clearTimeout(feedbackTimeout);
+  feedbackTimeout = setTimeout(() => { feedback.value = null; }, 750);
+}
+
+function seekWithFeedback(target: number) {
+  playbackActivity();
+  const current = absolutePosition();
+  const bounded = Math.max(0, Math.min(duration.value, target));
+  if (bounded !== current) indicate(bounded > current ? "forward" : "rewind");
+  else showControls();
+  seek(target);
+}
+
+// isPlaying represents the user's intent, including while a stream is buffering.
+watch(isPlaying, playing => {
+  if (!playing && !videoElement.value?.ended && !errorMessage.value) indicate("pause");
+  else if (feedback.value === "pause") feedback.value = null;
+});
 
 const controlsTimeout = ref<ReturnType<typeof setTimeout> | null>(null);
 
@@ -73,6 +97,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  clearTimeout(feedbackTimeout);
   cancelVideoClick();
   if (controlsTimeout.value) {
     clearTimeout(controlsTimeout.value);
@@ -162,7 +187,7 @@ function toggleMute() {
 }
 
 function toggleFullscreen() {
-  const container = videoElement.value?.closest(".custom-video-player");
+  const container = videoElement.value?.closest(".player-view") ?? videoElement.value?.closest(".custom-video-player");
   if (!container) return;
 
   if (!document.fullscreenElement) {
@@ -209,7 +234,7 @@ function handleKeyDown(e: KeyboardEvent) {
   if (!videoElement.value) return;
   if (e.target instanceof Element && e.target.closest("button, input, select, textarea, [contenteditable=true]")) return;
 
-  if ([" ", "ArrowLeft", "ArrowRight"].includes(e.key)) playbackActivity();
+  if (e.key === " ") playbackActivity();
   switch (e.key) {
     case " ":
       e.preventDefault();
@@ -217,11 +242,11 @@ function handleKeyDown(e: KeyboardEvent) {
       break;
     case "ArrowLeft":
       e.preventDefault();
-      seek(absolutePosition() - 10);
+      seekWithFeedback(absolutePosition() - 10);
       break;
     case "ArrowRight":
       e.preventDefault();
-      seek(absolutePosition() + 10);
+      seekWithFeedback(absolutePosition() + 10);
       break;
     case "ArrowUp":
       e.preventDefault();
@@ -314,8 +339,18 @@ function toggleInfoPanel() {
       @close="$emit('close')"
     />
 
+    <Transition leave-active-class="transition-opacity duration-150 motion-reduce:transition-none" leave-to-class="opacity-0">
+      <div v-if="feedback && !errorMessage" :key="feedback" aria-hidden="true" :data-feedback="feedback"
+        class="pointer-events-none absolute grid size-16 place-items-center rounded-full bg-black/70 text-white sm:size-20"
+        :class="{ 'left-[20%]': feedback === 'rewind', 'right-[20%]': feedback === 'forward' }">
+        <svg aria-hidden="true" class="size-8 sm:size-10" fill="currentColor" viewBox="0 0 24 24" :class="{ 'rotate-180': feedback === 'rewind' }">
+          <path v-if="feedback === 'pause'" d="M6 4h4v16H6zM14 4h4v16h-4z"/>
+          <path v-else d="M2 5v14l10-7zM12 5v14l10-7z"/>
+        </svg>
+      </div>
+    </Transition>
     <PlayerControls
-      :visible="controlsVisible && !errorMessage"
+      :visible="controlsVisible && !errorMessage && !showingNext"
       :is-playing="isPlaying"
       :display-current-time="displayCurrentTime"
       :duration="duration"
@@ -343,7 +378,7 @@ function toggleInfoPanel() {
       @toggle-image-menu="toggleMenu('image')"
       @set-gamma="setGamma"
       @toggle-play="playbackActivity(); togglePlay()"
-      @seek="playbackActivity(); seek($event)"
+      @seek="seekWithFeedback"
       @progress-hover="hoverTime = $event"
       @clear-hover="hoverTime = null"
       @set-volume="setVolume"
@@ -358,6 +393,7 @@ function toggleInfoPanel() {
       @toggle-fullscreen="toggleFullscreen"
       @close="$emit('close')"
     >
+      <template #transport><slot name="transport" /></template>
       <template #heading><slot name="heading" /><button type="button" v-if="itemId||mediaFile.item_id" class="pointer-events-auto text-sm text-gray-300 hover:text-white" @click.stop="reporting=absolutePosition()">⚑ {{t("community.report")}}</button></template>
     </PlayerControls>
 
