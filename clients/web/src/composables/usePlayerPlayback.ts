@@ -1041,8 +1041,11 @@ export function usePlayerPlayback(
         if (!videoElement.value || !Number.isFinite(absoluteSeek)) return;
         const position = Math.max(0, Math.min(duration.value, absoluteSeek));
         if (!isHlsPlayback.value && transitionPosition.value === null) {
+            const resume = videoElement.value.ended && requestedPlaying.value && position < duration.value;
+            if (pendingInitialSeek.value !== null) pendingInitialSeek.value = position;
             videoElement.value.currentTime = position;
             onTimeUpdate();
+            if (resume) playCurrentSource();
             return;
         }
         void handleSeekForHls(position);
@@ -1146,19 +1149,21 @@ export function usePlayerPlayback(
     function togglePlay() {
         requestedPlaying.value = !requestedPlaying.value;
         if (!requestedPlaying.value) videoElement.value?.pause();
-        else if (!isInitializing.value && !isLoading.value) {
-            const revision = mediaSourceRevision;
-            void videoElement.value?.play().catch((error) => {
-                if (
-                    revision !== mediaSourceRevision ||
-                    playbackAbort.signal.aborted ||
-                    (error instanceof DOMException && error.name === "AbortError")
-                )
-                    return;
-                requestedPlaying.value = false;
-            });
-        }
+        else if (!isInitializing.value && !isLoading.value) playCurrentSource();
         onControls();
+    }
+
+    function playCurrentSource() {
+        const revision = mediaSourceRevision;
+        void videoElement.value?.play().catch((error) => {
+            if (
+                revision !== mediaSourceRevision ||
+                playbackAbort.signal.aborted ||
+                (error instanceof DOMException && error.name === "AbortError")
+            )
+                return;
+            requestedPlaying.value = false;
+        });
     }
 
     function onPlay() {
@@ -1177,7 +1182,9 @@ export function usePlayerPlayback(
     function onPause() {
         waitingForData = false;
         isPlaying.value = false;
-        if (!isInitializing.value && !isLoading.value) requestedPlaying.value = false;
+        // Natural completion sends pause before ended. Let onEnded decide whether
+        // playback is complete, since a queued rewind can supersede that event.
+        if (!videoElement.value?.ended && !isInitializing.value && !isLoading.value) requestedPlaying.value = false;
         sendHeartbeat().catch((error) => console.warn("Playback heartbeat failed:", error));
         onControls();
     }

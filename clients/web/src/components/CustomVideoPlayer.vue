@@ -27,7 +27,7 @@ const controlsVisible = ref(true);
 const feedback = ref<"pause" | "forward" | "rewind" | null>(null);
 const feedbackDistance = ref(0);
 const { target: seekPreview, step, cancel: cancelSeek } = useSeekBurst(seek);
-watch([errorMessage, videoSrc], cancelSeek);
+watch([errorMessage, () => props.mediaFile.id, () => props.itemId], cancelSeek);
 let feedbackTimeout: ReturnType<typeof setTimeout> | undefined;
 function indicate(action: NonNullable<typeof feedback.value>, distance = 0) {
   feedbackDistance.value = Math.round(distance);

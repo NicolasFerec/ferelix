@@ -1230,3 +1230,50 @@ it("replaces a pending keyboard jump with the exact slider target", async () => 
     expect(media.startRemux).toHaveBeenCalledTimes(2);
     expect(media.startRemux).toHaveBeenLastCalledWith(1, expect.objectContaining({ startTime: 75 }));
 });
+
+it("resumes a queued rewind across the native pause and ended events", async () => {
+    vi.useFakeTimers();
+    vi.mocked(media.getPlaybackInfo).mockResolvedValue({
+        MediaSources: [{ PlayMethod: "DirectPlay", DirectStreamUrl: "/direct" }],
+    } as never);
+    const player = await openPlayer();
+    const video = player.get("video");
+    Object.defineProperty(video.element, "duration", { value: 120 });
+    await video.trigger("loadedmetadata");
+    await video.trigger("canplay");
+    await video.trigger("play");
+    vi.mocked(HTMLMediaElement.prototype.play).mockClear();
+    video.element.currentTime = 119.9;
+    await video.trigger("timeupdate");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
+    Object.defineProperty(video.element, "ended", { configurable: true, value: true });
+    await video.trigger("pause");
+    await video.trigger("ended");
+    await vi.advanceTimersByTimeAsync(250);
+    expect(video.element.currentTime).toBeCloseTo(109.9);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce();
+    expect(player.emitted("ended")).toBeUndefined();
+});
+
+it("keeps a newer jump when a replacement direct source attaches and loads metadata", async () => {
+    vi.useFakeTimers();
+    const player = await openPlayer();
+    const video = player.get("video");
+    video.element.currentTime = 12;
+    await video.trigger("timeupdate");
+    let resolveInfo!: (value: never) => void;
+    vi.mocked(media.getPlaybackInfo).mockReturnValueOnce(
+        new Promise((resolve) => {
+            resolveInfo = resolve;
+        }),
+    );
+    player.getComponent(PlayerControls).vm.$emit("select-resolution", original);
+    await flushPromises();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    resolveInfo({ MediaSources: [{ PlayMethod: "DirectPlay", DirectStreamUrl: "/direct" }] } as never);
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(250);
+    Object.defineProperty(video.element, "duration", { value: 3600 });
+    await video.trigger("loadedmetadata");
+    expect(video.element.currentTime).toBe(22);
+});
