@@ -6,6 +6,22 @@ import org.junit.Test
 
 class CatalogueTest {
     @Test
+    fun libraryCoversUseDistinctPortraitsFromTheirOwnShelves() {
+        fun film(id: Int) = json("kind" to "movie", "poster_url" to "/poster/$id")
+        fun row(id: Int, vararg cards: Obj) =
+            ShelfData("row:$id", "Films", cards.toList(), json("library_id" to id))
+        val still = json("kind" to "episode", "poster_url" to "/still")
+        val shelves =
+            listOf(
+                row(1, film(1)),
+                row(2, still, film(2), film(2)),
+                row(2, film(3), film(4)),
+            )
+        assertEquals(listOf("/poster/2", "/poster/3"), shelves.libraryPosters(2, 200))
+        assertTrue(shelves.libraryPosters(3, 200).isEmpty())
+    }
+
+    @Test
     fun onlyAReadyNextEpisodeCanBePlayed() {
         val item = json("id" to 12, "title" to "Next")
         fun result(status: String) =

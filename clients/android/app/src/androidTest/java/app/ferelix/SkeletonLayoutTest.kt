@@ -1,5 +1,6 @@
 package app.ferelix
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -8,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -119,6 +121,39 @@ class SkeletonLayoutTest {
     }
 
     @Test
+    fun onlyPhonesUseCompactShelvesAlignedWithTheWordmark() {
+        var mode by mutableIntStateOf(Configuration.UI_MODE_TYPE_NORMAL)
+        var smallestWidth by mutableIntStateOf(411)
+        rule.setContent {
+            val configuration =
+                Configuration(LocalConfiguration.current).apply {
+                    uiMode = mode
+                    smallestScreenWidthDp = smallestWidth
+                }
+            CompositionLocalProvider(LocalConfiguration provides configuration) {
+                Column {
+                    CatalogueHeader(emptyList(), AccountMenu("Demo", null, {}, {}), "home") {}
+                    Shelf(api, "Heading", movies) {}
+                }
+            }
+        }
+        fun firstCard() = rule.onAllNodesWithText("Movie")[0].fetchSemanticsNode().boundsInRoot
+        val logo = rule.onNodeWithContentDescription("Ferelix").fetchSemanticsNode().boundsInRoot
+        val heading = rule.onNodeWithText("Heading").fetchSemanticsNode().boundsInRoot
+        val scale = rule.density.density
+        assertEquals(logo.left + 5 * scale, heading.left, 2f)
+        assertEquals(heading.left, firstCard().left + 3 * scale, 2f)
+        assertEquals(118 * scale, firstCard().width, 2f)
+        rule.runOnIdle { smallestWidth = 600 }
+        assertEquals(175 * scale, firstCard().width, 2f)
+        rule.runOnIdle {
+            smallestWidth = 480
+            mode = Configuration.UI_MODE_TYPE_TELEVISION
+        }
+        assertEquals(175 * scale, firstCard().width, 2f)
+    }
+
+    @Test
     fun shelfPostersStayInPlace() {
         var loading by mutableStateOf(true)
         rule.setContent {
@@ -134,9 +169,9 @@ class SkeletonLayoutTest {
                     }
             }
         }
-        val before = posterEdges(165.dp)
+        val before = posterEdges(80.dp)
         rule.runOnIdle { loading = false }
-        assertEquals(before, posterEdges(165.dp))
+        assertEquals(before, posterEdges(80.dp))
     }
 
     @Test

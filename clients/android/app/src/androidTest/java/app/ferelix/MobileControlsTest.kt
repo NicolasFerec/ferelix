@@ -10,9 +10,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -27,7 +32,7 @@ class MobileControlsTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
-    fun draggingAcrossShelfCanTurnVerticalWithoutLiftingFinger() {
+    fun horizontalShelfDragLocksPageUntilFingerLifts() {
         val api = Api(context, "http://127.0.0.1")
         val cards = (1..10).map { json("id" to it, "title" to "Movie $it", "kind" to "movie") }
         val config =
@@ -56,10 +61,50 @@ class MobileControlsTest {
         }
         val after = card.fetchSemanticsNode().boundsInRoot
         assertTrue("Shelf must move left", after.left < before.left)
-        assertTrue("Page must move up", after.bottom < before.bottom - before.height * .1f)
+        assertEquals("Page stays put during horizontal drag", before.bottom, after.bottom, 1f)
         rule.runOnIdle { assertEquals(0, clicks) }
         card.performTouchInput { click() }
         rule.runOnIdle { assertEquals(1, clicks) }
+        page.performTouchInput {
+            down(Offset(width * .45f, height * .58f))
+            moveBy(Offset(-width * .03f, -height * .15f), 50)
+            advanceEventTime(200)
+            up()
+        }
+        assertTrue(card.fetchSemanticsNode().boundsInRoot.bottom < after.bottom - after.height * .1f)
+    }
+
+    @Test
+    fun slightHorizontalStartStillLetsPageScroll() {
+        val page = ScrollState(0)
+        val config =
+            Configuration(context.resources.configuration).apply {
+                uiMode = Configuration.UI_MODE_TYPE_NORMAL
+            }
+        var slop = 0f
+        rule.setContent {
+            CompositionLocalProvider(LocalConfiguration provides config) {
+                slop = LocalViewConfiguration.current.touchSlop
+                Column(Modifier.size(340.dp, 400.dp).verticalScroll(page)) {
+                    Row(Modifier.touchScroll().testTag("row")) {
+                        Box(Modifier.size(170.dp, 280.dp).testTag("first"))
+                        Spacer(Modifier.size(600.dp, 280.dp))
+                    }
+                    Spacer(Modifier.height(800.dp))
+                }
+            }
+        }
+        val first = rule.onNodeWithTag("first")
+        val right = first.fetchSemanticsNode().boundsInRoot.right
+        rule.onNodeWithTag("row").performTouchInput {
+            down(Offset(width * .3f, height * .8f))
+            moveBy(Offset(-slop - 5.dp.toPx(), 0f), 50)
+            moveBy(Offset(0f, -height * .35f), 50)
+            advanceEventTime(200)
+            up()
+        }
+        assertTrue(first.fetchSemanticsNode().boundsInRoot.right < right)
+        rule.runOnIdle { assertTrue(page.value > 0) }
     }
 
     @Test
@@ -205,22 +250,87 @@ class MobileControlsTest {
     }
 
     @Test
-    fun phoneTabsOpenLibraryAndSearch() {
+    fun libraryDirectoryRetriesAndShowsEmptyState() {
+        val api = Api(context, "http://127.0.0.1")
+        var requests = 0
+        rule.setContent {
+            LibraryDirectory(
+                api,
+                HomeState(),
+                refresh = { if (++requests == 1) throw java.io.IOException() },
+                open = {},
+            )
+        }
+        rule.onNodeWithText(context.getString(R.string.retry)).performClick()
+        rule.onNodeWithText(context.getString(R.string.libraries_empty)).assertIsDisplayed()
+    }
+
+    @Composable
+    private fun TouchWindow(widthDp: Int, content: @Composable () -> Unit) {
+        val config = Configuration(LocalConfiguration.current).apply {
+            uiMode = Configuration.UI_MODE_TYPE_NORMAL
+            screenWidthDp = widthDp
+        }
+        val widthPx = with(LocalDensity.current) { widthDp.dp.roundToPx() }
+        val window = LocalWindowInfo.current
+        val resized = object : WindowInfo by window {
+            override val containerSize = IntSize(widthPx, window.containerSize.height)
+        }
+        CompositionLocalProvider(
+            LocalConfiguration provides config,
+            LocalWindowInfo provides resized,
+            content = content,
+        )
+    }
+
+    @Test
+    fun tvHeaderOpensLibraryDirectlyWithoutBottomTabs() {
         var route = ""
-        val config =
-            Configuration(context.resources.configuration).apply {
-                uiMode = Configuration.UI_MODE_TYPE_NORMAL
-                screenWidthDp = 360
-            }
         val library = json("name" to "Cinema", "id" to 7, "library_type" to "movie")
         rule.setContent {
+            val config = Configuration(LocalConfiguration.current).apply {
+                uiMode = Configuration.UI_MODE_TYPE_TELEVISION
+            }
             CompositionLocalProvider(LocalConfiguration provides config) {
-                Box(Modifier.size(360.dp, 340.dp)) {
-                    CatalogueLayout(listOf(library), "home", { route = it }) {}
+                val go: (String) -> Unit = { route = it }
+                CatalogueLayout("home", go) {
+                    CatalogueHeader(listOf(library), AccountMenu("Demo", null, {}, {}), "home", go = go)
                 }
             }
         }
+        rule.onNodeWithText(context.getString(R.string.library)).assertDoesNotExist()
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(2)
+        rule.onNodeWithText("Cinema").performClick()
+        rule.runOnIdle { assertEquals("library/7/movie", route) }
+        rule.onNodeWithContentDescription(context.getString(R.string.search)).assertIsDisplayed()
+    }
+
+    @Test
+    fun phoneTabsOpenLibraryAndSearch() = checkBottomTabs(360)
+
+    @Test
+    fun wideTouchTabsOpenLibraryAndSearch() = checkBottomTabs(800)
+
+    private fun checkBottomTabs(widthDp: Int) {
+        var route by mutableStateOf("home")
+        val library = json("name" to "Cinema", "id" to 7, "library_type" to "movie")
+        val api = Api(context, "http://127.0.0.1")
+        val state = HomeState(libraries = listOf(library))
+        rule.setContent {
+            TouchWindow(widthDp) {
+                Box(Modifier.size(360.dp, 340.dp)) {
+                    CatalogueLayout(route, { route = it }) {
+                        if (route == "library") {
+                            LibraryDirectory(api, state, refresh = {}) { route = it }
+                        }
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("Cinema").assertDoesNotExist()
         rule.onNodeWithText(context.getString(R.string.library)).performTouchInput { click() }
+        rule.runOnIdle { assertEquals("library", route) }
+        rule.onNodeWithText(context.getString(R.string.libraries)).assertIsDisplayed()
         rule.onNodeWithText("Cinema").performClick()
         rule.runOnIdle { assertEquals("library/7/movie", route) }
         rule.onNodeWithText(context.getString(R.string.search)).performTouchInput { click() }

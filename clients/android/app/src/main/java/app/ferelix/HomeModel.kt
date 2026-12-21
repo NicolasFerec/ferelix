@@ -56,7 +56,7 @@ class HomeModel : ViewModel() {
     private var headerLoad: Deferred<Unit>? = null
 
     // The header is shared with Watchlist and Search, even when Home leaves composition.
-    private suspend fun refreshHeader(api: Api) {
+    internal suspend fun refreshHeader(api: Api) {
         val pending =
             headerLoad?.takeIf { it.isActive }
                 ?: viewModelScope

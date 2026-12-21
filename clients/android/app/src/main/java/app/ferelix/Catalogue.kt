@@ -72,6 +72,7 @@ internal fun Poster(
     context: PosterContext = PosterContext.Catalogue,
     selectOnly: Boolean = false,
     gridEntry: GridEntry? = null,
+    cardWidth: Dp = ShelfLayout.Regular.width(info),
     open: (Obj) -> Unit,
 ) {
     var focus by remember { mutableStateOf(false) }
@@ -141,7 +142,7 @@ internal fun Poster(
                     color = Muted,
                 )
                 AsyncImage(
-                    api.art(item.cardPath(info, LocalDensity.current.posterWidth(info))),
+                    api.art(item.cardPath(info, LocalDensity.current.artworkWidth(cardWidth))),
                     null,
                     Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
@@ -209,11 +210,12 @@ fun Shelf(
     selectOnly: Boolean = false,
     open: (Obj) -> Unit,
 ) {
+    val layout = shelfLayout()
     if (title.isNotEmpty()) {
         val link = if (browse == null) Modifier else Modifier.clickable { open(browse) }
         Text(
             title + if (browse != null) "  ›" else "",
-            Modifier.padding(start = 34.dp).then(link),
+            Modifier.padding(start = layout.headingStart).then(link),
             fontWeight = FontWeight.Bold,
             fontSize = 18.sp,
         )
@@ -221,7 +223,7 @@ fun Shelf(
     var selected by rememberSaveable { mutableStateOf("") }
     val row = rememberLazyListState()
     val active = remember { mutableStateOf(false) }
-    ShelfPrefetch(api, items, row, active)
+    ShelfPrefetch(api, items, row, active, layout)
     CatalogueRow(
         Modifier.fillMaxWidth()
             .onFocusChanged { active.value = it.hasFocus }
@@ -229,11 +231,12 @@ fun Shelf(
             .focusGroup(),
         state = row,
         horizontalArrangement = shelfSpacing,
-        contentPadding = shelfPadding,
+        contentPadding = layout.padding,
     ) {
         items(items, key = { it.identity }) { card ->
             val info = card.posterInfo()
-            var mod = Modifier.width(info.cardWidth)
+            val width = layout.width(info)
+            var mod = Modifier.width(width)
             if (
                 restore &&
                     (selected == card.identity ||
@@ -242,7 +245,7 @@ fun Shelf(
                             items.none { it.identity == selected }))
             )
                 mod = mod.initialFocus()
-            Poster(api, card, mod, info, context, selectOnly) {
+            Poster(api, card, mod, info, context, selectOnly, cardWidth = width) {
                 selected = it.identity
                 open(it)
             }
@@ -263,7 +266,7 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
             if (model.state.value.shelves.none { it.key == last }) last = "home"
         }
     }
-    CatalogueLayout(libraries, "home", go) {
+    CatalogueLayout("home", go) {
         CatalogueHeader(libraries, account, "home", last) {
             last = it
             if (it == "home") retry++ else go(it)

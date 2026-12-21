@@ -139,7 +139,6 @@ internal fun libraryRoute(library: Obj): String {
 
 @Composable
 internal fun CatalogueLayout(
-    libraries: List<Obj>,
     active: String,
     go: (String) -> Unit,
     content: @Composable ColumnScope.() -> Unit,
@@ -148,7 +147,6 @@ internal fun CatalogueLayout(
         Column(Modifier.fillMaxSize(), content = content)
         return
     }
-    var expanded by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxWidth(), content = content)
         HorizontalDivider(color = Panel)
@@ -162,7 +160,7 @@ internal fun CatalogueLayout(
                         selected = selected,
                         role = androidx.compose.ui.semantics.Role.Tab,
                     ) {
-                        if (route == "library") expanded = true else go(route)
+                        go(route)
                     },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
@@ -175,20 +173,6 @@ internal fun CatalogueLayout(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (route == "library")
-                        DropdownMenu(expanded, { expanded = false }) {
-                            if (libraries.isEmpty())
-                                Text(tr(R.string.empty), Modifier.padding(16.dp))
-                            libraries.forEach { library ->
-                                DropdownMenuItem(
-                                    text = { Text(library.str("name")) },
-                                    onClick = {
-                                        expanded = false
-                                        go(libraryRoute(library))
-                                    },
-                                )
-                            }
-                        }
                 }
             }
             Tab("home", R.string.home, Glyph.Home)

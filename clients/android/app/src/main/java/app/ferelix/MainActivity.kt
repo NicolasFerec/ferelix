@@ -445,13 +445,13 @@ fun Catalogue(api: Api, switchAccount: () -> Unit, logout: () -> Unit) {
     fun Page(
         entry: androidx.navigation.NavBackStackEntry,
         route: String,
-        body: @Composable (List<Obj>) -> Unit,
+        body: @Composable HomeModel.(HomeState) -> Unit,
     ) {
         val home = remember(entry) { nav.getBackStackEntry("home") }
         val model: HomeModel = androidx.lifecycle.viewmodel.compose.viewModel(home)
         val state by model.state.collectAsState()
         val active = route.ifEmpty { entry.savedStateHandle.get<String>("origin").orEmpty() }
-        CatalogueLayout(state.libraries, active, go) {
+        CatalogueLayout(active, go) {
             CatalogueHeader(
                 state.libraries,
                 account,
@@ -460,7 +460,7 @@ fun Catalogue(api: Api, switchAccount: () -> Unit, logout: () -> Unit) {
             ) {
                 if (it != route) go(it)
             }
-            SelectablePage(api) { body(state.libraries) }
+            SelectablePage(api) { model.body(state) }
         }
     }
     val entry by nav.currentBackStackEntryAsState()
@@ -482,11 +482,18 @@ fun Catalogue(api: Api, switchAccount: () -> Unit, logout: () -> Unit) {
             Page(entry, "favorites") { FavoriteEditor(api) { nav.popBackStack() } }
         }
         composable("home") { SelectablePage(api) { Home(api, account, go, open) } }
+        composable("library") { entry ->
+            Page(entry, "library") { state ->
+                LibraryDirectory(api, state, refresh = { refreshHeader(api) }) { route ->
+                    nav.navigate(route) { launchSingleTop = true }
+                }
+            }
+        }
         composable("library/{id}/{kind}") { entry ->
             val library = entry.arguments?.getString("id")
             val kind = entry.arguments?.getString("kind")
-            Page(entry, "library/$library/$kind") { libraries ->
-                val name = libraries.firstOrNull { it.str("id") == library }?.str("name").orEmpty()
+            Page(entry, "library/$library/$kind") { state ->
+                val name = state.libraries.firstOrNull { it.str("id") == library }?.str("name").orEmpty()
                 val row =
                     remember(entry) {
                         entry.savedStateHandle.get<String>("shelf")?.let {
