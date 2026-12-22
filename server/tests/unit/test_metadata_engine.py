@@ -218,8 +218,35 @@ def test_translation_fallback_records_actual_language():
         "movie",
         "fr-FR",
     )
+    assert proposal.fields["title"] == "Fallback"
+    assert proposal.provenance["title"]["locale"] is None
     assert proposal.fields["overview"] == "English overview"
     assert proposal.provenance["overview"]["locale"] == "en-US"
+
+
+@pytest.mark.parametrize("kind,key", [("movie", "title"), ("series", "name"), ("season", "name"), ("episode", "name")])
+def test_tmdb_title_only_uses_requested_region(kind, key):
+    canadian = "Outlander - Le Chardon et le Tartan"
+    french = {key: "\u200b "}
+    data = {
+        "id": 56570,
+        key: "Outlander",
+        "translations": {
+            "translations": [
+                {"iso_639_1": "fr", "iso_3166_1": "CA", "data": {key: canadian}},
+                {"iso_639_1": "fr", "iso_3166_1": "FR", "data": french},
+            ]
+        },
+    }
+    default = tmdb_proposal(data, kind, "fr-FR")
+    assert default.fields["title"] == "Outlander"
+    assert default.provenance["title"]["locale"] is None
+    assert tmdb_proposal(data, kind, "fr").fields["title"] == "Outlander"
+    assert tmdb_proposal(data, kind, "fr-CA").fields["title"] == canadian
+    french[key] = "Titre français"
+    localized = tmdb_proposal(data, kind, "fr-FR")
+    assert localized.fields["title"] == "Titre français"
+    assert localized.provenance["title"]["locale"] == "fr-FR"
 
 
 def test_nfo_roundtrip_preserves_manual_empty_and_lock(tmp_path):
