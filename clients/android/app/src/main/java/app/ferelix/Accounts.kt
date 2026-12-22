@@ -422,7 +422,7 @@ private fun ProfileActions(
     val scope = rememberCoroutineScope()
     Dialog(onDismissRequest = { if (!busy) close() }) {
         Column(
-            Modifier.width(360.dp).background(Panel, Corners).padding(24.dp),
+            Modifier.remoteConfirm().width(360.dp).background(Panel, Corners).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(

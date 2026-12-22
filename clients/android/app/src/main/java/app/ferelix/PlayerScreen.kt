@@ -229,6 +229,17 @@ fun PlayerScreen(
     Box(
         Modifier.fillMaxSize()
             .background(Color.Black)
+            .playerConfirm(
+                active = !session.ended && session.failure.isEmpty(),
+                controlsVisible = controls,
+                timeline = timeline,
+                showControls = {
+                    timeline = false
+                    controls = true
+                    timer++
+                },
+                toggle = session::toggle,
+            )
             .onPreviewKeyEvent { key ->
                 val e = key.nativeKeyEvent
                 if (e.action == KeyEvent.ACTION_UP && timeline &&
@@ -267,8 +278,6 @@ fun PlayerScreen(
                         timeline = true
                         true
                     }
-                    KeyEvent.KEYCODE_DPAD_CENTER,
-                    KeyEvent.KEYCODE_ENTER,
                     KeyEvent.KEYCODE_DPAD_DOWN ->
                         if (timeline) {
                             timeline = false

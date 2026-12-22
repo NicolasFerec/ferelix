@@ -210,28 +210,37 @@ class RemoteTest {
     }
 
     @Test
-    fun longPressOpensPosterActionsWithoutNavigating() {
-        val context =
-            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+    fun releasingLongPressInEpisodeDialogDoesNotSelectDetails() {
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
         val api = Api(context, "http://127.0.0.1")
         var navigated = false
         rule.setContent {
             Shelf(
                 api,
                 "",
-                listOf(json("id" to 5, "kind" to "movie", "title" to "Matrix")),
+                listOf(json("id" to 5, "kind" to "episode", "title" to "Pilot")),
                 focusFirst = true,
             ) {
                 navigated = true
             }
         }
-        rule.onNode(hasText("Matrix") and hasClickAction()).assertIsFocused().performKeyInput {
-            keyDown(Key.DirectionCenter)
-            advanceEventTime(900)
-            keyUp(Key.DirectionCenter)
+        rule.onNode(hasText("Pilot") and hasClickAction()).assertIsFocused()
+        // Deliver the release to the new dialog window, not the original Compose root.
+        val down = android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+        val details = rule.onNodeWithText(context.getString(R.string.details))
+        instrumentation.sendKeySync(down)
+        try {
+            rule.waitUntil(3000) { details.isDisplayed() }
+            details.assertIsFocused()
+            instrumentation.sendKeySync(android.view.KeyEvent.changeTimeRepeat(down, android.os.SystemClock.uptimeMillis(), 2))
+        } finally {
+            instrumentation.sendKeySync(android.view.KeyEvent.changeAction(down, android.view.KeyEvent.ACTION_UP))
         }
-        rule.onNodeWithText(context.getString(R.string.details)).assertIsDisplayed()
+        details.assertIsFocused()
         org.junit.Assert.assertFalse(navigated)
+        details.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.runOnIdle { org.junit.Assert.assertTrue(navigated) }
     }
 
     @Test
