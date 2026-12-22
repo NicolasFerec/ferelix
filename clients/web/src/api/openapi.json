@@ -12331,6 +12331,70 @@
         }
       }
     },
+    "/api/v1/dashboard/metadata/libraries/{library_id}/refresh": {
+      "post": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Refresh Library",
+        "operationId": "refresh_library_api_v1_dashboard_metadata_libraries__library_id__refresh_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "library_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Library Id"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "integer",
+                  "title": "Response Refresh Library Api V1 Dashboard Metadata Libraries  Library Id  Refresh Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard/metadata/items/{item_id}/associate": {
       "post": {
         "tags": [

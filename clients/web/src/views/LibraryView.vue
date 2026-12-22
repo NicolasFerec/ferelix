@@ -8,6 +8,7 @@ import CatalogueFilters from "@/components/CatalogueFilters.vue";
 import CatalogueSort from "@/components/CatalogueSort.vue";
 import LibraryFilters from "@/components/LibraryFilters.vue";
 import LibraryForm from "@/components/LibraryForm.vue";
+import LibraryRefreshButton from "@/components/LibraryRefreshButton.vue";
 import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import MediaRow from "@/components/MediaRow.vue";
 import MenuBar from "@/components/MenuBar.vue";
@@ -224,6 +225,7 @@ watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCl
               @click="dismiss(); editing = true">{{ $t('libraries.edit') }}</button>
             <button type="button" class="block w-full rounded-sm px-3 py-2.5 text-left text-sm hover:bg-white/5 focus-visible:bg-white/5 disabled:opacity-50"
               :disabled="scanning" @click="dismiss(); scanLibrary()">{{ $t('libraries.actions.scan') }}</button>
+            <LibraryRefreshButton :library-id="library.id" class="block w-full rounded-sm px-3 py-2.5 text-left text-sm hover:bg-white/5 focus-visible:bg-white/5" @dismiss="dismiss" />
           </PosterMenu>
         </div>
         <nav class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 sm:gap-x-6" :aria-label="$t('library.title')">

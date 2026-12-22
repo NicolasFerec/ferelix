@@ -687,6 +687,9 @@
             "delete": "Delete"
         },
         "watchEnabled": "Monitor changes in real time",
+        "refreshStarted": "Metadata refresh started. Follow progress in server activity.",
+        "noRefresh": "No additional titles to refresh.",
+        "refreshFailed": "Could not refresh library metadata.",
         "scanStarted": "Library scan started. Check the Jobs panel to monitor progress.",
         "scanFailed": "Failed to start library scan",
         "manageRecommendations": "Manage Recommendations",

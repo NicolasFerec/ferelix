@@ -1,5 +1,6 @@
 package app.ferelix
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -22,6 +23,41 @@ import org.junit.Test
 class PlayerControlsTest {
     @get:Rule val rule = createComposeRule()
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test
+    fun centerPausesOnDownAndDoesNotActivateTheNewlyFocusedPlayButtonOnRelease() {
+        var visible by mutableStateOf(false)
+        var toggles = 0
+        rule.setContent {
+            Box(
+                Modifier.fillMaxSize()
+                    .playerConfirm(
+                        active = true,
+                        controlsVisible = visible,
+                        timeline = false,
+                        showControls = { visible = true },
+                        toggle = { toggles++ },
+                    )
+                    .testTag("video")
+                    .initialFocus()
+                    .focusable()
+            ) {
+                if (visible) Action("Play", Modifier.initialFocus()) { toggles++ }
+            }
+        }
+        val screen = rule.onNodeWithTag("video")
+        screen.assertIsFocused().performKeyInput { keyDown(Key.DirectionCenter) }
+        val play = rule.onNodeWithText("Play")
+        play.assertIsFocused()
+        assertEquals(1, toggles)
+        screen.performKeyInput {
+            advanceEventTime(800)
+            keyUp(Key.DirectionCenter)
+        }
+        rule.runOnIdle { assertEquals(1, toggles) }
+        play.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.runOnIdle { assertEquals(2, toggles) }
+    }
 
     @Test
     fun endScreenSeparatesMetadataFromActionsAndRespectsAutoplay() {

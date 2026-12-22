@@ -128,7 +128,7 @@ private fun SelectionActions(api: Api, selection: TitleSelection) {
     }
     Dialog(onDismissRequest = ::close) {
         Column(
-            Modifier.width(360.dp).background(Panel, Corners).padding(18.dp),
+            Modifier.remoteConfirm().width(360.dp).background(Panel, Corners).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (error) Text(tr(R.string.retry_message))

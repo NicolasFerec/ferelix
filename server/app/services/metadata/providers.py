@@ -488,22 +488,28 @@ def tmdb_proposal(data: dict[str, Any], kind: str, locale: str) -> MetadataPropo
     result.provenance = {key: {"source": "tmdb", "locale": None, "requested_locale": locale} for key in result.fields}
     translations = data.get("translations", {}).get("translations", [])
     if translations:
-        candidates = [
+
+        def translation_locale(row: dict[str, Any]) -> str:
+            return "-".join(filter(None, [row.get("iso_639_1"), row.get("iso_3166_1")]))
+
+        # A blank regional title can mean TMDB intentionally uses the original.
+        # Keep the main title rather than borrowing a different region's title.
+        exact = [row for row in translations if translation_locale(row) == locale]
+        descriptions = [
             row
             for requested in [locale, locale.split("-", maxsplit=1)[0], "en-US", "en"]
             for row in translations
-            if requested in {f"{row.get('iso_639_1')}-{row.get('iso_3166_1')}", row.get("iso_639_1")}
+            if requested in {translation_locale(row), row.get("iso_639_1")}
         ]
         for name in ("title", "overview", "tagline"):
             source_name = "name" if name == "title" and kind != "movie" else name
+            candidates = exact if name == "title" else descriptions
             match = next((row for row in candidates if clean_title(row.get("data", {}).get(source_name))), None)
             if match:
                 result.fields[name] = (
                     clean_title(match["data"][source_name]) if name == "title" else match["data"][source_name]
                 )
-                result.provenance.setdefault(name, {"source": "tmdb"})["locale"] = "-".join(
-                    filter(None, [match.get("iso_639_1"), match.get("iso_3166_1")])
-                )
+                result.provenance.setdefault(name, {"source": "tmdb"})["locale"] = translation_locale(match)
     if not result.fields["title"] and (original := clean_title(fields.get("original_title"))):
         result.fields["title"] = original
         result.provenance["title"]["locale"] = fields.get("original_language")

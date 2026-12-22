@@ -240,7 +240,7 @@ internal fun PosterMenu(api: Api, card: Obj, close: () -> Unit, details: () -> U
     }
     androidx.compose.ui.window.Dialog(onDismissRequest = close) {
         Column(
-            Modifier.width(330.dp).background(Panel, Corners).padding(20.dp),
+            Modifier.remoteConfirm().width(330.dp).background(Panel, Corners).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(card.str("title").ifBlank { card.str("file_name") }, fontSize = 19.sp)

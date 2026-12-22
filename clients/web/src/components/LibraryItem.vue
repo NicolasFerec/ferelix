@@ -6,6 +6,7 @@ import { runningTasks } from "@/composables/useActivity";
 import { useToast } from "@/composables/useToast";
 import AdminActions from "./AdminActions.vue";
 import AdminIcon from "./AdminIcon.vue";
+import LibraryRefreshButton from "./LibraryRefreshButton.vue";
 
 const props = defineProps<{ library: DashboardLibrary; nested: string[]; selected: boolean; draggable: boolean; now: number }>();
 const emit = defineEmits(["edit", "delete", "scan", "select", "updated"]);
@@ -122,6 +123,7 @@ async function handleScan() {
             </button>
             <AdminActions :label="t('common.actions') + ' · ' + library.name">
                 <button type="button" @click="emit('edit', library)">{{ t("libraries.edit") }}</button>
+                <LibraryRefreshButton v-if="library.enabled" :library-id="library.id" />
                 <button type="button" @click="toggleLibrary">
                     {{ t(library.enabled ? "admin.disable" : "admin.enable") }}
                 </button>

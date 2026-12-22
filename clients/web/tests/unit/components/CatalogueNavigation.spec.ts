@@ -17,6 +17,7 @@ vi.mock("@/api/client", () => ({
     items: { artworkUrl: vi.fn(), list: vi.fn(), alphabet: vi.fn(), genres: vi.fn(), filterValues: vi.fn() },
     recommendationRows: { preview: vi.fn(), addLibraryRow: vi.fn() },
     libraries: {
+        refreshMetadata: vi.fn().mockResolvedValue(1),
         scanLibrary: vi.fn(),
         getAllLibraries: vi.fn(),
         getLibraries: vi.fn(),
@@ -112,6 +113,8 @@ it("lets admins edit and scan the current library from its heading", async () =>
     }
     await choose("libraries.actions.scan");
     expect(libraries.scanLibrary).toHaveBeenCalledExactlyOnceWith(1);
+    await choose("metadata.refresh");
+    expect(libraries.refreshMetadata).toHaveBeenCalledExactlyOnceWith(1);
     await choose("libraries.edit");
     const form = wrapper!.getComponent({ name: "LibraryForm" });
     expect(form.props("library")).toMatchObject({ id: 1, name: "Films" });
