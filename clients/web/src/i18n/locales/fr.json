@@ -708,6 +708,9 @@
             "delete": "Supprimer"
         },
         "watchEnabled": "Surveiller les modifications en temps réel",
+        "refreshStarted": "Actualisation des métadonnées lancée. Suivez la progression dans les activités du serveur.",
+        "noRefresh": "Aucun nouveau titre à actualiser.",
+        "refreshFailed": "Impossible d’actualiser les métadonnées de la bibliothèque.",
         "scanStarted": "Analyse de la bibliothèque démarrée. Consultez le panneau Tâches pour suivre la progression.",
         "scanFailed": "Échec du démarrage de l'analyse de la bibliothèque",
         "manageRecommendations": "Gérer les recommandations",

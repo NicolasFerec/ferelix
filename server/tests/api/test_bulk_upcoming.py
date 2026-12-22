@@ -211,3 +211,27 @@ async def test_saga_refresh_includes_manually_linked_series_once(
     assert response.status_code == 200
     jobs = (await db_session.scalars(select(MetadataJob).order_by(MetadataJob.item_id))).all()
     assert [(job.item_id, job.recursive) for job in jobs] == [(series.id, True), (saga.id, True)]
+
+
+@pytest.mark.parametrize("container_kind", ["series"])
+async def test_library_metadata_refresh(client, db_session, auth_headers, admin_auth_headers, upcoming_catalogue):
+    _, root, _, _ = upcoming_catalogue
+    library_id = root.metadata_library_id
+    url = f"/api/v1/dashboard/metadata/libraries/{library_id}/refresh"
+    movies = [MediaItem(kind="movie", title=str(i), metadata_library_id=library_id) for i in range(101)]
+    other = Library(name="Other", path="/other")
+    db_session.add(other)
+    await db_session.flush()
+    db_session.add_all([
+        *movies,
+        MediaItem(kind="movie", title="Other", metadata_library_id=other.id),
+        MediaItem(kind="movie", title="Detached", metadata_library_id=library_id, provider_data={"detached": True}),
+    ])
+    await db_session.commit()
+    assert (await client.post(url, headers=auth_headers)).status_code == 403
+    assert (await client.post(url, headers=admin_auth_headers)).json() == 102
+    assert (await client.post(url, headers=admin_auth_headers)).json() == 0
+    jobs = (await db_session.scalars(select(MetadataJob))).all()
+    assert {job.item_id for job in jobs} == {root.id, *(movie.id for movie in movies)}
+    assert all(job.manual and job.mode == "unlocked" for job in jobs)
+    assert next(job for job in jobs if job.item_id == root.id).recursive

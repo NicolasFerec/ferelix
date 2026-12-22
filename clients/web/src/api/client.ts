@@ -1330,6 +1330,14 @@ export const libraries = {
         }
     },
 
+    async refreshMetadata(libraryId: number): Promise<number> {
+        const { data, error } = await client.POST("/api/v1/dashboard/metadata/libraries/{library_id}/refresh", {
+            params: { path: { library_id: libraryId } },
+        });
+        if (error) throw new Error("Failed to refresh library metadata");
+        return data;
+    },
+
     /**
      * Trigger a scan for a specific library (admin only)
      */

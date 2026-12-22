@@ -38,6 +38,7 @@ from app.services.metadata.editor_options import (
     suggestions,
 )
 from app.services.metadata.managers import Connection, Credentials, Manager, configuration, configure
+from app.services.metadata.queue import enqueue_library_refresh
 from app.services.metadata.types import MatchCandidate
 
 router = APIRouter(prefix="/api/v1/dashboard/metadata", tags=["metadata"], dependencies=[Depends(require_admin)])
@@ -448,3 +449,13 @@ async def upload_image(
         return await admin_item(session, item_id)
     except (ValueError, ProviderUnavailable) as error:
         raise metadata_error(error) from error
+
+
+@router.post("/libraries/{library_id}/refresh")
+async def refresh_library(library_id: int, session: Session) -> int:
+    library = await session.get(Library, library_id)
+    if library is None or not library.enabled:
+        raise HTTPException(404, "Active library not found")
+    count = await enqueue_library_refresh(session, library_id)
+    await session.commit()
+    return count

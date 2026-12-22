@@ -136,3 +136,55 @@ async def enqueue_scan_retries(session: AsyncSession, library: Library, unmatche
             await session.execute(insert(MetadataJob), jobs)
             queued += len(jobs)
     return queued
+
+
+async def enqueue_library_refresh(session: AsyncSession, library_id: int) -> int:
+    """Claim catalogue roots together so repeated clicks cannot duplicate active refreshes."""
+    from app.services.item_catalogue import visible_item_filter
+
+    active = (
+        select(MetadataJob.id)
+        .where(
+            MetadataJob.item_id == MediaItem.id,
+            MetadataJob.generation == MediaItem.generation,
+            MetadataJob.status.in_(("pending", "running")),
+            MetadataJob.manual.is_(True),
+            MetadataJob.mode == "unlocked",
+            or_(MediaItem.kind != "series", MetadataJob.recursive.is_(True)),
+        )
+        .exists()
+    )
+    claimed = await session.execute(
+        update(MediaItem)
+        .where(
+            MediaItem.kind.in_(("movie", "series", "collection")),
+            or_(MediaItem.kind != "collection", MediaItem.provider_ids["tmdb"].as_string().is_not(None)),
+            MediaItem.provider_data["detached"].as_boolean().is_not(True),
+            visible_item_filter(library_id),
+            ~active,
+        )
+        .values(generation=MediaItem.generation + 1, revision=MediaItem.revision + 1, metadata_status="pending")
+        .returning(MediaItem.id, MediaItem.generation, MediaItem.kind)
+        .execution_options(synchronize_session=False)
+    )
+    count = 0
+    for batch in batched(claimed, 400):
+        await session.execute(
+            update(MetadataJob)
+            .where(MetadataJob.item_id.in_([row.id for row in batch]), MetadataJob.status == "pending")
+            .values(status="cancelled", error="Superseded metadata generation")
+        )
+        # Shared collections must never pull in members from another library.
+        jobs = [
+            {
+                "item_id": item_id,
+                "generation": generation,
+                "manual": True,
+                "mode": "unlocked",
+                "recursive": kind == "series",
+            }
+            for item_id, generation, kind in batch
+        ]
+        await session.execute(insert(MetadataJob), jobs)
+        count += len(jobs)
+    return count
