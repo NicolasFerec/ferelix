@@ -17,18 +17,18 @@ Description: Jellyfin FFmpeg and ffprobe packaged by Ferelix (7.1.4-3)
 
 Package: ferelix-runtime
 Architecture: amd64
-Version: 1797909674-1
+Version: 1798082532-1
 Priority: optional
 Section: video
 Maintainer: Ferelix <noreply@github.com>
-Installed-Size: 221681
+Installed-Size: 221680
 Depends: systemd, passwd, ca-certificates, libc6 (>= 2.35), libstdc++6, libgcc-s1, zlib1g
-Filename: ./ferelix-runtime-1797909674-x86_64.deb
-Size: 67984820
-MD5sum: 771a65262a41436add81a8e1bad667b3
-SHA1: a339c8922c390e534a477a98f63da0c0f38cec0b
-SHA256: ad3caff777d62a42234c4bb215c2e385072cfffaa260794ffaab6f669936e43b
-SHA512: baa276332ceba081f5e23bc2232bb31ee16d870dc00d1b41d9cfe5cdb2988a59f92765385aef3a45b287a812c952f56beb372b8fe566cefb43b734c40fcbaa68
+Filename: ./ferelix-runtime-1798082532-x86_64.deb
+Size: 67976108
+MD5sum: eb21d1cc094fb985d4820efa3a3ec566
+SHA1: 805c4cc8ed087366d2659e5df4e0be61409260b8
+SHA256: fb38a7c96f77b572db76601b56643b7eaea11ca7ecaf950ae72ac954e7a51bc9
+SHA512: f52c6e6b495981e3d61196068eec7f72f25c9cda7d6ed9dfbd436a9d81ce881f0177e72a571b86eb9657cbbcd15a1665f391eece451dfc21c8e7928a372d6468
 Homepage: https://github.com/NicolasFerec/ferelix
 Description: CPython and locked Python libraries (3.15.3+20261215)
 
