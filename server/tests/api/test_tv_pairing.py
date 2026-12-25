@@ -45,6 +45,10 @@ async def test_tv_pairing(client, admin_auth_headers, monkeypatch):
     monkeypatch.setattr(TMDB, "get", AsyncMock(return_value={"results": []}))
     for endpoint in ("profile/activity", "profile/search?q=test", "discovery/search?q=test"):
         assert (await client.get("/api/v1/" + endpoint, headers=tv)).status_code == 200
+    skip = "/api/v1/profile/skipping"
+    assert (await client.get(skip, headers=tv)).json()["intro"] == "ask"
+    assert (await client.put(skip, headers=tv, json={"intro": "off"})).status_code == 200
+    assert (await client.get("/api/v1/dashboard/segments", headers=tv)).status_code == 403
     tastes = await client.get("/api/v1/profile/tastes", headers=tv)
     assert tastes.status_code == 200
     assert (await client.put("/api/v1/profile/tastes", headers=tv, json=tastes.json())).status_code == 200

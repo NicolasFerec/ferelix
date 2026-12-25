@@ -45,6 +45,7 @@ ENV PYTHONUNBUFFERED=1 \
 RUN apt-get update && apt-get install -y --no-install-recommends \
     vainfo \
     mesa-va-drivers \
+    libvulkan1 mesa-vulkan-drivers \
     pciutils \
     curl \
     ca-certificates \

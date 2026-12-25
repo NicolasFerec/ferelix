@@ -243,4 +243,14 @@
     <string name="web_login">Continue in browser</string>
     <string name="web_help">Approve the connection in your browser, then return to Ferelix.</string>
     <string name="open_browser">Open browser</string>
+    <string name="segment_intro">Intros</string>
+    <string name="segment_credits">End credits</string>
+    <string name="segment_skipintro">Skip intro</string>
+    <string name="segment_skipcredits">Skip credits</string>
+    <string name="segment_undo">Undo skip</string>
+    <string name="segment_ask">Show button</string>
+    <string name="segment_auto">Automatic</string>
+    <string name="segment_off">Off</string>
+    <string name="segment_safety">You have 5 seconds to undo an automatic skip.</string>
+    <string name="segment_failure">Request failed. Retry</string>
 </resources>

@@ -5,6 +5,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.models.segments import MediaSegment
+from app.models.segments import SkipPreferences as SegmentPreferences
+
 
 class PlayMethod(StrEnum):
     """Playback methods supported by the client."""
@@ -208,5 +211,7 @@ class PlaybackInfoResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     MediaSources: list[StreamInfo]
+    MediaSegments: list[MediaSegment] = Field(default_factory=list)
+    SkipPreferences: SegmentPreferences = Field(default_factory=SegmentPreferences)
     PlaySessionId: str | None = None
     ErrorCode: str | None = None

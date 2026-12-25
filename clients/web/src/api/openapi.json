@@ -13489,6 +13489,254 @@
         }
       }
     },
+    "/api/v1/profile/skipping": {
+      "get": {
+        "tags": [
+          "segments"
+        ],
+        "summary": "Preferences",
+        "operationId": "preferences_api_v1_profile_skipping_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkipPreferences"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "segments"
+        ],
+        "summary": "Save Preferences",
+        "operationId": "save_preferences_api_v1_profile_skipping_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkipPreferences"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkipPreferences"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/segments": {
+      "get": {
+        "tags": [
+          "segments"
+        ],
+        "summary": "Status",
+        "operationId": "status_api_v1_dashboard_segments_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "segments"
+        ],
+        "summary": "Configure",
+        "operationId": "configure_api_v1_dashboard_segments_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "save",
+                "missing",
+                "retry",
+                "rescan"
+              ],
+              "type": "string",
+              "default": "save",
+              "title": "Action"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalysisConfig"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health Check",
@@ -14106,6 +14354,150 @@
           "moving"
         ],
         "title": "Allocation"
+      },
+      "AnalysisConfig": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": false
+          },
+          "paused": {
+            "type": "boolean",
+            "title": "Paused",
+            "default": false
+          },
+          "intros": {
+            "type": "boolean",
+            "title": "Intros",
+            "default": true
+          },
+          "credits": {
+            "type": "boolean",
+            "title": "Credits",
+            "default": true
+          },
+          "libraries": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Libraries"
+          },
+          "acceleration": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "cpu"
+            ],
+            "title": "Acceleration",
+            "default": "auto"
+          },
+          "workers": {
+            "type": "integer",
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Workers",
+            "default": 1
+          },
+          "start": {
+            "type": "integer",
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Start",
+            "default": 1
+          },
+          "end": {
+            "type": "integer",
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "End",
+            "default": 7
+          }
+        },
+        "type": "object",
+        "title": "AnalysisConfig"
+      },
+      "AnalysisStatus": {
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/AnalysisConfig"
+          },
+          "libraries": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Libraries"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "errors": {
+            "type": "integer",
+            "title": "Errors"
+          },
+          "found": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Found"
+          },
+          "devices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Devices"
+          },
+          "playing": {
+            "type": "boolean",
+            "title": "Playing"
+          },
+          "seconds": {
+            "type": "number",
+            "title": "Seconds"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "automatic_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Automatic Kinds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "config",
+          "libraries",
+          "pending",
+          "done",
+          "errors",
+          "found",
+          "devices",
+          "playing",
+          "seconds",
+          "last_error",
+          "automatic_kinds"
+        ],
+        "title": "AnalysisStatus"
       },
       "AnnouncementView": {
         "properties": {
@@ -19291,6 +19683,38 @@
         "title": "MediaFileSchema",
         "description": "Schema for MediaFile API responses."
       },
+      "MediaSegment": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "intro",
+              "credits"
+            ],
+            "title": "Kind"
+          },
+          "start_ms": {
+            "type": "integer",
+            "title": "Start Ms"
+          },
+          "end_ms": {
+            "type": "integer",
+            "title": "End Ms"
+          },
+          "automatic": {
+            "type": "boolean",
+            "title": "Automatic",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "start_ms",
+          "end_ms"
+        ],
+        "title": "MediaSegment"
+      },
       "MediaViewSchema": {
         "properties": {
           "id": {
@@ -19849,6 +20273,14 @@
         ],
         "title": "MetadataPatch"
       },
+      "Mode": {
+        "type": "string",
+        "enum": [
+          "ask",
+          "auto",
+          "off"
+        ]
+      },
       "NewIssue": {
         "properties": {
           "comment": {
@@ -20274,6 +20706,16 @@
             },
             "type": "array",
             "title": "Mediasources"
+          },
+          "MediaSegments": {
+            "items": {
+              "$ref": "#/components/schemas/MediaSegment"
+            },
+            "type": "array",
+            "title": "Mediasegments"
+          },
+          "SkipPreferences": {
+            "$ref": "#/components/schemas/SkipPreferences"
           },
           "PlaySessionId": {
             "anyOf": [
@@ -22300,6 +22742,20 @@
           "password"
         ],
         "title": "Share"
+      },
+      "SkipPreferences": {
+        "properties": {
+          "intro": {
+            "$ref": "#/components/schemas/Mode",
+            "default": "ask"
+          },
+          "credits": {
+            "$ref": "#/components/schemas/Mode",
+            "default": "ask"
+          }
+        },
+        "type": "object",
+        "title": "SkipPreferences"
       },
       "Start": {
         "properties": {

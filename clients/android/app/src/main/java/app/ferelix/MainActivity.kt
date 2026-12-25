@@ -405,7 +405,7 @@ fun Catalogue(api: Api, switchAccount: () -> Unit, logout: () -> Unit) {
                 }
             }
         }
-    if (settingsOpen) Settings(prefs) { settingsOpen = false }
+    if (settingsOpen) Settings(api, prefs) { settingsOpen = false }
     val open: (Obj) -> Unit = { card ->
         val source = nav.currentBackStackEntry
         val origin =

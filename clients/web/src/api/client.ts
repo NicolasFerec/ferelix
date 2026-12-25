@@ -2058,3 +2058,13 @@ export const community = {
 };
 export const reportTargets = (item_id: number, skip = 0) =>
     result(client.GET("/api/v1/items/{item_id}/report-targets", { params: { path: { item_id }, query: { skip } } }));
+
+export type SegmentConfig = Schema["AnalysisConfig"];
+export type SegmentAction = "save" | "retry" | "missing" | "rescan";
+export const segmentsApi = {
+    status: () => result(client.GET("/api/v1/dashboard/segments")),
+    update: (body: SegmentConfig, action: SegmentAction = "save") =>
+        result(client.PUT("/api/v1/dashboard/segments", { body, params: { query: { action } } })),
+    preferences: () => result(client.GET("/api/v1/profile/skipping")),
+    save: (body: Schema["SkipPreferences"]) => result(client.PUT("/api/v1/profile/skipping", { body })),
+};

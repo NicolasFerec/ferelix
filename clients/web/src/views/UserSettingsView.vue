@@ -12,6 +12,7 @@ import PlaybackPreferencesForm from "@/components/PlaybackPreferencesForm.vue";
 import { useToast } from "@/composables/useToast";
 import { useUser } from "@/composables/useUser";
 import {viewer} from "@/services/accounts";
+import SkipPreferencesPanel from "../components/SkipPreferencesPanel.vue";
 
 const { locale, t } = useI18n();
 const router = useRouter();
@@ -96,6 +97,7 @@ onMounted(()=>{if(viewer()) loading.value=false; else void load();});
         <AccountOptions />
         <RouterLink to="/devices" class="button-secondary">{{ $t("accounts.devices") }}</RouterLink>
       </div>
+      <SkipPreferencesPanel />
       <p v-if="loading" role="status" class="sr-only">{{ $t('common.loading') }}</p>
       <div v-if="!viewer()" class="grid gap-8 lg:grid-cols-2 lg:items-start" :inert="loading" :aria-busy="loading"
         :class="{ 'settings-pending motion-safe:animate-pulse': loading }">

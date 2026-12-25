@@ -15,6 +15,7 @@ const paths = {
     logs: "M5 4h15v16H5z M3 7h4 M3 12h4 M3 17h4 M11 9h5 M11 14h5",
     settings: "M3 7h4m6 0h8M3 17h8m6 0h4 M13 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M17 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
     playback: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M10 8l6 4-6 4z",
+    segments: "M4 5l11 7-11 7z M19 5v14",
     transcoding: "M2 4h20v14H2z M8 21h8 M12 18v3 M10 8l5 3-5 3z",
     movie: "M3 10h18v10H3z M3 10L2 6l18-4 1 4z M7 5l3 3 M13 4l3 3",
     tv_show: "M2 7h20v14H2z M8 2l4 5 5-5",

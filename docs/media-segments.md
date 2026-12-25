@@ -1,0 +1,51 @@
+# Détection locale des introductions et des génériques
+
+## Mise en service
+
+Appliquer la migration Alembic `segment_analysis` et déployer le serveur et les clients ensemble. L’analyse est désactivée par défaut. Dans **Administration → Introductions et génériques**, choisir une bibliothèque pilote, les types à traiter et activer l’analyse. Sans sélection, toutes les bibliothèques actives sont concernées. Enregistrer les réglages.
+
+- Les nouveaux fichiers sont prioritaires. Le rattrapage fonctionne de 1 h à 7 h, heure locale du processus serveur. Une plage peut traverser minuit. Deux heures identiques autorisent un traitement continu.
+- « Traiter les tâches en attente maintenant » donne la priorité aux travaux manquants et aux échecs. « Tout réanalyser » efface tous les résultats après confirmation. La suspension conserve les résultats consultables. La désactivation masque les boutons.
+- Chaque travail correspond à un fichier et à un type. Un travail terminé peut ne produire aucun marqueur. Les compteurs de détection indiquent les fichiers avec au moins une plage. Le débit utilise le temps de calcul cumulé, hors attente.
+- Les tâches en cours sont interrompues à la détection d’une lecture active ou d’un transcodage et reprises depuis le début du travail. Le cache survit au redémarrage. Le serveur requiert un seul processus API.
+- Les réglages du profil sont indépendants pour les introductions et les fins. En mode bouton, le lecteur propose le saut. Sur TV, OK active le bouton lorsque les contrôles sont masqués. Un saut automatique laisse cinq secondes pour revenir. Un retour volontaire ne doit pas provoquer un autre saut automatique sur la même plage.
+
+Le bouton est le choix par défaut. Dans les paramètres du profil, chaque personne peut aussi choisir le saut automatique ou désactiver les propositions, séparément pour les intros et les génériques. La préférence suit le compte sur le Web, le téléphone et Android TV. En mode automatique, le lecteur conserve les 5,5 dernières secondes du fichier pour laisser le temps d’annuler.
+
+## Détection locale
+
+Les introductions sont comparées par saison avec les chapitres et les empreintes acoustiques Chromaprint. Vérifier la présence de `fp_format` dans `ffmpeg -h muxer=chromaprint`. Le moteur Python de `skipper14/` est adapté d’[Intro Skipper 721697a](https://github.com/intro-skipper/intro-skipper/tree/721697ae88f961200e5afee31204c35296957102). Sa licence GPLv3 figure dans `skipper14/COPYING`. Il ne nécessite ni Jellyfin ni .NET.
+
+Les fins sont analysées fichier par fichier dans un processus à priorité réduite lorsque le système le permet. Le modèle embarqué `credits/illustrated.json` combine des indices visuels et sonores. Sans piste audio exploitable, le modèle visuel peut travailler seul. Le moteur examine au maximum les 780 dernières secondes d’un film ou les 290 dernières d’un épisode pour sa première passe. Les chapitres peuvent réduire cette fenêtre. Pour les films, le mode rapide affine les génériques illustrés avec les images de référence. Plusieurs plages peuvent laisser une scène intermédiaire visible. Certaines illustrations peuvent manquer et des scènes peuvent être confondues avec le générique. Conserver le mode bouton si une vérification avant le saut est souhaitée.
+
+FFmpeg et ffprobe doivent être accessibles ensemble. Le serveur lit `FERELIX_FFMPEG_PATH` si défini. Garder de l’espace temporaire pour les images et le son pendant le calcul. Le modèle et le shader sont distribués avec le serveur. Aucune connexion à Plex ou à un service de détection externe n’est nécessaire.
+
+En mode automatique, le serveur tente l’inférence Vulkan sur GPU compatible avec wgpu sous Linux et Windows x86-64. NVIDIA peut également accélérer le décodage et la réduction des images via CUDA. L’extraction des caractéristiques utilise le CPU. Le conteneur doit avoir accès aux pilotes et périphériques correspondants, y compris les bibliothèques graphiques NVIDIA pour Vulkan. Le mode CPU évite les deux accélérations. Le périphérique affiché est celui réservé pour la tâche. Un repli CPU reste possible.
+
+La version de cache 21 invalide les anciens résultats. Le mode rapide est le seul mode de production. Les mesures sur le prototype ne comprennent pas nécessairement le coût de lancement du processus par fichier.
+
+## Mesure reproductible
+
+Depuis `server`, fournir un tableau JSON local dans l’ordre de traitement souhaité. La durée est en secondes, les bornes en millisecondes absolues. Fournir une clé de saison unique par série et saison. Un tableau vide signifie une absence vérifiée. Omettre une clé pour exclure le type de la mesure.
+
+```json
+[
+  {"path":"/media/s01e02.mkv","season":"show-1/s01","episode":2,"duration":2600,"intro":[[92000,151000]],"credits":[[2499000,2600000]]},
+  {"path":"/media/film.mkv","duration":6200,"credits":[[5800000,6040000],[6070000,6190000]],"plex":{"credits":[[5800000,6190000]]}}
+]
+```
+
+```bash
+uv run python -m scripts.benchmark_segments manifest.json > cpu.json
+uv run python -m scripts.benchmark_segments manifest.json --gpu vaapi --path /dev/dri/renderD128 > vaapi.json
+uv run python -m scripts.benchmark_segments manifest.json --gpu nvidia --index 0 > nvidia.json
+uv run python -m scripts.benchmark_segments manifest.json --gpu nvidia --reference cpu.json > parite.json
+```
+
+Avec `--reference`, fournir un rapport JSON obtenu avec le même manifeste. La section `parity` compare exactement chaque liste ordonnée de plages, y compris les listes vides. Un écart de 1 ms, un résultat manquant ou supplémentaire entraîne un code de sortie 1. Cette comparaison est indépendante de la mesure de précision sur les annotations.
+
+Le script ne modifie pas le catalogue. Le champ `decoder` indique l’accélération demandée. Vérifier séparément son utilisation effective. L’option `--v9` permet de comparer avec le moteur Python archivé. L’option `--calibrate` nécessite `--v9 --gpu` ainsi que `codec` et `height` dans le manifeste. Le chronométrage des introductions est réparti sur les épisodes de la saison.
+
+Un résultat correct couvre au moins 80 % d’une seule plage annotée sans en sortir. Toute sortie de plage est comptée comme potentiellement dangereuse et requiert un examen humain. Les mesures « automatic » portent sur les plages éligibles au saut automatique. Les annotations facultatives `plex` et `intro_skipper` utilisent le même format de plages en millisecondes. Elles servent à la comparaison et ne participent jamais à la détection.
+
+Prévoir 300 épisodes de 50 séries et 100 films, avec des œuvres distinctes pour le réglage et la validation. Comparer les mêmes éditions à froid puis à chaud, avec et sans lecture concurrente. Mesurer séparément la première saison et l’ajout d’un épisode. Inclure les pilotes, génériques tardifs, éditions multiples, HDR, scènes intercalées ou finales, vidéos sans générique et images clés espacées. Vérifier aussi les paquets Docker, Linux et Windows et les lecteurs Web, Android tactile et TV en lecture directe, remux et HLS.

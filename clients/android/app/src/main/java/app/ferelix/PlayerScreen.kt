@@ -217,6 +217,7 @@ fun PlayerScreen(
         advancing = true
         next(id, target.fileId, target.positionMs, detailId)
     }
+    val skip = rememberSkip(session, info || reporting || menuHeight > 0 || scrub != null)
     LaunchedEffect(following) {
         if (following != null && api.autoplay) {
             repeat(10) {
@@ -254,6 +255,12 @@ fun PlayerScreen(
                         session.failure.isNotEmpty()
                 )
                     return@onPreviewKeyEvent false
+                if (!controls && skip != null &&
+                    (e.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || e.keyCode == KeyEvent.KEYCODE_ENTER)
+                ) {
+                    if (e.repeatCount == 0) skip.activate()
+                    return@onPreviewKeyEvent true
+                }
                 timer++
                 when (e.keyCode) {
                     KeyEvent.KEYCODE_MEDIA_NEXT -> {
@@ -514,6 +521,17 @@ fun PlayerScreen(
             }
             if (!session.ended && session.failure.isEmpty())
                 TransportIndicator(feedback) { feedback = null }
+            if (skip != null) {
+                val bottom = with(androidx.compose.ui.platform.LocalDensity.current) {
+                    if (controls) controlsHeight.toDp() else 0.dp
+                }
+                CatalogueButton(
+                    tr(skip.label),
+                    Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = bottom + 16.dp),
+                    primary = true,
+                    onClick = skip.activate,
+                )
+            }
             TvNotices(api, true)
             if (reporting && detailId != null)
                 IssueSheet(api, detailId, file, session) { reporting = false }

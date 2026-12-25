@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 
 @Composable
-fun Settings(prefs: Options, close: () -> Unit) {
+fun Settings(api: Api, prefs: Options, close: () -> Unit) {
     var revision by remember { mutableIntStateOf(0) }
     val choices =
         mapOf(
@@ -50,6 +50,7 @@ fun Settings(prefs: Options, close: () -> Unit) {
                         revision++
                     }
                 }
+                SkipSettings(api)
                 AutoLogin(prefs)
                 val matchFrameRate = remember(revision) { prefs.enabled("frame") }
                 Preference(tr(R.string.frame), enabled = matchFrameRate) {
