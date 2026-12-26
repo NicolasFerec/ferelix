@@ -2,7 +2,7 @@
 
 import os
 from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Literal, cast
 
 from fastapi import HTTPException
@@ -31,6 +31,7 @@ from app.services.library_paths import library_roots
 from app.services.local_trailers import local_trailer_ids
 from app.services.metadata.portraits import detail_credits
 from app.services.metadata.trailers import item_trailers
+from app.services.metadata.types import parse_date
 from app.services.remote_members import released_references
 from app.services.scan_workers import prioritize_item
 from app.services.titles import display_title, display_title_sql
@@ -506,12 +507,16 @@ def item_age_rating(item: MediaItem) -> str | None:
 
 
 def current_series_status(status: str | None, air_dates: Sequence[str]) -> SeriesStatus | None:
-    # Re-evaluate the seven-day window on read, even between metadata refreshes.
+    # Keep the existing week-ahead preview, and bridge short scheduling gaps
+    # only when releases on both sides of today confirm an ongoing run.
     if status == "returning":
         today = datetime.now(UTC).date()
-        start, end = today.isoformat(), (today + timedelta(days=7)).isoformat()
-        if any(start <= day < end for day in air_dates):
-            return "airing"
+        dates = [day for raw in air_dates if (day := parse_date(raw))]
+        upcoming = min((day for day in dates if day >= today), default=None)
+        if upcoming:
+            previous = max((day for day in dates if day < today), default=None)
+            if (upcoming - today).days < 7 or (previous and (upcoming - previous).days <= 14):
+                return "airing"
     return cast("SeriesStatus | None", status)
 
 

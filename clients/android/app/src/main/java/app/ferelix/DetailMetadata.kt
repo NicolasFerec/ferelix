@@ -290,13 +290,15 @@ fun DetailHeading(d: Obj, file: Obj?, isFile: Boolean, rate: (Int) -> Unit, open
     }
 }
 
-fun Obj.episodeTitle() =
-    listOfNotNull(
-            int("season_number")?.let { "S$it" },
-            int("episode_number")?.let { "E$it" },
-            str("title"),
-        )
+private val numberedEpisode = Regex("""[ée]pisode\s*(\d+)""", RegexOption.IGNORE_CASE)
+
+fun Obj.episodeTitle(season: String?, episode: String?): String {
+    val title = str("title").trim()
+    val number = numberedEpisode.matchEntire(title)?.groupValues?.get(1)?.toIntOrNull()
+    val repeated = number != null && number == int("episode_number")
+    return listOfNotNull(season, episode, title.takeUnless { repeated || it.isBlank() })
         .joinToString(" · ")
+}
 
 @Composable
 fun TrackLine(icon: Glyph, title: String, field: @Composable () -> Unit) {

@@ -111,22 +111,29 @@ async def test_series_status_follows_association(client, db_session, test_librar
 
 
 @pytest.mark.parametrize(
-    ("status", "offset", "expected"),
+    ("status", "offset", "expected", "previous"),
     [
-        ("Returning Series", -1, "returning"),
-        ("Returning Series", 0, "airing"),
-        ("Returning Series", 6, "airing"),
-        ("Returning Series", 7, "returning"),
-        ("Ended", 0, "ended"),
+        ("Returning Series", -1, "returning", None),
+        ("Returning Series", 0, "airing", None),
+        ("Returning Series", 6, "airing", None),
+        ("Returning Series", 7, "returning", None),
+        ("Returning Series", 8, "airing", -1),
+        ("Returning Series", 13, "airing", -1),
+        ("Returning Series", 13, "returning", -2),
+        ("Returning Series", 8, "returning", -90),
+        ("Ended", 8, "ended", -1),
+        ("Ended", 0, "ended", None),
     ],
 )
-async def test_series_airing_window(client, db_session, test_library, auth_headers, status, offset, expected):
+async def test_series_airing_window(client, db_session, test_library, auth_headers, status, offset, expected, previous):
     item = MediaItem(title="Show", kind="series", metadata_library_id=test_library.id, provider_ids={"tmdb": "42"})
     db_session.add(item)
     await db_session.flush()
     day = datetime.now(UTC).date() + timedelta(days=offset)
     key = "last_episode_to_air" if offset <= 0 else "next_episode_to_air"
     payload = {"id": 42, "status": status, key: {"air_date": day.isoformat()}}
+    if previous is not None:
+        payload["last_episode_to_air"] = {"air_date": (day + timedelta(days=previous - offset)).isoformat()}
     item.provider_data = merge_proposal(item, tmdb_proposal(payload, "series", "fr-FR"))["provider_data"]
     await db_session.commit()
     response = await client.get(f"/api/v1/items/{item.id}", headers=auth_headers)

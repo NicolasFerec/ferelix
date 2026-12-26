@@ -491,7 +491,7 @@ it.each([
     const restart = view.find('a.button-secondary[href^="/player/22"]');
     expect(restart.exists()).toBe(resume);
     if (resume) expect(restart.attributes("href")).toContain("position=0");
-    expect(view.get('a[href^="/items/12?"]').text()).toContain("Pilot");
+    expect(view.get('a[href^="/items/12?"]').text()).toBe("items.seasonNumber · items.episodeLabel · Pilot");
 });
 
 it.each([
@@ -722,4 +722,15 @@ it("keeps direct episodes reachable alongside explicitly numbered seasons", asyn
         { parent_id: 1, kind: "episode", skip: 0, limit: 49 },
         expect.any(AbortSignal),
     );
+});
+
+it.each(["Épisode 1", "Episode 01"])("omits a repeated episode label on the series page (%s)", async (title) => {
+    vi.mocked(items.get).mockResolvedValueOnce(series as never);
+    vi.mocked(items.continuation).mockResolvedValue({
+        status: "ready",
+        item: { id: 12, kind: "episode", title, playable_file_id: 22, season_number: 1, episode_number: 1 },
+        media_file_id: 22,
+    } as never);
+    const { view } = await open();
+    expect(view.get('a[href^="/items/12?"]').text()).toBe("items.seasonNumber · items.episodeLabel");
 });

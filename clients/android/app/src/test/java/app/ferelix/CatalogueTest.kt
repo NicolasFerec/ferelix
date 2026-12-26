@@ -272,7 +272,13 @@ class CatalogueTest {
         assertEquals(12, series.seasonFor(seasons, null, episode))
         assertEquals(11, series.seasonFor(seasons, 11, episode))
         assertEquals(DetailPlayback(episode, 78, 15750), series.playbackTarget(next))
-        assertEquals("S2 · E1 · Pilot", series.playbackTarget(next)!!.item.episodeTitle())
+        assertEquals(
+            "Season 2 · Episode 1 · Pilot",
+            series.playbackTarget(next)!!.item.episodeTitle("Season 2", "Episode 1"),
+        )
+        val generic = json("title" to "Épisode 01", "episode_number" to 1)
+        assertEquals("Saison 2 · Épisode 1", generic.episodeTitle("Saison 2", "Épisode 1"))
+        assertEquals("Épisode 1", generic.episodeTitle(null, "Épisode 1"))
     }
 
     @Test
@@ -281,7 +287,7 @@ class CatalogueTest {
         val movie = json("id" to 9, "kind" to "movie", "title" to "Movie", "playable_file_id" to 20)
         val next = json("status" to "ready", "item" to movie)
         assertEquals(DetailPlayback(movie, 20, 0), collection.playbackTarget(next))
-        assertEquals("Movie", movie.episodeTitle())
+        assertEquals("Movie", movie.episodeTitle(null, null))
         assertEquals(R.string.continue_next, collection.playLabel(false))
         assertEquals(R.string.continue_play, collection.playLabel(true))
         for (status in listOf("complete", "upcoming", "missing", "unknown_order")) {

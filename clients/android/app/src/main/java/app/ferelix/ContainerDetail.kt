@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.focus.*
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -78,7 +79,12 @@ fun ContainerOptions(
                     Modifier.onFocusChanged { focused = it.isFocused }.clickable { open(title) }
                 else Modifier
             Text(
-                title.episodeTitle(),
+                title.episodeTitle(
+                    title.int("season_number")?.let { tr(R.string.card_season) + " " + it },
+                    title.int("episode_number")?.let {
+                        stringResource(R.string.card_episode_number, it.toString())
+                    },
+                ),
                 link,
                 fontSize = 14.sp,
                 lineHeight = 19.sp,
