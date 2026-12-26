@@ -5,6 +5,7 @@ import { items, type MediaCardInfo } from "@/api/client";
 import PosterImage from "@/components/PosterImage.vue";
 import PosterProgress from "@/components/PosterProgress.vue";
 import WatchedBadge from "@/components/WatchedBadge.vue";
+import { usePreviewCard } from "@/composables/useCataloguePreview";
 import { getMediaTitleInfo } from "@/services/mediaDisplay";
 import { posterPlayback } from "@/services/posterPlayback";
 import AnalysisBadge from "./AnalysisBadge.vue";
@@ -14,6 +15,7 @@ import PosterOverlay from "./PosterOverlay.vue";
 import WatchStateMenu from "./WatchStateMenu.vue";
 
 const props = defineProps<{ mediaFile: MediaCardInfo; portrait?: boolean; returnTo?: string; sourceLibraryId?: number | string | null; }>();
+const previewEvents = usePreviewCard(() => props.mediaFile);
 const needsAssociation = computed(() => props.mediaFile.item_id && props.mediaFile.metadata_status === 'needs_identification' && (props.mediaFile.item_kind === 'movie' || props.mediaFile.item_kind === 'episode'));
 const emit=defineEmits<{changed:[]}>();
 const { t } = useI18n();
@@ -35,7 +37,7 @@ const playback = computed(() => posterPlayback(props.mediaFile.id, props.mediaFi
 </script>
 
 <template>
-  <article class="relative min-w-0">
+  <article v-bind="previewEvents" class="relative min-w-0">
   <div class="media-card poster-surface group/poster relative min-w-0 rounded-sm">
     <RouterLink :to="destination" :aria-label="(mediaFile.watched ?? mediaFile.user_view?.watched) ? `${displayInfo.title} · ${$t('mediaDetail.watched')}` : displayInfo.title"
       class="relative block overflow-hidden rounded-sm bg-black" :class="mediaFile.item_kind === 'episode' && !portrait && !series ? 'aspect-video' : 'aspect-2/3'">

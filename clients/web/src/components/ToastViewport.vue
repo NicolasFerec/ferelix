@@ -50,7 +50,7 @@ function progressStyle(toast: Toast): Record<string, string> {
 
 <template>
   <teleport to="body">
-    <div class="fixed bottom-5 right-5 z-[100] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-3">
+    <div class="fixed bottom-[calc(var(--mobile-nav-height)+1.25rem)] right-5 z-[100] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-3">
       <transition-group
         enter-active-class="transition duration-200 ease-out"
         enter-from-class="translate-y-3 opacity-0"

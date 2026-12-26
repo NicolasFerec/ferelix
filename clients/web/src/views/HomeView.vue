@@ -3,12 +3,14 @@ import { computed, onMounted, onUnmounted, type Ref, ref, shallowRef } from "vue
 import { useI18n } from "vue-i18n";
 import { type FollowedCard, type HomepageRow, type ItemCard, items, libraries as libraryApi, type MediaCardInfo, watchlist } from "@/api/client";
 import ActivityTasks from "@/components/ActivityTasks.vue";
+import CataloguePreview from "@/components/CataloguePreview.vue";
 import FollowedTitleCard from "@/components/FollowedTitleCard.vue";
 import HorizontalRow from "@/components/HorizontalRow.vue";
 import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import MediaList from "@/components/MediaList.vue";
 import { runningTasks, useCatalogueRefresh } from "@/composables/useActivity";
 import { newSeed, rowDestination } from "@/composables/useCatalogueFilters";
+import { provideCataloguePreview } from "@/composables/useCataloguePreview";
 import { provideSeriesStatuses } from "@/composables/useSeriesStatuses";
 import { useUser } from "@/composables/useUser";
 import MediaRow from "../components/MediaRow.vue";
@@ -25,6 +27,12 @@ const followed = shallowRef<FollowedCard[]>([]);
 const watchlistItems = shallowRef<MediaCardInfo[]>([]);
 const continueWatchingItems=shallowRef<ItemCard[]>([]);
 
+const preview = provideCataloguePreview(() => [
+  ...continueWatchingItems.value,
+  ...followed.value.flatMap(title => title.item ? [title.item] : []),
+  ...watchlistItems.value,
+  ...rows.value.flatMap(row => row.items),
+]);
 const requestBusy = ref(false);
 const loading: Ref<boolean> = ref(true);
 const error: Ref<string> = ref("");
@@ -102,6 +110,7 @@ onMounted(async () => {
 
     <main id="main-content" class="page-shell">
       <h1 class="sr-only">{{ $t('common.homepage') }}</h1>
+      <CataloguePreview v-if="preview" :card="preview" />
       <MediaRow
         v-if="continueWatchingItems.length > 0"
         :display-name="$t('home.continueWatching')"

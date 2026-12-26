@@ -481,7 +481,12 @@ fun Catalogue(api: Api, switchAccount: () -> Unit, logout: () -> Unit) {
         composable("favorites") { entry ->
             Page(entry, "favorites") { FavoriteEditor(api) { nav.popBackStack() } }
         }
-        composable("home") { SelectablePage(api) { Home(api, account, go, open) } }
+        fun playRoute(item: Int, file: Int, at: Long, audio: Int, subtitle: Int, from: Int = 0) =
+            "play/$item/$file/$at/$audio/$subtitle/$from"
+        val playPreview: PreviewPlay = { item, file, position ->
+            nav.navigate(playRoute(item, file, position, -2, -2))
+        }
+        composable("home") { SelectablePage(api) { Home(api, account, go, open, playPreview) } }
         composable("library") { entry ->
             Page(entry, "library") { state ->
                 LibraryDirectory(api, state, refresh = { refreshHeader(api) }) { route ->
@@ -500,13 +505,11 @@ fun Catalogue(api: Api, switchAccount: () -> Unit, logout: () -> Unit) {
                             kotlinx.serialization.json.Json.parseToJsonElement(it) as Obj
                         }
                     }
-                Library(api, requireNotNull(library), requireNotNull(kind), name, open, row)
+                Library(api, requireNotNull(library), requireNotNull(kind), name, open, row, playPreview)
             }
         }
         composable("search") { entry -> Page(entry, "search") { SearchGrid(api, open) } }
         composable("watchlist") { entry -> Page(entry, "watchlist") { Watchlist(api, open) } }
-        fun playRoute(item: Int, file: Int, at: Long, audio: Int, subtitle: Int, from: Int = 0) =
-            "play/$item/$file/$at/$audio/$subtitle/$from"
         composable("person/{id}") { entry ->
             Page(entry, "") { PersonPage(api, entry.arguments!!.getString("id")!!.toInt(), open) }
         }

@@ -26,10 +26,9 @@ internal data class ShelfLayout(val posterWidth: Dp, val headingStart: Dp, val i
 
 @Composable
 internal fun shelfLayout(librarySize: Boolean): ShelfLayout {
-    val layout =
-        if (mobile() && LocalConfiguration.current.smallestScreenWidthDp in 1..599)
-            ShelfLayout.Phone
-        else ShelfLayout.Regular
+    if (mobile() && LocalConfiguration.current.smallestScreenWidthDp in 1..599)
+        return ShelfLayout.Phone
+    val layout = ShelfLayout.Regular
     return if (librarySize) layout.copy(posterWidth = libraryCardWidth()) else layout
 }
 

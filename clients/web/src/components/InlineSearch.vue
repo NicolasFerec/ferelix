@@ -86,7 +86,7 @@ onUnmounted(() => document.removeEventListener("pointerdown", outside));
     <form class="relative" @submit.prevent="showAll">
       <label for="inline-search-input" class="sr-only">{{ $t(fullSearch ? 'discovery.fullPlaceholder' : 'discovery.searchLabel') }}</label>
       <input id="inline-search-input" ref="input" v-model="query" type="search" maxlength="200" autocomplete="off"
-        class="h-10 w-full rounded-lg border border-outline bg-surface pl-3 pr-10 text-sm text-white placeholder:text-muted @max-[150px]:pl-2 @max-[150px]:pr-8 @max-[150px]:placeholder:text-xs @max-[120px]:placeholder:text-transparent focus:border-primary-400 focus:outline-none"
+        class="h-10 w-full rounded-lg border border-outline bg-surface pl-3 pr-10 text-base md:text-sm text-white placeholder:text-muted @max-[150px]:pl-2 @max-[150px]:pr-8 @max-[150px]:placeholder:text-xs @max-[120px]:placeholder:text-transparent focus:border-primary-400 focus:outline-none"
         :placeholder="$t('discovery.title')" :aria-expanded="fullSearch ? undefined : expanded && !!term" :aria-controls="fullSearch ? undefined : 'inline-search-panel'"
         @focus="focused=true" @click="focused=true" @input="focused=true" />
       <button type="submit" class="absolute inset-y-0 right-0 flex size-10 items-center justify-center rounded-lg text-muted hover:text-white"

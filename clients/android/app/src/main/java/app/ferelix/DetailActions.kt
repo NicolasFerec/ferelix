@@ -172,21 +172,7 @@ fun DetailActions(
         if (!menu)
             item.obj("trailer")?.let { clip ->
                 CatalogueButton(tr(R.string.trailer), icon = Glyph.Trailer, iconOnly = true) {
-                    val file = clip.int("media_file_id")
-                    if (file != null) trailer(file)
-                    else {
-                        val uri = clip.str("url").toUri()
-                        try {
-                            require(uri.scheme == "https")
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, uri)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        } catch (e: Exception) {
-                            Toast.makeText(context, R.string.no_trailer_app, Toast.LENGTH_SHORT)
-                                .show()
-                        }
-                    }
+                    api.openTrailer(clip, trailer)
                 }
             }
         item.watchlistPath(isFile)?.takeUnless { seasonMenu }?.let { path ->
@@ -293,6 +279,25 @@ internal fun PosterMenu(api: Api, card: Obj, close: () -> Unit, details: () -> U
                     close()
                 }
             }
+        }
+    }
+}
+
+
+internal fun Api.openTrailer(clip: Obj, trailer: (Int) -> Unit) {
+    val file = clip.int("media_file_id")
+    if (file != null) trailer(file)
+    else {
+        val uri = clip.str("url").toUri()
+        try {
+            require(uri.scheme == "https")
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, uri)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: Exception) {
+            Toast.makeText(context, R.string.no_trailer_app, Toast.LENGTH_SHORT)
+                .show()
         }
     }
 }
