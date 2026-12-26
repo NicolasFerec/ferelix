@@ -90,6 +90,17 @@ const covers=computed(()=>item.value?.kind==="collection" && !poster.value
   : []);
 const backdrop=computed(()=>items.artworkUrl(item.value?.backdrop_url));
 const playable=computed(()=>isPlaybackContainer(item.value) ? continuation.value?.status === "ready" ? continuation.value.item : null : item.value?.availability === "available" && item.value.playable_file_id ? item.value : null);
+const playableTitle = computed(() => {
+  const target = playable.value;
+  if (target?.episode_number == null) return target?.title;
+  const title = target.title?.trim();
+  const generic = title?.match(/^[ée]pisode\s*(\d+)$/iu);
+  return [
+    target.season_number != null && t("items.seasonNumber", { number: target.season_number }),
+    t("items.episodeLabel", { episode: target.episode_number }),
+    (!generic || Number(generic[1]) !== target.episode_number) && title,
+  ].filter(Boolean).join(" · ");
+});
 const playableFileId = computed(() => playable.value?.playable_file_id);
 const trackFile = ref<MediaFile>();
 const tracks = ref<TrackSelection>({});
@@ -284,7 +295,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                   <RouterLink v-if="playable && playable.id !== item.id"
                     :to="{ name: 'item-detail', params: { id: playable.id }, state: {previewId:playable.id,previewKind:playable.kind}, query: { returnTo: route.fullPath } }"
                     class="mb-2 inline-block text-sm font-medium hover:underline">
-                    <span v-if="playable.episode_number != null">{{ $t(playable.season_number == null ? 'items.episodeLabel' : 'items.episodeNumber', { season: playable.season_number, episode: playable.episode_number }) }} · </span>{{ playable.title }}
+                    {{ playableTitle }}
                   </RouterLink>
                   <PlaybackTrackOptions v-if="trackFile" v-model="tracks" :file="trackFile" />
                   <p v-else-if="tracksError" role="alert" class="text-sm text-red-200">
