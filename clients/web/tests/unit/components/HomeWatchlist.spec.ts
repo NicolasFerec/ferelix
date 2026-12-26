@@ -9,8 +9,8 @@ vi.mock("@/api/client", () => ({
     items: {
         artworkUrl: () => null,
         get: vi.fn(async () => ({ kind: "movie" })),
-        resume: async () => [],
-        nextUp: async () => [],
+        resume: vi.fn(async () => []),
+        nextUp: vi.fn(async () => []),
     },
     watchlist: { list: async () => [], followed: vi.fn() },
 }));
@@ -200,4 +200,24 @@ it("offers setup actions only to administrators on an empty server", async () =>
         clearUser();
         view.unmount();
     }
+});
+
+it("merges resume items and next episodes without including sequels or duplicating active series", async () => {
+    const movie = { id: 1, kind: "movie", resume_active: true };
+    const active = { id: 2, kind: "episode", series_id: 8, resume_active: true };
+    const next = { id: 3, kind: "episode", series_id: 9 };
+    vi.mocked(items.resume).mockResolvedValueOnce([movie, active] as never);
+    vi.mocked(items.nextUp).mockResolvedValueOnce([
+        { id: 4, kind: "movie" },
+        { id: 5, kind: "episode", series_id: 8 },
+        next,
+    ] as never);
+    vi.mocked(watchlist.followed).mockResolvedValueOnce({ titles: [], arrivals: 0, has_more: false });
+    const view = mount(HomeView, { global: { stubs: { MenuBar: true, MediaRow: true } } });
+    await flushPromises();
+    const rows = view.findAllComponents({ name: "MediaRow" });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.props()).toMatchObject({ displayName: "home.continueWatching", items: [movie, active, next] });
+    expect(items.nextUp).toHaveBeenCalledWith(24, expect.any(AbortSignal), true);
+    view.unmount();
 });

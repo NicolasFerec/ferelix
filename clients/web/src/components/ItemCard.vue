@@ -18,7 +18,7 @@ import SeriesStatusBanner from "./SeriesStatusBanner.vue";
 const {locale,t}=useI18n();
 const props=defineProps<{item:Card;portrait?:boolean;returnTo?:string;showKind?:boolean;resumeRow?:boolean;seasonContext?:boolean}>();
 const remainingMinutes = computed(() => {
-  if (!props.resumeRow) return 0;
+  if (!props.resumeRow || !props.item.resume_active) return 0;
   const item = props.item;
   const seconds = item.remaining_seconds ?? ((item.duration_seconds ?? 0) - (item.position_seconds ?? 0));
   return Math.max(0, Math.ceil(seconds / 60));
@@ -96,7 +96,7 @@ async function continueContainer(router: Router) {
       </div>
       <slot v-else-if="item.availability !== 'missing'" name="poster" />
       <PosterOverlay @click="emit('opened')" v-if="playback || container" :to="playback" :label="actionLabel" :pending="pending" @continue="continueContainer($router)" />
-      <div v-if="!item.remote && !item.remote_movie_id" class="absolute bottom-1 left-1 right-1"><WatchStateMenu :item-id="item.id" :poster="poster" :duration-seconds="item.duration_seconds" :kind="item.kind" :watched="item.watched" :state-revision="item.state_revision" @changed="emit('changed')" /></div>
+      <div v-if="!item.remote && !item.remote_movie_id" class="absolute bottom-1 left-1 right-1"><WatchStateMenu :item-id="item.id" :poster="poster" :duration-seconds="item.duration_seconds" :kind="item.kind" :watched="item.watched" :resume-active="item.resume_active" :state-revision="item.state_revision" @changed="emit('changed')" /></div>
     </div>
     <RouterLink :to="destination" @click="emit('opened')" class="@container group/title mt-3 block min-w-0 rounded-sm" :aria-label="detailLabel">
       <h3 class="group-hover/title:underline group-focus-visible/title:underline underline-offset-4 truncate text-sm font-semibold" :title="title">{{ title }}</h3>
@@ -106,7 +106,8 @@ async function continueContainer(router: Router) {
         <span v-else-if="item.kind==='episode'">{{ $t('items.episodeNumber',{season:item.season_number ?? '?',episode:item.episode_number ?? '?'}) }}</span>
         <span v-else-if="item.year">{{ item.year }}</span>
         <span v-else-if="!showKind">{{ $t('items.kind.'+item.kind) }}</span>
-        <span v-if="remainingMinutes">{{ t("home.remainingMinutes", remainingMinutes) }}</span>
+        <span v-if="resumeRow && item.kind === 'episode' && !item.resume_active">{{ t("items.nextUp") }}</span>
+        <span v-else-if="remainingMinutes">{{ t("home.remainingMinutes", remainingMinutes) }}</span>
       </CardDetails>
       <time v-if="item.kind==='episode' && !resumeRow && item.release_date" :datetime="item.release_date" class="mt-1 block text-xs text-muted">{{ formatReleaseDate(item.release_date,locale) }}</time>
     </RouterLink>

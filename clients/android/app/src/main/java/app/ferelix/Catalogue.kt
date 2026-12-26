@@ -209,9 +209,10 @@ fun Shelf(
     context: PosterContext = PosterContext.Catalogue,
     selectOnly: Boolean = false,
     home: Boolean = false,
+    librarySize: Boolean = home,
     open: (Obj) -> Unit,
 ) {
-    val layout = shelfLayout()
+    val layout = shelfLayout(librarySize)
     if (title.isNotEmpty()) {
         val link = if (browse == null) Modifier else Modifier.clickable { open(browse) }
         Text(
@@ -263,7 +264,7 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
     val state = rememberLazyListState()
     LaunchedEffect(retry, api.catalogueRevision) {
         model.refresh(api)
-        if (last.startsWith("row:") || last in setOf("resume", "next", "recent")) {
+        if (last.startsWith("row:") || last in setOf("resume", "recent")) {
             if (model.state.value.shelves.none { it.key == last }) last = "home"
         }
     }

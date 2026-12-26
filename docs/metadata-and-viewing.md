@@ -75,6 +75,8 @@ Les actions « vu/non vu » sont disponibles dans les menus des cartes et les fi
 
 « Reprendre » contient les positions réellement commencées et non terminées, sur le fichier effectivement utilisé. Ces positions n'expirent pas. « À suivre » part du dernier épisode principal ou film vu par le compte et propose le premier titre non vu qui vient après lui. Les épisodes suivent l’ordre des saisons et les films d’une collection suivent leur date de sortie. Quand plusieurs titres sont marqués vus ensemble, le dernier dans cet ordre sert de point de départ. Après le dernier titre, la rangée ne revient jamais aux épisodes ou films antérieurs laissés non vus. Un ensemble avec une reprise active n'a pas de proposition supplémentaire.
 
+Sur l’accueil Web et Android, « Continuer de regarder » rassemble d’abord les lectures interrompues, puis les prochains épisodes avec la mention « À suivre ». Les films commencés restent visibles. Les suites de films ne sont pas proposées dans cette rangée. Le filtre `episodes_only=true` de `GET /api/v1/items/next-up` s’applique avant la pagination.
+
 Sur l’accueil Web et Android, les cartes restent verticales. Un épisode reprend l’affiche et le titre de sa série, puis indique la saison et le numéro d’épisode. La fiche, la lecture et les actions restent celles de l’épisode.
 
 Le service choisit **d'abord l'élément logique requis**, puis vérifie sa disponibilité. Avec E1 présent, E2 absent, E3 présent, E2 bloque la continuation : sa proposition est masquée sur l'accueil et E3 n'est jamais substitué. Des trous numériques, dates de collection ambiguës ou inventaires incomplets donnent `unknown_order`.

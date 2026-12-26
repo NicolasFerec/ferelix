@@ -14,7 +14,7 @@ import MetadataActionList, { type MetadataActionItem } from "./MetadataActionLis
 import PosterMenu, { posterAction } from "./PosterMenu.vue";
 import WatchlistButton from "./WatchlistButton.vue";
 
-const props=defineProps<{seasonLabel?:string;itemId:number;kind:ItemCard["kind"];watched:boolean;stateRevision:number;direct?:boolean;poster?:string|null;durationSeconds?:number|null}>();
+const props=defineProps<{seasonLabel?:string;itemId:number;kind:ItemCard["kind"];watched:boolean;resumeActive?:boolean;stateRevision:number;direct?:boolean;poster?:string|null;durationSeconds?:number|null}>();
 const emit=defineEmits<{changed:[]}>();
 const {t}=useI18n();
 const { isAdmin } = useUser();
@@ -135,6 +135,9 @@ async function confirmBulk() {
       :label="seasonLabel ? $t('items.seasonActions',{name:seasonLabel}) : $t(canEdit ? 'metadata.actions' : 'items.watchActions')" :title="canEdit ? $t('metadata.actions') : watchLabel"
       :disabled="metadataPending" :busy="pending || metadataPending" :keep-mounted="canEdit && !!actionItem">
         <button v-if="menuOpen" type="button" :disabled="pending" class="watch-state-action block w-full px-3 py-3 text-left text-sm hover:bg-white/5 disabled:opacity-50" @click="setWatched(!currentWatched)">{{ seasonLabel ? $t(currentWatched ? 'items.seasonUnwatched' : 'items.seasonWatched') : watchLabel }}</button>
+        <button v-if="menuOpen && resumeActive && !currentWatched && !bulk" type="button" :disabled="pending"
+          class="watch-state-action block w-full px-3 py-3 text-left text-sm hover:bg-white/5 disabled:opacity-50"
+          @click="setWatched(false)">{{ $t('items.markUnwatched') }}</button>
         <SegmentAction v-if="menuOpen && seasonLabel && isAdmin" :item-id="itemId" @dismiss="dismissMenu" />
         <button type="button" v-if="menuOpen && actionItem?.playable_file_id && (kind==='episode' || kind==='movie')" class="block w-full px-3 py-3 text-left text-sm hover:bg-white/5" @click="dismissMenu(); reporting=true">{{ $t("community.report") }}</button>
         <WatchlistButton v-if="menuOpen && actionItem && (actionItem.playable_file_id || followTarget)" menu

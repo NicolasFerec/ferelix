@@ -11816,6 +11816,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                episodes_only?: boolean;
                 api_key?: string | null;
             };
             header?: never;

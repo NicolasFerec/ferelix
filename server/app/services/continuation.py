@@ -428,12 +428,15 @@ async def resume_choices(session: AsyncSession, user_id: int, limit: int | None 
 
 
 async def next_up_choices(
-    session: AsyncSession, user_id: int, limit: int = 24, now: datetime | None = None
+    session: AsyncSession, user_id: int, limit: int = 24, now: datetime | None = None, *, episodes_only: bool = False
 ) -> list[ContinuationChoice]:
     """Batch hierarchies/states/files; expiry never depends on polling or a later candidate's availability."""
     now = now or datetime.now(UTC).replace(tzinfo=None)
-    root_id = case(
-        (MediaItem.kind == "episode", MediaItem.series_id), (MediaItem.kind == "movie", MediaItem.collection_id)
+    episode_root = (MediaItem.kind == "episode", MediaItem.series_id)
+    root_id = (
+        case(episode_root)
+        if episodes_only
+        else case(episode_root, (MediaItem.kind == "movie", MediaItem.collection_id))
     )
     activity_rows = await session.execute(
         select(root_id, func.max(UserItemState.last_activity_at))

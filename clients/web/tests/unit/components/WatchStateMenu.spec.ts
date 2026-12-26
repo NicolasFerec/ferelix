@@ -42,6 +42,22 @@ function open(kind: "episode" | "series" | "movie" = "episode") {
     wrapper = view;
     return view;
 }
+it("can clear an unfinished movie without first marking it watched", async () => {
+    const view = open("movie");
+    await view.get(".watch-state-trigger").trigger("click");
+    expect(view.findAll(".watch-state-action")).toHaveLength(1);
+    await view.setProps({ resumeActive: true });
+    const actions = view.findAll(".watch-state-action");
+    expect(actions.map((action) => action.text())).toEqual(["items.markWatched", "items.markUnwatched"]);
+    vi.mocked(items.setWatched).mockResolvedValue({ watched: false, state_revision: 4 } as never);
+    await actions[1]!.trigger("click");
+    await flushPromises();
+    expect(items.setWatched).toHaveBeenCalledExactlyOnceWith(7, false, 3);
+    expect(view.emitted("changed")).toHaveLength(1);
+    await view.setProps({ watched: true });
+    await view.get(".watch-state-trigger").trigger("click");
+    expect(view.findAll(".watch-state-action").map((action) => action.text())).toEqual(["items.markUnwatched"]);
+});
 it("only displays the confirmed watched state after a successful revision update", async () => {
     let finish: (value: never) => void = () => {};
     vi.mocked(items.setWatched).mockReturnValue(
