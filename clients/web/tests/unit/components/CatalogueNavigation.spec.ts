@@ -883,6 +883,29 @@ it("retains the last preview across a transient sort failure and retries in the 
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
 });
 
+it.each([
+    ["movie", "recentMovies"],
+    ["tv_show", "recentSeries"],
+])("opens the %s release shelf with its release cutoff", async (library_type, label) => {
+    vi.mocked(libraries.getLibraries).mockResolvedValue([{ id: 1, name: "Library", library_type }] as never);
+    const advanced = { mode: "and", rules: [{ field: "release_date", op: "lte", value: "2026-01-01" }] };
+    vi.mocked(libraries.getLibraryRows).mockResolvedValue([
+        {
+            playlist_id: 1,
+            library_id: 1,
+            name: "Recently Released in %LIBRARY_NAME%",
+            items: [{ id: 5 }],
+            browse: { sort: "release", catalogue: { available_titles: true, advanced } },
+        },
+    ] as never);
+    await openLibrary("/library/1?tab=recommended");
+    const shelf = wrapper!.getComponent(MediaRow);
+    expect(shelf.props("displayName")).toContain("recommendationRows." + label);
+    expect(shelf.props("titleTo")).toMatchObject({
+        query: { sort: "release", available: "true", rules: JSON.stringify(advanced) },
+    });
+});
+
 it("skips empty recommendations while preserving populated rows", async () => {
     vi.mocked(libraries.getLibraryRows).mockResolvedValue([
         { playlist_id: 1, library_id: 1, name: "Empty", display_name: "Empty", items: [] },

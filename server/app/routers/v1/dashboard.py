@@ -246,24 +246,23 @@ async def create_library(
         metadata_export_nfo=library_data.metadata_export_nfo,
     )
     session.add(library_path)
+    await session.flush()
+    for name, sort in (
+        ("Recently Added in %LIBRARY_NAME%", "added"),
+        ("Recently Released in %LIBRARY_NAME%", "release"),
+    ):
+        session.add(
+            RecommendationRow(
+                library_id=library_path.id,
+                name=name,
+                filter_criteria={"catalogue": {"available_titles": True}, "sort": sort, "limit": 20},
+                visible_on_homepage=sort == "added",
+                visible_on_recommend=True,
+                is_special=True,
+            )
+        )
     await session.commit()
     await session.refresh(library_path)
-
-    # Automatically create "Recently Added" recommendation row for the new library
-    recently_added_row = RecommendationRow(
-        library_id=library_path.id,
-        name="Recently Added in %LIBRARY_NAME%",
-        filter_criteria={
-            "catalogue": {"available_titles": True},
-            "sort": "added",
-            "limit": 20,
-        },
-        visible_on_homepage=True,
-        visible_on_recommend=True,
-        is_special=True,
-    )
-    session.add(recently_added_row)
-    await session.commit()
 
     # Trigger scan for the newly created library
     schedule_library_scan(scheduler, library_path.id, library_path.name)

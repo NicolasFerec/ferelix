@@ -125,6 +125,9 @@
     <string name="card_season">Season</string>
     <string name="card_collection">Collection</string>
     <string name="card_episode_number">Episode %1$s</string>
+    <string name="recent_movies">Recently Released Movies</string>
+    <string name="recent_series">Recently Premiered Series</string>
+    <string name="released_in">Recently Released in %1$s</string>
     <string name="added_in">Recently Added in %1$s</string>
     <string name="card_season_episode">S%1$d · E%2$s</string>
     <string name="recommended">Recommended</string>

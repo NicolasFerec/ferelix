@@ -33,6 +33,9 @@ let loaded=false;
 onUnmounted(()=>request?.abort());
 
 function getDisplayName(row: HomepageRow): string {
+  if (row.name === "Recently Released in %LIBRARY_NAME%") {
+    return t("recommendationRows.recentlyReleasedIn", { library_name: row.library_name });
+  }
   // Use display_name from API (already processed - replaces {library_name} if present)
   // Handle special recommendation rows with internationalization
   // Check if it's a "Recently Added" row (name starts with "Recently Added")

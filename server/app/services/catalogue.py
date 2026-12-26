@@ -3,6 +3,7 @@
 import os
 import secrets
 from collections.abc import Sequence
+from datetime import UTC, datetime
 
 from sqlalchemy import ColumnElement, Select, and_, func, literal, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,6 +22,7 @@ from app.models import (
 )
 from app.models.metadata import ItemCardSchema
 from app.services.catalogue_filters import CatalogueFilters, CatalogueRow, catalogue_order
+from app.services.catalogue_rules import CatalogueGroup, CatalogueRule
 from app.services.library_paths import library_roots
 from app.services.recommendation_row import apply_filter_criteria, recommendation_ordering
 
@@ -120,6 +122,12 @@ def browse_spec(row: RecommendationRow) -> CatalogueRow | None:
     if "catalogue" in row.filter_criteria:
         spec = CatalogueRow.model_validate(row.filter_criteria)
         spec.catalogue.available_titles = True
+        if row.is_special and spec.sort == "release":
+            # Resolve today when browsing so the shelf and expanded grid share the same cutoff.
+            today = datetime.now(UTC).date().isoformat()
+            spec.catalogue.advanced = CatalogueGroup(
+                mode="and", rules=[CatalogueRule(field="release_date", op="lte", value=today)]
+            )
         return spec
     if row.is_special:
         # Existing Recently Added rows predate the title catalogue.

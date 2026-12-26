@@ -1,5 +1,6 @@
 """Catalogue query counts and pagination behavior with realistic user progress."""
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -139,6 +140,49 @@ async def test_catalogue_rejects_unbounded_or_ambiguous_pages(
     params: str,
 ) -> None:
     assert (await client.get(f"/api/v1/media-files?{params}", headers=auth_headers)).status_code == 422
+
+
+@pytest.mark.parametrize("library_type", ["movie", "tv_show"])
+async def test_recent_releases_use_the_title_date_in_shelf_and_grid(
+    library_type, db_session, test_library, client, auth_headers
+):
+    test_library.library_type = library_type
+    db_session.add(
+        RecommendationRow(
+            library_id=test_library.id,
+            name="Recently Released in %LIBRARY_NAME%",
+            visible_on_recommend=True,
+            is_special=True,
+            filter_criteria={"catalogue": {"available_titles": True}, "sort": "release", "limit": 20},
+        )
+    )
+    today = datetime.now(UTC).date()
+    ids = []
+    for index, file in enumerate(await seed_media(db_session, 4)):
+        if library_type == "tv_show":
+            name = f"Series {index} - S01E01 - Pilot.mkv"
+            file.file_path = f"{test_library.path}/Series {index}/Season 01/{name}"
+            file.file_name = name
+        (item,) = await attach_file(db_session, file, [test_library])
+        if item.kind == "episode":
+            item.release_date = today
+            item = await db_session.get(MediaItem, item.series_id)
+        item.release_date = [today - timedelta(days=20), today, None, today + timedelta(days=1)][index]
+        ids.append(item.id)
+    await db_session.commit()
+    response = await client.get(f"/api/v1/libraries/{test_library.id}/rows", headers=auth_headers)
+    (row,) = response.json()
+    assert [card["id"] for card in row["items"]] == [ids[1], ids[0]]
+    spec = row["browse"]
+    params = {
+        "library_id": test_library.id,
+        "kind": "movie" if library_type == "movie" else "series",
+        "available_titles": spec["catalogue"]["available_titles"],
+        "sort": spec["sort"],
+        "advanced": json.dumps(spec["catalogue"]["advanced"]),
+    }
+    grid = await client.get("/api/v1/items", params=params, headers=auth_headers)
+    assert [card["id"] for card in grid.json()] == [ids[1], ids[0]]
 
 
 async def test_recent_tv_groups_local_episodes_before_pagination(db_session, test_library, client, auth_headers):

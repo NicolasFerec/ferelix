@@ -146,6 +146,13 @@ class TestLibraryManagement:
         assert data["library_type"] == "movie"
         assert data["enabled"] is True
         assert data["watch_enabled"] is True
+        rows = await client.get(
+            f"/api/v1/dashboard/libraries/{data['id']}/recommendation-rows", headers=admin_auth_headers
+        )
+        assert [
+            (row["filter_criteria"]["sort"], row["visible_on_recommend"], row["visible_on_homepage"])
+            for row in rows.json()
+        ] == [("added", True, True), ("release", True, False)]
         result = await client.patch(
             f"/api/v1/dashboard/libraries/{data['id']}", headers=admin_auth_headers, json={"watch_enabled": False}
         )
