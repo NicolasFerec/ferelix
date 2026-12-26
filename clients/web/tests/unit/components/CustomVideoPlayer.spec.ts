@@ -1144,6 +1144,45 @@ it("reports stalls, recovery and pauses without dropping a transition during a h
     );
 });
 
+it("uses Enter to skip, undo, or toggle playback without repeating a held key", async () => {
+    vi.mocked(media.getPlaybackInfo).mockResolvedValue({
+        MediaSources: [{ PlayMethod: "DirectPlay", DirectStreamUrl: "/direct" }],
+        MediaSegments: [{ kind: "intro", start_ms: 10000, end_ms: 40000, automatic: false }],
+        SkipPreferences: { intro: "ask", credits: "ask" },
+    } as never);
+    const player = await openPlayer();
+    const video = player.get("video");
+    Object.defineProperty(video.element, "duration", { value: 3600 });
+    await video.trigger("loadedmetadata");
+    await video.trigger("canplay");
+    await video.trigger("play");
+    const enter = async (repeat = false) => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat }));
+        await flushPromises();
+    };
+    vi.mocked(video.element.pause).mockClear();
+    await enter();
+    expect(video.element.pause).toHaveBeenCalledOnce();
+    vi.mocked(video.element.play).mockClear();
+    await enter();
+    expect(video.element.play).toHaveBeenCalledOnce();
+    video.element.currentTime = 12;
+    await video.trigger("timeupdate");
+    const controls = player.getComponent(PlayerControls);
+    controls.vm.$emit("toggle-audio-menu");
+    await enter();
+    expect(video.element.currentTime).toBe(12);
+    controls.vm.$emit("toggle-audio-menu");
+    await flushPromises();
+    await enter();
+    expect(video.element.currentTime).toBe(40);
+    await enter(true);
+    expect(video.element.currentTime).toBe(40);
+    await enter();
+    expect(video.element.currentTime).toBe(12);
+    expect(video.element.pause).toHaveBeenCalledOnce();
+});
+
 it("reveals controls and briefly shows the latest transport action", async () => {
     vi.useFakeTimers();
     const player = await openPlayer();

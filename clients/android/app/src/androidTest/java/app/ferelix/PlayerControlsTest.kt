@@ -25,6 +25,43 @@ class PlayerControlsTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
+    fun confirmPrioritizesSkipAndUndoWithoutTogglingPlayback() {
+        var jumps by mutableIntStateOf(0)
+        var toggles = 0
+        rule.setContent {
+            val skip: (() -> Unit)? = if (jumps < 2) ({ jumps++ }) else null
+            Box(
+                Modifier.fillMaxSize()
+                    .playerConfirm(
+                        active = true,
+                        controlsVisible = false,
+                        timeline = false,
+                        showControls = {},
+                        toggle = { toggles++ },
+                        skip = skip,
+                    )
+                    .testTag("video")
+                    .initialFocus()
+                    .focusable()
+            )
+        }
+        val screen = rule.onNodeWithTag("video").assertIsFocused()
+        screen.performKeyInput {
+            keyDown(Key.DirectionCenter)
+            advanceEventTime(800)
+            keyUp(Key.DirectionCenter)
+        }
+        rule.runOnIdle { assertEquals(1, jumps) }
+        screen.performKeyInput { pressKey(Key.Enter) }
+        rule.runOnIdle {
+            assertEquals(2, jumps)
+            assertEquals(0, toggles)
+        }
+        screen.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.runOnIdle { assertEquals(1, toggles) }
+    }
+
+    @Test
     fun centerPausesOnDownAndDoesNotActivateTheNewlyFocusedPlayButtonOnRelease() {
         var visible by mutableStateOf(false)
         var toggles = 0

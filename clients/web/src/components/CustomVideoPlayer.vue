@@ -5,7 +5,7 @@ import PlayerSkip from "./player/PlayerSkip.vue";
 
 const reporting=ref<number>();
 
-import { computed, onMounted, onUnmounted, ref, useId, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, useId, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { usePlayerGamma } from "@/composables/usePlayerGamma";
 import { type PlaybackRestoreState, type PlayerProps, usePlayerPlayback } from "@/composables/usePlayerPlayback";
@@ -72,6 +72,7 @@ const isFullscreen = ref(false);
 const hoverTime = ref<number | null>(null);
 
 type PlayerMenu = "audio" | "subtitle" | "resolution" | "image";
+const skipButton = useTemplateRef("skipButton");
 const activeMenu = ref<PlayerMenu | null>(null);
 
 const showInfoPanel = ref(false);
@@ -255,9 +256,19 @@ function handleKeyDown(e: KeyboardEvent) {
   if (!videoElement.value) return;
   if (e.target instanceof Element && e.target.closest("button, input, select, textarea, [contenteditable=true]")) return;
 
-  if (e.key === " ") playbackActivity();
   switch (e.key) {
+    case "Enter":
+      if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+          activeMenu.value || props.showingNext || errorMessage.value ||
+          (e.target instanceof Element && e.target.closest("a[href], [role=button]"))) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      playbackActivity();
+      if (skipButton.value?.visible) skipButton.value.activate();
+      else togglePlay();
+      break;
     case " ":
+      playbackActivity();
       e.preventDefault();
       togglePlay();
       break;
@@ -348,7 +359,7 @@ function toggleInfoPanel() {
       @playing="onPlaying"
     />
 
-    <PlayerSkip :key="mediaFile.id" :info="skipInfo" :duration="duration" :position="displayCurrentTime" :playing="isPlaying"
+    <PlayerSkip ref="skipButton" :key="mediaFile.id" :info="skipInfo" :duration="duration" :position="displayCurrentTime" :playing="isPlaying"
       :hidden="!!(isLoading || errorMessage || activeMenu || showingNext || reporting != null || seekPreview != null)"
       @seek="cancelSeek(); seek($event)" />
     <Notices player />

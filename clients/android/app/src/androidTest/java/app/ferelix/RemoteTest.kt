@@ -367,18 +367,25 @@ class RemoteTest {
         rule.setContent {
             var show by remember { mutableStateOf(false) }
             AccountButton(AccountMenu("Alex", null, { show = true }, { signedOut = true }))
-            if (show) Settings(remember { Options(context) }) { show = false }
+            if (show) {
+                val api = remember { Api(context, "http://127.0.0.1") }
+                Settings(api, remember { Options(context) }) { show = false }
+            }
         }
         val avatar = rule.onNodeWithContentDescription(context.getString(R.string.account_menu))
         avatar.requestFocus().performKeyInput { pressKey(Key.DirectionCenter) }
         val settings = rule.onNodeWithText(context.getString(R.string.settings))
         settings.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
         rule.onNodeWithText("HEVC").assertDoesNotExist()
+        // Wait for the offline retry row before navigating through the preferences.
+        rule.waitUntil(5000) {
+            rule.onNodeWithText(context.getString(R.string.segment_failure)).isDisplayed()
+        }
         rule
             .onNodeWithText(context.getString(R.string.subtitles))
             .assertIsFocused()
             .performKeyInput {
-                repeat(3) { pressKey(Key.DirectionDown) }
+                repeat(4) { pressKey(Key.DirectionDown) }
             }
         rule.onNodeWithText(context.getString(R.string.auto_login)).assertIsFocused().performKeyInput {
             pressKey(Key.DirectionDown)

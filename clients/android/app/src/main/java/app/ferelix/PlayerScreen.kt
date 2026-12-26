@@ -240,6 +240,7 @@ fun PlayerScreen(
                     timer++
                 },
                 toggle = session::toggle,
+                skip = skip?.activate,
             )
             .onPreviewKeyEvent { key ->
                 val e = key.nativeKeyEvent
@@ -255,12 +256,6 @@ fun PlayerScreen(
                         session.failure.isNotEmpty()
                 )
                     return@onPreviewKeyEvent false
-                if (!controls && skip != null &&
-                    (e.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || e.keyCode == KeyEvent.KEYCODE_ENTER)
-                ) {
-                    if (e.repeatCount == 0) skip.activate()
-                    return@onPreviewKeyEvent true
-                }
                 timer++
                 when (e.keyCode) {
                     KeyEvent.KEYCODE_MEDIA_NEXT -> {

@@ -47,12 +47,14 @@ watch([current, () => props.playing, () => props.hidden, undo], ([segment, playi
     if (segment?.automatic && playing && !hidden && undo.value == null &&
         props.info?.SkipPreferences?.[segment.kind] === "auto" && !consumed.has(segment.start_ms)) skip(true);
 }, { immediate: true, flush: "post" });
+const visible = computed(() => !props.hidden && (undo.value != null || !!current.value));
+defineExpose({ visible, activate });
 </script>
 
 <template>
-    <button v-if="!hidden && (undo != null || current)" type="button"
+    <button v-if="visible" type="button"
         class="button-primary absolute right-6 bottom-[min(9rem,35%)] z-40 pointer-events-auto"
-        @click.stop="activate" @keydown.stop @dblclick.stop>
+        @click.stop="activate" @keydown.stop="$event.key === 'Enter' && $event.repeat && $event.preventDefault()" @dblclick.stop>
         {{ $t(undo != null ? "segments.undo" : current?.kind === "intro" ? "segments.skipIntro" : "segments.skipCredits") }}
     </button>
 </template>
