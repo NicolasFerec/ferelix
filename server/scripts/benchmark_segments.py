@@ -7,6 +7,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 from time import perf_counter
+from typing import TypedDict
 
 from app.models import MediaFile
 from app.models.segments import Analysis
@@ -16,32 +17,83 @@ from scripts.v9 import detector as queue
 from scripts.v9 import video
 
 
+class Proposal(TypedDict):
+    bounds: list[int]
+    inside_ms: int
+    outside_ms: int
+    unsafe: bool
+    correct: bool
+
+
 def score(expected, observed):
     # A true positive must lie inside one contiguous annotated interval.
     # A marker that bridges a scene is unsafe even if its endpoints look correct.
-    unmatched = list(expected)
+    unmatched = {tuple(pair) for pair in expected}
     offsets = []
-    unsafe = 0
+    proposals: list[Proposal] = []
+    fragments = 0
+    matched = set()
     for start, end in observed:
-        enclosing = [(a, b) for a, b in expected if a <= start < end <= b]
-        if not enclosing:
-            unsafe += 1
-            continue
-        a, b = enclosing[0]
-        if (a, b) in unmatched and end - start >= (b - a) * 0.8:
-            unmatched.remove((a, b))
-            offsets.append([start - a, b - end])
+        if start >= end:
+            raise ValueError("Invalid prediction")
+        inside = sum(max(0, min(b, end) - max(a, start)) for a, b in expected)
+        reference = next(((a, b) for a, b in expected if a <= start < end <= b), None)
+        accepted = False
+        if reference is not None:
+            a, b = reference
+            fragments += int(reference in matched)
+            matched.add(reference)
+            if reference in unmatched and end - start >= (b - a) * 0.8:
+                unmatched.remove(reference)
+                offsets.append([start - a, b - end])
+                accepted = True
+        proposals.append({
+            "bounds": [start, end],
+            "inside_ms": inside,
+            "outside_ms": end - start - inside,
+            "unsafe": reference is None,
+            "correct": accepted,
+        })
+    # Count covered seconds once even for overlapping external proposals.
+    covered = 0
+    last = 0
+    for start, end in sorted(observed):
+        start = max(last, start)
+        covered += sum(max(0, min(b, end) - max(a, start)) for a, b in expected)
+        last = max(last, end)
     return {
         "expected": len(expected),
         "predicted": len(observed),
         "correct": len(offsets),
-        "unsafe": unsafe,
+        "unsafe": sum(p["unsafe"] for p in proposals),
+        "fragments": fragments,
+        "reference_ms": sum(b - a for a, b in expected),
+        "covered_ms": covered,
+        "outside_ms": sum(p["outside_ms"] for p in proposals),
+        "inside_ms": sum(p["inside_ms"] for p in proposals),
+        "proposals": proposals,
         "offsets_ms": offsets,
     }
 
 
 def summary(results):
-    totals = {key: sum(r[key] for r in results) for key in ["expected", "predicted", "correct", "unsafe"]}
+    totals = {
+        key: sum(r[key] for r in results)
+        for key in [
+            "expected",
+            "predicted",
+            "correct",
+            "unsafe",
+            "fragments",
+            "reference_ms",
+            "covered_ms",
+            "inside_ms",
+            "outside_ms",
+        ]
+    }
+    proposed = totals["inside_ms"] + totals["outside_ms"]
+    totals["duration_precision"] = totals["inside_ms"] / proposed if proposed else None
+    totals["duration_coverage"] = totals["covered_ms"] / totals["reference_ms"] if totals["reference_ms"] else None
     for key, denominator in [("precision", "predicted"), ("coverage", "expected")]:
         n = totals[denominator]
         totals[key] = totals["correct"] / n if n else None

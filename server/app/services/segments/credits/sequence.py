@@ -54,8 +54,6 @@ def segment(
         if duration - end <= tail and min(temporal[b:]) > 0.48 and min(local[b:]) > 0.05 and all(active[b:]):
             end = duration
         out.append((times[a], end))
-    if out and duration - out[-1][1] > (90 if film else 75):
-        return [v for v in out if v[1] - v[0] >= 100 and v[0] > times[0]]
     return [(a, b) for a, b in guard(out, times, vectors, duration, film) if a > times[0]]
 
 

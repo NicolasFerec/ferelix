@@ -48,12 +48,14 @@ def recover(
             adaptive
             and 22 < b - a <= 45
             and not plain(vectors[i])
-            and min(local[i - 1 : i + 1] + temporal[i - 1 : i + 1]) > 0.94
+            and min(local[i - 1 : i + 1] + temporal[i - 1 : i + 1]) > 0.88
             and min(row[41] for row in vectors[i - 1 : i + 1]) > 0.08
-            and steady(audio[int(a - origin) : ceil(b - origin)])
         ):
             frames = check(a, b, gap=True)
-            if frames and sum(text for _, _, text in frames) >= len(frames) * 0.8:
+            # A change in the score is common during a long roll. Demand
+            # uninterrupted type if the soundtrack alone is inconclusive.
+            continuous = steady(audio[int(a - origin) : ceil(b - origin)])
+            if frames and sum(text for _, _, text in frames) >= len(frames) * (0.8 if continuous else 1):
                 links.add(i)
         if not 22 < b - a <= 45 or not plain(vectors[i]) or min(local[i], temporal[i]) < 0.8:
             continue

@@ -145,3 +145,58 @@ class AdaptiveTests(unittest.TestCase):
                     [c.kwargs["references_only"] for c in decode.call_args_list],
                     [False, fast],
                 )
+
+    def test_long_roll_survives_a_distant_logo_without_bridging_the_scene(self):
+        from app.services.segments.credits.windows import guard
+
+        times = [0, 10, 30, 50, 180, 300, 312]
+        rows = [self.title] * len(times)
+        self.assertEqual(
+            guard([(10, 30), (50, 180), (300, 312)], times, rows, 312, True),
+            [(50, 180), (300, 312)],
+        )
+
+    def test_short_visual_dip_needs_continuous_sound(self):
+        from app.services.segments.credits.adaptive import confirmed
+
+        t = list(range(0, 38, 2))
+        rows = [self.title.copy() for _ in t]
+        for row in rows:
+            row[72] = -25
+        scores = [0.98] * len(t)
+        scores[8:11] = [0.32, 0.29, 0.44]
+        self.assertEqual(confirmed(t, rows, scores, scores), [(0, 36)])
+        rows[9][72] = -65
+        self.assertEqual(confirmed(t, rows, scores, scores), [(0, 14), (22, 36)])
+
+    def test_dark_illustrated_lettering_requires_sound_and_visual_support(self):
+        from app.services.segments.credits.adaptive import confirmed
+
+        t = list(range(0, 40, 2))
+        rows = [[0.0] * 104 for _ in t]
+        for row in rows:
+            row[48], row[60], row[62], row[72] = 0.001, 0.09, 0.04, -25
+        scores = [0.62] * len(t)
+        self.assertEqual(confirmed(t, rows, scores, scores), [(0, 38)])
+        rows[9][72] = -70
+        self.assertEqual(confirmed(t, rows, scores, scores), [])
+        rows[9][72] = -25
+        for row in rows:
+            row[48] = 0
+        self.assertEqual(confirmed(t, rows, scores, scores), [])
+
+    def test_drawn_cards_never_bridge_a_missing_frame_or_unlettered_scene(self):
+        from app.services.segments.credits.adaptive import confirmed
+
+        times = list(range(0, 50, 2))
+        rows = [self.title.copy() for _ in times]
+        for row in rows:
+            row[60], row[62], row[72] = 0.09, 0.04, -25
+        scores = [0.99] * len(times)
+        scores[9:16] = [0.15] * 7
+        self.assertEqual(confirmed(times, rows, scores, scores), [(0, 48)])
+        rows[12][60] = 0
+        self.assertEqual(confirmed(times, rows, scores, scores), [(0, 16), (32, 48)])
+        for observations in (times, rows, scores):
+            observations.pop(12)
+        self.assertEqual(confirmed(times, rows, scores, scores), [(0, 16), (32, 48)])

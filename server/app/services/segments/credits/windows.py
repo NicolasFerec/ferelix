@@ -14,13 +14,19 @@ def runs(times, active, *, max_gap=12):
 
 
 def guard(parts, times, vectors, duration, film):
-    """Keep clusters with sustained evidence near the end. Never skip a long gap."""
+    """A later logo must not invalidate an independently supported roll."""
     selected = []
+    limit = 90 if film else 75
     boundary = duration
+    connected = True
     for j in reversed(range(len(parts))):
         start, end = parts[j]
-        if boundary - end > (90 if film else 75):
-            break
+        connected = connected and boundary - end <= limit
+        boundary = start
+        # A short fragment may be supported by a nearby chain reaching EOF.
+        # Longer earlier rolls stand on their own, without skipping any gap.
+        if end - start < 100 and not connected:
+            continue
         idx = times.index(start)
         # A fade to black just before the first strong prediction is
         # common with long GOPs. Only extend to an observed black frame.
@@ -32,5 +38,4 @@ def guard(parts, times, vectors, duration, film):
         ):
             start = times[idx - 1]
         selected.append((start, end))
-        boundary = start
     return selected[::-1]

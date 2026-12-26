@@ -48,3 +48,17 @@ def test_parity_requires_identical_bounds_and_explicit_empty_results():
     del actual["files"][0]["intro_all"]
     actual["files"][0]["credits_all"]["bounds"] = [(101, 200)]
     assert bench.parity(reference, actual)["identical"] == 0
+
+
+def test_interrupted_roll_is_scored_per_proposal_and_bridging_is_unsafe():
+    expected = [[1000, 8000], [12000, 20000]]
+    result = bench.score(expected, [(1000, 8000), (12000, 16000), (16000, 20000)])
+    assert result["correct"] == 1
+    assert result["fragments"] == 1
+    assert result["unsafe"] == 0
+    assert bench.summary([result])["duration_coverage"] == 1
+    result = bench.score(expected, [(1000, 8000), (7000, 20000)])
+    assert [p["outside_ms"] for p in result["proposals"]] == [0, 4000]
+    assert result["unsafe"] == 1
+    assert result["correct"] == 1
+    assert result["covered_ms"] == 15000

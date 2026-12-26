@@ -1043,10 +1043,10 @@ def test_film_join_requires_every_frame_of_a_verified_card():
     assert len(video.film_blocks(head + gap + tail, 8)) == 2
 
 
-def test_port_invalidates_both_previous_caches():
+def test_credits_update_preserves_cached_openings():
     file = MediaFile(file_identity="sample", file_size=5000, file_modified_at=100, duration=3000)
-    assert queue.stamp(file, "42/2") == "21:sample:5000:100:3000.0"
-    assert queue.stamp(file, "") == "21:sample:5000:100:3000.0"
+    assert queue.stamp(file, "intro") == "21:sample:5000:100:3000.0"
+    assert queue.stamp(file, "credits") == "22:sample:5000:100:3000.0"
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="requires FFmpeg")

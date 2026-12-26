@@ -45,6 +45,7 @@ def confirmed(times, vectors, temporal, local):
         ok or (0 < i < len(times) - 1 and temporal[i] > 0.28 and good[i - 1] and good[i + 1])
         for i, ok in enumerate(good)
     ]
+    _bridge_fades(times, vectors, temporal, local, active)
     result = []
     for a, b in runs(times, active, max_gap=3):
         if times[b] - times[a] < 12:
@@ -54,6 +55,17 @@ def confirmed(times, vectors, temporal, local):
         if sum(v[41] > 0.01 and v[39] > 0.00025 for v in vectors[a : b + 1]) < 3:
             continue
         result.append((times[a], times[b]))
+    result.extend(_graphic_runs(times, vectors, temporal, local))
+    return _join_lettered(_union(result), times, vectors, temporal, local)
+
+
+def _union(parts):
+    result = []
+    for a, b in sorted(parts):
+        if result and result[-1][1] >= a:
+            result[-1] = (result[-1][0], max(result[-1][1], b))
+        else:
+            result.append((a, b))
     return result
 
 
@@ -110,10 +122,77 @@ def refine_film(parts, times, vectors, audio, origin, worker, fetch, vector, *, 
         values = [x + y for x, y in zip(frames, sound, strict=True)]
         p, q = worker.specialist().scores(ts, values)
         extra.extend(confirmed(ts, values, p, q))
-    result = []
-    for a, b in sorted(safe + extra):
-        if result and result[-1][1] >= a:
-            result[-1] = (result[-1][0], max(result[-1][1], b))
-        else:
-            result.append((a, b))
-    return result
+    return _union(safe + extra)
+
+
+def _bridge_fades(times, vectors, temporal, local, active):
+    """Heal short dips between two confident cards only on continuous sound."""
+    previous = None
+    for i, yes in enumerate(tuple(active)):
+        if not yes:
+            continue
+        if previous is not None and i > previous + 1 and times[i] - times[previous] <= 8:
+            gap = range(previous + 1, i + 1)
+            rows = vectors[previous : i + 1]
+            if (
+                all(times[j] - times[j - 1] <= 3 for j in gap)
+                and min(temporal[previous : i + 1]) > 0.20
+                and min(local[previous : i + 1]) > 0.08
+                and all(len(row) == 104 for row in rows)
+                and steady([row[72:] for row in rows])
+                and max(row[72] for row in rows) - min(row[72] for row in rows) < 8
+            ):
+                active[previous + 1 : i] = [True] * (i - previous - 1)
+        previous = i
+
+
+def _graphic_runs(times, vectors, temporal, local):
+    """Check repeated dark or light lettering on an illustrated background."""
+    marked = [_lettered(row) for row in vectors]
+    # A local classifier can miss lettering during a pan across a drawing.
+    # Require dense samples, sustained music and repeated confident cards.
+    plausible = [
+        (p > 0.24 and q > 0.16) or (text and p > 0.12 and q > 0.08)
+        for text, p, q in zip(marked, temporal, local, strict=True)
+    ]
+    for a, b in runs(times, plausible, max_gap=3):
+        while a < b and min(temporal[a], local[a]) < 0.25:
+            a += 1
+        while a < b and min(temporal[b], local[b]) < 0.25:
+            b -= 1
+        if times[b] - times[a] < 22:
+            continue
+        region = slice(a, b + 1)
+        if sum(marked[region]) < 0.4 * (b - a + 1):
+            continue
+        if sum(p > 0.55 and q > 0.4 for p, q in zip(temporal[region], local[region])) < 5:
+            continue
+        if sum(temporal[region]) + sum(local[region]) < 1.17 * (b - a + 1):
+            continue
+        if not steady([row[72:] for row in vectors[region]]):
+            continue
+        yield times[a], times[b]
+
+
+def _join_lettered(parts, times, vectors, temporal, local):
+    joined = []
+    for a, b in parts:
+        if joined and a - joined[-1][1] <= 16:
+            i = bisect_left(times, joined[-1][1])
+            j = bisect_left(times, a)
+            rows = vectors[i : j + 1]
+            if (
+                all(times[k] - times[k - 1] <= 3 for k in range(i + 1, j + 1))
+                and all(_lettered(row) for row in rows)
+                and min(temporal[i : j + 1]) > 0.10
+                and min(local[i : j + 1]) > 0.05
+                and steady([row[72:] for row in rows])
+            ):
+                joined[-1] = (joined[-1][0], b)
+                continue
+        joined.append((a, b))
+    return joined
+
+
+def _lettered(row):
+    return max(row[39], row[48]) > 0.00025 and row[60] > 0.05 and row[62] > 0.024

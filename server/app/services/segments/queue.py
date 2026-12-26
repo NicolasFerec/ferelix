@@ -23,8 +23,8 @@ from . import engine
 
 # The player still requires explicit opt-in for each kind.
 AUTOMATIC_KINDS = frozenset({"intro", "credits"})
-SEASON_VERSION = "21"
-MOVIE_VERSION = "21"
+INTRO_VERSION = "21"
+CREDITS_VERSION = "22"
 wake = asyncio.Event()
 reserved: set[str] = set()
 audio_unavailable = False
@@ -32,8 +32,8 @@ active: dict[tuple[int, str], str] = {}
 log = logging.getLogger(__name__)
 
 
-def stamp(file: MediaFile, season: str) -> str:
-    version = SEASON_VERSION if season else MOVIE_VERSION
+def stamp(file: MediaFile, kind: str) -> str:
+    version = INTRO_VERSION if kind == "intro" else CREDITS_VERSION
     return f"{version}:{file.file_identity}:{file.file_size}:{file.file_modified_at}:{float(file.duration or 0)}"
 
 
@@ -55,14 +55,14 @@ async def read_segments(db: AsyncSession, file: MediaFile) -> list[MediaSegment]
         return []
     cfg = AnalysisConfig.model_validate(settings.config)
     rows = await db.execute(
-        select(Analysis.kind, Analysis.segments, MediaItem.metadata_library_id, Analysis.version, Analysis.season)
+        select(Analysis.kind, Analysis.segments, MediaItem.metadata_library_id, Analysis.version)
         .join(MediaItemFile, MediaItemFile.media_file_id == Analysis.file_id)
         .join(MediaItem, MediaItem.id == MediaItemFile.item_id)
         .where(Analysis.file_id == file.id, Analysis.state == "done")
     )
     result = {}
-    for kind, segments, lib, version, season in rows:
-        if version != stamp(file, season):
+    for kind, segments, lib, version in rows:
+        if version != stamp(file, kind):
             continue
         if lib is not None and enabled(cfg, lib, kind):
             for raw in segments:
@@ -129,7 +129,7 @@ async def discover(db: AsyncSession, settings: DetectionSettings, cfg: AnalysisC
             ):
                 continue
             key = (file.id, feature)
-            version = stamp(file, group)
+            version = stamp(file, feature)
             prior = existing.pop(key, None)
             if prior == (version, group, episode or 0):
                 continue
@@ -201,14 +201,14 @@ async def group(db: AsyncSession, row: Analysis):
         .where(Analysis.kind == row.kind, scope, visible_media_filter())
         .order_by(Analysis.episode, Analysis.file_id)
     )
-    return [(job, source) for job, source in await db.execute(query) if job.version == stamp(source, job.season)]
+    return [(job, source) for job, source in await db.execute(query) if job.version == stamp(source, job.kind)]
 
 
 async def process(row: Analysis, file: MediaFile, cfg: AnalysisConfig, generation: int):
     key = (row.file_id, row.kind)
     async with async_session_maker() as db:
         settings = await db.get(DetectionSettings, 1)
-        if not settings or settings.generation != generation or stamp(file, row.season) != row.version:
+        if not settings or settings.generation != generation or stamp(file, row.kind) != row.version:
             return
         batch_rows = await group(db, row)
     if not any(j.file_id == row.file_id and j.version == row.version and j.state == "pending" for j, _ in batch_rows):
@@ -282,7 +282,7 @@ async def next_jobs(db: AsyncSession, cfg: AnalysisConfig):
     jobs = []
     seasons = set()
     for row, file in await db.execute(query.limit(64)):
-        if stamp(file, row.season) != row.version or (row.season, row.kind) in seasons:
+        if stamp(file, row.kind) != row.version or (row.season, row.kind) in seasons:
             continue
         if row.season and row.kind == "intro":
             seasons.add((row.season, row.kind))

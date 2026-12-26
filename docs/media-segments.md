@@ -22,7 +22,7 @@ FFmpeg et ffprobe doivent être accessibles ensemble. Le serveur lit `FERELIX_FF
 
 En mode automatique, le serveur tente l’inférence Vulkan sur GPU compatible avec wgpu sous Linux et Windows x86-64. NVIDIA peut également accélérer le décodage et la réduction des images via CUDA. L’extraction des caractéristiques utilise le CPU. Le conteneur doit avoir accès aux pilotes et périphériques correspondants, y compris les bibliothèques graphiques NVIDIA pour Vulkan. Le mode CPU évite les deux accélérations. Le périphérique affiché est celui réservé pour la tâche. Un repli CPU reste possible.
 
-La version de cache 21 invalide les anciens résultats. Le mode rapide est le seul mode de production. Les mesures sur le prototype ne comprennent pas nécessairement le coût de lancement du processus par fichier.
+Le cache des génériques passe à la version 22. Les résultats des introductions restent en version 21 pour éviter de réanalyser les saisons. Le mode rapide est le seul mode de production. Les mesures sur le prototype ne comprennent pas nécessairement le coût de lancement du processus par fichier.
 
 ## Mesure reproductible
 
@@ -49,3 +49,11 @@ Le script ne modifie pas le catalogue. Le champ `decoder` indique l’accéléra
 Un résultat correct couvre au moins 80 % d’une seule plage annotée sans en sortir. Toute sortie de plage est comptée comme potentiellement dangereuse et requiert un examen humain. Les mesures « automatic » portent sur les plages éligibles au saut automatique. Les annotations facultatives `plex` et `intro_skipper` utilisent le même format de plages en millisecondes. Elles servent à la comparaison et ne participent jamais à la détection.
 
 Prévoir 300 épisodes de 50 séries et 100 films, avec des œuvres distinctes pour le réglage et la validation. Comparer les mêmes éditions à froid puis à chaud, avec et sans lecture concurrente. Mesurer séparément la première saison et l’ajout d’un épisode. Inclure les pilotes, génériques tardifs, éditions multiples, HDR, scènes intercalées ou finales, vidéos sans générique et images clés espacées. Vérifier aussi les paquets Docker, Linux et Windows et les lecteurs Web, Android tactile et TV en lecture directe, remux et HLS.
+
+## Génériques interrompus et illustrés
+
+Le détecteur conserve un déroulant d’au moins 100 secondes même si une longue scène le sépare du dernier logo. Un prédécesseur court doit rester relié à la fin par des intervalles assez proches. Les intervalles retenus restent distincts. Pour les illustrations, les observations rapprochées permettent de vérifier la continuité du son et la présence de lettrage clair ou sombre. Un trou dans les observations interdit de relier les deux fragments lors de cette passe.
+
+Seul le modèle spécialisé de la deuxième passe a été réentraîné. Le corpus comprend 199 enregistrements initiaux et 12 séries d’observations supplémentaires tirées de sept films, dont cinq également échantillonnés à cadence rapprochée. Les 40 enregistrements de validation ont conservé leur pondération. Les 25 titres de régression ont servi à examiner les erreurs et à choisir la variante. Ils ne constituent donc pas un test à l’aveugle.
+
+Le rapport de mesure détaille chaque proposition dans `proposals`, avec le temps à l’intérieur et à l’extérieur des annotations. Le champ `fragments` compte les propositions entièrement incluses dans une même annotation au-delà de la première. La couverture temporelle `duration_coverage` ne compte qu’une fois les secondes couvertes plusieurs fois. La précision temporelle `duration_precision` mesure la part correcte des durées proposées. Une proposition qui traverse une scène est signalée comme dangereuse même si elle retrouve une grande partie des crédits.
