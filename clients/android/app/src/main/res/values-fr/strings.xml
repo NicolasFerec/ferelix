@@ -50,8 +50,8 @@
     <string name="seek_distance">%1$+d s</string>
     <string name="next_countdown">Démarrage dans %1$d s</string>
     <string name="play_next">Épisode suivant</string>
-    <string name="size">Taille des sous-titres</string>
-    <string name="delay_label">Décalage des sous-titres</string>
+    <string name="size">Taille</string>
+    <string name="delay_label">Décalage</string>
     <string name="back">Retour</string>
     <string name="reason">Motif</string>
     <string name="unavailable">Non disponible</string>
@@ -125,6 +125,9 @@
     <string name="card_season">Saison</string>
     <string name="card_collection">Collection</string>
     <string name="card_episode_number">Épisode %1$s</string>
+    <string name="recent_movies">Films sortis récemment</string>
+    <string name="recent_series">Séries sorties récemment</string>
+    <string name="released_in">Sorties récentes dans %1$s</string>
     <string name="added_in">Récemment ajouté dans %1$s</string>
     <string name="card_season_episode">S%1$d · E%2$s</string>
     <string name="recommended">Recommandé</string>
@@ -243,4 +246,16 @@
     <string name="web_login">Continuer dans le navigateur</string>
     <string name="web_help">Autorisez la connexion dans le navigateur, puis revenez dans Ferelix.</string>
     <string name="open_browser">Ouvrir le navigateur</string>
+    <string name="segment_settings">Introductions et génériques</string>
+    <string name="subtitle_mode">Mode d’affichage</string>
+    <string name="segment_intro">Introductions</string>
+    <string name="segment_credits">Génériques de fin</string>
+    <string name="segment_skipintro">Passer l’introduction</string>
+    <string name="segment_skipcredits">Passer le générique</string>
+    <string name="segment_undo">Annuler le saut</string>
+    <string name="segment_ask">Proposer un bouton</string>
+    <string name="segment_auto">Automatique</string>
+    <string name="segment_off">Désactivé</string>
+    <string name="segment_safety">Après un saut automatique, vous avez 5 secondes pour revenir en arrière.</string>
+    <string name="segment_failure">Échec de la requête. Réessayer</string>
 </resources>

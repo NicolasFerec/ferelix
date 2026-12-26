@@ -26,6 +26,7 @@ from app.routers.v1 import (
     pairing,
     reader,
     remote,
+    segments,
     streaming,
     unraid,
     users,
@@ -38,6 +39,7 @@ from app.services.library_watch import monitor_libraries
 from app.services.logging_config import configure_logging, protect_access_logs
 from app.services.metadata_jobs import start_consumers
 from app.services.remote_access import RemoteAccess
+from app.services.segments.queue import monitor_segments
 from app.services.settings import cleanup_stalled_jobs_job, get_or_create_settings, initialize_scheduler_jobs
 from app.services.setup import router as setup_router
 from app.services.transcoder import get_transcoder, monitor_transcode_resources
@@ -88,6 +90,7 @@ async def lifespan(app: FastAPI):
         consumers.append(asyncio.create_task(discoverable()))
         consumers.append(asyncio.create_task(monitor_libraries()))
         consumers.append(asyncio.create_task(monitor_issues()))
+        consumers.append(asyncio.create_task(monitor_segments()))
         consumers.append(asyncio.create_task(monitor_transcode_resources()))
         app.state.remote = RemoteAccess(app)
         remote_task = asyncio.create_task(app.state.remote.run())
@@ -154,6 +157,7 @@ app.include_router(items.router)
 app.include_router(metadata.router)
 app.include_router(metadata_associations.router)
 app.include_router(community.router)
+app.include_router(segments.router)
 
 
 @app.get("/health")

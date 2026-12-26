@@ -142,6 +142,7 @@ async def _authenticate(
                     "/api/v1/profile/activity",
                     "/api/v1/profile/search",
                     "/api/v1/profile/tastes",
+                    "/api/v1/profile/skipping",
                     "/api/v1/discovery/search",
                     "/api/v1/discovery/series-status",
                     "/api/v1/users/me/identity",
@@ -153,7 +154,7 @@ async def _authenticate(
                 and re.fullmatch(r"/api/v1/(people|discovery/(movie|series))/[0-9]+", request.url.path)
             )
             or (request.method == "DELETE" and re.fullmatch(r"/api/v1/auth/devices/[0-9a-f]{32}", request.url.path))
-            or (request.method == "PUT" and request.url.path == "/api/v1/profile/tastes")
+            or (request.method == "PUT" and request.url.path in {"/api/v1/profile/tastes", "/api/v1/profile/skipping"})
             or (request.method == "PUT" and re.fullmatch(r"/api/v1/profile/ratings/[0-9]+", request.url.path))
             or (
                 request.method in {"PUT", "DELETE"}

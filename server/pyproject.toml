@@ -29,6 +29,8 @@ dependencies = [
     "josepy>=2.4.0",
     "psutil>=7.2 ; sys_platform == 'win32'",
     "pywin32>=311 ; sys_platform == 'win32'",
+    "numpy>=2.5.5,<3",
+    "wgpu==0.33.0 ; platform_machine == 'x86_64' and (sys_platform == 'linux' or sys_platform == 'win32') or platform_machine == 'AMD64' and sys_platform == 'win32'",
 ]
 
 [dependency-groups]

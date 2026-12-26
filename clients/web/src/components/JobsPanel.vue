@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { type Job, type JobExecution, jobs as jobsApi } from "@/api/client";
+import { type Job, type JobExecution, jobs as jobsApi, type SegmentStatus, segmentsApi } from "@/api/client";
 import { useToast } from "@/composables/useToast";
 import AdminIcon from "./AdminIcon.vue";
+import DetectionJob from "./DetectionJob.vue";
 
 const { t, locale } = useI18n();
 const toast = useToast();
 
 const jobs = ref<Job[]>([]);
+const detection = ref<SegmentStatus>();
+const detectionFailed = ref(false);
 const jobHistory = ref<JobExecution[]>([]);
 const pageSize = 20;
 // Both the API limit and the server's in-memory retention are 100 runs.
@@ -45,6 +48,7 @@ const settingsTargets: Record<string, string> = {
 
 function jobIcon(id: string) {
   if (id.startsWith("scan_library_") || id === "library_scanner") return "folderSearch";
+  if (id.startsWith("segment_") || id === "segments") return "segments";
   if (id === "metadata_catalogue") return "tag";
   if (id === "transcode_cleanup") return "eraser";
   if (id === "database_maintenance") return "database";
@@ -174,6 +178,7 @@ function getHistoryStatusLabel(status) {
 }
 
 function getJobTypeLabel(type) {
+  if (type === "background") return t("segments.background");
   if (type === "scheduled") {
     return t("jobs.type.scheduled");
   } else if (type === "one-off") {
@@ -245,12 +250,17 @@ async function refresh(mode: "initial" | "more" | "poll" = "poll") {
     // Poll the loaded prefix so older running jobs also update, even after a server restart.
     const count = append ? pageSize : Math.max(1, Math.ceil(jobHistory.value.length / pageSize)) * pageSize;
     const before = append ? jobHistory.value.at(-1)?.execution_id : undefined;
-    const [scheduled, records] = await Promise.all([
+    const [scheduled, records, analysis] = await Promise.all([
       append ? undefined : jobsApi.getJobs(signal),
       jobsApi.getJobHistory(before, Math.min(count + 1, historyLimit), signal),
+      append ? undefined : segmentsApi.status(signal).catch(() => null),
     ]);
     if (controller.signal.aborted) return;
     if (scheduled) jobs.value = scheduled;
+    if (!append) {
+      detectionFailed.value = analysis === null;
+      detection.value = analysis ?? undefined;
+    }
     const batch = records.slice(0, count);
     jobHistory.value = append ? [...jobHistory.value, ...batch] : batch;
     hasNext.value = records.length > count && jobHistory.value.length < historyLimit;
@@ -260,7 +270,7 @@ async function refresh(mode: "initial" | "more" | "poll" = "poll") {
     if (!controller.signal.aborted) {
       loading.value = false;
       loadingMore.value = false;
-      const active = jobs.value.some(job => job.status === "running") ||
+      const active = detection.value?.devices.length || jobs.value.some(job => job.status === "running") ||
         jobHistory.value.some(record => record.status === "running");
       if (!document.hidden) pollTimer = setTimeout(() => refresh(), active ? 2000 : 10000);
     }
@@ -358,7 +368,7 @@ onBeforeUnmount(() => {
       <h3 class="text-xl font-semibold text-white mb-4">{{ $t('jobs.scheduled') }}</h3>
 
       <!-- Empty state -->
-      <div v-if="jobs.length === 0" class="text-center text-gray-400 py-12 bg-surface rounded-lg">
+      <div v-if="jobs.length === 0 && !detection && !detectionFailed" class="text-center text-gray-400 py-12 bg-surface rounded-lg">
         <p>{{ $t('jobs.noJobs') }}</p>
       </div>
 
@@ -401,6 +411,10 @@ onBeforeUnmount(() => {
           </div>
           <p v-if="job.error" class="mt-2 wrap-anywhere text-xs text-red-400">{{ job.error }}</p>
         </article>
+        <template v-if="detection || detectionFailed">
+          <DetectionJob v-for="kind in (['intro', 'credits'] as const)" :key="kind" :kind="kind"
+            :status="detection?.tasks[kind]" :playing="detection?.playing" @refresh="refresh()" />
+        </template>
       </div>
     </div>
 
@@ -423,7 +437,7 @@ onBeforeUnmount(() => {
           </span>
           <span class="history-status flex items-center gap-2 text-xs">
             <span :class="statusColor(record.status)">{{ getHistoryStatusLabel(record.status) }}</span>
-            <button type="button" v-if="record.status === 'running'"
+            <button type="button" v-if="record.status === 'running' && record.job_type !== 'background'"
               @click="cancelJob(record.job_id)" :disabled="cancellingJobs.has(record.job_id)"
               class="cursor-pointer text-red-400 hover:text-red-300 disabled:opacity-50">
               {{ cancellingJobs.has(record.job_id) ? $t('jobs.cancelling') : $t('jobs.cancel') }}

@@ -25,10 +25,17 @@ data class HomeState(
     val loaded: Boolean = false,
 )
 
-internal fun Obj.shelf(api: Api): ShelfData {
+internal fun Obj.shelf(api: Api, inLibrary: Boolean = false): ShelfData {
     val library = str("library_name")
+    val cards = list("items")
     val name =
-        if (str("name").startsWith("Recently Added")) {
+        if (str("name") == "Recently Released in %LIBRARY_NAME%") {
+            when {
+                !inLibrary -> api.context.getString(R.string.released_in, library)
+                cards.firstOrNull()?.str("kind") == "series" -> api.context.getString(R.string.recent_series)
+                else -> api.context.getString(R.string.recent_movies)
+            }
+        } else if (str("name").startsWith("Recently Added")) {
             if (library.isNotBlank() && library in str("display_name"))
                 api.context.getString(R.string.added_in, library)
             else api.context.getString(R.string.added)
@@ -36,7 +43,7 @@ internal fun Obj.shelf(api: Api): ShelfData {
     return ShelfData(
         "row:${int("playlist_id")}:${int("library_id")}",
         name,
-        list("items"),
+        cards,
         json(
             "kind" to "shelf",
             "library_id" to int("library_id"),

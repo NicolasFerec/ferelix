@@ -26,6 +26,9 @@ const showRowForm = ref(false);
 const editingRow = ref<RecommendationRow | null>(null);
 
 function getDisplayName(row: RecommendationRow) {
+    if (row.name === "Recently Released in %LIBRARY_NAME%") {
+        return t("recommendationRows.recentlyReleasedIn", { library_name: props.library.name });
+    }
     // Replace %LIBRARY_NAME% placeholder with actual library name
     let displayName = row.name;
     if (displayName.includes("%LIBRARY_NAME%")) {

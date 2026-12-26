@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 _RUNNING_JOB_TASKS: dict[str, asyncio.Task[Any]] = {}
 
 JobStatus = Literal["pending", "running", "success", "failed", "cancelled"]
-JobType = Literal["scheduled", "one-off"]
+JobType = Literal["scheduled", "one-off", "background"]
 
 
 @dataclass
@@ -421,6 +421,21 @@ def mark_manual_run(job_id: str, status: JobStatus) -> JobState:
     state.next_run_time = state.next_run_time or now
     _prune_completed_job_states()
     return state
+
+
+def start_background_run(job_id: str, name_key: str, label: str) -> JobExecutionRecord:
+    """Record a continuous queue run without registering it as a scheduler trigger."""
+    record = JobExecutionRecord(
+        job_id=job_id, job_name=label, name_key=name_key, job_type="background", started_at=datetime.now(UTC)
+    )
+    _JOB_EXECUTION_HISTORY.append(record)
+    return record
+
+
+def finish_background_run(record: JobExecutionRecord, *, interrupted: bool = False) -> None:
+    record.status = "failed" if record.error else "cancelled" if interrupted else "completed"
+    record.completed_at = datetime.now(UTC)
+    record.duration_seconds = (record.completed_at - record.started_at).total_seconds()
 
 
 def get_job_history(*, before: int | None = None, limit: int = 100) -> list[JobExecutionRecord]:

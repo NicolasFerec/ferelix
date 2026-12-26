@@ -31,6 +31,7 @@ from app.models.playback import (
     PlaybackInfoResponse,
     PlayMethod,
 )
+from app.routers.v1.segments import preferences
 from app.services.catalogue import (
     browse_spec,
     media_card,
@@ -47,6 +48,7 @@ from app.services.media_access import require_owned_playback_session
 from app.services.playback_preferences import resolve_playback_tracks
 from app.services.playback_session import ClientContext, PlaybackSessionService
 from app.services.probe_queue import ensure_probed
+from app.services.segments.queue import read_segments
 from app.services.stream_builder import StreamBuilder, select_video_track
 from app.services.thumbnails import thumbnail_for_file
 from app.services.viewing import apply_file_progress_patch, set_file_watch_state
@@ -118,6 +120,8 @@ async def get_playback_info(
 
     return PlaybackInfoResponse(
         MediaSources=[stream_info],
+        MediaSegments=await read_segments(session, media_file),
+        SkipPreferences=await preferences(session, _user),
         ErrorCode="NoCompatiblePlaybackMethod" if stream_info.PlayMethod == PlayMethod.NONE else None,
     )
 

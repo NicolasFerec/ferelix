@@ -1,6 +1,7 @@
 import type Hls from "hls.js";
 import { computed, nextTick, onMounted, onUnmounted, type Ref, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
+import type { PlaybackInfoResponse } from "@/api/client";
 import { type MediaAccess, type MediaFile, media, mediaSessionUrl, playbackSessions } from "@/api/client";
 import { buildPlaybackProfile } from "@/services/deviceProfile";
 import {
@@ -61,6 +62,7 @@ export function usePlayerPlayback(
     const currentJobId = ref<string | null>(null);
 
     const playbackSessionId = ref<string | null>(null);
+    const skipInfo = shallowRef<PlaybackInfoResponse>();
     const mediaAccess = shallowRef<MediaAccess>();
     const canRetry = ref(true);
     let playbackGeneration = 0;
@@ -599,6 +601,7 @@ export function usePlayerPlayback(
             },
         );
         signal.throwIfAborted();
+        skipInfo.value = response;
         const source = response.MediaSources?.[0] as StreamSource | undefined;
         if (!source || source.PlayMethod === "None") throw new Error(t("player.noCompatibleMethod"));
         if (!initialTracksResolved) {
@@ -1370,6 +1373,7 @@ export function usePlayerPlayback(
         subtitleTracks,
         progressPercent,
         displayCurrentTime,
+        skipInfo,
         bufferedPercentages,
         selectedResolutionLabel,
         selectedVideoTrack,

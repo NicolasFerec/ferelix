@@ -1,11 +1,18 @@
 import { flushPromises, mount, RouterLinkStub } from "@vue/test-utils";
-import { afterEach, expect, it, vi } from "vitest";
-import { type JobExecution, jobs } from "@/api/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { type JobExecution, jobs, segmentsApi } from "@/api/client";
 import JobsPanel from "@/components/JobsPanel.vue";
 import en from "@/i18n/locales/en.json";
 import fr from "@/i18n/locales/fr.json";
 
-vi.mock("@/api/client", () => ({ jobs: { getJobs: vi.fn(), getJobHistory: vi.fn() } }));
+vi.mock("@/api/client", () => ({
+    jobs: { getJobs: vi.fn(), getJobHistory: vi.fn() },
+    segmentsApi: { status: vi.fn(), control: vi.fn() },
+}));
+
+beforeEach(() => {
+    vi.mocked(segmentsApi.status).mockResolvedValue(undefined as never);
+});
 
 afterEach(() => {
     vi.useRealTimers();
@@ -233,4 +240,40 @@ it("pauses active polling while hidden and refreshes on return", async () => {
     await flushPromises();
     expect(jobs.getJobHistory).toHaveBeenCalledTimes(3);
     view.unmount();
+});
+
+it("tracks the detection queue beside scheduled jobs without submitting settings", async () => {
+    vi.mocked(jobs.getJobs).mockResolvedValue([]);
+    vi.mocked(jobs.getJobHistory).mockResolvedValue([
+        { ...runs(1, 1)[0], job_id: "segments", job_type: "background", status: "running" },
+    ]);
+    vi.mocked(segmentsApi.status).mockResolvedValue({
+        devices: ["GPU"],
+        tasks: {
+            intro: { enabled: true, paused: false, devices: ["CPU"], done: 8, errors: 1, pending: 3, found: 5 },
+            credits: { enabled: true, paused: true, devices: [], done: 2, errors: 0, pending: 5, found: 1 },
+        },
+    } as never);
+    const view = mount(JobsPanel, { global: { stubs: { RouterLink: RouterLinkStub } } });
+    try {
+        await flushPromises();
+        const card = view.get("#segments");
+        expect(card.get("progress").attributes("value")).toBe("9");
+        expect(card.get("progress").attributes("max")).toBe("12");
+        expect(card.text()).toContain("CPU");
+        const credits = view.get("#segment-credits");
+        expect(credits.get("progress").attributes("max")).toBe("7");
+        expect(view.find(".history-entry button").exists()).toBe(false);
+        await card.get("fieldset button").trigger("click");
+        await flushPromises();
+        expect(segmentsApi.control).toHaveBeenCalledWith("pause", "intro");
+        expect(segmentsApi.status).toHaveBeenCalledTimes(2);
+        vi.spyOn(window, "confirm").mockReturnValue(false);
+        await card.get("fieldset button:last-child").trigger("click");
+        expect(segmentsApi.control).toHaveBeenCalledOnce();
+        await credits.get("fieldset button").trigger("click");
+        expect(segmentsApi.control).toHaveBeenLastCalledWith("resume", "credits");
+    } finally {
+        view.unmount();
+    }
 });

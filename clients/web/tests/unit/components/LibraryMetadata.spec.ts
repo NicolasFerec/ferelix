@@ -20,7 +20,10 @@ it("saves per-library metadata settings with the library configuration", async (
     await view.get("#library-name").setValue(" Anime ");
     await view.get("fieldset > button").trigger("click");
     view.getComponent(DirectoryBrowser).vm.$emit("select", "/media/anime");
+    expect(view.find("#detect_intros").exists()).toBe(false);
     await view.get('input[value="tv_show"]').setValue();
+    await view.get("#detect_intros").setValue("true");
+    await view.get("#detect_credits").setValue("false");
     expect(view.get("[aria-controls=library-metadata]").attributes("aria-expanded")).toBe("false");
     await view.get("[aria-controls=library-metadata]").trigger("click");
     expect(view.get("[aria-controls=library-metadata]").attributes("aria-expanded")).toBe("true");
@@ -58,6 +61,8 @@ it("saves per-library metadata settings with the library configuration", async (
         library_type: "tv_show",
         enabled: true,
         watch_enabled: false,
+        detect_intros: true,
+        detect_credits: false,
         metadata_locale: "ja-JP",
         metadata_export_nfo: true,
         metadata_refresh_days: 30,

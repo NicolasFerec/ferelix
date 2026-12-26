@@ -50,8 +50,8 @@
     <string name="seek_distance">%1$+d s</string>
     <string name="next_countdown">Starting in %1$d s</string>
     <string name="play_next">Next episode</string>
-    <string name="size">Subtitle size</string>
-    <string name="delay_label">Subtitle delay</string>
+    <string name="size">Size</string>
+    <string name="delay_label">Delay</string>
     <string name="back">Back</string>
     <string name="reason">Reason</string>
     <string name="unavailable">Unavailable</string>
@@ -125,6 +125,9 @@
     <string name="card_season">Season</string>
     <string name="card_collection">Collection</string>
     <string name="card_episode_number">Episode %1$s</string>
+    <string name="recent_movies">Recently Released Movies</string>
+    <string name="recent_series">Recently Premiered Series</string>
+    <string name="released_in">Recently Released in %1$s</string>
     <string name="added_in">Recently Added in %1$s</string>
     <string name="card_season_episode">S%1$d · E%2$s</string>
     <string name="recommended">Recommended</string>
@@ -243,4 +246,16 @@
     <string name="web_login">Continue in browser</string>
     <string name="web_help">Approve the connection in your browser, then return to Ferelix.</string>
     <string name="open_browser">Open browser</string>
+    <string name="segment_settings">Intros and credits</string>
+    <string name="subtitle_mode">Display mode</string>
+    <string name="segment_intro">Intros</string>
+    <string name="segment_credits">End credits</string>
+    <string name="segment_skipintro">Skip intro</string>
+    <string name="segment_skipcredits">Skip credits</string>
+    <string name="segment_undo">Undo skip</string>
+    <string name="segment_ask">Show button</string>
+    <string name="segment_auto">Automatic</string>
+    <string name="segment_off">Off</string>
+    <string name="segment_safety">You have 5 seconds to undo an automatic skip.</string>
+    <string name="segment_failure">Request failed. Retry</string>
 </resources>

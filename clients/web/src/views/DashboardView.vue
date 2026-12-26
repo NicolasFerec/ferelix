@@ -9,6 +9,7 @@ import Notices from "@/components/Notices.vue";
 
 import { activityStatus, serverBuild } from "@/composables/useActivity";
 import { buildInfo } from "@/services/buildInfo";
+import DetectionPanel from "../components/DetectionPanel.vue";
 import JobsPanel from "../components/JobsPanel.vue";
 import LibraryList from "../components/LibraryList.vue";
 import MenuBar from "../components/MenuBar.vue";
@@ -24,13 +25,13 @@ const build = computed(() => {
 const menuLibraries = ref<Library[]>();
 const route = useRoute();
 const router = useRouter();
-const sectionIds = ["dashboard", "issues", "announcements", "libraries", "jobs", "logs", "users", "settings", "playback", "transcoding"] as const;
+const sectionIds = ["dashboard", "issues", "announcements", "libraries", "jobs", "logs", "users", "settings", "playback", "transcoding", "segments"] as const;
 type DashboardSection = (typeof sectionIds)[number];
 
 const groups = [
     { title: "admin.server", sections: ["dashboard", "issues", "announcements", "libraries", "users"] },
     { title: "admin.activity", sections: ["jobs", "logs"] },
-    { title: "dashboard.settings", sections: ["settings", "playback", "transcoding"] },
+    { title: "dashboard.settings", sections: ["settings", "playback", "transcoding", "segments"] },
 ] as const;
 const activeSection = computed<DashboardSection>(() => {
     const section = route.params.section;
@@ -121,6 +122,7 @@ watch(
                 <JobsPanel v-else-if="activeSection === 'jobs'" />
                 <ServerLogsPanel v-else-if="activeSection === 'logs'" />
                 <UserManagementPanel :create-on-open="route.hash === '#create'" v-else-if="activeSection === 'users'" />
+                <DetectionPanel v-else-if="activeSection === 'segments'" />
                 <SettingsPanel v-else :key="activeSection" :section="activeSection" :target="route.hash" />
             </main>
         </div>

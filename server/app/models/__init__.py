@@ -1,6 +1,7 @@
 """Database models for the media server."""
 
 from . import community as community
+from . import segments as segments
 from .base import Base
 from .library import (
     Library,

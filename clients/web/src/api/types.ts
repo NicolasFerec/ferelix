@@ -3288,6 +3288,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profile/skipping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preferences */
+        get: operations["preferences_api_v1_profile_skipping_get"];
+        /** Save Preferences */
+        put: operations["save_preferences_api_v1_profile_skipping_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/segments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status */
+        get: operations["status_api_v1_dashboard_segments_get"];
+        /** Configure */
+        put: operations["configure_api_v1_dashboard_segments_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/segments/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Control
+         * @description Operate on persisted settings without posting a stale form from the jobs page.
+         */
+        post: operations["control_api_v1_dashboard_segments__action__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -3477,6 +3533,86 @@ export interface components {
             speed: number | null;
             /** Moving */
             moving: boolean;
+        };
+        /** AnalysisConfig */
+        AnalysisConfig: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Paused Kinds */
+            paused_kinds?: components["schemas"]["SegmentKind"][];
+            /**
+             * Paused
+             * @default false
+             */
+            paused: boolean;
+            /**
+             * Intros
+             * @default true
+             */
+            intros: boolean;
+            /**
+             * Credits
+             * @default true
+             */
+            credits: boolean;
+            /** Libraries */
+            libraries?: number[];
+            /**
+             * Acceleration
+             * @default auto
+             * @enum {string}
+             */
+            acceleration: "auto" | "cpu";
+            /**
+             * Workers
+             * @default 1
+             */
+            workers: number;
+            /**
+             * Start
+             * @default 1
+             */
+            start: number;
+            /**
+             * End
+             * @default 7
+             */
+            end: number;
+        };
+        /** AnalysisStatus */
+        AnalysisStatus: {
+            /** Tasks */
+            tasks: {
+                [key: string]: components["schemas"]["DetectionTask"];
+            };
+            config: components["schemas"]["AnalysisConfig"];
+            /** Libraries */
+            libraries: {
+                [key: string]: string;
+            };
+            /** Pending */
+            pending: number;
+            /** Done */
+            done: number;
+            /** Errors */
+            errors: number;
+            /** Found */
+            found: {
+                [key: string]: number;
+            };
+            /** Devices */
+            devices: string[];
+            /** Playing */
+            playing: boolean;
+            /** Seconds */
+            seconds: number;
+            /** Last Error */
+            last_error: string | null;
+            /** Automatic Kinds */
+            automatic_kinds: string[];
         };
         /** AnnouncementView */
         AnnouncementView: {
@@ -3825,6 +3961,10 @@ export interface components {
              * @default true
              */
             enabled: boolean;
+            /** Detect Intros */
+            detect_intros?: boolean | null;
+            /** Detect Credits */
+            detect_credits?: boolean | null;
             /**
              * Watch Enabled
              * @default true
@@ -3894,6 +4034,42 @@ export interface components {
             load: number;
             /** Estimated Watts */
             estimated_watts: number;
+        };
+        /** DetectionTask */
+        DetectionTask: {
+            /** Enabled */
+            enabled: boolean;
+            /** Paused */
+            paused: boolean;
+            /**
+             * Pending
+             * @default 0
+             */
+            pending: number;
+            /**
+             * Done
+             * @default 0
+             */
+            done: number;
+            /**
+             * Errors
+             * @default 0
+             */
+            errors: number;
+            /**
+             * Found
+             * @default 0
+             */
+            found: number;
+            /**
+             * Seconds
+             * @default 0
+             */
+            seconds: number;
+            /** Devices */
+            devices: string[];
+            /** Last Error */
+            last_error?: string | null;
         };
         /** Device */
         Device: {
@@ -4801,6 +4977,10 @@ export interface components {
              * @default true
              */
             enabled: boolean;
+            /** Detect Intros */
+            detect_intros?: boolean | null;
+            /** Detect Credits */
+            detect_credits?: boolean | null;
             /**
              * Watch Enabled
              * @default true
@@ -4846,6 +5026,10 @@ export interface components {
              * @default true
              */
             enabled: boolean;
+            /** Detect Intros */
+            detect_intros?: boolean | null;
+            /** Detect Credits */
+            detect_credits?: boolean | null;
             /**
              * Watch Enabled
              * @default true
@@ -4890,6 +5074,10 @@ export interface components {
             library_type?: string | null;
             /** Enabled */
             enabled?: boolean | null;
+            /** Detect Intros */
+            detect_intros?: boolean | null;
+            /** Detect Credits */
+            detect_credits?: boolean | null;
             /** Watch Enabled */
             watch_enabled?: boolean | null;
             /** Metadata Locale */
@@ -5243,6 +5431,23 @@ export interface components {
              */
             subtitle_tracks: components["schemas"]["SubtitleTrackSchema"][];
         };
+        /** MediaSegment */
+        MediaSegment: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "intro" | "credits";
+            /** Start Ms */
+            start_ms: number;
+            /** End Ms */
+            end_ms: number;
+            /**
+             * Automatic
+             * @default false
+             */
+            automatic: boolean;
+        };
         /**
          * MediaViewSchema
          * @description API representation of a user's watch state for one media file.
@@ -5434,6 +5639,8 @@ export interface components {
             /** Locked */
             locked?: boolean | null;
         };
+        /** @enum {string} */
+        Mode: "ask" | "auto" | "off";
         /** NewIssue */
         NewIssue: {
             /**
@@ -5602,6 +5809,9 @@ export interface components {
         PlaybackInfoResponse: {
             /** Mediasources */
             MediaSources: components["schemas"]["StreamInfo"][];
+            /** Mediasegments */
+            MediaSegments?: components["schemas"]["MediaSegment"][];
+            SkipPreferences?: components["schemas"]["SkipPreferences"];
             /** Playsessionid */
             PlaySessionId?: string | null;
             /** Errorcode */
@@ -6209,6 +6419,8 @@ export interface components {
             /** Mappings */
             mappings: components["schemas"]["SeasonMapping"][];
         };
+        /** @enum {string} */
+        SegmentKind: "intro" | "credits";
         /** SelectionRefreshRequest */
         SelectionRefreshRequest: {
             /** Item Ids */
@@ -6328,6 +6540,13 @@ export interface components {
              * Format: password
              */
             password: string;
+        };
+        /** SkipPreferences */
+        SkipPreferences: {
+            /** @default ask */
+            intro: components["schemas"]["Mode"];
+            /** @default ask */
+            credits: components["schemas"]["Mode"];
         };
         /** Start */
         Start: {
@@ -13308,6 +13527,173 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportTarget"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preferences_api_v1_profile_skipping_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkipPreferences"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_preferences_api_v1_profile_skipping_put: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkipPreferences"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkipPreferences"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    status_api_v1_dashboard_segments_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    configure_api_v1_dashboard_segments_put: {
+        parameters: {
+            query?: {
+                action?: "save" | "missing" | "retry" | "rescan" | "settings";
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalysisConfig"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    control_api_v1_dashboard_segments__action__post: {
+        parameters: {
+            query?: {
+                kind?: components["schemas"]["SegmentKind"] | null;
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                action: "pause" | "resume" | "missing" | "retry" | "rescan";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisConfig"];
                 };
             };
             /** @description Validation Error */

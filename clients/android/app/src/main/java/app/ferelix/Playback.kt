@@ -122,6 +122,8 @@ class Playback(
     var audio by mutableIntStateOf(initialAudio)
     var sub by mutableIntStateOf(initialSub)
     var height by mutableIntStateOf(0)
+    var segments by mutableStateOf(emptyList<SkipRange>())
+        private set
     var position by mutableLongStateOf(at)
     var waiting by mutableStateOf(true)
     var failure by mutableStateOf("")
@@ -258,11 +260,8 @@ class Playback(
                             body.str("AllowAudioStreamCopy") == "false" -> "AudioCodecNotSupported"
                             else -> ""
                         }
-                    val info =
-                        api.call("playback-info/$fileId", body)
-                            .jsonObject
-                            .list("MediaSources")
-                            .first()
+                    val response = api.call("playback-info/$fileId", body).jsonObject
+                    val info = response.list("MediaSources").first()
                     require(info.str("PlayMethod") != "None")
                     generation++
                     val payload =
@@ -277,6 +276,7 @@ class Playback(
                     val result = api.call("start-stream/$fileId", payload).jsonObject
                     ensureActive()
                     if (current != epoch) return@withLock
+                    segments = skipRanges(response)
                     plan = info
                     jobId = result.str("job_id").ifBlank { null }
                     offset = if (direct) 0 else position

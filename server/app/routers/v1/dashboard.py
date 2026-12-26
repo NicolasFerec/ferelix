@@ -67,6 +67,7 @@ from app.services.metadata_jobs import misplaced_episode
 from app.services.profile_images import delete_profile_image, save_profile_image
 from app.services.recommendation_row import validate_filter_criteria
 from app.services.scanner import schedule_library_scan
+from app.services.segments import queue as segment_queue
 from app.services.storage_health import StorageVolume, storage_health
 from app.services.transcoder import get_transcoder
 from app.services.transcoding.hardware import HardwareAccelerationStatus
@@ -241,29 +242,30 @@ async def create_library(
         library_type=library_data.library_type,
         enabled=library_data.enabled,
         watch_enabled=library_data.watch_enabled,
+        detect_intros=library_data.detect_intros,
+        detect_credits=library_data.detect_credits,
         metadata_locale=library_data.metadata_locale,
         metadata_refresh_days=library_data.metadata_refresh_days,
         metadata_export_nfo=library_data.metadata_export_nfo,
     )
     session.add(library_path)
+    await session.flush()
+    for name, sort in (
+        ("Recently Added in %LIBRARY_NAME%", "added"),
+        ("Recently Released in %LIBRARY_NAME%", "release"),
+    ):
+        session.add(
+            RecommendationRow(
+                library_id=library_path.id,
+                name=name,
+                filter_criteria={"catalogue": {"available_titles": True}, "sort": sort, "limit": 20},
+                visible_on_homepage=sort == "added",
+                visible_on_recommend=True,
+                is_special=True,
+            )
+        )
     await session.commit()
     await session.refresh(library_path)
-
-    # Automatically create "Recently Added" recommendation row for the new library
-    recently_added_row = RecommendationRow(
-        library_id=library_path.id,
-        name="Recently Added in %LIBRARY_NAME%",
-        filter_criteria={
-            "catalogue": {"available_titles": True},
-            "sort": "added",
-            "limit": 20,
-        },
-        visible_on_homepage=True,
-        visible_on_recommend=True,
-        is_special=True,
-    )
-    session.add(recently_added_row)
-    await session.commit()
 
     # Trigger scan for the newly created library
     schedule_library_scan(scheduler, library_path.id, library_path.name)
@@ -296,6 +298,18 @@ async def delete_library(
     await session.delete(library_path)
     await session.commit()
     libraries_changed()
+
+
+def _update_detection_scope(library: Library, changes: LibraryUpdate) -> bool:
+    changed = False
+    for field in ("library_type", "enabled", "detect_intros", "detect_credits"):
+        value = getattr(changes, field)
+        if field not in changes.model_fields_set or (value is None and field in ("library_type", "enabled")):
+            continue
+        if getattr(library, field) != value:
+            setattr(library, field, value)
+            changed = True
+    return changed
 
 
 @router.patch("/libraries/{library_id}", response_model=LibrarySchema)
@@ -338,11 +352,7 @@ async def update_library(
             library_path.folders = _folders(paths)
             path_changed = True
 
-    if update_data.library_type is not None:
-        library_path.library_type = update_data.library_type
-
-    if update_data.enabled is not None:
-        library_path.enabled = update_data.enabled
+    scope_changed = _update_detection_scope(library_path, update_data) or path_changed
     if update_data.watch_enabled is not None:
         library_path.watch_enabled = update_data.watch_enabled
 
@@ -357,7 +367,11 @@ async def update_library(
             metadata_changed = True
 
     session.add(library_path)
+    if scope_changed:
+        await segment_queue.invalidate_scope(session)
     await session.commit()
+    if scope_changed:
+        segment_queue.notify("intro", "credits")
     await session.refresh(library_path)
 
     if metadata_changed:

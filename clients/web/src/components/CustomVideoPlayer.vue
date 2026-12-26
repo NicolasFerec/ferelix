@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import IssueDialog from "./IssueDialog.vue";
 import Notices from "./Notices.vue";
+import PlayerSkip from "./player/PlayerSkip.vue";
 
 const reporting=ref<number>();
 
-import { computed, onMounted, onUnmounted, ref, useId, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, useId, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { usePlayerGamma } from "@/composables/usePlayerGamma";
 import { type PlaybackRestoreState, type PlayerProps, usePlayerPlayback } from "@/composables/usePlayerPlayback";
@@ -19,7 +20,7 @@ const { t } = useI18n();
 const videoElement = ref<HTMLVideoElement | null>(null);
 const volume = ref(props.restoreState?.volume ?? 1);
 const isMuted = ref(props.restoreState?.muted ?? false);
-const { playbackSessionId,togglePlay, canRetry, videoSrc, currentJobId, isPlaying, currentTime, duration, isLoading, loadingMessage, errorMessage, audioTracks, subtitleTracks, progressPercent, displayCurrentTime, bufferedPercentages, selectedResolutionLabel, selectedVideoTrack, isHdrVideo, playbackInfo, mediaInfo, codecInfo, transcodeReasons, selectedAudioTrack, selectedSubtitleTrack, selectedResolution, availableResolutions, isHlsPlayback, initializePlayback, applyInitialTrackSelection, selectAudioTrack, selectSubtitleTrack, selectResolution, seek, absolutePosition, onLoadedMetadata, onTimeUpdate, onProgress, onPlay, onEnded, onPause, onError, onCanPlay, onWaiting, onPlaying } = usePlayerPlayback(props, videoElement, volume, isMuted, showControls, { onSuspend: suspendControls, onRestore: state => emit("restore", state) });
+const { skipInfo, playbackSessionId,togglePlay, canRetry, videoSrc, currentJobId, isPlaying, currentTime, duration, isLoading, loadingMessage, errorMessage, audioTracks, subtitleTracks, progressPercent, displayCurrentTime, bufferedPercentages, selectedResolutionLabel, selectedVideoTrack, isHdrVideo, playbackInfo, mediaInfo, codecInfo, transcodeReasons, selectedAudioTrack, selectedSubtitleTrack, selectedResolution, availableResolutions, isHlsPlayback, initializePlayback, applyInitialTrackSelection, selectAudioTrack, selectSubtitleTrack, selectResolution, seek, absolutePosition, onLoadedMetadata, onTimeUpdate, onProgress, onPlay, onEnded, onPause, onError, onCanPlay, onWaiting, onPlaying } = usePlayerPlayback(props, videoElement, volume, isMuted, showControls, { onSuspend: suspendControls, onRestore: state => emit("restore", state) });
 const { gamma, gammaProfile, setGamma } = usePlayerGamma(isHdrVideo);
 const filterId = useId();
 const controlsVisible = ref(true);
@@ -71,6 +72,7 @@ const isFullscreen = ref(false);
 const hoverTime = ref<number | null>(null);
 
 type PlayerMenu = "audio" | "subtitle" | "resolution" | "image";
+const skipButton = useTemplateRef("skipButton");
 const activeMenu = ref<PlayerMenu | null>(null);
 
 const showInfoPanel = ref(false);
@@ -254,9 +256,19 @@ function handleKeyDown(e: KeyboardEvent) {
   if (!videoElement.value) return;
   if (e.target instanceof Element && e.target.closest("button, input, select, textarea, [contenteditable=true]")) return;
 
-  if (e.key === " ") playbackActivity();
   switch (e.key) {
+    case "Enter":
+      if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+          activeMenu.value || props.showingNext || errorMessage.value ||
+          (e.target instanceof Element && e.target.closest("a[href], [role=button]"))) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      playbackActivity();
+      if (skipButton.value?.visible) skipButton.value.activate();
+      else togglePlay();
+      break;
     case " ":
+      playbackActivity();
       e.preventDefault();
       togglePlay();
       break;
@@ -347,6 +359,9 @@ function toggleInfoPanel() {
       @playing="onPlaying"
     />
 
+    <PlayerSkip ref="skipButton" :key="mediaFile.id" :info="skipInfo" :duration="duration" :position="displayCurrentTime" :playing="isPlaying"
+      :hidden="!!(isLoading || errorMessage || activeMenu || showingNext || reporting != null || seekPreview != null)"
+      @seek="cancelSeek(); seek($event)" />
     <Notices player />
     <IssueDialog v-if="reporting!=null && (itemId||mediaFile.item_id)" :item-id="itemId||mediaFile.item_id||0" :file-id="mediaFile.id" :session="playbackSessionId" :error="errorMessage" :position="reporting" :audio="selectedAudioTrack?.stream_index" :subtitle="selectedSubtitleTrack?.stream_index" @close="reporting=undefined" />
     <button type="button" v-if="errorMessage && (itemId||mediaFile.item_id)" class="button-secondary absolute top-5 left-5 z-50" @click="reporting=absolutePosition()">{{t("community.report")}}</button>

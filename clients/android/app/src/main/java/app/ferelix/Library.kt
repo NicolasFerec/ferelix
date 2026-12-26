@@ -175,7 +175,7 @@ private fun Recommendations(api: Api, id: String, open: (Obj) -> Unit) {
         try {
             rows =
                 api.rows("libraries/$id/rows?seed=$seed")
-                    .map { it.shelf(api) }
+                    .map { it.shelf(api, inLibrary = true) }
                     .filter { it.cards.isNotEmpty() }
         } catch (e: CancellationException) {
             throw e

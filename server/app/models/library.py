@@ -36,6 +36,8 @@ class Library(Base):
     path: Mapped[str] = mapped_column(String, index=True, unique=True)
     library_type: Mapped[str] = mapped_column(String, default="movie")
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    detect_intros: Mapped[bool | None]
+    detect_credits: Mapped[bool | None]
     watch_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     metadata_locale: Mapped[str] = mapped_column(String, default="fr-FR", server_default="fr-FR")
     metadata_refresh_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
@@ -75,6 +77,8 @@ class LibrarySchema(BaseModel):
     paths: list[str]
     library_type: str = "movie"
     enabled: bool = True
+    detect_intros: bool | None = None
+    detect_credits: bool | None = None
     watch_enabled: bool = True
     metadata_locale: str = "fr-FR"
     metadata_refresh_days: RefreshDays = 0
@@ -91,6 +95,8 @@ class LibraryCreate(BaseModel):
     paths: list[str] | None = Field(default=None, min_length=1)
     library_type: str = "movie"
     enabled: bool = True
+    detect_intros: bool | None = None
+    detect_credits: bool | None = None
     watch_enabled: bool = True
     metadata_locale: str = Field(default="fr-FR", pattern=r"^[a-z]{2,3}(?:-[A-Z]{2})?$")
     metadata_refresh_days: RefreshDays = 0
@@ -105,6 +111,8 @@ class LibraryUpdate(BaseModel):
     paths: list[str] | None = Field(default=None, min_length=1)
     library_type: str | None = None
     enabled: bool | None = None
+    detect_intros: bool | None = None
+    detect_credits: bool | None = None
     watch_enabled: bool | None = None
     metadata_locale: str | None = Field(default=None, pattern=r"^[a-z]{2,3}(?:-[A-Z]{2})?$")
     metadata_refresh_days: RefreshDays | None = None

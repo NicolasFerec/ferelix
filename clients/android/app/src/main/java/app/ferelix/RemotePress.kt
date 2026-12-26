@@ -38,11 +38,16 @@ internal fun Modifier.playerConfirm(
     timeline: Boolean,
     showControls: () -> Unit,
     toggle: () -> Unit,
+    skip: (() -> Unit)? = null,
 ): Modifier = remoteConfirm {
     when {
         !active -> false
         timeline -> {
             showControls()
+            true
+        }
+        !controlsVisible && skip != null -> {
+            skip()
             true
         }
         !controlsVisible -> {

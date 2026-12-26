@@ -171,6 +171,9 @@ function destination(tab: LibraryTab) {
   return { query: { ...route.query, tab, page: undefined } };
 }
 function displayName(row: HomepageRow) {
+  if (row.name === "Recently Released in %LIBRARY_NAME%") {
+    return t(library.value?.library_type === "movie" ? "recommendationRows.recentMovies" : "recommendationRows.recentSeries");
+  }
   return row.name.startsWith("Recently Added") ? t("recommendationRows.recentlyAdded") : row.display_name;
 }
 
