@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from app.services.jobs import running_jobs
 from app.services.server_build import SERVER_BUILD, ServerBuild
 
-Kind = Literal["metadata", "artwork", "thumbnail", "export", "probe", "discovery"]
+Kind = Literal["metadata", "artwork", "thumbnail", "export", "probe", "discovery", "segments"]
 _work: Counter[tuple[Kind, int | None, int | None]] = Counter()
 
 
@@ -112,7 +112,7 @@ def track(
         _work[key] -= 1
         if not _work[key]:
             del _work[key]
-        if kind not in ("probe", "export", "discovery"):
+        if kind not in ("probe", "export", "discovery", "segments"):
             catalogue_changed(manual=manual_job is not None)
 
 

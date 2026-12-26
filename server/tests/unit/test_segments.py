@@ -3,13 +3,16 @@ import random
 import shutil
 import struct
 import subprocess
+from collections import deque
 from time import time
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from PIL import Image, ImageDraw
 
 from app.models import MediaFile, MediaItem, MediaItemFile
 from app.models.segments import Analysis, AnalysisConfig, DetectionSettings
+from app.services import activity, jobs
 from app.services.segments import engine, queue
 from app.services.segments.skipper14 import engine as legacy_engine
 from scripts.v9 import audio, detector, video
@@ -1094,3 +1097,61 @@ async def test_automatic_credits_leave_scene_intact(monkeypatch):
         (58000, 91000, True),
     ]
     assert results[2].error and not results[2].segments
+
+
+async def test_detection_controls_use_saved_settings(client, admin_auth_headers, auth_headers):
+    url = "/api/v1/dashboard/segments"
+    cfg = AnalysisConfig(enabled=True, workers=3, start=23, end=4).model_dump()
+    await client.put(url, headers=admin_auth_headers, json=cfg)
+    assert (await client.post(url + "/pause", headers=auth_headers)).status_code == 403
+    paused = await client.post(url + "/pause", headers=admin_auth_headers)
+    assert paused.json() == {**cfg, "paused": True}
+    cfg["workers"] = 2
+    saved = await client.put(url + "?action=settings", headers=admin_auth_headers, json=cfg)
+    assert saved.json()["paused"]
+    resumed = await client.post(url + "/resume", headers=admin_auth_headers)
+    assert resumed.json() == cfg
+    queue.wake.clear()
+
+
+async def test_continuous_detection_records_one_background_run(monkeypatch):
+    cfg = AnalysisConfig(enabled=True)
+    session = MagicMock()
+    session.get = AsyncMock(return_value=DetectionSettings(config=cfg.model_dump(), generation=1))
+    maker = MagicMock()
+    maker.return_value.__aenter__.return_value = session
+    monkeypatch.setattr(queue, "async_session_maker", maker)
+    monkeypatch.setattr(queue, "wake", asyncio.Event())
+    monkeypatch.setattr(queue, "audio_unavailable", False)
+    monkeypatch.setattr(queue.engine, "chromaprint_available", AsyncMock(return_value=True))
+    monkeypatch.setattr(queue, "discover", AsyncMock())
+    monkeypatch.setattr(queue, "next_jobs", AsyncMock(side_effect=[[1], [2], []]))
+    monkeypatch.setattr(jobs, "_JOB_EXECUTION_HISTORY", deque())
+    monkeypatch.setattr(queue.video_budget, "playing", False)
+    monkeypatch.setattr(queue.video_budget, "active", 0)
+    transcoder = MagicMock()
+    transcoder.scheduler.jobs = []
+    monkeypatch.setattr(queue, "get_transcoder", lambda: transcoder)
+    finished = asyncio.Event()
+
+    def batch(rows, *_):
+        assert any(task.id == "segments" for task in activity.snapshot(True).tasks)
+        assert not activity.snapshot(False).tasks
+        return "Decode error" if rows == [1] else None
+
+    async def idle():
+        finished.set()
+        await asyncio.Future()
+
+    monkeypatch.setattr(queue.wake, "wait", idle)
+    monkeypatch.setattr(queue, "batch", AsyncMock(side_effect=batch))
+    monitor = asyncio.create_task(queue.monitor_segments())
+    try:
+        await asyncio.wait_for(finished.wait(), 2)
+        (record,) = jobs.get_job_history()
+        assert record.job_id == "segments" and record.status == "failed"
+        assert record.error == "Decode error" and record.duration_seconds is not None
+        assert not any(task.id == "segments" for task in activity.snapshot(True).tasks)
+    finally:
+        monitor.cancel()
+        await asyncio.gather(monitor, return_exceptions=True)

@@ -1,5 +1,9 @@
 {
     "segments": {
+        "viewJobs": "Suivre les analyses dans les tâches",
+        "background": "Arrière-plan",
+        "actions": "Détails et actions",
+        "accepted": "Commande prise en compte",
         "intro": "Introductions",
         "credits": "Génériques de fin",
         "skipIntro": "Passer l’introduction",
@@ -972,6 +976,7 @@
         }
     },
     "activity": {
+        "segments": "Introductions et génériques",
         "title": "Activité du serveur",
         "analysing": "Analyse en cours",
         "scan": "Indexation de {library}",

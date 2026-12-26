@@ -1,5 +1,9 @@
 {
     "segments": {
+        "viewJobs": "View analysis progress in Tasks",
+        "background": "Background",
+        "actions": "Details and actions",
+        "accepted": "Request accepted",
         "intro": "Intros",
         "credits": "End credits",
         "skipIntro": "Skip intro",
@@ -951,6 +955,7 @@
         }
     },
     "activity": {
+        "segments": "Intros and credits",
         "title": "Server activity",
         "analysing": "Analysis in progress",
         "scan": "Indexing {library}",

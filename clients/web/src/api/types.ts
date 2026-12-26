@@ -3324,6 +3324,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/segments/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Control
+         * @description Operate on persisted settings without posting a stale form from the jobs page.
+         */
+        post: operations["control_api_v1_dashboard_segments__action__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -13560,7 +13580,7 @@ export interface operations {
     configure_api_v1_dashboard_segments_put: {
         parameters: {
             query?: {
-                action?: "save" | "missing" | "retry" | "rescan";
+                action?: "save" | "missing" | "retry" | "rescan" | "settings";
                 api_key?: string | null;
             };
             header?: never;
@@ -13572,6 +13592,39 @@ export interface operations {
                 "application/json": components["schemas"]["AnalysisConfig"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    control_api_v1_dashboard_segments__action__post: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                action: "pause" | "resume" | "missing" | "retry" | "rescan";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

@@ -13679,7 +13679,8 @@
                 "save",
                 "missing",
                 "retry",
-                "rescan"
+                "rescan",
+                "settings"
               ],
               "type": "string",
               "default": "save",
@@ -13713,6 +13714,77 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/segments/{action}": {
+      "post": {
+        "tags": [
+          "segments"
+        ],
+        "summary": "Control",
+        "description": "Operate on persisted settings without posting a stale form from the jobs page.",
+        "operationId": "control_api_v1_dashboard_segments__action__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "pause",
+                "resume",
+                "missing",
+                "retry",
+                "rescan"
+              ],
+              "type": "string",
+              "title": "Action"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",

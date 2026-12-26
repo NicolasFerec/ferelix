@@ -16,6 +16,7 @@ from app.models import Library, MediaFile, MediaItem, MediaItemFile
 from app.models.segments import Analysis, AnalysisConfig, DetectionSettings, MediaSegment
 from app.services import activity
 from app.services.catalogue import visible_media_filter
+from app.services.jobs import JobExecutionRecord, finish_background_run, start_background_run
 from app.services.scan_workers import video_budget
 from app.services.transcoder import get_transcoder
 
@@ -258,6 +259,7 @@ async def process(row: Analysis, file: MediaFile, cfg: AnalysisConfig, generatio
                 job.elapsed = elapsed
                 job.device = active[key]
             await db.commit()
+            return next((job.error for job, _ in current if job.error), None)
     finally:
         if device:
             reserved.discard(device.physical_id)
@@ -308,6 +310,7 @@ async def batch(jobs, cfg, generation):
     for result in results:
         if isinstance(result, Exception):
             raise result
+    return next((result for result in results if isinstance(result, str)), None)
 
 
 async def monitor_segments():
@@ -315,6 +318,7 @@ async def monitor_segments():
     revision = -1
     cfg = AnalysisConfig()
     refresh = 0.0
+    run: JobExecutionRecord | None = None
     while True:
         try:
             if wake.is_set():
@@ -339,10 +343,23 @@ async def monitor_segments():
                     if video_budget.active == 0 and not wake.is_set():
                         jobs = await next_jobs(db, cfg)
             if jobs and settings and not video_budget.active and not wake.is_set():
-                await batch(jobs, cfg, settings.generation)
+                if run is None:
+                    run = start_background_run("segments", "admin.segments", "Intros and credits")
+                with activity.track("segments"):
+                    error = await batch(jobs, cfg, settings.generation)
+                run.error = run.error or error
                 continue
-        except Exception:
+        except asyncio.CancelledError:
+            if run is not None:
+                finish_background_run(run, interrupted=True)
+            raise
+        except Exception as exc:
+            if run is not None:
+                run.error = type(exc).__name__
             log.exception("Media segment worker failed")
             refresh = 0
+        if run is not None:
+            finish_background_run(run, interrupted=cfg.paused or not cfg.enabled or video_budget.playing)
+            run = None
         with suppress(TimeoutError):
             await asyncio.wait_for(wake.wait(), 10 if cfg.enabled else 60)

@@ -81,12 +81,18 @@ async def status(session: DB, _: Admin) -> AnalysisStatus:
 
 @router.put("/dashboard/segments")
 async def configure(
-    body: AnalysisConfig, session: DB, _: Admin, action: Literal["save", "missing", "retry", "rescan"] = "save"
+    body: AnalysisConfig,
+    session: DB,
+    _: Admin,
+    action: Literal["save", "missing", "retry", "rescan", "settings"] = "save",
 ) -> AnalysisConfig:
     settings = await session.get(DetectionSettings, 1)
     if not settings:
         settings = DetectionSettings(id=1, activated=time(), generation=0, config={})
         session.add(settings)
+    if action == "settings":
+        # A settings form may have been open while another administrator paused the queue.
+        body.paused = bool(settings.config.get("paused")) and body.enabled
     if body.enabled and not settings.config.get("enabled"):
         settings.activated = time()
     if action == "missing":
@@ -105,3 +111,16 @@ async def configure(
     await session.commit()
     queue.wake.set()
     return body
+
+
+@router.post("/dashboard/segments/{action}")
+async def control(
+    action: Literal["pause", "resume", "missing", "retry", "rescan"], session: DB, admin: Admin
+) -> AnalysisConfig:
+    """Operate on persisted settings without posting a stale form from the jobs page."""
+    settings = await session.get(DetectionSettings, 1)
+    cfg = AnalysisConfig.model_validate(settings.config) if settings else AnalysisConfig()
+    if action in ("pause", "resume"):
+        cfg.paused = action == "pause"
+        return await configure(cfg, session, admin)
+    return await configure(cfg, session, admin, action)

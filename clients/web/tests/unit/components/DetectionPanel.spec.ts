@@ -35,19 +35,24 @@ vi.mock("@/api/client", () => ({
         save: vi.fn(async (body) => body),
     },
 }));
-const global = { plugins: [createI18n({ legacy: false, locale: "fr", messages: { fr } })] };
+const global = {
+    stubs: { RouterLink: true },
+    plugins: [createI18n({ legacy: false, locale: "fr", messages: { fr } })],
+};
 
 it("submits a numeric library scope and preserves the night window", async () => {
     const view = mount(DetectionPanel, { global });
     try {
         await flushPromises();
         expect(view.text()).toContain("Documentaires");
+        expect(view.find("progress").exists()).toBe(false);
+        expect(view.get("router-link-stub").attributes("to")).toBe("/dashboard/jobs#segments");
         const checks = view.findAll('input[type="checkbox"]');
         await checks[0]?.setValue(true);
         await checks[3]?.setValue(true);
         await view.get("form").trigger("submit");
         await flushPromises();
-        expect(segmentsApi.update).toHaveBeenCalledWith({ ...config, enabled: true, libraries: [7] }, "save");
+        expect(segmentsApi.update).toHaveBeenCalledWith({ ...config, enabled: true, libraries: [7] });
     } finally {
         view.unmount();
     }
