@@ -70,15 +70,16 @@ fun Library(
     var inGrid by remember { mutableStateOf(false) }
     BackHandler(inGrid && !mobile()) { activeTab.requestFocus() }
     Column(Modifier.fillMaxSize()) {
-        Box(
+        Row(
             Modifier.fillMaxWidth()
-                .padding(horizontal = if (mobile()) 12.dp else 32.dp, vertical = 8.dp)
+                .padding(horizontal = if (mobile()) 12.dp else 32.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             if (!mobile()) {
                 Text(
                     name,
-                    Modifier.align(Alignment.CenterEnd).fillMaxWidth(.26f),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    Modifier.weight(1f).padding(end = 12.dp),
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -86,7 +87,7 @@ fun Library(
                 )
             }
             Row(
-                Modifier.align(Alignment.Center).focusGroup().touchScroll(),
+                Modifier.focusGroup().touchScroll(),
                 horizontalArrangement = Arrangement.spacedBy(22.dp),
             ) {
                 tabs.forEachIndexed { index, label ->
@@ -103,6 +104,8 @@ fun Library(
                     }
                 }
             }
+            // Balance the title slot so the tabs stay centered on TV.
+            if (!mobile()) Spacer(Modifier.weight(1f))
         }
         key(id, tab) {
             if (tab == 0) Recommendations(api, id, open)
@@ -203,6 +206,7 @@ private fun Recommendations(api: Api, id: String, open: (Obj) -> Unit) {
                         row.cards,
                         restore = last == row.key,
                         browse = row.browse,
+                        librarySize = true,
                     ) {
                         last = row.key
                         open(it)
@@ -503,7 +507,11 @@ private fun PagedLibrary(
         else ->
             Row(
                 Modifier.fillMaxSize()
-                    .padding(start = if (mobile()) 12.dp else 32.dp, end = 12.dp, bottom = 12.dp)
+                    .padding(
+                        start = LibraryGridMetrics.start(mobile()),
+                        end = LibraryGridMetrics.end,
+                        bottom = 12.dp,
+                    )
             ) {
                 LazyVerticalGrid(
                     GridCells.Fixed(columns),
@@ -522,7 +530,7 @@ private fun PagedLibrary(
                             alpha = 1f - kotlin.math.abs(transition.value)
                         },
                     state = state,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LibraryGridMetrics.gap),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(vertical = 8.dp),
                 ) {
@@ -567,7 +575,10 @@ private fun PagedLibrary(
                 }
                 if (alphabetical)
                     Column(
-                        Modifier.padding(start = 8.dp).width(28.dp).fillMaxHeight().focusGroup()
+                        Modifier.padding(start = LibraryGridMetrics.indexGap)
+                            .width(LibraryGridMetrics.indexWidth)
+                            .fillMaxHeight()
+                            .focusGroup()
                     ) {
                         for ((position, letter) in letters.withIndex()) {
                             var focused by remember { mutableStateOf(false) }

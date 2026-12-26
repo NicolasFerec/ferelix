@@ -468,6 +468,7 @@ async def test_next_up_fills_missing_prefix_and_respects_new_releases(db_session
         db_session.add(MediaItemFile(item_id=movies[i].id, media_file_id=file.id))
     await db_session.commit()
     assert [c.item_id for c in await next_up_choices(db_session, test_user.id, 2, now)] == [movies[0].id, movies[96].id]
+    assert not await next_up_choices(db_session, test_user.id, 2, now, episodes_only=True)
     movies[97].first_available_at = now
     await db_session.commit()
     assert [c.item_id for c in await next_up_choices(db_session, test_user.id, 2, now)] == [movies[97].id, movies[0].id]
@@ -760,7 +761,7 @@ async def test_home_next_up_starts_after_latest_watched_season_and_keeps_episode
         UserItemState(user_id=test_user.id, item_id=episodes[0].id, watched=True, last_activity_at=datetime.now())
     )
     await db_session.commit()
-    [card] = (await client.get("/api/v1/items/next-up", headers=auth_headers)).json()
+    [card] = (await client.get("/api/v1/items/next-up?episodes_only=true", headers=auth_headers)).json()
     assert (card["id"], card["playable_file_id"]) == (episodes[1].id, files[1].id)
     assert (card["season_number"], card["episode_number"]) == (8, 2)
     assert card["series_preview"] == {

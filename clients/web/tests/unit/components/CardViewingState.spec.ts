@@ -356,3 +356,26 @@ it("shows a series portrait and the episode number for a saved episode on home",
     expect(view.get("img").attributes("src")).toBe("/series.jpg");
     view.unmount();
 });
+
+it("labels the next episode without presenting its runtime as remaining time", () => {
+    const view = mount(ItemCard, {
+        props: {
+            item: {
+                ...cardState,
+                id: 8,
+                kind: "episode",
+                title: "Next",
+                season_number: 1,
+                episode_number: 2,
+                duration_seconds: 3600,
+                resume_active: false,
+            } as never,
+            resumeRow: true,
+        },
+        global,
+    });
+    expect(view.get("p").text()).toContain("items.nextUp");
+    expect(view.get("p").text()).not.toContain("60 min left");
+    expect(view.find('[role="progressbar"]').exists()).toBe(false);
+    view.unmount();
+});

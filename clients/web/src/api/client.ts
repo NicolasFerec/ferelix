@@ -699,10 +699,10 @@ export const items = {
         if (error || !data) throw new Error(apiErrorMessage(error, "Failed to load resume items"));
         return data;
     },
-    async nextUp(limit = 24, signal?: AbortSignal): Promise<ItemCard[]> {
+    async nextUp(limit = 24, signal?: AbortSignal, episodesOnly = false): Promise<ItemCard[]> {
         const { data, error } = await client.GET("/api/v1/items/next-up", {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
-            params: { query: { limit } },
+            params: { query: { limit, episodes_only: episodesOnly } },
         });
         if (error || !data) throw new Error(apiErrorMessage(error, "Failed to load next episodes"));
         return data;

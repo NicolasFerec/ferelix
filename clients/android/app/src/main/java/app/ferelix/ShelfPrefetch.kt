@@ -13,20 +13,25 @@ import coil3.request.ImageRequest
 import coil3.size.Scale
 import kotlinx.coroutines.*
 
-internal enum class ShelfLayout(val posterWidth: Dp, val headingStart: Dp, inset: Dp) {
+internal data class ShelfLayout(val posterWidth: Dp, val headingStart: Dp, val inset: Dp) {
     // The F starts 5 dp inside the 16 dp header inset. Cards add 3 dp of padding.
-    Phone(118.dp, 21.dp, 18.dp),
-    Regular(175.dp, 34.dp, 32.dp);
+    companion object {
+        val Phone = ShelfLayout(118.dp, 21.dp, 18.dp)
+        val Regular = ShelfLayout(175.dp, 34.dp, 32.dp)
+    }
 
     val padding = PaddingValues(horizontal = inset, vertical = 10.dp)
     fun width(info: PosterInfo) = if (info.landscape) 207.dp else posterWidth
 }
 
 @Composable
-internal fun shelfLayout(): ShelfLayout =
-    if (mobile() && LocalConfiguration.current.smallestScreenWidthDp in 1..599)
-        ShelfLayout.Phone
-    else ShelfLayout.Regular
+internal fun shelfLayout(librarySize: Boolean): ShelfLayout {
+    val layout =
+        if (mobile() && LocalConfiguration.current.smallestScreenWidthDp in 1..599)
+            ShelfLayout.Phone
+        else ShelfLayout.Regular
+    return if (librarySize) layout.copy(posterWidth = libraryCardWidth()) else layout
+}
 
 internal const val PosterAspect = 2f / 3
 internal const val StillAspect = 16f / 9

@@ -129,7 +129,9 @@ internal fun PosterDetails(item: Obj, context: PosterContext, gridTitle: String?
     val score = item.num("tmdb_score")
     val resume = context == PosterContext.Resume
     val runtime =
-        if (resume) {
+        if (resume && episode && item.str("resume_active") != "true") {
+            tr(R.string.next)
+        } else if (resume) {
             val minutes = remainingMinutes(item)
             if (minutes > 0)
                 androidx.compose.ui.res.pluralStringResource(

@@ -9179,6 +9179,16 @@
             }
           },
           {
+            "name": "episodes_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Episodes Only"
+            }
+          },
+          {
             "name": "api_key",
             "in": "query",
             "required": false,

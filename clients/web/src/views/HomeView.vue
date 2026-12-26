@@ -24,7 +24,7 @@ const rows = shallowRef<HomepageRow[]>([]);
 const followed = shallowRef<FollowedCard[]>([]);
 const watchlistItems = shallowRef<MediaCardInfo[]>([]);
 const continueWatchingItems=shallowRef<ItemCard[]>([]);
-const nextUpItems=shallowRef<ItemCard[]>([]);
+
 const requestBusy = ref(false);
 const loading: Ref<boolean> = ref(true);
 const error: Ref<string> = ref("");
@@ -67,16 +67,20 @@ async function loadRows(background=false): Promise<void> {
         return result;
       }),
       watchlist.list(0, 12,controller.signal).catch(() => []),
-      items.nextUp(24,controller.signal),
+      items.nextUp(24, controller.signal, true),
       watchlist.followed(0, 12, controller.signal, { availableOnly: true }).catch(() => null),
     ]);
     controller.signal.throwIfAborted();
     loaded=true;
     rows.value = homepageRows.filter(row => row.items.length > 0);
-    continueWatchingItems.value = continueItems;
+    // A playback may start between the two requests. Prefer its resume card.
+    const activeSeries = new Set(continueItems.flatMap(item => item.series_id ? [item.series_id] : []));
+    continueWatchingItems.value = [
+      ...continueItems,
+      ...nextItems.filter(item => item.kind === "episode" && !(item.series_id && activeSeries.has(item.series_id))),
+    ];
     watchlistItems.value = savedItems;
     followed.value = tracked?.titles.filter(title => title.item?.availability === "available") ?? [];
-    nextUpItems.value=nextItems;
   } catch (err) {
     if(controller.signal.aborted || background)return;
     console.error("Failed to load homepage rows:", err);
@@ -117,7 +121,7 @@ onMounted(async () => {
       </div>
 
       <div v-else>
-        <div v-if="rows.length === 0 && continueWatchingItems.length === 0 && watchlistItems.length === 0 && !followed.length && nextUpItems.length===0" class="text-center text-gray-400 py-12">
+        <div v-if="rows.length === 0 && continueWatchingItems.length === 0 && watchlistItems.length === 0 && !followed.length" class="text-center text-gray-400 py-12">
           <section v-if="isAdmin" class="surface-panel mx-auto max-w-xl space-y-5 p-7">
             <h2 class="text-2xl font-semibold text-white">{{ t(scanning ? "home.scanning" : "home.start") }}</h2>
             <ActivityTasks v-if="scanning" />
@@ -132,7 +136,6 @@ onMounted(async () => {
           <p v-else>{{ t("home.readerEmpty") }}</p>
         </div>
         <div v-else>
-          <MediaRow v-if="nextUpItems.length" :display-name="$t('items.nextUp')" :items="nextUpItems" @changed="loadRows" />
           <HorizontalRow v-if="watchlistItems.length || followed.length" title-to="/watchlist"
             :display-name="$t('watchlist.title')" :count="watchlistItems.length + followed.length">
             <FollowedTitleCard v-for="title in followed" :key="title.kind + title.tmdb_id" :title="title"

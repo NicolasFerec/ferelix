@@ -40,6 +40,7 @@ internal fun Obj.homeState(locale: String): HomeState? {
         list("shelves").map {
             ShelfData(it.str("key"), it.str("name"), it.list("cards"), it.obj("browse"))
         }
+    if (shelves.any { it.key == "next" }) return null
     return HomeState(list("libraries"), shelves, loaded = true)
 }
 

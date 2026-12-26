@@ -43,6 +43,35 @@ internal fun columnsForWidth(width: Int, touch: Boolean) =
 
 @Composable internal fun gridColumns() = columnsForWidth(windowWidthDp(), mobile())
 
+internal object LibraryGridMetrics {
+    val gap = 12.dp
+    val end = 12.dp
+    val indexGap = 8.dp
+    val indexWidth = 28.dp
+
+    fun start(touch: Boolean) = if (touch) 12.dp else 32.dp
+
+    // Match the default title grid, including its alphabetical index, regardless of sorting.
+    fun cardWidth(width: Dp, touch: Boolean, columns: Int): Dp {
+        val available = width - start(touch) - end - indexGap - indexWidth - gap * (columns - 1)
+        return (available / columns).coerceAtLeast(7.dp)
+    }
+}
+
+@Composable
+internal fun libraryCardWidth(): Dp {
+    val touch = mobile()
+    val density = LocalDensity.current
+    val window = LocalWindowInfo.current.containerSize.width
+    val sides =
+        if (touch) {
+            val insets = WindowInsets.safeDrawing
+            val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+            insets.getLeft(density, direction) + insets.getRight(density, direction)
+        } else 0
+    return LibraryGridMetrics.cardWidth(with(density) { (window - sides).toDp() }, touch, gridColumns())
+}
+
 @Composable
 internal fun MobileConnect(
     address: String,

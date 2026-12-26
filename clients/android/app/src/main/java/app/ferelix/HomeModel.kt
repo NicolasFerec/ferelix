@@ -83,7 +83,7 @@ class HomeModel : ViewModel() {
             val shelves = coroutineScope {
                 val header = async { refreshHeader(api) }
                 val resume = async { api.rows("items/resume") }
-                val next = async { api.rows("items/next-up") }
+                val next = async { api.rows("items/next-up?episodes_only=true") }
                 val rows = api.rows("homepage/rows?seed=$seed")
                 header.await()
                 withContext(Dispatchers.Default) {
@@ -92,10 +92,9 @@ class HomeModel : ViewModel() {
                             ShelfData(
                                 "resume",
                                 api.context.getString(R.string.resume),
-                                resume.await(),
+                                continueWatching(resume.await(), next.await()),
                             )
                         )
-                        add(ShelfData("next", api.context.getString(R.string.next), next.await()))
                         for (row in rows) add(row.shelf(api))
                     }
                         .map { row ->
@@ -121,5 +120,12 @@ class HomeModel : ViewModel() {
         } catch (e: Exception) {
             current.value = current.value.copy(error = true)
         }
+    }
+}
+
+internal fun continueWatching(resume: List<Obj>, next: List<Obj>): List<Obj> {
+    val activeSeries = resume.mapNotNull { it.int("series_id") }.toSet()
+    return resume + next.filter {
+        it.str("kind") == "episode" && it.int("series_id") !in activeSeries
     }
 }

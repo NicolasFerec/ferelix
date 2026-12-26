@@ -1,6 +1,7 @@
 package app.ferelix
 
 import android.content.res.Configuration
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -22,6 +23,16 @@ class MobileTest {
         assertEquals(3, columnsForWidth(411, true))
         assertEquals(7, columnsForWidth(900, true))
         assertEquals(8, columnsForWidth(1400, true))
+    }
+
+    @Test
+    fun shelvesMatchAlphabeticalLibraryCellsOnPhonesTabletsAndTv() {
+        fun width(window: Int, touch: Boolean, inset: Int = 0) =
+            LibraryGridMetrics.cardWidth((window - inset).dp, touch, columnsForWidth(window, touch))
+
+        assertEquals(109.dp, width(411, true))
+        assertEquals(108.dp, width(900, true, 12))
+        assertEquals(820f / 6, width(960, false).value, 0.001f)
     }
 
     @Test

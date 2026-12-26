@@ -49,6 +49,11 @@ fun Stars(rating: Int, choose: (Int) -> Unit) {
     }
 }
 
+internal fun Obj.canResetProgress() =
+    str("kind") in setOf("movie", "episode") &&
+        str("resume_active") == "true" &&
+        str("watched") != "true"
+
 @Composable
 fun DetailActions(
     api: Api,
@@ -87,13 +92,13 @@ fun DetailActions(
             }
         }
     }
-    fun mark(token: String? = null) = mutate {
+    fun mark(token: String? = null, targetWatched: Boolean = !watched) = mutate {
         if (bulk) {
             val result =
                 api.call(
                         "items/$id/watch-state/bulk",
                         json(
-                            "watched" to !watched,
+                            "watched" to targetWatched,
                             "preview" to (token == null),
                             "revision_token" to token,
                         ),
@@ -106,7 +111,7 @@ fun DetailActions(
         } else
             api.call(
                 "items/$id/watch-state",
-                json("watched" to !watched, "expected_revision" to item.int("state_revision")),
+                json("watched" to targetWatched, "expected_revision" to item.int("state_revision")),
                 "PUT",
             )
         refresh()
@@ -197,7 +202,7 @@ fun DetailActions(
                 }
             }
         }
-        if (!isFile && item.str("remote") != "true")
+        if (!isFile && item.str("remote") != "true") {
             CatalogueButton(
                 watchLabel,
                 if (seasonMenu) Modifier.initialFocus() else Modifier,
@@ -207,6 +212,11 @@ fun DetailActions(
             ) {
                 mark()
             }
+            if (menu && item.canResetProgress())
+                CatalogueButton(tr(R.string.mark_unseen), icon = Glyph.Restart) {
+                    mark(targetWatched = false)
+                }
+        }
         if (!seasonMenu && item.str("remote") != "true" && item.str("kind") != "collection") {
             val target = if (isFile) item.int("item_id") else id
             if (target != null)
@@ -255,7 +265,11 @@ internal fun PosterMenu(api: Api, card: Obj, close: () -> Unit, details: () -> U
     }
     androidx.compose.ui.window.Dialog(onDismissRequest = close) {
         Column(
-            Modifier.remoteConfirm().width(330.dp).background(Panel, Corners).padding(20.dp),
+            Modifier.remoteConfirm()
+                .width(330.dp)
+                .background(Panel, Corners)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(card.str("title").ifBlank { card.str("file_name") }, fontSize = 19.sp)

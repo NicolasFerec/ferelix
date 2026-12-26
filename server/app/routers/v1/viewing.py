@@ -92,8 +92,11 @@ async def get_next_up_items(
     user: Annotated[User, Depends(get_current_active_user)],
     session: Annotated[AsyncSession, Depends(get_session)],
     limit: Annotated[int, Query(ge=1, le=100)] = 24,
+    episodes_only: bool = False,
 ) -> list[ItemCardSchema]:
-    cards = await _choice_cards(session, user.id, await next_up_choices(session, user.id, limit))
+    cards = await _choice_cards(
+        session, user.id, await next_up_choices(session, user.id, limit, episodes_only=episodes_only)
+    )
     await add_series_previews(session, cards)
     return cards
 

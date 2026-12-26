@@ -6,6 +6,15 @@ import org.junit.Test
 
 class CatalogueTest {
     @Test
+    fun offerExtraUnseenActionOnlyForUnfinishedTitles() {
+        assertTrue(json("kind" to "movie", "resume_active" to true, "watched" to false).canResetProgress())
+        assertTrue(json("kind" to "episode", "resume_active" to true).canResetProgress())
+        assertFalse(json("kind" to "episode", "resume_active" to false).canResetProgress())
+        assertFalse(json("kind" to "movie", "resume_active" to true, "watched" to true).canResetProgress())
+        assertFalse(json("kind" to "series", "resume_active" to true).canResetProgress())
+    }
+
+    @Test
     fun libraryCoversUseDistinctPortraitsFromTheirOwnShelves() {
         fun film(id: Int) = json("kind" to "movie", "poster_url" to "/poster/$id")
         fun row(id: Int, vararg cards: Obj) =
@@ -132,6 +141,20 @@ class CatalogueTest {
     fun collectionsAreNotFilteredAsPlayableFiles() {
         assertEquals("library_id=4&kind=collection", libraryScope("4", "collection", 0))
         assertTrue("watched=true" in libraryScope("4", "movie", 2))
+    }
+
+    @Test
+    fun homeContinuesMoviesAndEpisodesBeforeNewEpisodesOnly() {
+        val movie = json("id" to 10, "kind" to "movie")
+        fun episode(id: Int, series: Int) =
+            json("kind" to "episode", "id" to id, "series_id" to series)
+        val current = episode(1, 5)
+        val next = episode(3, 6)
+        assertEquals(
+            listOf(movie, current, next),
+            continueWatching(listOf(movie, current), listOf(episode(2, 5), movie, next)),
+        )
+        assertEquals(listOf(next), continueWatching(emptyList(), listOf(next)))
     }
 
     @Test

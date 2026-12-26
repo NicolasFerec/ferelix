@@ -60,8 +60,8 @@ internal val recommendedPadding = PaddingValues(vertical = 14.dp)
 internal val shelfRowSpacing = Arrangement.spacedBy(10.dp)
 
 @Composable
-internal fun ShelfSkeleton() {
-    val layout = shelfLayout()
+internal fun ShelfSkeleton(librarySize: Boolean = false) {
+    val layout = shelfLayout(librarySize)
     HeadingSkeleton(18.sp, Modifier.padding(start = layout.headingStart).width(174.dp))
     LazyRow(
         Modifier.fillMaxWidth(),
@@ -81,7 +81,7 @@ internal fun CatalogueSkeleton(padding: PaddingValues = homePadding) {
         contentPadding = padding,
         verticalArrangement = shelfRowSpacing,
     ) {
-        items(3) { ShelfSkeleton() }
+        items(3) { ShelfSkeleton(librarySize = true) }
     }
 }
 
