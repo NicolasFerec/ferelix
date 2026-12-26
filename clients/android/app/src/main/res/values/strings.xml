@@ -50,8 +50,8 @@
     <string name="seek_distance">%1$+d s</string>
     <string name="next_countdown">Starting in %1$d s</string>
     <string name="play_next">Next episode</string>
-    <string name="size">Subtitle size</string>
-    <string name="delay_label">Subtitle delay</string>
+    <string name="size">Size</string>
+    <string name="delay_label">Delay</string>
     <string name="back">Back</string>
     <string name="reason">Reason</string>
     <string name="unavailable">Unavailable</string>
@@ -243,6 +243,8 @@
     <string name="web_login">Continue in browser</string>
     <string name="web_help">Approve the connection in your browser, then return to Ferelix.</string>
     <string name="open_browser">Open browser</string>
+    <string name="segment_settings">Intros and credits</string>
+    <string name="subtitle_mode">Display mode</string>
     <string name="segment_intro">Intros</string>
     <string name="segment_credits">End credits</string>
     <string name="segment_skipintro">Skip intro</string>

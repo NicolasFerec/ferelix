@@ -1,7 +1,11 @@
 package app.ferelix
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -87,13 +91,20 @@ internal fun SkipSettings(api: Api) {
     if (error) Preference(tr(R.string.segment_failure)) { scope.launch { request() } }
     val prefs = values ?: return
     val modes = listOf("ask", "auto", "off")
-    val labels = listOf(R.string.segment_ask, R.string.segment_auto, R.string.segment_off)
-    for ((key, label) in listOf("intro" to R.string.segment_intro, "credits" to R.string.segment_credits)) {
+    val labels =
+        listOf(tr(R.string.segment_ask), tr(R.string.segment_auto), tr(R.string.segment_off))
+    for ((key, label) in
+        listOf("intro" to R.string.segment_intro, "credits" to R.string.segment_credits)) {
         val index = modes.indexOf(prefs.str(key)).coerceAtLeast(0)
-        Preference(tr(label), value = tr(labels[index])) {
-            scope.launch { request(Obj(prefs + json(key to modes[(index + 1) % modes.size]))) }
+        PreferenceChoice(tr(label), labels, index) { choice ->
+            scope.launch { request(Obj(prefs + json(key to modes[choice]))) }
         }
     }
-    if (prefs.str("intro") == "auto" || prefs.str("credits") == "auto")
-        Text(tr(R.string.segment_safety))
+    Text(
+        tr(R.string.segment_safety),
+        Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        color = Muted,
+        fontSize = 13.sp,
+        lineHeight = 17.sp,
+    )
 }

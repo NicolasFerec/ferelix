@@ -360,6 +360,27 @@ class RemoteTest {
     }
 
     @Test
+    fun preferenceMenuOpensOnSelectionAndRestoresFocus() {
+        var selection by mutableIntStateOf(1)
+        rule.setContent {
+            PreferenceChoice("Intro", listOf("Ask", "Auto", "Off"), selection, initial = true) {
+                selection = it
+            }
+        }
+        val row = rule.onNodeWithText("Intro")
+        row.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.onNode(isSelected() and hasAnyAncestor(isPopup())).assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionDown)
+            pressKey(Key.DirectionCenter)
+        }
+        rule.runOnIdle { org.junit.Assert.assertEquals(2, selection) }
+        row.assertIsFocused()
+        row.performClick()
+        rule.onNode(hasText("Ask") and hasAnyAncestor(isPopup())).performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals(0, selection) }
+    }
+
+    @Test
     fun openAndClosePreferencesFromAvatar() {
         val context =
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
@@ -381,14 +402,21 @@ class RemoteTest {
         rule.waitUntil(5000) {
             rule.onNodeWithText(context.getString(R.string.segment_failure)).isDisplayed()
         }
-        rule
-            .onNodeWithText(context.getString(R.string.subtitles))
-            .assertIsFocused()
-            .performKeyInput {
-                repeat(4) { pressKey(Key.DirectionDown) }
-            }
+        rule.onNodeWithText(context.getString(R.string.subtitles)).assertIsDisplayed()
+        rule.onNodeWithText(context.getString(R.string.segment_settings)).assertIsDisplayed()
+        rule.onNodeWithText(context.getString(R.string.this_device)).assertIsDisplayed()
+        val mode = rule.onNodeWithText(context.getString(R.string.subtitle_mode))
+        mode.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        rule.onNodeWithText(context.getString(R.string.segment_failure)).assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionLeft)
+        }
+        mode.assertIsFocused().performKeyInput {
+            repeat(3) { pressKey(Key.DirectionDown) }
+        }
         rule.onNodeWithText(context.getString(R.string.auto_login)).assertIsFocused().performKeyInput {
-            pressKey(Key.DirectionDown)
+            pressKey(Key.DirectionRight)
+        }
+        rule.onNodeWithText(context.getString(R.string.frame)).assertIsFocused().performKeyInput {
             pressKey(Key.DirectionDown)
         }
         rule
