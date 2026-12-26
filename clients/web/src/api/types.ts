@@ -3538,9 +3538,11 @@ export interface components {
         AnalysisConfig: {
             /**
              * Enabled
-             * @default false
+             * @default true
              */
             enabled: boolean;
+            /** Paused Kinds */
+            paused_kinds?: components["schemas"]["SegmentKind"][];
             /**
              * Paused
              * @default false
@@ -3582,6 +3584,10 @@ export interface components {
         };
         /** AnalysisStatus */
         AnalysisStatus: {
+            /** Tasks */
+            tasks: {
+                [key: string]: components["schemas"]["DetectionTask"];
+            };
             config: components["schemas"]["AnalysisConfig"];
             /** Libraries */
             libraries: {
@@ -3955,6 +3961,10 @@ export interface components {
              * @default true
              */
             enabled: boolean;
+            /** Detect Intros */
+            detect_intros?: boolean | null;
+            /** Detect Credits */
+            detect_credits?: boolean | null;
             /**
              * Watch Enabled
              * @default true
@@ -4024,6 +4034,42 @@ export interface components {
             load: number;
             /** Estimated Watts */
             estimated_watts: number;
+        };
+        /** DetectionTask */
+        DetectionTask: {
+            /** Enabled */
+            enabled: boolean;
+            /** Paused */
+            paused: boolean;
+            /**
+             * Pending
+             * @default 0
+             */
+            pending: number;
+            /**
+             * Done
+             * @default 0
+             */
+            done: number;
+            /**
+             * Errors
+             * @default 0
+             */
+            errors: number;
+            /**
+             * Found
+             * @default 0
+             */
+            found: number;
+            /**
+             * Seconds
+             * @default 0
+             */
+            seconds: number;
+            /** Devices */
+            devices: string[];
+            /** Last Error */
+            last_error?: string | null;
         };
         /** Device */
         Device: {
@@ -4931,6 +4977,10 @@ export interface components {
              * @default true
              */
             enabled: boolean;
+            /** Detect Intros */
+            detect_intros?: boolean | null;
+            /** Detect Credits */
+            detect_credits?: boolean | null;
             /**
              * Watch Enabled
              * @default true
@@ -4976,6 +5026,10 @@ export interface components {
              * @default true
              */
             enabled: boolean;
+            /** Detect Intros */
+            detect_intros?: boolean | null;
+            /** Detect Credits */
+            detect_credits?: boolean | null;
             /**
              * Watch Enabled
              * @default true
@@ -5020,6 +5074,10 @@ export interface components {
             library_type?: string | null;
             /** Enabled */
             enabled?: boolean | null;
+            /** Detect Intros */
+            detect_intros?: boolean | null;
+            /** Detect Credits */
+            detect_credits?: boolean | null;
             /** Watch Enabled */
             watch_enabled?: boolean | null;
             /** Metadata Locale */
@@ -6361,6 +6419,8 @@ export interface components {
             /** Mappings */
             mappings: components["schemas"]["SeasonMapping"][];
         };
+        /** @enum {string} */
+        SegmentKind: "intro" | "credits";
         /** SelectionRefreshRequest */
         SelectionRefreshRequest: {
             /** Item Ids */
@@ -13616,6 +13676,7 @@ export interface operations {
     control_api_v1_dashboard_segments__action__post: {
         parameters: {
             query?: {
+                kind?: components["schemas"]["SegmentKind"] | null;
                 api_key?: string | null;
             };
             header?: never;

@@ -48,7 +48,7 @@ const settingsTargets: Record<string, string> = {
 
 function jobIcon(id: string) {
   if (id.startsWith("scan_library_") || id === "library_scanner") return "folderSearch";
-  if (id === "segments") return "segments";
+  if (id.startsWith("segment_") || id === "segments") return "segments";
   if (id === "metadata_catalogue") return "tag";
   if (id === "transcode_cleanup") return "eraser";
   if (id === "database_maintenance") return "database";
@@ -411,7 +411,10 @@ onBeforeUnmount(() => {
           </div>
           <p v-if="job.error" class="mt-2 wrap-anywhere text-xs text-red-400">{{ job.error }}</p>
         </article>
-        <DetectionJob v-if="detection || detectionFailed" :status="detection" @refresh="refresh()" />
+        <template v-if="detection || detectionFailed">
+          <DetectionJob v-for="kind in (['intro', 'credits'] as const)" :key="kind" :kind="kind"
+            :status="detection?.tasks[kind]" :playing="detection?.playing" @refresh="refresh()" />
+        </template>
       </div>
     </div>
 

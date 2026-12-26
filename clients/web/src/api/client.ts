@@ -2066,8 +2066,8 @@ export const segmentsApi = {
     status: (signal?: AbortSignal) => result(client.GET("/api/v1/dashboard/segments", { signal })),
     update: (body: SegmentConfig) =>
         result(client.PUT("/api/v1/dashboard/segments", { body, params: { query: { action: "settings" } } })),
-    control: (action: SegmentAction) =>
-        result(client.POST("/api/v1/dashboard/segments/{action}", { params: { path: { action } } })),
+    control: (action: SegmentAction, kind: "intro" | "credits") =>
+        result(client.POST("/api/v1/dashboard/segments/{action}", { params: { path: { action }, query: { kind } } })),
     preferences: () => result(client.GET("/api/v1/profile/skipping")),
     save: (body: Schema["SkipPreferences"]) => result(client.PUT("/api/v1/profile/skipping", { body })),
 };

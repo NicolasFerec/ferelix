@@ -8,6 +8,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base
 
+type SegmentKind = Literal["intro", "credits"]
+KINDS: tuple[SegmentKind, ...] = ("intro", "credits")
+
 type Mode = Literal["ask", "auto", "off"]
 
 
@@ -24,7 +27,8 @@ class MediaSegment(BaseModel):
 
 
 class AnalysisConfig(BaseModel):
-    enabled: bool = False
+    enabled: bool = True
+    paused_kinds: list[SegmentKind] = Field(default_factory=list)
     paused: bool = False
     intros: bool = True
     credits: bool = True
@@ -41,6 +45,7 @@ class DetectionSettings(Base):
     config: Mapped[dict[str, Any]] = mapped_column(JSON)
     activated: Mapped[float]
     expedite: Mapped[bool] = mapped_column(default=False)
+    expedite_kind: Mapped[str | None]
     generation: Mapped[int] = mapped_column(default=0)
 
 
@@ -60,7 +65,7 @@ class Analysis(Base):
     state: Mapped[str] = mapped_column(index=True, default="pending")
     priority: Mapped[int]
     rank: Mapped[int] = mapped_column(default=0)
-    __table_args__ = (Index("ix_segment_queue", "state", "priority", "season", "rank", "episode", "file_id"),)
+    __table_args__ = (Index("ix_segment_queue", "state", "kind", "priority", "season", "rank", "episode", "file_id"),)
     fingerprint: Mapped[bytes | None]
     segments: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     error: Mapped[str | None]

@@ -1,17 +1,26 @@
 """Authenticated profile preferences and administrator controls."""
 
+import asyncio
 from time import time
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from sqlalchemy import String, cast, delete, func, select, update
+from sqlalchemy import String, case, cast, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.dependencies import get_current_active_user, require_admin
 from app.models import Library, User
-from app.models.segments import Analysis, AnalysisConfig, DetectionSettings, SkipPreferences, SkipProfile
+from app.models.segments import (
+    KINDS,
+    Analysis,
+    AnalysisConfig,
+    DetectionSettings,
+    SegmentKind,
+    SkipPreferences,
+    SkipProfile,
+)
 from app.services.scan_workers import video_budget
 from app.services.segments import queue
 
@@ -34,7 +43,20 @@ async def save_preferences(body: SkipPreferences, session: DB, user: Viewer) -> 
     return body
 
 
+class DetectionTask(BaseModel):
+    enabled: bool
+    paused: bool
+    pending: int = 0
+    done: int = 0
+    errors: int = 0
+    found: int = 0
+    seconds: float = 0
+    devices: list[str]
+    last_error: str | None = None
+
+
 class AnalysisStatus(BaseModel):
+    tasks: dict[str, DetectionTask]
     config: AnalysisConfig
     libraries: dict[int, str]
     pending: int
@@ -52,31 +74,102 @@ class AnalysisStatus(BaseModel):
 async def status(session: DB, _: Admin) -> AnalysisStatus:
     settings = await session.get(DetectionSettings, 1)
     cfg = AnalysisConfig.model_validate(settings.config) if settings else AnalysisConfig()
-    totals = dict((await session.execute(select(Analysis.state, func.count()).group_by(Analysis.state))).all())
-    found = dict(
-        (
-            await session.execute(
-                select(Analysis.kind, func.count())
-                .where(Analysis.state == "done", cast(Analysis.segments, String) != "[]")
-                .group_by(Analysis.kind)
-            )
-        ).all()
+    libraries = (
+        await session.execute(
+            select(
+                Library.id,
+                Library.name,
+                queue.library_enabled(cfg, "intro").label("intro"),
+                queue.library_enabled(cfg, "credits").label("credits"),
+            ).where(Library.enabled)
+        )
+    ).all()
+    tasks: dict[str, DetectionTask] = {
+        kind: DetectionTask(
+            enabled=any(getattr(row, kind) for row in libraries),
+            paused=cfg.paused or kind in cfg.paused_kinds,
+            devices=[device for (_, feature), device in queue.active.items() if feature == kind],
+        )
+        for kind in KINDS
+    }
+    totals = await session.execute(
+        select(
+            Analysis.kind,
+            Analysis.state,
+            func.count(),
+            func.sum(Analysis.elapsed),
+            func.sum(case((cast(Analysis.segments, String) != "[]", 1), else_=0)),
+            func.max(Analysis.error),
+        )
+        .where(queue.eligible(cfg))
+        .group_by(Analysis.kind, Analysis.state)
     )
+    for kind, state, count, elapsed, found, error in totals:
+        task = tasks[kind]
+        if state == "done":
+            task.done = count
+            task.found = found
+        elif state == "error":
+            task.errors = count
+            task.last_error = error
+        else:
+            task.pending = count
+        task.seconds += elapsed
+    if tasks["intro"].enabled and queue.audio_unavailable:
+        tasks["intro"].last_error = "FFmpeg · Chromaprint"
     return AnalysisStatus(
+        tasks=tasks,
         config=cfg,
-        libraries=dict((await session.execute(select(Library.id, Library.name).where(Library.enabled))).all()),
-        pending=totals.get("pending", 0),
-        done=totals.get("done", 0),
-        errors=totals.get("error", 0),
-        found=found,
+        libraries={row.id: row.name for row in libraries},
+        pending=sum(task.pending for task in tasks.values()),
+        done=sum(task.done for task in tasks.values()),
+        errors=sum(task.errors for task in tasks.values()),
+        found={kind: task.found for kind, task in tasks.items()},
         devices=list(queue.active.values()),
         playing=video_budget.playing,
-        seconds=await session.scalar(select(func.sum(Analysis.elapsed))) or 0,
-        last_error="FFmpeg · Chromaprint"
-        if cfg.intros and cfg.enabled and queue.audio_unavailable
-        else await session.scalar(select(Analysis.error).where(Analysis.state == "error").limit(1)),
+        seconds=sum(task.seconds for task in tasks.values()),
+        last_error=tasks["intro"].last_error or tasks["credits"].last_error,
         automatic_kinds=sorted(queue.AUTOMATIC_KINDS),
     )
+
+
+# A single worker owns this queue. Serialize concurrent commands from the two task cards.
+_controls = asyncio.Lock()
+
+
+async def _apply(
+    session: AsyncSession,
+    settings: DetectionSettings,
+    cfg: AnalysisConfig,
+    action: str,
+    kind: SegmentKind | None = None,
+) -> AnalysisConfig:
+    scope = queue.eligible(cfg)
+    if kind:
+        scope = scope & (Analysis.kind == kind)
+    if action == "missing":
+        # A second request before discovery can expand expedited processing to both kinds.
+        if not settings.expedite:
+            settings.expedite_kind = kind
+        elif settings.expedite_kind != kind:
+            settings.expedite_kind = None
+        settings.expedite = True
+    if action == "rescan":
+        await session.execute(delete(Analysis).where(scope))
+    if action in ("retry", "missing"):
+        await session.execute(
+            update(Analysis).where(scope, Analysis.state == "error").values(state="pending", error=None, priority=1)
+        )
+    if action == "missing":
+        await session.execute(update(Analysis).where(scope, Analysis.state == "pending").values(priority=1))
+    settings.config = cfg.model_dump()
+    await session.commit()
+    affected = (kind,) if kind else KINDS
+    if action in ("pause", "rescan", "save", "settings"):
+        queue.notify(*affected)
+    else:
+        queue.wake.set()
+    return cfg
 
 
 @router.put("/dashboard/segments")
@@ -86,41 +179,39 @@ async def configure(
     _: Admin,
     action: Literal["save", "missing", "retry", "rescan", "settings"] = "save",
 ) -> AnalysisConfig:
-    settings = await session.get(DetectionSettings, 1)
-    if not settings:
-        settings = DetectionSettings(id=1, activated=time(), generation=0, config={})
-        session.add(settings)
-    if action == "settings":
-        # A settings form may have been open while another administrator paused the queue.
-        body.paused = bool(settings.config.get("paused")) and body.enabled
-    if body.enabled and not settings.config.get("enabled"):
-        settings.activated = time()
-    if action == "missing":
-        # Include files discovered after this transaction, even on first activation.
-        settings.expedite = True
-    settings.config = body.model_dump()
-    settings.generation += 1
-    if action == "rescan":
-        await session.execute(delete(Analysis))
-    if action in ("retry", "missing"):
-        await session.execute(
-            update(Analysis).where(Analysis.state == "error").values(state="pending", error=None, priority=1)
-        )
-    if action == "missing":
-        await session.execute(update(Analysis).where(Analysis.state == "pending").values(priority=1))
-    await session.commit()
-    queue.wake.set()
-    return body
+    async with _controls:
+        settings = await queue.ensure_settings(session)
+        previous = AnalysisConfig.model_validate(settings.config)
+        if action == "settings":
+            body.paused = previous.paused
+            body.paused_kinds = previous.paused_kinds
+        if body.enabled and not previous.enabled:
+            settings.activated = time()
+        settings.generation += 1
+        return await _apply(session, settings, body, action)
 
 
 @router.post("/dashboard/segments/{action}")
 async def control(
-    action: Literal["pause", "resume", "missing", "retry", "rescan"], session: DB, admin: Admin
+    action: Literal["pause", "resume", "missing", "retry", "rescan"],
+    session: DB,
+    _: Admin,
+    kind: SegmentKind | None = None,
 ) -> AnalysisConfig:
     """Operate on persisted settings without posting a stale form from the jobs page."""
-    settings = await session.get(DetectionSettings, 1)
-    cfg = AnalysisConfig.model_validate(settings.config) if settings else AnalysisConfig()
-    if action in ("pause", "resume"):
-        cfg.paused = action == "pause"
-        return await configure(cfg, session, admin)
-    return await configure(cfg, session, admin, action)
+    async with _controls:
+        settings = await queue.ensure_settings(session)
+        cfg = AnalysisConfig.model_validate(settings.config)
+        if action in ("pause", "resume"):
+            if kind is None:
+                cfg.paused = action == "pause"
+                cfg.paused_kinds = []
+            else:
+                paused = set(KINDS if cfg.paused else cfg.paused_kinds)
+                if action == "pause":
+                    paused.add(kind)
+                else:
+                    paused.discard(kind)
+                cfg.paused = False
+                cfg.paused_kinds = sorted(paused)
+        return await _apply(session, settings, cfg, action, kind)

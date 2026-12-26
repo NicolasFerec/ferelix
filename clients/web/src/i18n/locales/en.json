@@ -1,5 +1,10 @@
 {
     "segments": {
+        "found": "Analyses with matches",
+        "overrideHint": "These choices override the defaults when local analysis is enabled on the server.",
+        "defaults": "Library defaults",
+        "on": "Enabled",
+        "inherit": "Inherit from server",
         "viewJobs": "View analysis progress in Tasks",
         "background": "Background",
         "actions": "Details and actions",
@@ -16,11 +21,11 @@
         "failure": "Request failed. Retry",
         "enabled": "Enable local analysis",
         "intros": "Series intros",
-        "scope": "Leave unchecked to include all active libraries. New files have priority. Backfill uses server time. Set identical hours for continuous processing.",
+        "scope": "With no selection, defaults apply to all active libraries. Individual library settings take precedence. New items have priority. Catch-up follows server time. Set the same start and end hour for continuous processing.",
         "device": "Acceleration",
         "start": "Start (h)",
         "end": "End (h)",
-        "workers": "Concurrent jobs",
+        "workers": "Total concurrent tasks",
         "done": "Completed jobs",
         "pending": "Pending",
         "errors": "Errors",
@@ -33,7 +38,7 @@
         "retry": "Retry failed",
         "missing": "Process pending now",
         "rescan": "Reanalyze all",
-        "confirm": "Clear results and restart all analyses?",
+        "confirm": "Clear the results of “{task}” and rerun this analysis in the affected libraries?",
         "saved": "Saved"
     },
     "unraid": {
@@ -955,6 +960,8 @@
         }
     },
     "activity": {
+        "segment_intro": "Intro detection",
+        "segment_credits": "End credits detection",
         "segments": "Intros and credits",
         "title": "Server activity",
         "analysing": "Analysis in progress",

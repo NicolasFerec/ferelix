@@ -5,31 +5,32 @@ import { type SegmentAction, type SegmentStatus, segmentsApi } from "@/api/clien
 import { useToast } from "@/composables/useToast";
 import AdminIcon from "./AdminIcon.vue";
 
-const props = defineProps<{ status?: SegmentStatus }>();
+const props = defineProps<{ kind: "intro" | "credits"; status?: SegmentStatus["tasks"][string]; playing?: boolean }>();
 const emit = defineEmits<{ refresh: [] }>();
 const { t, n } = useI18n();
 const toast = useToast();
 const busy = ref(false);
 const card = ref<HTMLElement>();
+const title = computed(() => t(props.kind === "intro" ? "activity.segment_intro" : "activity.segment_credits"));
 const processed = computed(() => (props.status?.done ?? 0) + (props.status?.errors ?? 0));
 const state = computed(() => {
     const status = props.status;
-    if (!status?.config.enabled) return t("segments.off");
-    if (status.config.paused) return t("segments.paused");
-    if (status.playing && status.pending) return t("segments.playing");
+    if (!status?.enabled) return t("segments.off");
+    if (status.paused) return t("segments.paused");
+    if (props.playing && status.pending) return t("segments.playing");
     if (status.devices.length) return [t("jobs.status.running"), ...status.devices].join(" · ");
     return status.pending ? t("jobs.status.pending") : t("segments.idle");
 });
 
 onMounted(() => {
-    if (window.location.hash === "#segments") card.value?.scrollIntoView?.({ block: "center" });
+    if (props.kind === "intro" && window.location.hash === "#segments") card.value?.scrollIntoView?.({ block: "center" });
 });
 
 async function control(action: SegmentAction) {
-    if (busy.value || (action === "rescan" && !window.confirm(t("segments.confirm")))) return;
+    if (busy.value || (action === "rescan" && !window.confirm(t("segments.confirm", { task: title.value })))) return;
     busy.value = true;
     try {
-        await segmentsApi.control(action);
+        await segmentsApi.control(action, props.kind);
         toast.success(t("segments.accepted"));
         emit("refresh");
     } catch {
@@ -41,14 +42,14 @@ async function control(action: SegmentAction) {
 </script>
 
 <template>
-    <article id="segments" ref="card" class="flex min-w-0 flex-col rounded-xl border border-outline bg-surface p-4">
+    <article :id="kind === 'intro' ? 'segments' : 'segment-credits'" ref="card" class="flex min-w-0 flex-col rounded-xl border border-outline bg-surface p-4">
         <div class="mb-3 flex items-start justify-between gap-3">
             <h4 class="flex items-start gap-2.5 text-base font-semibold leading-5 text-white">
                 <AdminIcon name="segments" class="size-5 shrink-0 text-primary-300" />
-                {{ t("admin.segments") }}
+                {{ title }}
             </h4>
             <RouterLink to="/dashboard/segments" class="-mt-2 grid size-9 shrink-0 place-items-center text-muted hover:text-white"
-                :aria-label="t('common.edit') + ' · ' + t('admin.segments')" :title="t('common.edit')">
+                :aria-label="t('common.edit') + ' · ' + title" :title="t('common.edit')">
                 <AdminIcon name="edit" class="size-4" />
             </RouterLink>
         </div>
@@ -69,15 +70,15 @@ async function control(action: SegmentAction) {
                 <summary class="cursor-pointer hover:text-white">{{ t("segments.actions") }}</summary>
                 <div class="my-3 grid gap-1">
                     <span>{{ t('segments.done') }} · {{ n(status.done) }}</span>
-                    <span v-for="k in ['intro','credits']" :key="k">{{ t('segments.' + k) }} · {{ n(status.found[k] || 0) }}</span>
+                    <span>{{ t('segments.found') }} · {{ n(status.found) }}</span>
                     <span v-if="status.seconds">{{ n(Math.round(status.done * 3600 / status.seconds)) }} {{ t('segments.rate') }}</span>
                 </div>
-                <fieldset v-if="status.config.enabled" class="flex flex-wrap gap-2" :disabled="busy">
-                    <button class="button-secondary" type="button" @click="control(status.config.paused ? 'resume' : 'pause')">
-                        {{ t(status.config.paused ? "segments.resume" : "segments.pause") }}
+                <fieldset v-if="status.enabled" class="flex flex-wrap gap-2" :disabled="busy">
+                    <button class="button-secondary" type="button" @click="control(status.paused ? 'resume' : 'pause')">
+                        {{ t(status.paused ? "segments.resume" : "segments.pause") }}
                     </button>
                     <button v-for="action in (['missing','retry','rescan'] as const)" :key="action" type="button"
-                        class="button-secondary whitespace-normal" :disabled="status.config.paused || (action === 'retry' && !status.errors)"
+                        class="button-secondary whitespace-normal" :disabled="status.paused || (action === 'retry' && !status.errors)"
                         @click="control(action)">{{ t('segments.' + action) }}</button>
                 </fieldset>
             </details>

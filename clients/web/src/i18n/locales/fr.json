@@ -1,5 +1,10 @@
 {
     "segments": {
+        "found": "Analyses avec détection",
+        "overrideHint": "Ces choix remplacent les valeurs par défaut lorsque l’analyse locale est activée sur le serveur.",
+        "defaults": "Valeurs par défaut des bibliothèques",
+        "on": "Activé",
+        "inherit": "Hériter du serveur",
         "viewJobs": "Suivre les analyses dans les tâches",
         "background": "Arrière-plan",
         "actions": "Détails et actions",
@@ -16,11 +21,11 @@
         "failure": "Échec de la requête. Réessayer",
         "enabled": "Activer l’analyse locale",
         "intros": "Introductions des séries",
-        "scope": "Sans sélection, toutes les bibliothèques actives sont analysées. Les nouveautés sont prioritaires. Le rattrapage suit les horaires du serveur. Des heures identiques autorisent le traitement en continu.",
+        "scope": "Sans sélection, les valeurs par défaut s’appliquent à toutes les bibliothèques actives. Les réglages propres à chaque bibliothèque sont prioritaires. Les nouveautés passent en premier. Le rattrapage suit les horaires du serveur. Des heures identiques autorisent le traitement en continu.",
         "device": "Accélération",
         "start": "Début (h)",
         "end": "Fin (h)",
-        "workers": "Tâches simultanées",
+        "workers": "Tâches simultanées au total",
         "done": "Analyses terminées",
         "pending": "En attente",
         "errors": "Erreurs",
@@ -33,7 +38,7 @@
         "retry": "Réessayer les échecs",
         "missing": "Traiter les tâches en attente maintenant",
         "rescan": "Tout réanalyser",
-        "confirm": "Effacer les résultats et relancer l’analyse complète ?",
+        "confirm": "Effacer les résultats de « {task} » et relancer cette analyse dans les bibliothèques concernées ?",
         "saved": "Enregistré"
     },
     "unraid": {
@@ -976,6 +981,8 @@
         }
     },
     "activity": {
+        "segment_intro": "Détection des introductions",
+        "segment_credits": "Détection des génériques de fin",
         "segments": "Introductions et génériques",
         "title": "Activité du serveur",
         "analysing": "Analyse en cours",

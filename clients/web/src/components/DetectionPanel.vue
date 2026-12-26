@@ -47,7 +47,11 @@ async function submit() {
             <form class="surface-panel p-5" @submit.prevent="submit()" @input="saved=false">
                 <fieldset class="space-y-5" :disabled="busy">
                     <div class="flex flex-wrap gap-5">
-                        <label v-for="k in (['enabled','intros','credits'] as const)" :key="k">
+                        <label><input type="checkbox" v-model="draft.enabled" /> {{ t("segments.enabled") }}</label>
+                    </div>
+                    <h2 class="font-semibold">{{ t("segments.defaults") }}</h2>
+                    <div class="flex flex-wrap gap-5">
+                        <label v-for="k in (['intros','credits'] as const)" :key="k">
                             <input type="checkbox" v-model="draft[k]" /> {{ t(`segments.${k}`) }}
                         </label>
                     </div>

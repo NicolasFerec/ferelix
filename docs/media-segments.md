@@ -2,10 +2,13 @@
 
 ## Mise en service
 
-Appliquer la migration Alembic `segment_analysis` et déployer le serveur et les clients ensemble. L’analyse est désactivée par défaut. Dans **Administration → Introductions et génériques**, choisir une bibliothèque pilote, les types à traiter et activer l’analyse. Sans sélection, toutes les bibliothèques actives sont concernées. Enregistrer les réglages.
+Appliquer les migrations Alembic jusqu’à `detection_scope` et déployer le serveur et les clients ensemble. Sans configuration préalable, le serveur active la détection des introductions de séries et des génériques de fin de séries et de films pour toutes les bibliothèques actives. Les réglages déjà enregistrés sont conservés.
+
+Dans **Administration → Introductions et génériques**, régler les valeurs par défaut du serveur. Dans chaque bibliothèque, chaque détection applicable peut hériter des réglages du serveur ou être explicitement activée ou désactivée. L’interrupteur général du serveur reste prioritaire.
 
 - Les nouveaux fichiers sont prioritaires. Le rattrapage fonctionne de 1 h à 7 h, heure locale du processus serveur. Une plage peut traverser minuit. Deux heures identiques autorisent un traitement continu.
-- « Traiter les tâches en attente maintenant » donne la priorité aux travaux manquants et aux échecs. « Tout réanalyser » efface tous les résultats après confirmation. La suspension conserve les résultats consultables. La désactivation masque les boutons.
+- Dans **Tâches**, les introductions et les génériques disposent chacun de leurs propres compteurs et commandes de pause, de reprise et de réanalyse. Les deux tâches partagent la limite de calcul du serveur, fixée par défaut à un seul travail simultané.
+- La pause laisse les marqueurs accessibles dans le lecteur. La désactivation les masque et conserve les résultats pour une réactivation ultérieure. Une réanalyse complète efface les résultats du type concerné après confirmation.
 - Chaque travail correspond à un fichier et à un type. Un travail terminé peut ne produire aucun marqueur. Les compteurs de détection indiquent les fichiers avec au moins une plage. Le débit utilise le temps de calcul cumulé, hors attente.
 - Les tâches en cours sont interrompues à la détection d’une lecture active ou d’un transcodage et reprises depuis le début du travail. Le cache survit au redémarrage. Le serveur requiert un seul processus API.
 - Les réglages du profil sont indépendants pour les introductions et les fins. En mode bouton, le lecteur propose le saut. Sur TV, OK active le bouton lorsque les contrôles sont masqués. Un saut automatique laisse cinq secondes pour revenir. Un retour volontaire ne doit pas provoquer un autre saut automatique sur la même plage.

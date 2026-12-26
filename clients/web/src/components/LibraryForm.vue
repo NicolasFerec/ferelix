@@ -30,6 +30,8 @@ function initialForm(library?: Library | null): LibraryCreate {
         library_type: library?.library_type === "show" ? "tv_show" : library?.library_type ?? props.preset ?? "movie",
         enabled: library?.enabled ?? true,
         watch_enabled: library?.watch_enabled ?? true,
+        detect_intros: library?.detect_intros ?? null,
+        detect_credits: library?.detect_credits ?? null,
         metadata_locale: library?.metadata_locale ?? (props.preset && locale.value.startsWith("en") ? "en-US" : "fr-FR"),
         metadata_refresh_days: library?.metadata_refresh_days ?? 0,
         metadata_export_nfo: library?.metadata_export_nfo ?? false,
@@ -188,7 +190,26 @@ async function handleSubmit() {
                     <input id="watch-enabled" v-model="form.watch_enabled" type="checkbox" :aria-checked="form.watch_enabled" role="switch" class="admin-switch" aria-describedby="watch-hint" />
                 </label>
 
-                <section ref="metadataPanel" class="scroll-mb-5 border-t border-outline" :class="{ 'mt-5': !monitoringAvailable }">
+                <section class="border-t border-outline py-5" :class="{ 'mt-5': !monitoringAvailable }">
+                    <h3 class="flex items-center gap-3 font-medium">
+                        <AdminIcon name="segments" class="hidden size-5 text-muted sm:block" />
+                        {{ t("admin.segments") }}
+                    </h3>
+                    <p class="mt-1 text-xs text-muted sm:ml-8">{{ t("segments.overrideHint") }}</p>
+                    <div class="mt-3 grid gap-3 sm:grid-cols-2 sm:ml-8">
+                        <label v-for="key in (form.library_type === 'movie' ? ['detect_credits'] as const : ['detect_intros', 'detect_credits'] as const)"
+                            :key="key" class="field-label">
+                            {{ t(key === 'detect_intros' ? 'segments.intro' : 'segments.credits') }}
+                            <select :id="key" v-model="form[key]" class="field-input">
+                                <option :value="null">{{ t("segments.inherit") }}</option>
+                                <option :value="true">{{ t("segments.on") }}</option>
+                                <option :value="false">{{ t("segments.off") }}</option>
+                            </select>
+                        </label>
+                    </div>
+                </section>
+
+                <section ref="metadataPanel" class="scroll-mb-5 border-t border-outline">
                     <button type="button" class="flex w-full items-center gap-3 pt-5 text-left hover:text-primary-300" :aria-expanded="expanded" aria-controls="library-metadata" @click="toggleMetadata">
                         <AdminIcon name="settings" class="hidden size-5 text-muted sm:block" />
                         <span class="min-w-0 flex-1 font-medium">{{ t("libraries.metadataTitle") }}

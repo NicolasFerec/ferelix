@@ -169,7 +169,9 @@ async def test_queue_cache(db_session, test_library):
 async def test_segment_routes(client, auth_headers, admin_auth_headers):
     url = "/api/v1/dashboard/segments"
     assert (await client.get(url, headers=auth_headers)).status_code == 403
-    assert not (await client.get(url, headers=admin_auth_headers)).json()["config"]["enabled"]
+    defaults = (await client.get(url, headers=admin_auth_headers)).json()["config"]
+    assert defaults["enabled"] and defaults["intros"] and defaults["credits"]
+    assert defaults["start"] == 1 and defaults["end"] == 7 and defaults["libraries"] == []
     assert (await client.put(url, headers=admin_auth_headers, json={"workers": 0})).status_code == 422
     url = "/api/v1/profile/skipping"
     body = {"intro": "off", "credits": "auto"}
@@ -301,6 +303,7 @@ async def test_worker_updates_earlier_episodes_and_ignores_stale_work(
     monkeypatch.setattr(queue, "async_session_maker", async_sessionmaker(db_session.bind, expire_on_commit=False))
     db = db_session
     test_library.path = str(tmp_path)
+    test_library.library_type = "tv_show"
     cfg = AnalysisConfig(enabled=True, credits=False, start=0, end=0)
     settings = DetectionSettings(id=1, activated=0, config=cfg.model_dump())
     series = MediaItem(kind="series", metadata_library_id=test_library.id)
@@ -1114,7 +1117,7 @@ async def test_detection_controls_use_saved_settings(client, admin_auth_headers,
     queue.wake.clear()
 
 
-async def test_continuous_detection_records_one_background_run(monkeypatch):
+async def test_continuous_detection_records_one_run_per_kind(monkeypatch):
     cfg = AnalysisConfig(enabled=True)
     session = MagicMock()
     session.get = AsyncMock(return_value=DetectionSettings(config=cfg.model_dump(), generation=1))
@@ -1125,7 +1128,14 @@ async def test_continuous_detection_records_one_background_run(monkeypatch):
     monkeypatch.setattr(queue, "audio_unavailable", False)
     monkeypatch.setattr(queue.engine, "chromaprint_available", AsyncMock(return_value=True))
     monkeypatch.setattr(queue, "discover", AsyncMock())
-    monkeypatch.setattr(queue, "next_jobs", AsyncMock(side_effect=[[1], [2], []]))
+    batches = iter([["intro", "credits"], ["intro"], []])
+
+    def choose(_db, _cfg, _first, ready):
+        kinds = next(batches)
+        ready.update(kinds)
+        return [(Analysis(kind=k), None) for k in kinds]
+
+    monkeypatch.setattr(queue, "next_jobs", AsyncMock(side_effect=choose))
     monkeypatch.setattr(jobs, "_JOB_EXECUTION_HISTORY", deque())
     monkeypatch.setattr(queue.video_budget, "playing", False)
     monkeypatch.setattr(queue.video_budget, "active", 0)
@@ -1135,9 +1145,9 @@ async def test_continuous_detection_records_one_background_run(monkeypatch):
     finished = asyncio.Event()
 
     def batch(rows, *_):
-        assert any(task.id == "segments" for task in activity.snapshot(True).tasks)
+        assert {task.id for task in activity.snapshot(True).tasks} >= {f"segment_{row.kind}" for row, _ in rows}
         assert not activity.snapshot(False).tasks
-        return "Decode error" if rows == [1] else None
+        return {"intro": "Decode error"} if len(rows) == 2 else {}
 
     async def idle():
         finished.set()
@@ -1148,10 +1158,121 @@ async def test_continuous_detection_records_one_background_run(monkeypatch):
     monitor = asyncio.create_task(queue.monitor_segments())
     try:
         await asyncio.wait_for(finished.wait(), 2)
-        (record,) = jobs.get_job_history()
-        assert record.job_id == "segments" and record.status == "failed"
+        assert len(jobs.get_job_history()) == 2
+        records = {record.job_id: record for record in jobs.get_job_history()}
+        assert records["segment_credits"].status == "completed"
+        record = records["segment_intro"]
+        assert record.status == "failed"
         assert record.error == "Decode error" and record.duration_seconds is not None
-        assert not any(task.id == "segments" for task in activity.snapshot(True).tasks)
+        assert not any(task.id.startswith("segment_") for task in activity.snapshot(True).tasks)
     finally:
         monitor.cancel()
         await asyncio.gather(monitor, return_exceptions=True)
+
+
+async def test_detection_defaults_initialized_once(db_session):
+    settings = await queue.ensure_settings(db_session)
+    assert settings.config["enabled"]
+    activation = settings.activated
+    settings.config = {"enabled": False}
+    await db_session.commit()
+    again = await queue.ensure_settings(db_session)
+    assert again.activated == activation and not again.config["enabled"]
+
+
+async def test_library_overrides_pause_and_scoped_rescan(db_session, client, admin_auth_headers, test_library):
+    db = db_session
+    test_library.library_type = "tv_show"
+    file = MediaFile(
+        file_name="e", file_path=test_library.path + "/e.mkv", file_size=10, file_extension="mkv", duration=180.0
+    )
+    series = MediaItem(kind="series", metadata_library_id=test_library.id)
+    db.add_all([series, file])
+    await db.flush()
+    episode = MediaItem(
+        kind="episode", series_id=series.id, metadata_library_id=test_library.id, season_number=1, episode_number=1
+    )
+    db.add(episode)
+    await db.flush()
+    db.add(MediaItemFile(media_file_id=file.id, item_id=episode.id))
+    await db.commit()
+    url = "/api/v1/dashboard/segments"
+    cfg = AnalysisConfig(start=0, end=0, workers=1, intros=False)
+    await client.put(url, headers=admin_auth_headers, json=cfg.model_dump())
+    settings = await db.get_one(DetectionSettings, 1)
+
+    async def patch(**fields):
+        response = await client.patch(
+            f"/api/v1/dashboard/libraries/{test_library.id}", headers=admin_auth_headers, json=fields
+        )
+        assert response.status_code == 200 and all(response.json()[k] == v for k, v in fields.items())
+        await db.refresh(settings)
+        await queue.discover(db, settings, cfg)
+
+    await patch(detect_intros=True, detect_credits=False)
+    [(intro, _)] = await queue.next_jobs(db, cfg)
+    assert intro.kind == "intro"
+    await patch(detect_credits=None)
+    [(credits, _)] = await queue.next_jobs(db, cfg, "credits")
+    assert credits.kind == "credits"
+    intro.state = credits.state = "error"
+    await db.commit()
+    assert (await client.post(url + "/retry?kind=credits", headers=admin_auth_headers)).status_code == 200
+    await db.refresh(intro)
+    await db.refresh(credits)
+    assert (intro.state, credits.state) == ("error", "pending")
+    assert (await client.post(url + "/missing?kind=intro", headers=admin_auth_headers)).status_code == 200
+    await db.refresh(intro)
+    await db.refresh(settings)
+    assert intro.state == "pending" and settings.expedite_kind == "intro"
+    paused = await client.post(url + "/pause?kind=intro", headers=admin_auth_headers)
+    cfg = AnalysisConfig.model_validate(paused.json())
+    assert cfg.paused_kinds == ["intro"]
+    assert [row.kind for row, _ in await queue.next_jobs(db, cfg)] == ["credits"]
+    intro.state = credits.state = "done"
+    intro.segments = [{"kind": "intro", "start_ms": 0, "end_ms": 35000}]
+    credits.segments = [{"kind": "credits", "start_ms": 140000, "end_ms": 175000}]
+    await db.commit()
+    assert len(await queue.read_segments(db, file)) == 2
+    await patch(detect_intros=None)
+    assert [hit.kind for hit in await queue.read_segments(db, file)] == ["credits"]
+    await patch(detect_intros=True)
+    assert len(await queue.read_segments(db, file)) == 2
+    await client.post(url + "/rescan?kind=credits", headers=admin_auth_headers)
+    status = (await client.get(url, headers=admin_auth_headers)).json()["tasks"]
+    assert status["intro"]["paused"] and status["intro"]["found"] == 1
+    assert not status["credits"]["paused"] and status["credits"]["done"] == 0
+    assert [hit.kind for hit in await queue.read_segments(db, file)] == ["intro"]
+    queue.wake.clear()
+    queue.interrupt.clear()
+
+
+async def test_pausing_intro_preserves_inflight_credits_and_releases_budget(monkeypatch):
+    intro_stopped = asyncio.Event()
+    started = asyncio.Event()
+    transcoder = MagicMock()
+    transcoder.scheduler.jobs = []
+    monkeypatch.setattr(queue, "get_transcoder", lambda: transcoder)
+    monkeypatch.setattr(queue, "interrupt", set())
+    monkeypatch.setattr(queue, "wake", asyncio.Event())
+    monkeypatch.setattr(queue.video_budget, "playing", False)
+    monkeypatch.setattr(queue.video_budget, "active", 0)
+
+    async def process(row, *_):
+        if row.kind == "intro":
+            try:
+                await asyncio.Future()
+            finally:
+                intro_stopped.set()
+        started.set()
+        await intro_stopped.wait()
+        return "credits result"
+
+    monkeypatch.setattr(queue, "process", process)
+    rows = [(Analysis(kind=kind), None) for kind in ("intro", "credits")]
+    task = asyncio.create_task(queue.batch(rows, AnalysisConfig(workers=2), 1))
+    await asyncio.wait_for(started.wait(), 2)
+    assert queue.video_budget.active == 2
+    queue.notify("intro")
+    assert await asyncio.wait_for(task, 2) == {"credits": "credits result"}
+    assert queue.video_budget.active == 0

@@ -248,12 +248,11 @@ it("tracks the detection queue beside scheduled jobs without submitting settings
         { ...runs(1, 1)[0], job_id: "segments", job_type: "background", status: "running" },
     ]);
     vi.mocked(segmentsApi.status).mockResolvedValue({
-        config: { enabled: true, paused: false },
         devices: ["GPU"],
-        done: 8,
-        errors: 1,
-        pending: 3,
-        found: { intro: 5 },
+        tasks: {
+            intro: { enabled: true, paused: false, devices: ["CPU"], done: 8, errors: 1, pending: 3, found: 5 },
+            credits: { enabled: true, paused: true, devices: [], done: 2, errors: 0, pending: 5, found: 1 },
+        },
     } as never);
     const view = mount(JobsPanel, { global: { stubs: { RouterLink: RouterLinkStub } } });
     try {
@@ -261,15 +260,19 @@ it("tracks the detection queue beside scheduled jobs without submitting settings
         const card = view.get("#segments");
         expect(card.get("progress").attributes("value")).toBe("9");
         expect(card.get("progress").attributes("max")).toBe("12");
-        expect(card.text()).toContain("GPU");
+        expect(card.text()).toContain("CPU");
+        const credits = view.get("#segment-credits");
+        expect(credits.get("progress").attributes("max")).toBe("7");
         expect(view.find(".history-entry button").exists()).toBe(false);
         await card.get("fieldset button").trigger("click");
         await flushPromises();
-        expect(segmentsApi.control).toHaveBeenCalledWith("pause");
+        expect(segmentsApi.control).toHaveBeenCalledWith("pause", "intro");
         expect(segmentsApi.status).toHaveBeenCalledTimes(2);
         vi.spyOn(window, "confirm").mockReturnValue(false);
         await card.get("fieldset button:last-child").trigger("click");
         expect(segmentsApi.control).toHaveBeenCalledOnce();
+        await credits.get("fieldset button").trigger("click");
+        expect(segmentsApi.control).toHaveBeenLastCalledWith("resume", "credits");
     } finally {
         view.unmount();
     }
