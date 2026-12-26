@@ -54,6 +54,31 @@ def snapped(a, b):
     return b - (0 if a <= 5 else a)
 
 
+def varied_runs(runs, left, right, shift, shorts):
+    # Reject silence and steady tones before joining or selecting the longest
+    # run. Only count matching words, so unrelated audio cannot add diversity.
+    varied = []
+    for a, b in runs:
+        duration = (b - a) * STEP
+        if duration < (5.5 if shorts is not None else 8):
+            continue
+        hits = [i for i in range(a, b + 1) if (left[i] ^ right[i + shift]).bit_count() <= 6]
+        if any(
+            len({points[i + delta] for i in hits}) < len(hits) * 0.7 for points, delta in ((left, 0), (right, shift))
+        ):
+            continue
+        if (
+            shorts is not None
+            and duration < 15
+            and len(hits) >= 0.8 * (b - a + 1)
+            and all(y - x <= 10 for x, y in pairwise(hits))
+        ):
+            shorts.append((len(hits), a, b, a + shift, b + shift))
+        if duration >= 8:
+            varied.append([a, b])
+    return varied
+
+
 def contiguous(left, right, shift, maximum, shorts=None):
     start, stop = max(0, -shift), min(len(left), len(right) - shift)
     # Even a perfect run cannot reach the minimum supported duration.
@@ -67,22 +92,9 @@ def contiguous(left, right, shift, maximum, shorts=None):
             runs[-1][1] = i
         else:
             runs.append([i, i])
+    runs = varied_runs(runs, left, right, shift, shorts)
     if not runs:
         return None
-    if shorts is not None:
-        for a, b in runs:
-            if not 5.5 <= (b - a) * STEP < 15:
-                continue
-            # Sparse matches and repeated silence are unreliable on short clips.
-            hits = [i for i in range(a, b + 1) if (left[i] ^ right[i + shift]).bit_count() <= 6]
-            if len(hits) < 0.8 * (b - a + 1) or any(y - x > 10 for x, y in pairwise(hits)):
-                continue
-            if (
-                min(len({points[i + delta] for i in hits}) for points, delta in ((left, 0), (right, shift)))
-                < len(hits) * 0.7
-            ):
-                continue
-            shorts.append((len(hits), a, b, a + shift, b + shift))
     joined = True
     while joined:
         joined = False

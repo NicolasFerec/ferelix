@@ -25,7 +25,7 @@ from . import engine
 
 # The player still requires explicit opt-in for each kind.
 AUTOMATIC_KINDS = frozenset({"intro", "credits"})
-INTRO_VERSION = "21"
+INTRO_VERSION = "22"
 CREDITS_VERSION = "22"
 wake = asyncio.Event()
 interrupt: set[str] = set()

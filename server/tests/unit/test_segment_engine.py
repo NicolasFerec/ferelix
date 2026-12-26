@@ -130,6 +130,22 @@ def test_v14_combiner_uses_chapter_caps_and_distinct_movie_reach():
     assert rolls.combine([rolls.Part(0, 20), rolls.Part(40, 85)], 90) == [rolls.Part(0, 90, "combined")]
 
 
+@pytest.mark.parametrize("pattern", [(42,), (42, 43, 44)])
+def test_long_repetitive_audio_cannot_mask_a_real_intro(pattern):
+    rng = random.Random(193)
+    repeated = (pattern * 500)[:500]
+    theme = tuple(rng.getrandbits(32) for _ in range(180))
+
+    def signature(ending):
+        points = repeated + tuple(rng.getrandbits(32) for _ in range(300)) + ending
+        return fingerprint.Print(points, {v: i for i, v in enumerate(points)})
+
+    assert fingerprint.compare(signature(()), signature(())) is None
+    assert fingerprint.compare(signature(theme), signature(theme)) == pytest.approx(
+        (800 * fingerprint.STEP, 979 * fingerprint.STEP) * 2
+    )
+
+
 def test_fingerprint_alignment_keeps_first_shift_and_snaps_first_five_seconds():
     rng = random.Random(714)
     shared = [rng.getrandbits(32) for _ in range(180)]

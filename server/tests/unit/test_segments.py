@@ -1049,9 +1049,9 @@ def test_film_join_requires_every_frame_of_a_verified_card():
     assert len(video.film_blocks(head + gap + tail, 8)) == 2
 
 
-def test_credits_update_preserves_cached_openings():
+def test_cache_versions_include_intro_diversity_check():
     file = MediaFile(file_identity="sample", file_size=5000, file_modified_at=100, duration=3000)
-    assert queue.stamp(file, "intro") == "21:sample:5000:100:3000.0"
+    assert queue.stamp(file, "intro") == "22:sample:5000:100:3000.0"
     assert queue.stamp(file, "credits") == "22:sample:5000:100:3000.0"
 
 

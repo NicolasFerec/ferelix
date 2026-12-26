@@ -25,7 +25,7 @@ FFmpeg et ffprobe doivent être accessibles ensemble. Le serveur lit `FERELIX_FF
 
 En mode automatique, le serveur tente l’inférence Vulkan sur GPU compatible avec wgpu sous Linux et Windows x86-64. NVIDIA peut également accélérer le décodage et la réduction des images via CUDA. L’extraction des caractéristiques utilise le CPU. Le conteneur doit avoir accès aux pilotes et périphériques correspondants, y compris les bibliothèques graphiques NVIDIA pour Vulkan. Le mode CPU évite les deux accélérations. Le périphérique affiché est celui réservé pour la tâche. Un repli CPU reste possible.
 
-Le cache des génériques passe à la version 22. Les résultats des introductions restent en version 21 pour éviter de réanalyser les saisons. Le mode rapide est le seul mode de production. Les mesures sur le prototype ne comprennent pas nécessairement le coût de lancement du processus par fichier.
+Les deux caches passent à la version 22. Les introductions sont recalculées pour éliminer les faux positifs dus aux silences et aux sons répétitifs. Le mode rapide est le seul mode de production. Les mesures sur le prototype ne comprennent pas nécessairement le coût de lancement du processus par fichier.
 
 ## Mesure reproductible
 
