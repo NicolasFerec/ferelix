@@ -5,12 +5,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.*
@@ -121,9 +125,54 @@ class SkeletonLayoutTest {
     }
 
     @Test
+    fun frenchAiringRibbonFitsWithAndWithoutWatchedBadge() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val french = Configuration(context.resources.configuration).apply {
+            setLocale(java.util.Locale.FRANCE)
+        }
+        val resources = context.createConfigurationContext(french).resources
+        var width by mutableStateOf(ShelfLayout.Phone.posterWidth)
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalResources provides resources,
+                LocalContentColor provides Color.White,
+            ) {
+                Row(Modifier.background(Night).padding(32.dp)) {
+                    for (watched in listOf(false, true)) {
+                        val series = json(
+                            "id" to if (watched) 1 else 2,
+                            "title" to "",
+                            "kind" to "series",
+                            "series_status" to "airing",
+                            "watched" to watched,
+                        )
+                        Poster(api, series, Modifier.width(width)) {}
+                    }
+                }
+            }
+        }
+        for (size in listOf(ShelfLayout.Phone.posterWidth, 100.dp)) {
+            rule.runOnIdle { width = size }
+            val labels = rule.onAllNodesWithText("EN DIFFUSION", useUnmergedTree = true)
+            labels.assertCountEquals(2)
+            val badge = rule.onNodeWithText("✓", useUnmergedTree = true).fetchSemanticsNode()
+            repeat(2) { index ->
+                val node = labels[index].fetchSemanticsNode()
+                val layouts = mutableListOf<TextLayoutResult>()
+                node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+                val layout = layouts.single()
+                assertEquals(1, layout.lineCount)
+                assertFalse(layout.hasVisualOverflow)
+                if (index == 1) assertTrue(node.boundsInRoot.right <= badge.boundsInRoot.left)
+            }
+        }
+    }
+
+    @Test
     fun onlyPhonesUseCompactShelvesAlignedWithTheWordmark() {
         var mode by mutableIntStateOf(Configuration.UI_MODE_TYPE_NORMAL)
         var smallestWidth by mutableIntStateOf(411)
+        var librarySize by mutableStateOf(true)
         rule.setContent {
             val configuration =
                 Configuration(LocalConfiguration.current).apply {
@@ -133,7 +182,7 @@ class SkeletonLayoutTest {
             CompositionLocalProvider(LocalConfiguration provides configuration) {
                 Column {
                     CatalogueHeader(emptyList(), AccountMenu("Demo", null, {}, {}), "home") {}
-                    Shelf(api, "Heading", movies) {}
+                    Shelf(api, "Heading", movies, librarySize = librarySize) {}
                 }
             }
         }
@@ -143,6 +192,8 @@ class SkeletonLayoutTest {
         val scale = rule.density.density
         assertEquals(logo.left + 5 * scale, heading.left, 2f)
         assertEquals(heading.left, firstCard().left + 3 * scale, 2f)
+        assertEquals(118 * scale, firstCard().width, 2f)
+        rule.runOnIdle { librarySize = false }
         assertEquals(118 * scale, firstCard().width, 2f)
         rule.runOnIdle { smallestWidth = 600 }
         assertEquals(175 * scale, firstCard().width, 2f)

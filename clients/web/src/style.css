@@ -2,6 +2,18 @@
 
 :root {
     --ui-radius: 0.375rem;
+    --mobile-nav-height: 0px;
+}
+
+@media (width < 48rem) {
+    html:has(#mobile-navigation) {
+        --mobile-nav-height: calc(4rem + 1px + env(safe-area-inset-bottom));
+        scroll-padding-bottom: var(--mobile-nav-height);
+    }
+
+    :has(> #mobile-navigation) {
+        padding-bottom: var(--mobile-nav-height);
+    }
 }
 
 /* Existing corner utilities share the same radius as catalogue posters. */

@@ -20,7 +20,7 @@ const entries = computed(() => {
 </script>
 
 <template>
-  <nav class="fixed right-0 top-24 bottom-3 z-20 flex w-6 flex-col select-none sm:w-8"
+  <nav class="fixed right-0 top-24 bottom-[calc(var(--mobile-nav-height)+0.75rem)] z-20 flex w-6 flex-col select-none sm:w-8"
     :aria-label="$t('library.alphabet')">
     <button v-for="{ letter, offset, count } in entries" :key="letter" type="button"
       class="min-h-0 flex-1 text-xs leading-none font-medium text-muted enabled:hover:text-white focus-visible:outline-primary-400 disabled:opacity-30 aria-current:text-primary-400"

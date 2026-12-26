@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -183,10 +184,12 @@ internal fun StatusRibbon(item: Obj) {
         tr(label).uppercase(),
         Modifier.fillMaxWidth()
             .background(Color.Black.copy(.74f))
-            .padding(horizontal = 20.dp, vertical = 5.dp),
+            .padding(horizontal = 4.dp, vertical = 5.dp),
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 11.sp, stepSize = 0.5.sp),
         fontWeight = FontWeight.Bold,
+        softWrap = false,
         maxLines = 1,
     )
 }

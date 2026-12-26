@@ -5,6 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 import type { LibrarySort } from "@/api/client";
 import { type HomepageRow, type Library, libraries } from "@/api/client";
 import CatalogueFilters from "@/components/CatalogueFilters.vue";
+import CataloguePreview from "@/components/CataloguePreview.vue";
 import CatalogueSort from "@/components/CatalogueSort.vue";
 import LibraryFilters from "@/components/LibraryFilters.vue";
 import LibraryForm from "@/components/LibraryForm.vue";
@@ -16,6 +17,7 @@ import PosterMenu from "@/components/PosterMenu.vue";
 import VirtualLibraryGrid from "@/components/VirtualLibraryGrid.vue";
 import { useCatalogueRefresh } from "@/composables/useActivity";
 import { collectionSorts, hasSortCaption, legacyRowSorts, newSeed, rowDestination, sorts, useCatalogueFilters } from "@/composables/useCatalogueFilters";
+import { provideCataloguePreview } from "@/composables/useCataloguePreview";
 import { useToast } from "@/composables/useToast";
 import { useUser } from "@/composables/useUser";
 
@@ -211,6 +213,7 @@ watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCl
     if (!controller.signal.aborted) { loading.value = false; requestBusy.value = false; }
   }
 }, { immediate: true });
+const preview = provideCataloguePreview(() => activeTab.value === "recommended" ? rows.value.flatMap(row => row.items) : []);
 </script>
 
 <template>
@@ -257,6 +260,7 @@ watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCl
       <LoadingSkeleton v-if="loading" :caption="activeTab !== 'recommended' && hasSortCaption(sort)" :layout="activeTab === 'recommended' ? 'rows' : 'grid'" />
       <div v-else-if="error" role="alert" class="empty-state"><p class="mb-5 text-red-200">{{ error }}</p><button type="button" class="button-secondary" @click="revision++">{{ $t('common.retry') }}</button></div>
       <template v-else-if="activeTab === 'recommended'">
+        <CataloguePreview v-if="preview" :card="preview" />
         <p v-if="!rows.length" class="empty-state">{{ $t('home.noRows') }}</p>
         <MediaRow v-for="row in rows" :key="`${row.playlist_id}-${row.library_id}`" :display-name="displayName(row)" :title-to="rowDestination(row)" :items="row.items" :source-library-id="libraryId" @changed="revision++" />
       </template>

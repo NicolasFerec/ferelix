@@ -64,7 +64,7 @@ async function refresh() {
 <template>
   <Teleport to="body">
     <section :aria-label="$t('selection.actions')"
-      class="fixed inset-x-3 bottom-5 z-50 mx-auto w-fit max-w-[calc(100%-1.5rem)] rounded-xl border border-outline bg-surface p-2 text-sm text-foreground shadow-2xl">
+      class="fixed inset-x-3 bottom-[calc(var(--mobile-nav-height)+1.25rem)] z-50 mx-auto w-fit max-w-[calc(100%-1.5rem)] rounded-xl border border-outline bg-surface p-2 text-sm text-foreground shadow-2xl">
       <div class="flex flex-wrap items-center justify-center gap-2">
         <strong class="px-2" role="status">{{ $t('selection.count', { count: ids.length }) }}</strong>
         <button type="button" class="button-secondary" :disabled="busy || allSelected" @click="emit('all')">{{ $t(loadedOnly ? 'selection.loaded' : 'selection.all') }}</button>

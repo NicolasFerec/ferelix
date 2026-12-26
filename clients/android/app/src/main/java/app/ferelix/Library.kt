@@ -57,6 +57,7 @@ fun Library(
     name: String,
     open: (Obj) -> Unit,
     row: Obj? = null,
+    play: PreviewPlay,
 ) {
     val prefs = remember(api) { api.context.getSharedPreferences("library-tabs", 0) }
     val pref = "${api.sessionId}:$id"
@@ -108,7 +109,7 @@ fun Library(
             if (!mobile()) Spacer(Modifier.weight(1f))
         }
         key(id, tab) {
-            if (tab == 0) Recommendations(api, id, open)
+            if (tab == 0) Recommendations(api, id, open, play)
             else
                 Column(
                     Modifier.fillMaxSize().onFocusChanged { inGrid = it.hasFocus }.focusGroup()
@@ -167,7 +168,7 @@ internal fun LibraryTab(
 }
 
 @Composable
-private fun Recommendations(api: Api, id: String, open: (Obj) -> Unit) {
+private fun Recommendations(api: Api, id: String, open: (Obj) -> Unit, play: PreviewPlay) {
     var rows by remember { mutableStateOf<List<ShelfData>?>(null) }
     var error by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
@@ -193,24 +194,18 @@ private fun Recommendations(api: Api, id: String, open: (Obj) -> Unit) {
         shelves == null -> CatalogueSkeleton(recommendedPadding)
         shelves.isEmpty() -> Text(tr(R.string.empty), Modifier.padding(32.dp), color = Muted)
         else ->
-            LazyColumn(
-                Modifier.fillMaxSize().revealTopOnFocus(list),
-                state = list,
-                contentPadding = recommendedPadding,
-                verticalArrangement = shelfRowSpacing,
-            ) {
-                items(shelves, key = { it.key }) { row ->
-                    Shelf(
-                        api,
-                        row.name,
-                        row.cards,
-                        restore = last == row.key,
-                        browse = row.browse,
-                        librarySize = true,
-                    ) {
-                        last = row.key
-                        open(it)
-                    }
+            CatalogueShelves(api, shelves, list, recommendedPadding, play, open) { row, preview ->
+                Shelf(
+                    api,
+                    row.name,
+                    row.cards,
+                    restore = last == row.key,
+                    browse = row.browse,
+                    librarySize = true,
+                    preview = preview,
+                ) {
+                    last = row.key
+                    open(it)
                 }
             }
     }

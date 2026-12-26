@@ -11,6 +11,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import("../views/ItemDetailView.vue"),
     },
     { path: "/items/:id", name: "item-detail", component: () => import("../views/ItemDetailView.vue") },
+    { path: "/libraries", name: "libraries", component: () => import("../views/LibrariesView.vue") },
     { path: "/search", name: "search", component: () => import("../views/DiscoveryView.vue") },
     { path: "/watchlist", name: "watchlist", component: () => import("../views/DiscoveryView.vue") },
     {

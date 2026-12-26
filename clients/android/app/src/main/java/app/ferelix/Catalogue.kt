@@ -163,19 +163,22 @@ internal fun Poster(
                     lineHeight = 16.sp,
                     letterSpacing = .05.em,
                 )
-            if (!missing) StatusRibbon(item)
-            if (selecting && selectionId in selection.ids)
-                Box(Modifier.align(Alignment.TopStart).background(Blue, Corners).padding(4.dp)) {
-                    Symbol(Glyph.Check, Color.White)
+            Row(Modifier.fillMaxWidth()) {
+                if (selecting && selectionId in selection.ids)
+                    Box(Modifier.background(Blue, Corners).padding(4.dp)) {
+                        Symbol(Glyph.Check, Color.White)
+                    }
+                Box(Modifier.weight(1f)) {
+                    if (!missing) StatusRibbon(item)
                 }
-            if (item.str("watched") == "true")
-                Text(
-                    "✓",
-                    Modifier.align(Alignment.TopEnd)
-                        .padding(top = if (missing) 36.dp else 0.dp)
-                        .background(Blue)
-                        .padding(horizontal = 6.dp),
-                )
+                if (item.str("watched") == "true")
+                    Text(
+                        "✓",
+                        Modifier.padding(top = if (missing) 36.dp else 0.dp)
+                            .background(Blue)
+                            .padding(horizontal = 6.dp),
+                    )
+            }
             PosterProgress(item)
         }
         val gridTitle =
@@ -199,7 +202,7 @@ internal fun Poster(
 }
 
 @Composable
-fun Shelf(
+internal fun Shelf(
     api: Api,
     title: String,
     items: List<Obj>,
@@ -210,11 +213,14 @@ fun Shelf(
     selectOnly: Boolean = false,
     home: Boolean = false,
     librarySize: Boolean = home,
+    preview: PreviewFocus? = null,
     open: (Obj) -> Unit,
 ) {
     val layout = shelfLayout(librarySize)
     if (title.isNotEmpty()) {
-        val link = if (browse == null) Modifier else Modifier.clickable { open(browse) }
+        val link = if (browse == null) Modifier else Modifier
+            .focusProperties { if (preview?.active == false) canFocus = false }
+            .clickable { open(browse) }
         Text(
             title + if (browse != null) "  ›" else "",
             Modifier.padding(start = layout.headingStart).then(link),
@@ -239,8 +245,10 @@ fun Shelf(
             val info = card.posterInfo(home)
             val width = layout.width(info)
             var mod = Modifier.width(width)
+            if (preview != null) mod = mod.previewFocus(card, preview)
             if (
                 restore &&
+                    preview?.restoreOnEntry != false &&
                     (selected == card.identity ||
                         ((focusFirst || selected.isNotEmpty()) &&
                             card == items.first() &&
@@ -256,7 +264,7 @@ fun Shelf(
 }
 
 @Composable
-fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Unit) {
+fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Unit, play: PreviewPlay) {
     val model: HomeModel = viewModel()
     val (libraries, shelves, error, loaded) = model.state.collectAsState().value
     var retry by remember { mutableIntStateOf(0) }
@@ -279,41 +287,35 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
             !loaded -> CatalogueSkeleton()
             shelves.isEmpty() -> Text(tr(R.string.empty), Modifier.padding(36.dp), color = Muted)
             else ->
-                LazyColumn(
-                    Modifier.fillMaxSize().revealTopOnFocus(state),
-                    state = state,
-                    contentPadding = homePadding,
-                    verticalArrangement = shelfRowSpacing,
-                ) {
-                    items(shelves, key = { it.key }) { row ->
-                        Shelf(
-                            api,
-                            row.name,
-                            row.cards,
-                            restore = last == row.key,
-                            home = true,
-                            browse =
-                                row.browse?.let { rowLink ->
-                                    val library = libraries.firstOrNull {
-                                        it.int("id") == rowLink.int("library_id")
-                                    }
-                                    Obj(
-                                        rowLink +
-                                            json(
-                                                "library_kind" to
-                                                    if (library?.str("library_type") == "movie")
-                                                        "movie"
-                                                    else "series"
-                                            )
-                                    )
-                                },
-                            context =
-                                if (row.key == "resume") PosterContext.Resume
-                                else PosterContext.Catalogue,
-                        ) {
-                            last = row.key
-                            open(it)
-                        }
+                CatalogueShelves(api, shelves, state, homePadding, play, open) { row, preview ->
+                    Shelf(
+                        api,
+                        row.name,
+                        row.cards,
+                        restore = last == row.key,
+                        home = true,
+                        preview = preview,
+                        browse =
+                            row.browse?.let { rowLink ->
+                                val library = libraries.firstOrNull {
+                                    it.int("id") == rowLink.int("library_id")
+                                }
+                                Obj(
+                                    rowLink +
+                                        json(
+                                            "library_kind" to
+                                                if (library?.str("library_type") == "movie")
+                                                    "movie"
+                                                else "series"
+                                        )
+                                )
+                            },
+                        context =
+                            if (row.key == "resume") PosterContext.Resume
+                            else PosterContext.Catalogue,
+                    ) {
+                        last = row.key
+                        open(it)
                     }
                 }
         }
