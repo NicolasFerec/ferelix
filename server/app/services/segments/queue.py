@@ -404,22 +404,29 @@ async def next_jobs(db: AsyncSession, cfg: AnalysisConfig, first: str = "intro",
     candidates = []
     limit = min(video_budget.limit, cfg.workers)
     for kind in KINDS:
-        candidates_query = query.where(Analysis.kind == kind)
+        version = INTRO_VERSION if kind == "intro" else CREDITS_VERSION
+        candidates_query = query.where(Analysis.kind == kind, Analysis.version.startswith(f"{version}:"))
         if cfg.paused or kind in cfg.paused_kinds:
             candidates_query = candidates_query.where(Analysis.priority == MANUAL)
         seasons = set()
         count = 0
-        for row, file in await db.execute(candidates_query.limit(64)):
-            if stamp(file, row.kind) != row.version or row.season in seasons:
-                continue
-            if row.season and kind == "intro":
-                seasons.add(row.season)
-            if ready is not None:
-                ready.add(kind)
-            candidates.append((count, row, file))
-            count += 1
-            if count >= limit:
-                break
+        # A manual request can sit behind a whole page of stale files while discovery is paused.
+        # Bound memory, not the number of candidates checked against the current file stamp.
+        result = await db.stream(candidates_query.execution_options(yield_per=64))
+        try:
+            async for row, file in result:
+                if stamp(file, row.kind) != row.version or row.season in seasons:
+                    continue
+                if row.season and kind == "intro":
+                    seasons.add(row.season)
+                if ready is not None:
+                    ready.add(kind)
+                candidates.append((count, row, file))
+                count += 1
+                if count >= limit:
+                    break
+        finally:
+            await result.close()
     candidates.sort(key=lambda c: (-c[1].priority, c[0], c[1].kind != first))
     return [(row, file) for _, row, file in candidates[:limit]]
 

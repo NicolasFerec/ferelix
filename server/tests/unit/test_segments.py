@@ -137,6 +137,48 @@ async def test_real_credits_preserve_story(tmp_path, monkeypatch):
     assert recovered == native
 
 
+async def test_manual_intro_behind_stale_queue_page(db_session, test_library):
+    db = db_session
+    test_library.library_type = "tv_show"
+    series = MediaItem(kind="series", metadata_library_id=test_library.id)
+    db.add(series)
+    await db.flush()
+    # Highest episode first. Only the last manual request still matches its source.
+    for n in range(66):
+        item = MediaItem(
+            kind="episode",
+            series_id=series.id,
+            metadata_library_id=test_library.id,
+            season_number=1,
+            episode_number=n + 1,
+        )
+        file = MediaFile(
+            file_name=str(n), file_path=f"{test_library.path}/{n}.mkv", file_size=10, file_extension="mkv", duration=180
+        )
+        db.add_all([item, file])
+        await db.flush()
+        db.add(MediaItemFile(media_file_id=file.id, item_id=item.id))
+        db.add(
+            Analysis(
+                file_id=file.id,
+                kind="intro",
+                season=f"{series.id}/1",
+                episode=n + 1,
+                priority=queue.MANUAL,
+                version=queue.stamp(file, "intro") if n < 65 else "old:stamp",
+            )
+        )
+        if 0 < n < 65:
+            file.file_size += 1
+    await db.commit()
+    cfg = AnalysisConfig(paused=True)
+    [(job, _)] = await queue.next_jobs(db, cfg)
+    assert job.episode == 1
+    job.priority = 1
+    await db.commit()
+    assert await queue.next_jobs(db, cfg) == []
+
+
 async def test_queue_cache(db_session, test_library):
     db = db_session
     cfg = AnalysisConfig(enabled=True, start=0, end=0)
