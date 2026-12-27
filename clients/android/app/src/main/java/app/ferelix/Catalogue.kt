@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -511,13 +512,31 @@ fun Detail(
             play(if (isFile) 0 else choice.item.int("id")!!, choice.fileId, at, audio, sub)
         }
     }
+    val landscapeArt = d.str("kind") == "episode" && seriesPoster == null
+    val portrait = portraitDetail()
+    // Keep a full play button or a row of four icons together on small screens.
+    val inlineActions = portrait && container && start == null && LocalConfiguration.current.screenWidthDp >= 350
+    val actions: @Composable () -> Unit = {
+        DetailActions(
+            api,
+            d,
+            isFile,
+            pos,
+            !childSelected,
+            start,
+            { play(0, it, 0, -2, -2) },
+            playReport = { target, media, position -> play(target, media, position, -2, -2) },
+        ) {
+            retry++
+        }
+    }
     Column(
         Modifier.fillMaxSize().verticalScroll(state).padding(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         DetailIntro(
             api.art(d.str("backdrop_url")),
-            d.str("kind") == "episode" && seriesPoster == null,
+            landscapeArt,
             if (f == null && !childSelected) Modifier.initialFocus() else Modifier,
             back,
             { modifier ->
@@ -528,7 +547,7 @@ fun Detail(
                         Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
                     )
-                    StatusRibbon(d)
+                    StatusRibbon(d, reserveCheck = portrait && d.str("watched") == "true")
                     if (d.str("watched") == "true")
                         Box(
                             Modifier.align(Alignment.TopEnd)
@@ -541,34 +560,20 @@ fun Detail(
                     PosterProgress(d)
                 }
             },
+            heading = {
+                DetailHeading(d, f, isFile, ::rate, open)
+                if (inlineActions) actions()
+            },
         ) {
-            DetailHeading(d, f, isFile, ::rate, open)
-            DetailActions(
-                api,
-                d,
-                isFile,
-                pos,
-                !childSelected,
-                start,
-                { play(0, it, 0, -2, -2) },
-                playReport = { target, media, position -> play(target, media, position, -2, -2) },
-            ) {
-                retry++
-            }
-            if (d.str("tagline").isNotBlank())
-                Text(
-                    d.str("tagline"),
-                    fontSize = 15.sp,
-                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                    color = Color(0xffd1d5db),
-                )
+            if (!inlineActions) actions()
+            if (d.str("tagline").isNotBlank()) DetailTagline(d.str("tagline"))
             if (d.str("overview").isNotBlank())
                 Text(
                     d.str("overview"),
                     Modifier.widthIn(max = 768.dp),
                     color = Color(0xffd1d5db),
                     fontSize = 14.sp,
-                    lineHeight = 28.sp,
+                    lineHeight = if (portrait) 22.sp else 28.sp,
                 )
             if (container)
                 ContainerOptions(
@@ -593,7 +598,7 @@ fun Detail(
         }
         if (container)
             Column(
-                Modifier.padding(horizontal = 34.dp),
+                Modifier.padding(horizontal = if (portrait) 16.dp else 34.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 Text(
@@ -687,12 +692,17 @@ fun Detail(
 }
 
 @Composable
+internal fun portraitDetail() =
+    narrow() && LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+
+@Composable
 internal fun DetailIntro(
     backdrop: String?,
     landscape: Boolean,
     backModifier: Modifier,
     back: () -> Unit,
     poster: @Composable (Modifier) -> Unit,
+    heading: @Composable ColumnScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(Modifier.fillMaxWidth()) {
@@ -723,13 +733,32 @@ internal fun DetailIntro(
                     onClick = back,
                 )
             }
-            if (narrow()) {
+            if (portraitDetail() && !landscape) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        poster(
+                            Modifier.fillMaxWidth(.34f)
+                                .aspectRatio(PosterAspect).clip(Corners).background(Panel)
+                        )
+                        Column(
+                            Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            content = heading,
+                        )
+                    }
+                    content()
+                }
+            } else if (narrow()) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     poster(Modifier.align(Alignment.CenterHorizontally)
                         .width(if (landscape) 240.dp else 132.dp)
                         .aspectRatio(if (landscape) StillAspect else PosterAspect)
                         .clip(Corners).background(Panel))
+                    heading()
                     content()
                 }
             } else Row(
@@ -745,8 +774,10 @@ internal fun DetailIntro(
                 Column(
                     Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
-                    content = content,
-                )
+                ) {
+                    heading()
+                    content()
+                }
             }
         }
     }

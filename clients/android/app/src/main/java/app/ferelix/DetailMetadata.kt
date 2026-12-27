@@ -149,9 +149,15 @@ internal fun Modifier.detailSeparator(gap: Dp = detailGap) = drawBehind {
     drawCircle(Muted, 1.dp.toPx(), Offset(x, size.height / 2))
 }
 
+@Composable
+internal fun DetailTagline(text: String) {
+    Text(text, fontSize = 15.sp, fontStyle = FontStyle.Italic, color = Color(0xffd1d5db))
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DetailHeading(d: Obj, file: Obj?, isFile: Boolean, rate: (Int) -> Unit, open: (Obj) -> Unit) {
+    val compact = portraitDetail()
     val directors = remember(d) { d.directors() }
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         val episode = d.str("kind") == "episode"
@@ -173,8 +179,8 @@ fun DetailHeading(d: Obj, file: Obj?, isFile: Boolean, rate: (Int) -> Unit, open
                     series,
                     Modifier.weight(1f, fill = false),
                     color = if (focused) Highlight else Color.White,
-                    fontSize = 29.sp,
-                    lineHeight = 32.sp,
+                    fontSize = if (compact) 23.sp else 29.sp,
+                    lineHeight = if (compact) 26.sp else 32.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Symbol(Glyph.Right, Highlight, 22.dp)
@@ -182,8 +188,8 @@ fun DetailHeading(d: Obj, file: Obj?, isFile: Boolean, rate: (Int) -> Unit, open
         } else {
             Text(
                 series.ifBlank { title },
-                fontSize = 29.sp,
-                lineHeight = 32.sp,
+                fontSize = if (compact) 23.sp else 29.sp,
+                lineHeight = if (compact) 26.sp else 32.sp,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -258,34 +264,38 @@ fun DetailHeading(d: Obj, file: Obj?, isFile: Boolean, rate: (Int) -> Unit, open
                         Modifier.detailSeparator(),
                         color = Muted,
                         fontSize = 14.sp,
-                        maxLines = 2,
+                        maxLines = if (compact) 3 else 2,
                         overflow = TextOverflow.Ellipsis,
                     )
             }
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        val ratingGap = if (compact) 10.dp else 16.dp
+        FlowRow(
+            modifier = Modifier.clipToBounds(),
+            itemVerticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ratingGap),
         ) {
             if (d.num("tmdb_score") > 0) {
-                Image(
-                    painterResource(R.drawable.tmdb_compact),
-                    "TMDB",
-                    Modifier.width(34.dp).height(15.dp),
-                )
-                Text(
-                    "${(d.num("tmdb_score")*10).roundToInt()} %",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                if (!isFile && d.str("remote") != "true" && d.str("kind") != "collection")
-                    Spacer(
-                        Modifier.size(2.dp)
-                            .background(Muted, androidx.compose.foundation.shape.CircleShape)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Image(
+                        painterResource(R.drawable.tmdb_compact),
+                        "TMDB",
+                        Modifier.width(34.dp).height(15.dp),
                     )
+                    Text(
+                        "${(d.num("tmdb_score") * 10).roundToInt()} %",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
             if (!isFile && d.str("remote") != "true" && d.str("kind") != "collection")
-                Stars(d.num("my_rating").roundToInt(), rate)
+                Box(Modifier.detailSeparator(ratingGap)) {
+                    Stars(d.num("my_rating").roundToInt(), rate)
+                }
         }
     }
 }

@@ -117,6 +117,7 @@
     <string name="all_seen">Tous les titres ont été vus</string>
     <string name="unknown_order">Ordre de lecture non confirmé. Choisissez un titre ci-dessous.</string>
     <string name="upcoming">Pas encore disponible</string>
+    <string name="scheduled_air_date">Diffusion prévue le %1$s</string>
     <string name="track_unknown">Inconnu</string>
     <string name="track_audio_number">Piste audio %1$d</string>
     <string name="track_full">Complets</string>
