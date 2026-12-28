@@ -35,8 +35,8 @@ class AnalysisConfig(BaseModel):
     libraries: list[int] = Field(default_factory=list)
     acceleration: Literal["auto", "cpu"] = "auto"
     workers: int = Field(default=1, ge=1, le=4)
-    start: int = Field(default=1, ge=0, le=23)
-    end: int = Field(default=7, ge=0, le=23)
+    start: int = Field(default=0, ge=0, le=23)
+    end: int = Field(default=0, ge=0, le=23)
 
 
 class DetectionSettings(Base):

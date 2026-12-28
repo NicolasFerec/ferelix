@@ -6,6 +6,7 @@ import subprocess
 from datetime import date
 from pathlib import Path
 
+from app.services import background_process
 from app.services.scan_workers import BACKGROUND_PREFIX
 
 EPISODES = re.compile(r"(?i)(?<![a-z0-9])S(\d{1,3})[ ._-]*E(\d{1,4})(?:[ ._-]*(?:E|-E?)(\d{1,4}))?")
@@ -162,7 +163,7 @@ def tag_year(path: Path) -> int | None:
     if not path.is_file():
         return None
     try:
-        result = subprocess.run(
+        result = background_process.run(
             [
                 *BACKGROUND_PREFIX,
                 "ffprobe",

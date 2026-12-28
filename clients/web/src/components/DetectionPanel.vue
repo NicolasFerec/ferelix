@@ -6,6 +6,7 @@ import { type SegmentConfig, segmentsApi } from "@/api/client";
 const { t } = useI18n();
 const status = ref<Awaited<ReturnType<typeof segmentsApi.status>>>();
 const draft = ref<SegmentConfig>();
+const limited = ref(false);
 const busy = ref(false);
 const failed = ref(false);
 const saved = ref(false);
@@ -14,7 +15,14 @@ async function refresh() {
     try {
         const data = await segmentsApi.status();
         status.value = data;
-        draft.value ??= { ...data.config, libraries: data.config.libraries ?? [] };
+        if (!draft.value) {
+            limited.value = data.config.start !== data.config.end;
+            draft.value = {
+                ...data.config,
+                libraries: data.config.libraries ?? [],
+                ...(!limited.value && { start: 1, end: 7 }),
+            };
+        }
     } catch {
         failed.value = true;
     }
@@ -25,7 +33,9 @@ async function submit() {
     busy.value = true;
     failed.value = saved.value = false;
     try {
-        draft.value = await segmentsApi.update(draft.value);
+        const config = limited.value ? draft.value : { ...draft.value, start: 0, end: 0 };
+        const updated = await segmentsApi.update(config);
+        draft.value = { ...updated, start: draft.value.start, end: draft.value.end };
         saved.value = true;
     } catch {
         failed.value = true;
@@ -67,13 +77,22 @@ async function submit() {
                                 <option value="auto">{{ t('segments.auto') }}</option><option value="cpu">CPU</option>
                             </select>
                         </label>
-                        <label class="grid gap-1" v-for="k in (['workers','start','end'] as const)" :key="k">
-                            {{ t(`segments.${k}`) }}
-                            <input class="field-input w-24" type="number" required v-model.number="draft[k]" :min="k==='workers'?1:0" :max="k==='workers'?4:23" />
+                        <label class="grid gap-1">{{ t("segments.workers") }}
+                            <input class="field-input w-24" type="number" required v-model.number="draft.workers" min="1" max="4" />
                         </label>
                     </div>
+                    <label class="flex items-center gap-2">
+                        <input type="checkbox" data-window v-model="limited" /> {{ t("segments.limitWindow") }}
+                    </label>
+                    <div v-if="limited" class="flex flex-wrap gap-4">
+                        <label class="grid gap-1" v-for="k in (['start','end'] as const)" :key="k">
+                            {{ t(`segments.${k}`) }}
+                            <input class="field-input w-24" type="number" required v-model.number="draft[k]" min="0" max="23" />
+                        </label>
+                        <p class="w-full text-sm text-gray-400">{{ t("segments.windowHint") }}</p>
+                    </div>
                     <div class="flex gap-3 flex-wrap items-center">
-                        <button type="submit" class="button-primary">{{ t('common.save') }}</button>
+                        <button type="submit" class="button-primary" :disabled="limited && draft.start === draft.end">{{ t('common.save') }}</button>
                         <span v-if="saved" role="status">{{ t('segments.saved') }}</span>
                     </div>
                 </fieldset>

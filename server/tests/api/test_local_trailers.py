@@ -72,6 +72,9 @@ async def test_local_trailers_are_playable_extras(
         json={"position_seconds": 90, "duration_seconds": 90},
     )
     assert heartbeat.status_code == 200
+    assert (
+        await client.delete(f"/api/v1/playback-sessions/{session.json()['id']}", headers=auth_headers)
+    ).status_code == 204
     assert await db_session.scalar(select(MediaView)) is None
     # A previous Ferelix version indexed this file as a movie before trailer detection.
     files[str(extra)].trailer_for = None

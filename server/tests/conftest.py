@@ -294,3 +294,4 @@ def sample_device_profile() -> dict[str, Any]:
 def reset_catalogue_priorities(monkeypatch):
     # Independent databases reuse item IDs, unlike a running single-server import.
     monkeypatch.setattr(scan_workers, "requested_items", {})
+    monkeypatch.setattr(scan_workers.video_budget, "playing", False)

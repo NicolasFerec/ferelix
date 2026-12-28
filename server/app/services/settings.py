@@ -18,12 +18,15 @@ async def scan_all_libraries_job():
     """Wrapper to call scan_all_libraries with scheduler from global context."""
     from app.dependencies import get_scheduler
 
+    await video_budget.wait_for_idle()
     scheduler_instance = get_scheduler()
     return await scan_all_libraries(scheduler_instance)
 
 
 async def database_maintenance(grace_period_days: int) -> int:
+    await video_budget.wait_for_idle()
     await maintain_storage(grace_period_days)
+    await video_budget.wait_for_idle()
     return await cleanup_deleted_media(grace_period_days)
 
 

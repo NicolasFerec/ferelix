@@ -18,6 +18,7 @@ from app.models.metadata import ManagedImage
 from app.services.image_cache import image_lock
 from app.services.metadata.files import metadata_directory
 from app.services.metadata.http import utcnow
+from app.services.scan_workers import video_budget
 from app.services.thumbnails import DEFAULT_THUMBNAIL_DIR
 
 logger = logging.getLogger(__name__)
@@ -117,18 +118,24 @@ async def maintain_storage(grace_period_days: int, session_factory: Any = async_
         libraries = [cwd / p for library in await session.scalars(select(Library)) for p in library.paths]
         await session.commit()
         for page in batched(live - known.keys(), 500):
+            if video_budget.playing:
+                return
             await session.execute(insert(ManagedImage), [{"path": p} for p in page])
             await session.commit()
         mark = [path for path, since in known.items() if since is None and path not in live]
         restore = [path for path, since in known.items() if since and path in live]
         for paths, stamp in ((mark, now), (restore, None)):
             for page in batched(paths, 500):
+                if video_budget.playing:
+                    return
                 await session.execute(
                     update(ManagedImage).where(ManagedImage.path.in_(page)).values(unused_since=stamp)
                 )
                 await session.commit()
         candidates = [path for path, since in known.items() if path not in live and since and since < cutoff]
         for page in batched(candidates, 100):
+            if video_budget.playing:
+                return
             removed = await asyncio.to_thread(_sweep, page, libraries, cutoff.replace(tzinfo=UTC).timestamp())
             if removed:
                 await session.execute(delete(ManagedImage).where(ManagedImage.path.in_(removed)))

@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from PIL import Image, ImageChops, ImageStat
 
+from app.services import background_process
 from app.services.scan_workers import BACKGROUND_PREFIX
 
 from ..extract import _run, probe
@@ -174,7 +175,7 @@ class SliceError(RuntimeError):
 
 
 async def raw_pages(args, label):
-    proc = await asyncio.create_subprocess_exec(
+    proc = await background_process.spawn(
         *BACKGROUND_PREFIX, *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
     )
     assert proc.stdout and proc.stderr

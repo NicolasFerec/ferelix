@@ -3593,12 +3593,12 @@ export interface components {
             workers: number;
             /**
              * Start
-             * @default 1
+             * @default 0
              */
             start: number;
             /**
              * End
-             * @default 7
+             * @default 0
              */
             end: number;
         };

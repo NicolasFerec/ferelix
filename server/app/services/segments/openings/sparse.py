@@ -8,9 +8,11 @@ from pathlib import Path
 
 import numpy as np
 
+from app.services import background_process
+
 
 def keyframes(path, stop):
-    r = subprocess.run(
+    r = background_process.run(
         [
             os.getenv("FERELIX_FFMPEG_PATH", "ffmpeg"),
             "-nostdin",

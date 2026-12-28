@@ -19,7 +19,7 @@ from app.models.metadata import Artwork, EpisodeArtworkJob, MediaItem, MediaItem
 from app.services import activity
 from app.services.catalogue import available_file_filter
 from app.services.media_names import clean_release_name, parse_name, parse_series_name
-from app.services.scan_workers import indexing, recent_items
+from app.services.scan_workers import indexing, recent_items, video_budget
 
 from .enrichment import _fetch
 from .files import artwork_path, export_managed_nfo, metadata_directory, store_artwork
@@ -210,7 +210,9 @@ async def _next_job(session, pending, expired) -> MetadataJob | None:
     )
     head = head.where(or_(MetadataJob.error.is_(None), MetadataJob.error != _WAIT_FOR_EPISODES, ~waiting_episodes))
     priority = recent_items()
-    if indexing:
+    if video_budget.playing:
+        head = head.where(MetadataJob.manual)
+    elif indexing:
         head = head.where(MetadataJob.manual | MetadataJob.item_id.in_(priority))
     if _active:
         # A movie can also merge its entire collection. Reserve the shared root.
@@ -849,7 +851,9 @@ async def process_episode_images(session_factory: Any = async_session_maker) -> 
     async with session_factory() as session:
         queue = select(EpisodeArtworkJob).where(EpisodeArtworkJob.next_attempt_at <= utcnow())
         # Keep manual work and the open show responsive during a long import.
-        if indexing or activity.queues["probe"].remaining:
+        if video_budget.playing:
+            queue = queue.where(EpisodeArtworkJob.manual)
+        elif indexing or activity.queues["probe"].remaining:
             priority = recent_items()
             selected = select(MediaItem.id).where(MediaItem.id.in_(priority) | MediaItem.series_id.in_(priority))
             queue = queue.where(EpisodeArtworkJob.manual | EpisodeArtworkJob.item_id.in_(selected))

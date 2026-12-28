@@ -37,6 +37,25 @@ resource.dwType = 1
 cipher = win32crypt.CryptProtectData(b"test", "Ferelix", None, None, None, 1)
 assert win32crypt.CryptUnprotectData(cipher, None, None, None, 1)[1] == b"test"
 assert psutil.virtual_memory().total > 0
+
+import asyncio
+from app.services import background_process
+
+async def check_analysis_priority():
+    parent = psutil.Process()
+    original = parent.nice(), parent.ionice()
+    child = await background_process.spawn(
+        sys.executable, "-c", "import sys; sys.stdin.read()", stdin=asyncio.subprocess.PIPE
+    )
+    try:
+        process = psutil.Process(child.pid)
+        assert process.nice() == psutil.BELOW_NORMAL_PRIORITY_CLASS
+        assert process.ionice() == psutil.IOPRIO_VERYLOW
+        assert (parent.nice(), parent.ionice()) == original
+    finally:
+        await child.communicate(b"")
+
+asyncio.run(check_analysis_priority())
 '@
 & "$root\python\python.exe" -c $check
 if ($LASTEXITCODE) { throw 'Windows runtime incomplete' }

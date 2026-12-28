@@ -475,7 +475,7 @@ async def test_thumbnail_progress_includes_waiting_files(db_session, tmp_path, m
     factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
     monkeypatch.setattr(thumbnails, "async_session_maker", factory)
     monkeypatch.setattr(thumbnails, "_cursor", 0)
-    monkeypatch.setattr(thumbnails, "video_budget", SimpleNamespace(limit=1))
+    monkeypatch.setattr(thumbnails, "video_budget", SimpleNamespace(limit=1, playing=False))
     seen = []
 
     def capture(file, portrait):
@@ -501,3 +501,79 @@ async def test_metadata_progress_counts_ready_work_by_mode(db_session, tmp_path,
     factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
     assert await engine._claim(factory)
     assert {t.id: t.total for t in activity.snapshot(True).tasks} == {"metadata": 2, "export": 1}
+
+
+async def test_playback_yields_background_io_but_not_technical_cleanup(monkeypatch):
+    maintenance = AsyncMock()
+    cleanup = AsyncMock(return_value=4)
+    monkeypatch.setattr(settings, "maintain_storage", maintenance)
+    monkeypatch.setattr(settings, "cleanup_deleted_media", AsyncMock(return_value=1))
+    monkeypatch.setattr(
+        "app.services.transcoder.get_transcoder", lambda: SimpleNamespace(cleanup_transcode_files=cleanup)
+    )
+    budget = scan_workers.video_budget
+    budget.playback(True)
+    work = asyncio.create_task(settings.database_maintenance(30))
+    try:
+        await asyncio.sleep(0)
+        maintenance.assert_not_awaited()
+        assert await settings.cleanup_transcode_files_job() == 4
+        assert await budget.run(lambda: 42) == 42
+    finally:
+        budget.playback(False)
+    assert await asyncio.wait_for(work, 2) == 1
+    maintenance.assert_awaited_once_with(30)
+
+
+async def test_concurrent_playback_wins_over_stale_idle_poll():
+    from app.services.playback_priority import refresh_playback_priority
+
+    async def stale_result(_query):
+        await asyncio.sleep(0)
+        scan_workers.video_budget.playback(True)
+
+    await refresh_playback_priority(Mock(scalar=stale_result))
+    assert scan_workers.video_budget.playing
+
+
+def test_analysis_default_has_no_restricted_hours():
+    from app.models.segments import AnalysisConfig
+    from app.services.segments.queue import at_night
+
+    assert all(at_night(AnalysisConfig(), hour) for hour in range(24))
+
+
+async def test_playback_interrupts_directory_walk_without_marking_files_deleted(
+    tmp_path, monkeypatch, test_library, db_session
+):
+    from app.services import scanner
+
+    test_library.path = str(tmp_path)
+    path = tmp_path / "Film.mkv"
+    path.touch()
+    file = MediaFile(file_path=str(path), file_name=path.name, file_size=1, file_extension=".mkv")
+    db_session.add(file)
+    await db_session.commit()
+    real_collect = scanner._collect_roots
+    calls = []
+
+    def interrupt_once(library, job_id):
+        calls.append(job_id)
+        if len(calls) == 1:
+            scan_workers.video_budget.playback(True)
+        return real_collect(library, job_id)
+
+    monkeypatch.setattr(scanner, "_collect_roots", interrupt_once)
+    monkeypatch.setattr(scanner, "index_entries", AsyncMock())
+    task = asyncio.create_task(scanner.scan_library_path(db_session, test_library))
+    try:
+        async with asyncio.timeout(2):
+            while not scan_workers.video_budget.playing:
+                await asyncio.sleep(0.01)
+        assert not task.done()
+    finally:
+        scan_workers.video_budget.playback(False)
+    stats = await asyncio.wait_for(task, 2)
+    assert len(calls) == 2
+    assert not stats["deleted"]
+    assert file.deleted_at is None

@@ -9,6 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
+from app.services import background_process
+
 FPS = 4
 FRAMES = 26
 PIXELS = 32 * 18
@@ -57,7 +59,7 @@ def extract(path, times, cuda, *, count=FRAMES, fps=FPS):
         + "".join(f"[v{i}]" for i in range(len(times)))
         + f"concat=n={len(times)}:v=1:a=0[out]"
     )
-    raw = subprocess.check_output(
+    raw = background_process.check_output(
         [
             *cmd,
             "-filter_complex",

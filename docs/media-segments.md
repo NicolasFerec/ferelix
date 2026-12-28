@@ -6,7 +6,7 @@ Appliquer les migrations Alembic jusqu’à `intro_recovery` et déployer le ser
 
 Dans **Administration → Introductions et génériques**, régler les valeurs par défaut du serveur. Dans chaque bibliothèque, chaque détection applicable peut hériter des réglages du serveur ou être explicitement activée ou désactivée. L’interrupteur général du serveur reste prioritaire.
 
-- Les nouveaux fichiers sont prioritaires. Le rattrapage fonctionne de 1 h à 7 h, heure locale du processus serveur. Une plage peut traverser minuit. Deux heures identiques autorisent un traitement continu.
+- Les nouveaux fichiers sont prioritaires. Par défaut, le rattrapage peut démarrer à toute heure. Pour le limiter, cocher **Limiter le rattrapage à certaines heures** et indiquer les heures du serveur. La plage peut traverser minuit. Les installations existantes conservent leurs horaires.
 - Dans **Tâches**, les introductions et les génériques disposent chacun de leurs propres compteurs et commandes de pause, de reprise et de réanalyse. Les deux tâches partagent la limite de calcul du serveur, fixée par défaut à un seul travail simultané.
 - La pause laisse les marqueurs accessibles dans le lecteur. La désactivation les masque et conserve les résultats pour une réactivation ultérieure. Une réanalyse complète efface les résultats du type concerné après confirmation.
 - Chaque travail correspond à un fichier et à un type. Un travail terminé peut ne produire aucun marqueur. Les compteurs de détection indiquent les fichiers avec au moins une plage. Le débit utilise le temps de calcul cumulé, hors attente.
@@ -15,11 +15,17 @@ Dans **Administration → Introductions et génériques**, régler les valeurs p
 
 Le bouton est le choix par défaut. Dans les paramètres du profil, chaque personne peut aussi choisir le saut automatique ou désactiver les propositions, séparément pour les intros et les génériques. La préférence suit le compte sur le Web, le téléphone et Android TV. En mode automatique, le lecteur conserve les 5,5 dernières secondes du fichier pour laisser le temps d’annuler.
 
+## Priorité à la lecture
+
+La lecture directe, le remux et le transcodage ont la priorité. Les analyses de segments sont interrompues. Les scans, les sondes techniques en arrière-plan, les miniatures et les actualisations planifiées laissent finir les opérations déjà engagées avant de suspendre le travail. Un parcours de dossiers interrompu reprend depuis le début pour éviter de déclarer des fichiers manquants à tort. Les tâches peuvent reprendre lorsque le dernier lecteur actif se met en pause ou s’arrête. Le serveur vérifie aussi les sessions toutes les cinq secondes et ignore les sessions sans signe de vie depuis 45 secondes.
+
+Les sondes nécessaires à l’ouverture d’un fichier, les demandes manuelles de métadonnées et le nettoyage des transcodages restent disponibles. La maintenance quotidienne de la base attend la fin des lectures. Sous Linux, si `ionice` est disponible, les processus d’analyse demandent la classe d’entrée-sortie `idle`. Sous Windows, Ferelix demande une priorité processeur inférieure à la normale et une priorité disque très basse pour les processus d’analyse, y compris leurs sous-processus FFmpeg et FFprobe. Ces priorités dépendent des droits et de l’ordonnanceur du système. Elles ne concernent pas les transcodages de lecture.
+
 ## Analyses manuelles
 
 Sur le Web, depuis le menu ⋯ de la fiche d’une série ou d’un film, un administrateur peut relancer les détections activées pour ce titre. Sur une saison, maintenir le nom ou utiliser le clic droit. Le menu de la saison permet également à chaque personne de marquer ses épisodes comme vus ou non vus, après confirmation. Sur Android et Android TV, un appui long sur le nom de la saison permet uniquement de changer le statut de visionnage.
 
-Une analyse manuelle est prioritaire, même hors plage nocturne ou pendant la pause automatique. Elle respecte les détections désactivées et cède la priorité à la lecture. Les autres titres en pause le restent. Dans **Tâches**, le compteur des analyses manuelles distingue les demandes restantes du rattrapage automatique. Suspendre ces demandes les remet dans la file ordinaire.
+Une analyse manuelle est prioritaire, même hors de la plage de rattrapage ou pendant la pause automatique. Elle respecte les détections désactivées et cède la priorité à la lecture. Les autres titres en pause le restent. Dans **Tâches**, le compteur des analyses manuelles distingue les demandes restantes du rattrapage automatique. Suspendre ces demandes les remet dans la file ordinaire.
 
 ## Détection locale
 
@@ -41,7 +47,7 @@ Sur NVIDIA, FFmpeg peut aussi accélérer le décodage et la réduction des imag
 
 Le périphérique affiché est celui réservé pour la tâche. Si le pilote ou le calcul GPU échoue, l’inférence reprend sur CPU. Le mode CPU désactive également le décodage matériel. Aucune installation de CuPy n’est nécessaire.
 
-La migration `intro_recovery` conserve les marqueurs de la version 23. Elle remet une seule fois les analyses d’introduction terminées sans résultat de cette version dans la file nocturne, pour la seconde passe uniquement. Le nombre de fichiers en attente peut donc temporairement augmenter. Le cache des génériques de fin reste en version 22.
+La migration `intro_recovery` conserve les marqueurs de la version 23. Elle remet une seule fois les analyses d’introduction terminées sans résultat de cette version dans la file de rattrapage, pour la seconde passe uniquement. Le nombre de fichiers en attente peut donc temporairement augmenter. Le cache des génériques de fin reste en version 22.
 
 ## Mesure reproductible
 

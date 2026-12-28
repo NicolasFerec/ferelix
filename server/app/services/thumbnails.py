@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.database import async_session_maker
 from app.models import Artwork, MediaFile, MediaItem, MediaItemFile, MetadataJob
 from app.models.metadata import EpisodeArtworkJob
-from app.services import activity
+from app.services import activity, background_process
 from app.services.catalogue import visible_media_filter
 from app.services.image_cache import reuse_image
 from app.services.metadata.files import artwork_path
@@ -149,7 +149,7 @@ def generate_video_thumbnail(
     ]
 
     try:
-        result = subprocess.run(command, capture_output=True, timeout=45, check=False)
+        result = background_process.run(command, capture_output=True, timeout=45, check=False)
         if result.returncode != 0 or not result.stdout:
             logger.warning("ffmpeg thumbnail extraction failed for %s: %s", source_path, result.stderr)
             return None
@@ -315,7 +315,7 @@ async def fill_thumbnails() -> int:
             await thumbnail_for_file(session, media_id)
 
     for batch in batched(ids, video_budget.limit):
-        if indexing or activity.queues["probe"].remaining:
+        if video_budget.playing or indexing or activity.queues["probe"].remaining:
             return 0
         await asyncio.gather(*(fill(i) for i in batch))
     _cursor = ids[-1] if ids else 0

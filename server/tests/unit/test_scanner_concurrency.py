@@ -239,6 +239,54 @@ async def test_watch_waits_for_stable_file_even_without_second_notification(scan
     assert probes == [movie]
 
 
+async def test_watcher_retries_interrupted_directory_and_preserves_pending_changes(
+    scan_database, tmp_path, monkeypatch
+):
+    from watchfiles import Change
+
+    async with scan_database() as session:
+        library = Library(name="Movies", path=str(tmp_path))
+        session.add(library)
+        await session.commit()
+    folder = tmp_path / "added"
+    folder.mkdir()
+    movies = [tmp_path / "first.mkv", folder / "second.mkv", tmp_path / "third.mkv"]
+    for movie in movies:
+        movie.write_bytes(b"movie")
+    budget = scan_workers.video_budget
+    monkeypatch.setattr(budget, "playing", False)
+    collect = scanner._collect_video_files
+    walks = []
+    probes = []
+
+    def interrupted(path, job_id):
+        walks.append(path)
+        if len(walks) == 1:
+            budget.playing = True
+        return collect(path, job_id)
+
+    async def events(root):
+        yield {(Change.added, str(movies[0]))}
+        yield {(Change.added, str(folder))}
+        assert budget.playing
+        yield {(Change.added, str(movies[2]))}
+        assert walks == [folder]
+        assert not probes
+        budget.playing = False
+        await asyncio.sleep(0)
+        yield set()
+        monkeypatch.setattr(library_watch, "_SETTLE_SECONDS", 0)
+        yield set()
+
+    monkeypatch.setattr(library_watch, "async_session_maker", scan_database)
+    monkeypatch.setattr(library_watch, "_events", events)
+    monkeypatch.setattr(scanner, "_collect_video_files", interrupted)
+    monkeypatch.setattr(scanner, "extract_video_metadata", lambda path: probes.append(path) or {"duration": 120})
+    await library_watch._watch(library.id, tmp_path)
+    assert walks == [folder, folder]
+    assert sorted(probes) == sorted(movies)
+
+
 async def test_global_switch_restarts_only_opted_in_libraries(scan_database, tmp_path, monkeypatch):
     async with scan_database() as session:
         settings = Settings()

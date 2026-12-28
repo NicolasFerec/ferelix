@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import async_session_maker
 from app.models import AudioTrack, Library, MediaFile, SubtitleTrack, VideoTrack
-from app.services import activity
+from app.services import activity, background_process
 from app.services.item_discovery import index_new_files, recover_absolute_numbers, recover_orphan_movies
 from app.services.jobs import is_cancellation_requested, mark_job_cancelled, update_job_progress
 from app.services.library_paths import library_file_filter
@@ -165,7 +165,7 @@ def extract_video_metadata(file_path: Path) -> dict:  # ruff: ignore[complex-str
     and track information (video_tracks, audio_tracks, subtitle_tracks).
     """
     try:
-        result = subprocess.run(
+        result = background_process.run(
             [
                 *BACKGROUND_PREFIX,
                 "ffprobe",
@@ -464,6 +464,14 @@ async def _persist_probes(
     batch.clear()
 
 
+class _PlaybackStarted(Exception):
+    """Discard a partial walk so it cannot be used to mark missing files."""
+
+
+async def _scan_checkpoint(job_id: str | None) -> None:
+    await video_budget.wait_for_idle(lambda: bool(job_id and is_cancellation_requested(job_id)))
+
+
 def _collect_roots(library: Library, job_id: str | None):
     roots: list[str] = []
     entries: list[tuple[Path, str, str]] = []
@@ -503,6 +511,7 @@ async def index_entries(
         indexing.add(marker)
     try:
         for batch in batched(entries, 100 if bulk else 500):
+            await _scan_checkpoint(job_id)
             if job_id and is_cancellation_requested(job_id):
                 break
             await _scan_batch(session, list(batch), stats, job_id, trailers, bulk=bulk)
@@ -522,8 +531,17 @@ async def scan_library_path(
         "cancelled": False,
         "failed": 0,
     }
+    while True:
+        await _scan_checkpoint(job_id)
+        if job_id and is_cancellation_requested(job_id):
+            collected = None
+            break
+        try:
+            collected = await asyncio.to_thread(_collect_roots, library_path, job_id)
+            break
+        except _PlaybackStarted:
+            continue
     unmatched = await unmatched_before_scan(session, library_path)
-    collected = await asyncio.to_thread(_collect_roots, library_path, job_id)
     if collected is None:
         if job_id:
             mark_job_cancelled(job_id)
@@ -537,6 +555,7 @@ async def scan_library_path(
     seen = {str(p) for p, _, _ in entries}
     await index_entries(session, entries, stats, job_id, trailers)
     stats.pop("processed", None)
+    await _scan_checkpoint(job_id)
     if job_id and is_cancellation_requested(job_id):
         stats.pop("io_error", None)
         mark_job_cancelled(job_id)
@@ -745,6 +764,7 @@ async def _probe_batch(
     deadline = loop.time() + 1
     async with asyncio.TaskGroup() as group:
         while True:
+            await _scan_checkpoint(job_id)
             while len(pending) < video_budget.limit and not (job_id and is_cancellation_requested(job_id)):
                 path = next(remaining, None)
                 if path is None:
@@ -777,6 +797,8 @@ def _raise_walk_error(error: OSError) -> None:
 def _collect_video_files(path: Path, job_id: str | None) -> list[tuple[Path, str, str]] | None:
     files_to_scan = []
     for root, _directories, files in os.walk(path, onerror=_raise_walk_error):
+        if video_budget.playing:
+            raise _PlaybackStarted
         if job_id and is_cancellation_requested(job_id):
             return None
         for name in files:
@@ -879,6 +901,7 @@ async def scan_library_job(
 
     _RUNNING_LIBRARY_SCANS[library_id] = job_id
     try:
+        await _scan_checkpoint(job_id)
         async with async_session_maker() as session:
             library = await session.get(Library, library_id)
             if not library:

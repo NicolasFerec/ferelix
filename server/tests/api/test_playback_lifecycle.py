@@ -285,3 +285,25 @@ async def test_failed_encoder_stop_is_not_reported_as_success(
     monkeypatch.setattr("app.routers.v1.streaming.get_transcoder", lambda: transcoder)
     path = "/api/v1/hls/job/stop" if operation == "stop" else f"/api/v1/playback-sessions/{playback.id}"
     assert (await client.delete(path, headers=auth_headers)).status_code == 503
+
+
+async def test_direct_play_holds_background_work_until_the_last_viewer_pauses(client, auth_headers, playback):
+    from app.services.scan_workers import video_budget
+
+    path = "/api/v1/playback-sessions"
+    response = await client.post(path, headers=auth_headers, json={"media_file_id": playback.media_file_id})
+    assert response.status_code == 200
+    assert video_budget.playing
+    second = response.json()["id"]
+    assert (await client.delete(f"{path}/{second}", headers=auth_headers)).status_code == 204
+    assert video_budget.playing
+    for paused in (True, False):
+        response = await client.post(
+            f"{path}/{playback.id}/heartbeat",
+            headers=auth_headers,
+            json={"is_paused": paused, "play_method": "DirectPlay"},
+        )
+        assert response.status_code == 200
+        assert video_budget.playing is not paused
+    assert (await client.delete(f"{path}/{playback.id}", headers=auth_headers)).status_code == 204
+    assert not video_budget.playing
