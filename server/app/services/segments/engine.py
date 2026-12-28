@@ -167,3 +167,40 @@ async def analyze(
         except (ValueError, RuntimeError, OSError, TimeoutError, OverflowError, TypeError) as exc:
             results[file.id] = Result([], f"Credits analysis failed ({type(exc).__name__})")
     return results
+
+
+async def recover_intros(targets, references, device):
+    """Run optional recovery in isolation. Never publish an unvalidated or automatic skip."""
+    if not targets or len(targets) + len(references) < 3:
+        return {}
+    items = await asyncio.to_thread(_recovery_manifest, targets + references, device)
+    try:
+        predictions = await _worker(
+            "openings", device, payload=json.dumps({"recovery": items}).encode(), timeout=max(600, len(targets) * 90)
+        )
+        hits = {}
+        for file, _, _ in targets:
+            marker = predictions.get(str(file.id))
+            if marker:
+                a, b = (round(t * 1000) for t in marker)
+                if 0 <= a < b <= round(file.duration * 1000) and 5000 <= b - a <= 240000:
+                    hits[file.id] = Result([MediaSegment(kind="intro", start_ms=a, end_ms=b, automatic=False)])
+        return hits
+    except (ValueError, TypeError, RuntimeError, TimeoutError, OSError, OverflowError, AttributeError) as exc:
+        logging.getLogger(__name__).warning("Intro recovery unavailable (%s)", type(exc).__name__)
+        return {}
+
+
+def _recovery_manifest(files, device):
+    decoders = device.decoders if device and device.type == "nvidia" else set()
+    return [
+        {
+            "episode": file.id,  # File IDs cannot collide across seasons.
+            "path": str(Path(file.file_path).absolute()),
+            "duration": file.duration,
+            "premiere": premiere,
+            "marker": marker,
+            "cuda_decode": not decoders or not file.codec or file.codec.lower() in decoders,
+        }
+        for file, premiere, marker in files
+    ]

@@ -4,7 +4,7 @@ import subprocess
 
 import numpy as np
 
-from .sparse import cached_track
+from .sparse import cached_track, keyframes
 from .visual import FPS, extract, hardware_modes, sample, windows
 
 
@@ -81,10 +81,10 @@ def confirm(p, images, peers, origin=None):
     return bounds if max(5, 0.8 * duration) <= bounds[1] - bounds[0] <= min(120, 4 * duration) else None
 
 
-def recover(episodes, result, verifier, keys):
+def recover(episodes, result, verifier, keys, *, targeted=False):
     refs = [e for e in episodes if result[e["episode"]][0]]
     missing = [e for e in episodes if not result[e["episode"]][0]]
-    if len(refs) < 3 or not missing or len(missing) > len(episodes) / 3:
+    if not missing or len(refs) < 2 or (not targeted and (len(refs) < 3 or len(missing) > len(episodes) / 3)):
         return
     cache = verifier.cache
 
@@ -108,7 +108,12 @@ def recover(episodes, result, verifier, keys):
     for e in missing:
         i = e["episode"]
         try:
-            track = cached_track(e, cache / (keys[i] + ".frames"))
+            if targeted:
+                # The normal five-minute index often ends before a late opening.
+                limit = max(300, round(max(p[1] for p, _ in peers)) + 120)
+                track = keyframes(e["path"], min(1200, int(e["duration"] / 3), limit))
+            else:
+                track = cached_track(e, cache / (keys[i] + ".frames"))
         except OSError, ValueError, subprocess.SubprocessError:
             verifier.stats["unavailable"] = 1
             continue

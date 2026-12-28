@@ -2,7 +2,7 @@
 
 ## Mise en service
 
-Appliquer les migrations Alembic jusqu’à `detection_scope` et déployer le serveur et les clients ensemble. Sans configuration préalable, le serveur active la détection des introductions de séries et des génériques de fin de séries et de films pour toutes les bibliothèques actives. Les réglages déjà enregistrés sont conservés.
+Appliquer les migrations Alembic jusqu’à `intro_recovery` et déployer le serveur et les clients ensemble. Sans configuration préalable, le serveur active la détection des introductions de séries et des génériques de fin de séries et de films pour toutes les bibliothèques actives. Les réglages déjà enregistrés sont conservés.
 
 Dans **Administration → Introductions et génériques**, régler les valeurs par défaut du serveur. Dans chaque bibliothèque, chaque détection applicable peut hériter des réglages du serveur ou être explicitement activée ou désactivée. L’interrupteur général du serveur reste prioritaire.
 
@@ -25,7 +25,11 @@ Une analyse manuelle est prioritaire, même hors plage nocturne ou pendant la pa
 
 Pour les saisons comportant au moins quatre épisodes distincts, la V7 utilise deux petits modèles locaux (`hybrid.npz` et `short.npz`). Elle examine les chapitres et compare les spectres audio de quatre épisodes, en évitant si possible le premier épisode. Elle vérifie les propositions par alignement sonore et utilise Chromaprint en cas de doute. Une signature commune permet de limiter la recherche sur les autres épisodes. Le moteur compare aussi les images aux limites de l’introduction et recherche les variantes de montage. Les données intermédiaires sont temporaires et isolées par travail.
 
-Le moteur classique reste disponible pour les saisons incomplètes, les numéros en double, les durées inférieures à une minute et les échecs techniques. Une analyse V7 sans introduction confirmée reste sans marqueur. Vérifier la présence de `fp_format` dans `ffmpeg -h muxer=chromaprint`. Le moteur Python de `skipper14/` est adapté d’[Intro Skipper 721697a](https://github.com/intro-skipper/intro-skipper/tree/721697ae88f961200e5afee31204c35296957102). Sa licence GPLv3 figure dans `skipper14/COPYING`. Il ne nécessite ni Jellyfin ni .NET.
+Le moteur classique reste disponible pour les saisons incomplètes, les numéros en double, les durées inférieures à une minute et les échecs techniques. Vérifier la présence de `fp_format` dans `ffmpeg -h muxer=chromaprint`. Le moteur Python de `skipper14/` est adapté d’[Intro Skipper 721697a](https://github.com/intro-skipper/intro-skipper/tree/721697ae88f961200e5afee31204c35296957102). Sa licence GPLv3 figure dans `skipper14/COPYING`. Il ne nécessite ni Jellyfin ni .NET.
+
+Si des introductions manquent, la file du serveur lance une seconde passe sur les épisodes concernés. Elle cherche une séquence commune pouvant durer jusqu’à quatre minutes. Sans référence, elle compare d’abord quatre épisodes au maximum, sur les vingt premières minutes au plus et dans la limite du premier tiers de chaque épisode. Elle poursuit la recherche sur le reste de la saison uniquement si elle dispose d’au moins deux références ou de deux détections concordantes.
+
+Quand la saison fournit moins de deux références fiables, le serveur consulte les marqueurs des saisons immédiatement voisines de la même série. Il vérifie les empreintes des fichiers avant utilisation. Le rapprochement acoustique demande deux confirmations indépendantes et ne conserve que la plage commune, en laissant la dernière seconde à la lecture pour protéger la scène suivante. À défaut, des images clés permettent de proposer des limites, vérifiées sur de courtes séquences vidéo. Les marqueurs issus du rattrapage nécessitent une action dans le lecteur, même lorsque le saut automatique est activé. Ils ne servent pas de références pour les saisons suivantes.
 
 Les fins sont analysées fichier par fichier dans un processus à priorité réduite lorsque le système le permet. Le modèle embarqué `credits/illustrated.json` combine des indices visuels et sonores. Sans piste audio exploitable, le modèle visuel peut travailler seul. Le moteur examine au maximum les 780 dernières secondes d’un film ou les 290 dernières d’un épisode pour sa première passe. Les chapitres peuvent réduire cette fenêtre. Pour les films, le mode rapide affine les génériques illustrés avec les images de référence. Plusieurs plages peuvent laisser une scène intermédiaire visible. Certaines illustrations peuvent manquer et des scènes peuvent être confondues avec le générique. Conserver le mode bouton si une vérification avant le saut est souhaitée.
 
@@ -37,7 +41,7 @@ Sur NVIDIA, FFmpeg peut aussi accélérer le décodage et la réduction des imag
 
 Le périphérique affiché est celui réservé pour la tâche. Si le pilote ou le calcul GPU échoue, l’inférence reprend sur CPU. Le mode CPU désactive également le décodage matériel. Aucune installation de CuPy n’est nécessaire.
 
-Le cache des introductions passe à la version 23. Le serveur remet les introductions activées en file selon les règles de planification. Le cache des génériques de fin reste en version 22.
+La migration `intro_recovery` conserve les marqueurs de la version 23. Elle remet une seule fois les analyses d’introduction terminées sans résultat de cette version dans la file nocturne, pour la seconde passe uniquement. Le nombre de fichiers en attente peut donc temporairement augmenter. Le cache des génériques de fin reste en version 22.
 
 ## Mesure reproductible
 
