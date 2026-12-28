@@ -66,3 +66,22 @@ it("saves each profile preference independently", async () => {
     expect(segmentsApi.save).toHaveBeenCalledWith({ intro: "off", credits: "ask" });
     view.unmount();
 });
+
+it("keeps unrestricted analysis explicit and restores custom hours when enabled", async () => {
+    const view = mount(DetectionPanel, { global });
+    try {
+        await flushPromises();
+        const toggle = view.get("input[type=checkbox][data-window]");
+        await toggle.setValue(false);
+        expect(view.findAll('input[type="number"]')).toHaveLength(1);
+        await view.get("form").trigger("submit");
+        await flushPromises();
+        expect(segmentsApi.update).toHaveBeenLastCalledWith({ ...config, start: 0, end: 0 });
+        await toggle.setValue(true);
+        await view.get("form").trigger("submit");
+        await flushPromises();
+        expect(segmentsApi.update).toHaveBeenLastCalledWith(config);
+    } finally {
+        view.unmount();
+    }
+});

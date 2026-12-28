@@ -10,6 +10,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from app.services import background_process
+
 from ..skipper14.fingerprint import STEP
 from .variants import recover
 
@@ -18,7 +20,7 @@ def fingerprint(item):
     # Decode once, straight into Chromaprint. A reference only needs its marked clip.
     start, end = item["marker"] or (0, min(item["limit"], item["duration"] / 3))
     try:
-        raw = subprocess.check_output(
+        raw = background_process.check_output(
             [
                 os.getenv("FERELIX_FFMPEG_PATH", "ffmpeg"),
                 "-nostdin",

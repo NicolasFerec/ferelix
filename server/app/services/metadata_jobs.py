@@ -9,11 +9,12 @@ from itertools import batched
 from sqlalchemy import and_, case, func, select
 
 from app.database import async_session_maker
-from app.models import Library, MediaItem, MetadataJob, PlaybackSession, PlaybackSessionStatus
+from app.models import Library, MediaItem, MetadataJob
 from app.services.item_discovery import discover_items
 from app.services.media_names import EPISODES
 from app.services.metadata import enqueue_metadata, process_metadata_jobs
 from app.services.metadata.engine import _NETWORK_WORKERS, process_episode_images
+from app.services.playback_priority import refresh_playback_priority
 from app.services.probe_queue import process_probes
 from app.services.scan_workers import video_budget
 from app.services.thumbnails import fill_thumbnails
@@ -88,6 +89,7 @@ async def enqueue_due_metadata() -> int:
 
     queued = 0
     for batch in batched(ids, 20):
+        await video_budget.wait_for_idle()
         async with async_session_maker() as session:
             # Locks, policies or manual refreshes may have changed since the snapshot.
             items = (await session.scalars(_due_items(now, batch))).all()
@@ -99,28 +101,21 @@ async def enqueue_due_metadata() -> int:
 
 
 async def check_playback() -> int:
-    cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=45)
     async with async_session_maker() as session:
-        active = await session.scalar(
-            select(PlaybackSession.id)
-            .where(
-                PlaybackSession.status == PlaybackSessionStatus.ACTIVE,
-                PlaybackSession.is_paused.is_(False),
-                PlaybackSession.last_heartbeat_at >= cutoff,
-            )
-            .limit(1)
-        )
-    video_budget.playback(active is not None)
+        await refresh_playback_priority(session)
     return 0
 
 
 async def metadata_tick() -> None:
+    await video_budget.wait_for_idle()
     await enqueue_due_metadata()
 
 
 async def _consume(operation: Callable[[], Awaitable[int]], idle: float) -> None:
     while True:
         try:
+            if operation not in (check_playback, process_metadata_jobs, process_episode_images):
+                await video_budget.wait_for_idle()
             work = await operation()
         except Exception:
             logger.exception(
@@ -131,6 +126,8 @@ async def _consume(operation: Callable[[], Awaitable[int]], idle: float) -> None
 
 
 def start_consumers() -> list[asyncio.Task[None]]:
+    # Hold background I/O until the first session poll completes, without delaying API startup.
+    video_budget.playback(True)
     # Independent slots accept manual work as soon as any request finishes.
     return [
         asyncio.create_task(_consume(operation, idle), name=operation.__name__)

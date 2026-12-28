@@ -32,8 +32,10 @@ from app.services.activity import playback_changed
 from app.services.catalogue import available_file_filter
 from app.services.continuation import resolve_continuation
 from app.services.media_access import get_playback_media_session, issue_media_token, require_owned_playback_session
+from app.services.playback_priority import refresh_playback_priority
 from app.services.playback_session import ClientContext, HlsStartOptions, PlaybackSessionService
 from app.services.probe_queue import ensure_probed
+from app.services.scan_workers import video_budget
 from app.services.streaming_io import (
     HLS_HEADERS,
     SEGMENT_HEADERS,
@@ -178,6 +180,7 @@ async def create_playback_session(
     if media_file.trailer_for is None:
         await record_playback_started(session, playback_session, payload.item_id)
     await session.commit()
+    video_budget.playback(True)
     playback_changed()
     await session.refresh(playback_session)
     return PlaybackSessionSchema.model_validate(playback_session).model_copy(update={"media_access_token": token})
@@ -271,6 +274,10 @@ async def heartbeat_playback_session(
     await record_playback_progress(session, playback_session)
 
     await session.commit()
+    if not payload.is_paused:
+        video_budget.playback(True)
+    elif changed:
+        await refresh_playback_priority(session)
     if changed:
         playback_changed()
     await session.refresh(playback_session)
@@ -295,6 +302,7 @@ async def end_playback_session(
         await record_playback_progress(session, playback_session)
         await session.commit()
         playback_changed()
+        await refresh_playback_priority(session)
 
     # Stop every timeline belonging to this viewer, including a job whose start
     # response was lost before the client could send its first heartbeat.

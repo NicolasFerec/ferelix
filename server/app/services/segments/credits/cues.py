@@ -3,6 +3,8 @@ import re
 import subprocess
 from math import ceil
 
+from app.services import background_process
+
 
 def chapters(path, executable):
     try:
@@ -13,7 +15,7 @@ def chapters(path, executable):
 
 
 def _read_chapters(path, executable):
-    result = subprocess.run(
+    result = background_process.run(
         [
             executable,
             "-v",

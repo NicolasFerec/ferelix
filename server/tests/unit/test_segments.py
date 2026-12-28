@@ -213,7 +213,7 @@ async def test_segment_routes(client, auth_headers, admin_auth_headers):
     assert (await client.get(url, headers=auth_headers)).status_code == 403
     defaults = (await client.get(url, headers=admin_auth_headers)).json()["config"]
     assert defaults["enabled"] and defaults["intros"] and defaults["credits"]
-    assert defaults["start"] == 1 and defaults["end"] == 7 and defaults["libraries"] == []
+    assert defaults["start"] == defaults["end"] == 0 and defaults["libraries"] == []
     assert (await client.put(url, headers=admin_auth_headers, json={"workers": 0})).status_code == 422
     url = "/api/v1/profile/skipping"
     body = {"intro": "off", "credits": "auto"}

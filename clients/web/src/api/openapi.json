@@ -14578,14 +14578,14 @@
             "maximum": 23.0,
             "minimum": 0.0,
             "title": "Start",
-            "default": 1
+            "default": 0
           },
           "end": {
             "type": "integer",
             "maximum": 23.0,
             "minimum": 0.0,
             "title": "End",
-            "default": 7
+            "default": 0
           }
         },
         "type": "object",

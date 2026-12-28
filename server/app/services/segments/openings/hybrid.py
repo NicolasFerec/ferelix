@@ -1,13 +1,13 @@
 """Cross-episode proposals, spectral alignment and Chromaprint confirmation."""
 
 import os
-import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from itertools import combinations
 from types import SimpleNamespace
 
 import numpy as np
 
+from app.services import background_process
 from app.services.segments.skipper14 import fingerprint as fp
 from app.services.segments.skipper14 import timing
 
@@ -23,7 +23,7 @@ def load_model(predictor, path):
 
 def read(x):
     path, start, end = x
-    stream = subprocess.check_output(
+    stream = background_process.check_output(
         [
             os.getenv("FERELIX_FFMPEG_PATH", "ffmpeg"),
             "-nostdin",
@@ -63,7 +63,7 @@ def spectrum(pcm):
 
 def signature(pcm, guess):
     lo, hi = (max(0, int(guess[0]) - 15), int(guess[1]) + 15) if guess else (0, len(pcm) // 8000)
-    words = subprocess.check_output(
+    words = background_process.check_output(
         [
             os.getenv("FERELIX_FFMPEG_PATH", "ffmpeg"),
             "-nostdin",

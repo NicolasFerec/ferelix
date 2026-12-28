@@ -11,6 +11,8 @@ from threading import Timer
 
 from PIL import Image
 
+from app.services import background_process
+
 from .cues import chapters, film_start, nearby, seek_start
 from .detector import describe, probability
 from .inference import Predictor, classify
@@ -106,7 +108,7 @@ def keyframes(
         yield from streamed(args, start, width, height)
         return
     with tempfile.TemporaryFile() as images:
-        proc = subprocess.run(args, stdout=images, stderr=subprocess.PIPE, timeout=240, check=True)
+        proc = background_process.run(args, stdout=images, stderr=subprocess.PIPE, timeout=240, check=True)
         pts = re.findall(rb"\bn:\s*\d+\s+pts:\s*-?\d+\s+pts_time:([\d.eE+-]+)", proc.stderr)
         size = width * height * 3
         if not pts or len(pts) * size != images.tell():
@@ -122,7 +124,7 @@ def streamed(args, start, width, height):
     timestamp = re.compile(rb"\bn:\s*(\d+)\s+pts:\s*-?\d+\s+pts_time:([\d.eE+-]+)")
     with (
         tempfile.TemporaryFile() as images,
-        subprocess.Popen(args, stdout=images, stderr=subprocess.PIPE) as proc,
+        background_process.popen(args, stdout=images, stderr=subprocess.PIPE) as proc,
     ):
         timer = Timer(240, proc.kill)
         timer.start()
@@ -276,7 +278,7 @@ def confirmed_video_end(path, probe, last):
     """For a very long mux tail, require packet evidence before accepting a shorter timeline."""
     if not probe:
         return False
-    result = subprocess.run(
+    result = background_process.run(
         [
             probe,
             "-v",

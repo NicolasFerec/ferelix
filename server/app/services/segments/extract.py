@@ -7,6 +7,7 @@ import os
 from contextlib import suppress
 from pathlib import Path
 
+from app.services import background_process
 from app.services.scan_workers import BACKGROUND_PREFIX
 
 
@@ -50,7 +51,7 @@ async def probe(path: str, *args: str) -> dict:
 
 
 async def _run(args: list[str], diagnostics: list[bytes] | None = None) -> bytes:
-    proc = await asyncio.create_subprocess_exec(
+    proc = await background_process.spawn(
         *BACKGROUND_PREFIX,
         *args,
         stdout=asyncio.subprocess.PIPE,

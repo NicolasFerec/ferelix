@@ -242,6 +242,9 @@ async def discover(db: AsyncSession, settings: DetectionSettings, cfg: AnalysisC
     }
     query = inventory_query(cfg)
     async for file, kind, intros, credits, series, season_number, episode in inventory(db, query):
+        if video_budget.playing:
+            await db.commit()
+            return
         group = f"{series}/{season_number}" if series and kind == "episode" and season_number is not None else ""
         for feature, allowed in (("intro", intros), ("credits", credits)):
             if not allowed or (feature == "intro" and (not group or season_number is None or episode is None)):
@@ -585,15 +588,15 @@ async def monitor_segments():
                         audio_unavailable = not await engine.chromaprint_available()
                         revision = activity.revision
                         await discover(db, settings, cfg)
-                        refresh = monotonic() + 300
-                    if video_budget.active == 0 and not wake.is_set():
+                        refresh = 0 if video_budget.playing else monotonic() + 300
+                    if not video_budget.playing and video_budget.active == 0 and not wake.is_set():
                         jobs = await next_jobs(db, cfg, first, ready)
             if wake.is_set():
                 continue
             for kind in runs.keys() - ready:
                 stopped = not cfg.enabled or video_budget.playing or bool(get_transcoder().scheduler.jobs)
                 finish_background_run(runs.pop(kind), interrupted=stopped)
-            if jobs and not video_budget.active:
+            if jobs and not video_budget.active and not video_budget.playing:
                 first = await run_batch(jobs, cfg, settings.generation, runs)
                 continue
         except asyncio.CancelledError:

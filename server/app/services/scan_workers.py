@@ -3,6 +3,7 @@
 import asyncio
 import os
 import shutil
+import sys
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
@@ -35,13 +36,17 @@ def automatic_workers() -> int:
 
 # nice applies to subprocesses only. Never change the API server's scheduling priority.
 _nice = shutil.which("nice") if os.name == "posix" else None
-BACKGROUND_PREFIX = (_nice, "-n", "10") if _nice else ()
+# Best effort in containers that restrict ioprio_set. Child FFmpeg processes
+# inherit the worker's idle I/O class, including the intro recovery pass.
+_ionice = shutil.which("ionice") if sys.platform == "linux" else None
+BACKGROUND_PREFIX = ((_ionice, "-t", "-c", "3") if _ionice else ()) + ((_nice, "-n", "10") if _nice else ())
 
 
 class VideoBudget:
     def __init__(self) -> None:
         self.configured = automatic_workers()
         self.playing = False
+        self.playback_revision = 0
         self.active = 0
         self.changed = asyncio.Event()
         self.changed.set()
@@ -51,9 +56,15 @@ class VideoBudget:
         return max(1, self.configured // 2) if self.playing else self.configured
 
     def playback(self, active: bool) -> None:
+        self.playback_revision += 1
         if active != self.playing:
             self.playing = active
             self.changed.set()
+
+    async def wait_for_idle(self, cancelled: Callable[[], bool] | None = None) -> None:
+        """Yield between background batches without taking a worker or a database lock."""
+        while self.playing and not (cancelled and cancelled()):
+            await asyncio.sleep(0.5)
 
     def configure(self, workers: int) -> None:
         self.configured = workers or automatic_workers()

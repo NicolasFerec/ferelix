@@ -31,7 +31,7 @@ from app.services.scanner import MetadataExtractionError, extract_video_metadata
 
 
 def test_ffprobe_color_transfer_is_preserved_for_hdr(tmp_path: Path) -> None:
-    with patch("app.services.scanner.subprocess.run") as probe:
+    with patch("app.services.scanner.background_process.run") as probe:
         probe.return_value.returncode = 0
         probe.return_value.stdout = json.dumps({
             "streams": [
@@ -207,7 +207,7 @@ async def test_scan_processes_existing_file_without_metadata(db_session: AsyncSe
     [(1, "", "exited"), (0, "invalid json", "invalid JSON"), (0, '{"streams": []}', "no video")],
 )
 def test_probe_failure_is_explicit(tmp_path: Path, returncode: int, stdout: str, error: str) -> None:
-    with patch("app.services.scanner.subprocess.run") as probe:
+    with patch("app.services.scanner.background_process.run") as probe:
         probe.return_value.returncode = returncode
         probe.return_value.stdout = stdout
         with pytest.raises(MetadataExtractionError, match=error):
@@ -216,7 +216,7 @@ def test_probe_failure_is_explicit(tmp_path: Path, returncode: int, stdout: str,
 
 def test_probe_timeout_is_explicit(tmp_path: Path) -> None:
     with (
-        patch("app.services.scanner.subprocess.run", side_effect=subprocess.TimeoutExpired("ffprobe", 30)),
+        patch("app.services.scanner.background_process.run", side_effect=subprocess.TimeoutExpired("ffprobe", 30)),
         pytest.raises(MetadataExtractionError, match="timed out"),
     ):
         extract_video_metadata(tmp_path / "movie.mkv")
@@ -323,7 +323,7 @@ async def test_batch_scan_preserves_scan_time_and_skips_track_reads(db_session, 
 
 def test_ffprobe_ignores_cover_art_and_keeps_absolute_track_indices(tmp_path: Path) -> None:
     cover = {"index": 0, "codec_type": "video", "codec_name": "mjpeg", "disposition": {"attached_pic": 1}}
-    with patch("app.services.scanner.subprocess.run") as probe:
+    with patch("app.services.scanner.background_process.run") as probe:
         probe.return_value.returncode = 0
         probe.return_value.stdout = json.dumps({"streams": [cover]})
         with pytest.raises(MetadataExtractionError):
@@ -635,7 +635,7 @@ async def test_recovery_waits_for_media_access_lease_after_dashboard_timeout(db_
 async def test_unknown_codecs_keep_tracks_and_finish_scan(db_session, tmp_path):
     library = await _create_library(db_session, tmp_path)
     _write_media_file(tmp_path / "movie.mkv")
-    with patch("app.services.scanner.subprocess.run") as probe:
+    with patch("app.services.scanner.background_process.run") as probe:
         probe.return_value.returncode = 0
         probe.return_value.stdout = json.dumps({
             "streams": [
@@ -694,7 +694,7 @@ async def test_rejected_track_isolated_and_retried(db_session, tmp_path, existin
 
 
 def test_television_hdr_side_data(tmp_path: Path) -> None:
-    with patch("app.services.scanner.subprocess.run") as probe:
+    with patch("app.services.scanner.background_process.run") as probe:
         probe.return_value.returncode = 0
         probe.return_value.stdout = json.dumps({
             "streams": [
@@ -760,7 +760,7 @@ async def test_scan_backfills_immersive_profiles_once(db_session, tmp_path):
     file = await _create_media_file(db_session, path)
     db_session.add(AudioTrack(media_file_id=file.id, stream_index=1, codec="eac3"))
     await db_session.commit()
-    with patch("app.services.scanner.subprocess.run") as probe:
+    with patch("app.services.scanner.background_process.run") as probe:
         probe.return_value.returncode = 0
         probe.return_value.stdout = json.dumps({
             "format": {"duration": "120"},

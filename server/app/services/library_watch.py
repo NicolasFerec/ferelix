@@ -19,6 +19,7 @@ from app.database import async_session_maker
 from app.models import Library, MediaFile, Settings
 from app.services import activity, scanner
 from app.services.local_trailers import trailer_targets
+from app.services.scan_workers import video_budget
 
 logger = logging.getLogger(__name__)
 _SETTLE_SECONDS = 3
@@ -194,7 +195,7 @@ async def _watch(library_id: int, root: Path) -> None:
             for path, info in (await asyncio.to_thread(_snapshot, paths)).items():
                 pending[path] = (info, loop.time())
         due = {p for p, (_, since) in pending.items() if loop.time() - since >= _SETTLE_SECONDS}
-        if not due:
+        if not due or video_budget.playing:
             continue
         async with scanner.scan_root(resolved), async_session_maker() as session:
             library = await session.get(Library, library_id)

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from app.models import MediaFile
 from app.models.segments import MediaSegment
+from app.services import background_process
 from app.services.scan_workers import BACKGROUND_PREFIX
 from app.services.transcoding.hardware import HardwareDevice
 
@@ -45,7 +46,7 @@ async def _worker(
                 env["FERELIX_ANALYSIS_RENDER_NODE"] = device.path
         if device and device.type == "nvidia" and device.index is not None:
             env["CUDA_VISIBLE_DEVICES"] = str(device.index)
-        proc = await asyncio.create_subprocess_exec(
+        proc = await background_process.spawn(
             *BACKGROUND_PREFIX,
             sys.executable,
             "-m",
