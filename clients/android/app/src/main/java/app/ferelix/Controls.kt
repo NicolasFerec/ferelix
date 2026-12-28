@@ -22,6 +22,7 @@ import androidx.compose.ui.window.*
 val Highlight = Color(0xff70afff)
 
 enum class Glyph(val path: String, val filled: Boolean = false) {
+    Calendar("M4 5H20V21H4ZM4 10H20M8 3V7M16 3V7"),
     Home("M3 10L12 3L21 10V21H15V14H9V21H3Z"),
     Bookmark("M5 3H19V21L12 16L5 21Z"),
     Library("M3 4V20M8 4V20M13 4V20M17 4L21 20"),

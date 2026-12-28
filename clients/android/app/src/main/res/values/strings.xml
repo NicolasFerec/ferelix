@@ -117,6 +117,7 @@
     <string name="all_seen">All titles watched</string>
     <string name="unknown_order">Playback order unconfirmed. Select a title below.</string>
     <string name="upcoming">Not yet released</string>
+    <string name="scheduled_air_date">Scheduled for %1$s</string>
     <string name="track_unknown">Unknown</string>
     <string name="track_audio_number">Audio track %1$d</string>
     <string name="track_full">Full</string>

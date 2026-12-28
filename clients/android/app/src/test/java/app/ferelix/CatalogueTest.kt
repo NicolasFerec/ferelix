@@ -206,6 +206,20 @@ class CatalogueTest {
     }
 
     @Test
+    fun upcomingDateRequiresAnEpisodeWithAKnownScheduledDate() {
+        fun date(status: String, release: String, kind: String = "episode") =
+            json("status" to status, "item" to json("kind" to kind, "release_date" to release))
+                .upcomingEpisodeDate(java.util.Locale.FRANCE)
+
+        assertEquals("8 janvier 2027", date("upcoming", "2027-01-08"))
+        assertNull(date("upcoming", ""))
+        assertNull(date("upcoming", "invalid"))
+        assertNull(date("missing", "2024-01-08"))
+        assertNull(date("ready", "2024-01-08"))
+        assertNull(date("upcoming", "2027-01-08", "movie"))
+    }
+
+    @Test
     fun cardReleaseDateMatchesWebLocale() {
         assertEquals("6 déc. 2017", releaseDate("2017-12-06", java.util.Locale.FRANCE))
         assertEquals("Dec 6, 2017", releaseDate("2017-12-06", java.util.Locale.US))
