@@ -57,8 +57,9 @@ it("requires explicit identity confirmation before generating a temporary passwo
     const item = { id: "test", username: "Alice", requested_at: new Date().toISOString(), own_account: false };
     vi.mocked(recovery.inbox).mockResolvedValue({ unraid: false, requests: [item] });
     const view = mount(AdminNotifications, { global });
-    await view.get("button").trigger("click");
+    await view.get("button.menu-tool").trigger("click");
     await flushPromises();
+    expect(view.find("section .menu-tool").exists()).toBe(false);
     await view.get("section .button-primary").trigger("click");
     expect(recovery.resolve).not.toHaveBeenCalled();
     expect(view.text()).toContain(fr.recovery.verify);

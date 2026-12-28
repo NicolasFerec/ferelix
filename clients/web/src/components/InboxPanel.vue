@@ -112,7 +112,7 @@ if (full)
   <div v-if="badge" class="relative">
     <button
       type="button"
-      class="relative grid size-8 place-items-center text-muted hover:text-white"
+      class="menu-tool relative grid size-8 place-items-center text-muted hover:text-white"
       :aria-label="$t('community.issues')"
       @click="preview = true"
     >

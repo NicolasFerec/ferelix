@@ -78,7 +78,7 @@ watch(() => route.fullPath, () => closeMenus());
         <InboxPanel v-if="isAdmin" badge />
         <ActivityIndicator v-if="isAdmin" />
         <RouterLink v-if="isAdmin" to="/dashboard" :aria-label="$t('common.dashboard')" :title="$t('common.dashboard')"
-          class="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:text-white focus-visible:outline-2">
+          class="menu-tool grid size-9 shrink-0 place-items-center rounded-full text-muted hover:text-white focus-visible:outline-2">
           <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <path stroke-linejoin="round" d="M10 2h4l.5 2.5 2 1.15 2.4-.8 2 3.46-1.9 1.7v3.98l1.9 1.7-2 3.46-2.4-.8-2 1.15L14 22h-4l-.5-2.5-2-1.15-2.4.8-2-3.46 1.9-1.7v-3.98l-1.9-1.7 2-3.46 2.4.8 2-1.15Z" />
             <circle cx="12" cy="12" r="3.5" />
@@ -158,7 +158,7 @@ html:has(.desktop-menu) {
     border-top: 1px solid var(--color-outline);
     padding-top: .5rem;
 }
-.desktop-tools :is(button[aria-label], a[href="/dashboard"]) {
+.desktop-tools .menu-tool {
     position: relative;
     display: flex;
     justify-content: flex-start;
@@ -167,12 +167,12 @@ html:has(.desktop-menu) {
     gap: 0;
     border-radius: .5rem;
 }
-.desktop-tools :is(button[aria-label], a[href="/dashboard"]) > svg {
+.desktop-tools .menu-tool > svg {
     width: 1.25rem;
     margin-inline: .875rem;
     flex: none;
 }
-.desktop-tools :is(button[aria-label], a[href="/dashboard"])::after {
+.desktop-tools .menu-tool::after {
     content: attr(aria-label);
     opacity: var(--rail-expanded);
     overflow: hidden;
@@ -180,10 +180,10 @@ html:has(.desktop-menu) {
     white-space: nowrap;
     font-size: .875rem;
 }
-.desktop-tools button > span.absolute {
+.desktop-tools .menu-tool > span.absolute {
     inset: 0 auto auto 1.75rem;
 }
-.desktop-tools button > span.tabular-nums {
+.desktop-tools .menu-tool > span.tabular-nums {
     position: absolute;
     top: 0;
     left: 1.9rem;
@@ -199,14 +199,14 @@ html:has(.desktop-menu) {
 }
 @media (prefers-reduced-motion: no-preference) {
     .desktop-tools summary > span:last-child,
-    .desktop-tools :is(button[aria-label], a[href="/dashboard"])::after {
+    .desktop-tools .menu-tool::after {
         transition: opacity 160ms ease;
     }
 }
 .desktop-tools summary:hover > span:first-child { border-color: var(--color-primary-400); }
 @media (height < 35rem) {
     .desktop-content { padding-block: .5rem; }
-    .desktop-tools :is(button[aria-label], a[href="/dashboard"]) { height: 2rem; }
+    .desktop-tools .menu-tool { height: 2rem; }
 }
 @media (prefers-reduced-motion: reduce) {
     .desktop-menu { transition: none; }
