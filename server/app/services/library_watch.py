@@ -177,7 +177,39 @@ async def _events(root: Path):
         pool.shutdown(wait=False)
 
 
+def _changed_files(root: Path, changes: set[tuple[Change, str]]) -> dict[Path, os.stat_result | None] | None:
+    try:
+        paths = _expand(root, changes)
+    except scanner._PlaybackStarted:
+        return None
+    return None if video_budget.playing else _snapshot(paths)
+
+
+async def _stable_files(
+    pending: dict[Path, tuple[os.stat_result | None, float]], due: set[Path]
+) -> dict[Path, os.stat_result | None]:
+    loop = asyncio.get_running_loop()
+    current = await asyncio.to_thread(_snapshot, due)
+    ready = {}
+    for path in due:
+        before, _ = pending.pop(path)
+        if path not in current:
+            continue
+        info = current[path]
+        if info is not None and (
+            before is None
+            or before.st_size != info.st_size
+            or before.st_mtime_ns != info.st_mtime_ns
+            or before.st_ino != info.st_ino
+        ):
+            pending[path] = (info, loop.time())
+        else:
+            ready[path] = info
+    return ready
+
+
 async def _watch(library_id: int, root: Path) -> None:
+    deferred: set[tuple[Change, str]] = set()
     pending: dict[Path, tuple[os.stat_result | None, float]] = {}
     loop = asyncio.get_running_loop()
     resolved = await asyncio.to_thread(root.resolve)
@@ -190,9 +222,17 @@ async def _watch(library_id: int, root: Path) -> None:
             next_check = loop.time() + 60
         if any(Path(name) == root and change == Change.deleted for change, name in changes):
             raise FileNotFoundError(root)
-        if changes:
-            paths = await asyncio.to_thread(_expand, root, changes)
-            for path, info in (await asyncio.to_thread(_snapshot, paths)).items():
+        # Keep draining notifications during playback. Timeout ticks retry even
+        # when no further events arrive after an interrupted directory walk.
+        deferred.update(changes)
+        if video_budget.playing:
+            continue
+        if deferred:
+            snapshot = await asyncio.to_thread(_changed_files, root, deferred)
+            if snapshot is None:
+                continue
+            deferred.clear()
+            for path, info in snapshot.items():
                 pending[path] = (info, loop.time())
         due = {p for p, (_, since) in pending.items() if loop.time() - since >= _SETTLE_SECONDS}
         if not due or video_budget.playing:
@@ -204,22 +244,7 @@ async def _watch(library_id: int, root: Path) -> None:
             await session.commit()
             if scanner.file_identity(await asyncio.to_thread(root.stat)) != root_id:
                 raise FileNotFoundError(root)
-            current = await asyncio.to_thread(_snapshot, due)
-            ready = {}
-            for path in due:
-                before, _ = pending.pop(path)
-                if path not in current:
-                    continue
-                info = current[path]
-                if info is not None and (
-                    before is None
-                    or before.st_size != info.st_size
-                    or before.st_mtime_ns != info.st_mtime_ns
-                    or before.st_ino != info.st_ino
-                ):
-                    pending[path] = (info, loop.time())
-                else:
-                    ready[path] = info
+            ready = await _stable_files(pending, due)
             if ready:
                 await _reconcile(session, library, ready, root)
 
