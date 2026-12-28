@@ -1,12 +1,6 @@
 package app.ferelix
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -20,44 +14,68 @@ class CataloguePreviewTest {
     @get:Rule val rule = createComposeRule()
 
     @Test
-    fun focusSelectsEpisodeAndActionsUseItsFileAndResumePosition() {
-        val api = Api(InstrumentationRegistry.getInstrumentation().targetContext, "http://127.0.0.1")
-        val film = json("id" to 3, "kind" to "movie", "title" to "Orbite", "year" to 2026)
-        val episode = json(
-            "id" to 4, "kind" to "episode", "title" to "Premier jour",
-            "series_preview" to json("title" to "Les confins"),
-            "season_number" to 2, "episode_number" to 3, "duration_seconds" to 3000,
-            "resume_active" to true, "position_seconds" to 72, "playable_file_id" to 12, "availability" to "available",
-            "overview" to "La nuit tombe sur le camp de base.",
-            "trailer" to json("media_file_id" to 90),
-        )
-        val focus = PreviewFocus()
-        val cards = listOf(film, episode)
-        val starts = mutableListOf<Triple<Int, Int, Long>>()
+    fun moreCardOpensTheSameShelfAndPreviewDoesNotTakeFocus() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val api = Api(ctx, "http://127.0.0.1")
+        val film = json("id" to 3, "kind" to "movie", "title" to "Orbite")
+        val browse = json("kind" to "shelf", "library_id" to 2, "playlist_id" to 4)
+        val shelves = listOf(ShelfData("row", "Films", listOf(film), browse))
+        val opened = mutableListOf<Obj>()
         rule.setContent {
-            CompositionLocalProvider(LocalContentColor provides Color.White) {
-                Column(Modifier.fillMaxSize().background(Night)) {
-                    val current = cards.firstOrNull { it.destination() == focus.selected } ?: film
-                    PreviewPanel(api, current, current, focus, current.previewPlayback(null), false,
-                        { item, file, at -> starts.add(Triple(item, file, at)) }, {}, 160.dp)
-                    Shelf(api, "Continuer", cards, focusFirst = true, preview = focus, home = true) {}
-                }
+            CatalogueShelves(api, shelves, androidx.compose.foundation.lazy.rememberLazyListState(),
+                homePadding) { row, preview ->
+                Shelf(api, row.name, row.cards, browse = row.browse, preview = preview) { opened.add(it) }
             }
         }
-        rule.onNode(hasClickAction() and hasText("Orbite")).assertIsFocused().performKeyInput {
-            pressKey(Key.DirectionRight)
+        val poster = rule.onNode(hasClickAction() and hasText("Orbite"))
+        poster.requestFocus().performKeyInput { pressKey(Key.DirectionUp) }
+        poster.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        rule.onNode(hasClickAction() and hasText(ctx.getString(R.string.more_text)))
+            .assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.onNode(hasClickAction() and hasText("Films", substring = true)).performClick()
+        assertEquals(listOf(browse, browse), opened)
+    }
+
+    @Test
+    fun previewShowsOnlyOneLocalizedGenre() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val api = Api(ctx, "http://127.0.0.1")
+        val film = json("id" to 1, "kind" to "movie", "title" to "Orbite",
+            "genres" to kotlinx.serialization.json.JsonArray(listOf(
+                json("id" to 10765, "name" to "Sci-Fi & Fantasy"),
+                json("id" to 10759, "name" to "Action & Adventure")
+            )))
+        rule.setContent { PreviewPanel(api, film, film, 160.dp) }
+        rule.onNodeWithText(ctx.getString(R.string.science_fiction)).assertIsDisplayed()
+        rule.onNode(hasClickAction()).assertDoesNotExist()
+    }
+
+    @Test
+    fun rapidKeyPressesKeepTheLastPreviewUntilFocusSettles() {
+        val api = Api(InstrumentationRegistry.getInstrumentation().targetContext, "http://127.0.0.1")
+        val cards = (1..3).map {
+            json("id" to it, "title" to "Film $it", "file_name" to "film$it", "overview" to "Synopsis $it")
         }
-        rule.onNodeWithText("La nuit tombe sur le camp de base.").assertIsDisplayed()
-        val poster = rule.onNode(hasClickAction() and hasText("Les confins")).assertIsFocused()
-        poster.performKeyInput { pressKey(Key.DirectionUp) }
-        rule.onNode(isFocused()).performKeyInput {
-            pressKey(Key.DirectionCenter)
-            pressKey(Key.DirectionRight)
-            pressKey(Key.DirectionCenter)
-            pressKey(Key.DirectionDown)
+        val shelves = listOf(ShelfData("row", "Films", cards))
+        rule.setContent {
+            CatalogueShelves(api, shelves, androidx.compose.foundation.lazy.rememberLazyListState(),
+                homePadding) { row, preview ->
+                Shelf(api, row.name, row.cards, preview = preview) {}
+            }
         }
-        poster.assertIsFocused()
-        assertEquals(listOf(Triple(4, 12, 72000L), Triple(0, 90, 0L)), starts)
+        rule.onNode(hasClickAction() and hasText("Film 1")).requestFocus()
+        rule.onNodeWithText("Synopsis 1").assertIsDisplayed()
+        rule.mainClock.autoAdvance = false
+        repeat(2) {
+            rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
+            rule.mainClock.advanceTimeBy(48)
+            rule.onNodeWithText("Synopsis 1").assertIsDisplayed()
+        }
+        rule.mainClock.advanceTimeBy(200)
+        rule.mainClock.autoAdvance = true
+        rule.onNode(hasClickAction() and hasText("Film 3")).assertIsFocused()
+        rule.waitUntil(2000) { rule.onAllNodesWithText("Synopsis 3").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Synopsis 3").assertIsDisplayed()
     }
 
     @Test
@@ -69,7 +87,7 @@ class CataloguePreviewTest {
         }
         rule.setContent {
             CatalogueShelves(api, shelves, androidx.compose.foundation.lazy.rememberLazyListState(),
-                homePadding, { _, _, _ -> }, {}) { row, preview ->
+                homePadding) { row, preview ->
                 Shelf(api, row.name, row.cards, home = true, browse = json("id" to 10), preview = preview) {}
             }
         }
@@ -77,12 +95,10 @@ class CataloguePreviewTest {
         poster(1).requestFocus()
         for ((step, id) in listOf(2, 3, 2, 1).withIndex()) {
             rule.onNode(isFocused()).performKeyInput {
-                if (step < 2) pressKey(Key.DirectionDown) else {
-                    // The active heading and preview actions remain accessible on the way up.
-                    repeat(3) { pressKey(Key.DirectionUp) }
-                }
+                pressKey(if (step < 2) Key.DirectionDown else Key.DirectionUp)
             }
             poster(id).assertIsFocused().assertIsDisplayed()
+            rule.waitUntil(3000) { rule.onAllNodesWithText("Synopsis $id").fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText("Synopsis $id").assertIsDisplayed()
         }
     }

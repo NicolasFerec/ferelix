@@ -6,16 +6,6 @@ import org.junit.Test
 
 class CatalogueTest {
     @Test
-    fun previewRespectsEpisodeOffsetsAndMissingTitles() {
-        val episode = json(
-            "id" to 7, "kind" to "episode", "availability" to "available",
-            "playable_file_id" to 28, "position_seconds" to 1234.5, "resume_active" to false,
-        )
-        assertEquals(DetailPlayback(episode, 28, 1234500L), episode.previewPlayback(null))
-        assertNull(json("availability" to "missing", "playable_file_id" to 28).previewPlayback(null))
-    }
-
-    @Test
     fun offerExtraUnseenActionOnlyForUnfinishedTitles() {
         assertTrue(json("kind" to "movie", "resume_active" to true, "watched" to false).canResetProgress())
         assertTrue(json("kind" to "episode", "resume_active" to true).canResetProgress())

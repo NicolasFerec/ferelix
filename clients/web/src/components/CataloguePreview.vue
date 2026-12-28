@@ -100,11 +100,11 @@ const action = computed(() => {
 @media (min-height: 720px) {
     .catalogue-preview {
         position: sticky;
-        top: 4.5rem;
+        top: var(--catalogue-header, 4.5rem);
         z-index: 30;
     }
     html:has(.catalogue-preview) {
-        scroll-padding-top: calc(6rem + clamp(20rem, 39vh, 26rem));
+        scroll-padding-top: calc(var(--catalogue-header, 4.5rem) + 1.5rem + clamp(20rem, 39vh, 26rem));
     }
 }
 </style>

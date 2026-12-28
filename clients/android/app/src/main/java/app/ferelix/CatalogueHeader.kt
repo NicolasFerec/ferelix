@@ -5,7 +5,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -110,12 +109,14 @@ fun CatalogueButton(
     }
 }
 
+typealias SectionHeader = @Composable ((@Composable () -> Unit)?) -> Unit
+
 @Composable
 fun CatalogueHeader(
     libraries: List<Obj>,
     account: AccountMenu,
     active: String,
-    initial: String = "",
+    tools: (@Composable () -> Unit)? = null,
     go: (String) -> Unit,
 ) {
     if (mobile()) {
@@ -137,49 +138,20 @@ fun CatalogueHeader(
         }
         return
     }
-    val tabs =
-        listOf("home" to tr(R.string.home), "watchlist" to tr(R.string.watchlist)) +
-            libraries.map { libraryRoute(it) to it.str("name") }
-    Row(
-        Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 32.dp).focusGroup(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Logo()
-        LazyRow(
-            Modifier.weight(1f).focusGroup(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            state =
-                rememberLazyListState(
-                    tabs.indexOfFirst { it.first == initial.ifEmpty { active } }.coerceAtLeast(0)
-                ),
+    if (tools != null) {
+        Row(
+            Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 32.dp).focusGroup(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            items(tabs, key = { it.first }) { (route, label) ->
-                CatalogueButton(
-                    label,
-                    (if (initial == route) Modifier.initialFocus() else Modifier).widthIn(
-                        max = 180.dp
-                    ),
-                    tab = true,
-                    active = active == route,
-                ) {
-                    go(route)
-                }
-            }
+            Text(
+                tr(R.string.watchlist),
+                Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            tools()
         }
-        CatalogueButton(
-            tr(R.string.search),
-            if (initial == "search") Modifier.initialFocus() else Modifier,
-            Glyph.Search,
-            iconOnly = true,
-            active = active == "search",
-            tab = true,
-        ) {
-            go("search")
-        }
-        AccountButton(account)
     }
-    HorizontalDivider(color = Color.White.copy(.06f))
 }
 
 data class AccountMenu(
@@ -193,7 +165,7 @@ data class AccountMenu(
 )
 
 @Composable
-fun AccountButton(account: AccountMenu) {
+fun AccountButton(account: AccountMenu, openAbove: Boolean = false) {
     var expanded by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     val label = tr(R.string.account_menu)
@@ -228,8 +200,8 @@ fun AccountButton(account: AccountMenu) {
         }
         if (expanded)
             Popup(
-                alignment = Alignment.TopEnd,
-                offset = IntOffset(0, with(LocalDensity.current) { 52.dp.roundToPx() }),
+                alignment = if (openAbove) Alignment.BottomStart else Alignment.TopEnd,
+                offset = IntOffset(0, with(LocalDensity.current) { (if (openAbove) -52.dp else 52.dp).roundToPx() }),
                 onDismissRequest = { expanded = false },
                 properties = PopupProperties(focusable = true),
             ) {

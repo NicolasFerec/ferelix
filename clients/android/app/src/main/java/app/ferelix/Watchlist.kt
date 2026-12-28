@@ -38,7 +38,7 @@ suspend fun Api.updateWatchlist(path: String, save: Boolean, locale: String) {
 }
 
 @Composable
-fun Watchlist(api: Api, open: (Obj) -> Unit) {
+fun Watchlist(api: Api, open: (Obj) -> Unit, header: SectionHeader) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     var data by remember { mutableStateOf<Obj?>(null) }
     var retry by remember { mutableIntStateOf(0) }
@@ -73,7 +73,6 @@ fun Watchlist(api: Api, open: (Obj) -> Unit) {
             error = true
         }
     }
-    if (error) return Failure { retry++ }
     val result = data
     val available =
         result
@@ -82,75 +81,76 @@ fun Watchlist(api: Api, open: (Obj) -> Unit) {
             .mapNotNull { it.obj("card") }
             .map { it.obj("item") ?: it }
     val unavailable = result?.list("unavailable").orEmpty().mapNotNull { it.obj("card") }
-    key(page) {
+    val sortMenu: @Composable () -> Unit = {
+        Text(tr(R.string.sort), color = Muted, fontSize = 13.sp)
+        ChoiceMenu(
+            sorts[sort].second, null, sorts.mapIndexed { i, s -> i to s.second }, sort,
+            modifier = Modifier.widthIn(max = 180.dp), field = true, menuWidth = 220.dp,
+        ) {
+            sort = it
+            page = 0
+        }
+    }
+    val pages: @Composable () -> Unit = {
+        if (page > 0) CatalogueButton(tr(R.string.previous_page)) { page-- }
+        if (result?.str("has_more") == "true") CatalogueButton(tr(R.string.next_page)) { page++ }
+    }
+    val touch = mobile()
+    val availableLabel = tr(R.string.available)
+    val missingLabel = tr(R.string.not_available)
+    val shelves = buildList {
+        if (available.isNotEmpty()) add(ShelfData("available", availableLabel, available))
+        if (unavailable.isNotEmpty()) add(ShelfData("unavailable", missingLabel, unavailable))
+    }
+    if (touch) header(null)
+    else header {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            sortMenu()
+            pages()
+        }
+    }
+    if (error) return Failure { retry++ }
+    key(page, sort) {
         val list = rememberLazyListState()
-        LazyColumn(
+        if (!touch) {
+            var last by rememberSaveable { mutableStateOf("") }
+            when {
+                result == null -> CatalogueSkeleton()
+                shelves.isEmpty() -> Text(tr(R.string.empty_list), Modifier.padding(34.dp), color = Muted)
+                else -> CatalogueShelves(api, shelves, list, homePadding) { row, preview ->
+                    val restore = row.key == (last.takeIf { key -> shelves.any { it.key == key } } ?: shelves.first().key)
+                    Shelf(api, row.name, row.cards, focusFirst = restore, restore = restore, preview = preview) {
+                        last = row.key
+                        open(it)
+                    }
+                }
+            }
+        } else LazyColumn(
             Modifier.fillMaxSize().revealTopOnFocus(list, firstControl = 1),
             state = list,
             contentPadding = PaddingValues(vertical = 22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
-                Text(
-                    tr(R.string.watchlist),
-                    Modifier.padding(start = if (mobile()) 16.dp else 34.dp),
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+                Text(tr(R.string.watchlist), Modifier.padding(start = 16.dp),
+                    fontSize = 26.sp, fontWeight = FontWeight.Bold)
             }
             item {
-                Row(
-                    Modifier.padding(start = if (mobile()) 16.dp else 34.dp).touchScroll(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(tr(R.string.sort), color = Muted, fontSize = 13.sp)
-                    ChoiceMenu(
-                        sorts[sort].second,
-                        null,
-                        sorts.mapIndexed { i, s -> i to s.second },
-                        sort,
-                        field = true,
-                        menuWidth = 220.dp,
-                    ) {
-                        sort = it
-                        page = 0
-                    }
+                Row(Modifier.padding(start = 16.dp).touchScroll(), verticalAlignment = Alignment.CenterVertically) {
+                    sortMenu()
                 }
             }
             if (result == null) {
                 items(2) { ShelfSkeleton() }
                 return@LazyColumn
             }
-            if (available.isNotEmpty())
-                item { Shelf(api, tr(R.string.available), available, true, open = open) }
-            if (unavailable.isNotEmpty())
-                item {
-                    Shelf(
-                        api,
-                        tr(R.string.not_available),
-                        unavailable,
-                        available.isEmpty(),
-                        restore = available.isEmpty(),
-                    ) {
-                        open(it)
-                    }
-                }
-            if (available.isEmpty() && unavailable.isEmpty())
-                item {
-                    Text(
-                        tr(R.string.empty_list),
-                        Modifier.padding(start = if (mobile()) 16.dp else 34.dp),
-                        color = Muted,
-                    )
-                }
+            items(shelves, key = { it.key }) { row -> Shelf(api, row.name, row.cards, open = open) }
+            if (shelves.isEmpty()) item {
+                Text(tr(R.string.empty_list), Modifier.padding(start = 16.dp), color = Muted)
+            }
             item {
-                Row(
-                    Modifier.padding(start = if (mobile()) 16.dp else 34.dp).touchScroll(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (page > 0) CatalogueButton(tr(R.string.previous_page)) { page-- }
-                    if (result.str("has_more") == "true")
-                        CatalogueButton(tr(R.string.next_page)) { page++ }
+                Row(Modifier.padding(start = 16.dp).touchScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pages()
                 }
             }
         }

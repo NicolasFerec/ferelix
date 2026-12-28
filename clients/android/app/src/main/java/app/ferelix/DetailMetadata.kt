@@ -18,6 +18,32 @@ import androidx.compose.ui.unit.*
 import coil3.compose.AsyncImage
 import kotlin.math.roundToInt
 
+// TMDB genre names can be composite or come from a different metadata locale.
+@Composable
+internal fun Obj.primaryGenre(): String {
+    val genre = list("genres").firstOrNull() ?: return ""
+    val name = genre.str("name").substringBefore(" & ").trim()
+    return when (genre.int("id")) {
+        10765, 878 -> tr(R.string.science_fiction)
+        10759, 28 -> tr(R.string.action_genre)
+        12 -> tr(R.string.adventure_genre)
+        14 -> tr(R.string.fantasy_genre)
+        80 -> tr(R.string.crime_genre)
+        18 -> tr(R.string.drama_genre)
+        35 -> tr(R.string.comedy_genre)
+        10751 -> tr(R.string.family_genre)
+        27 -> tr(R.string.horror_genre)
+        36 -> tr(R.string.history_genre)
+        9648 -> tr(R.string.mystery_genre)
+        10768, 10752 -> tr(R.string.war_genre)
+        10762 -> tr(R.string.kids_genre)
+        99 -> tr(R.string.documentary_genre)
+        10402 -> tr(R.string.music_genre)
+        10764 -> tr(R.string.reality_genre)
+        else -> if (name.equals("Sci-Fi", ignoreCase = true)) tr(R.string.science_fiction) else name
+    }
+}
+
 fun Obj.directors() =
     list("credits")
         .filter {
@@ -251,7 +277,7 @@ fun DetailHeading(d: Obj, file: Obj?, isFile: Boolean, rate: (Int) -> Unit, open
                     )
                 else d.str("year")
             for (value in
-                listOf(date, runtime, d.list("genres").joinToString(", ") { it.str("name") })) {
+                listOf(date, runtime, if (mobile()) d.list("genres").joinToString(", ") { it.str("name") } else d.primaryGenre())) {
                 if (value.isNotBlank())
                     Text(
                         value,

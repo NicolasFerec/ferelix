@@ -20,6 +20,7 @@ const expanded = ref(false);
 const customLocale = ref(false);
 const metadataPanel = ref<HTMLElement>();
 const errorBox = ref<HTMLElement>();
+const icons = [null, "movie", "tv_show", "star", "music", "users", "folder", "globe", "heart"] as const;
 const types = ["movie", "tv_show"] as const;
 const regions = "fr-FR fr-CA fr-BE fr-CH en-US en-GB en-CA en-AU de-DE es-ES es-MX it-IT nl-NL pt-BR pt-PT ja-JP ko-KR zh-CN zh-TW pl-PL ru-RU sv-SE da-DK fi-FI hi-IN tr-TR".split(" ");
 const schedules = [0, 1, 7, 30, 90, -1] as const;
@@ -27,6 +28,7 @@ const schedules = [0, 1, 7, 30, 90, -1] as const;
 function initialForm(library?: Library | null): LibraryCreate {
     return {
         name: library?.name ?? (props.preset ? t(`libraries.type.${props.preset}`) : ""),
+        icon: library?.icon ?? null,
         library_type: library?.library_type === "show" ? "tv_show" : library?.library_type ?? props.preset ?? "movie",
         enabled: library?.enabled ?? true,
         watch_enabled: library?.watch_enabled ?? true,
@@ -159,6 +161,20 @@ async function handleSubmit() {
                         </div>
                     </fieldset>
                 </div>
+
+                <fieldset class="mt-4">
+                    <legend class="field-label">{{ t("libraries.tvIcon") }}</legend>
+                    <div class="mt-2 flex flex-wrap gap-2">
+                        <label v-for="icon in icons" :key="icon ?? 'auto'" class="relative" :title="t(`libraries.icons.${icon ?? 'auto'}`)">
+                            <input v-model="form.icon" type="radio" name="library-icon" :value="icon" class="peer sr-only"
+                                :aria-label="t(`libraries.icons.${icon ?? 'auto'}`)" />
+                            <span class="flex h-10 min-w-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-outline px-2 text-muted hover:text-white peer-checked:border-primary-400 peer-checked:bg-primary-500/20 peer-checked:text-primary-300 peer-focus-visible:outline-2 peer-focus-visible:outline-primary-400">
+                                <AdminIcon :name="icon ?? (form.library_type === 'movie' ? 'movie' : 'tv_show')" class="size-5" />
+                                <template v-if="!icon">{{ t("libraries.icons.auto") }}</template>
+                            </span>
+                        </label>
+                    </div>
+                </fieldset>
 
                 <div class="mt-5 mb-2 flex items-center justify-between">
                     <h3 class="field-label">{{ t("libraries.folders") }}</h3>

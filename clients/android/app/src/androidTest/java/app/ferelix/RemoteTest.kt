@@ -323,6 +323,7 @@ class RemoteTest {
                 "season_number" to 1,
                 "episode_number" to 1,
                 "duration_seconds" to 2639,
+                "resume_active" to true,
                 "remaining_seconds" to 1199,
                 "tmdb_score" to 7.6,
                 "release_date" to "2017-12-06",
@@ -433,22 +434,82 @@ class RemoteTest {
     }
 
     @Test
-    fun focusedTabDoesNotChangeSelectionUntilActivated() {
-        val context =
-            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
-        val watchlist = context.getString(R.string.watchlist)
+    fun railOpensAtLeftEdgeAndRestoresFocus() {
+        val ctx = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val home = ctx.getString(R.string.home)
+        val library = json("id" to 4, "name" to "Anime", "library_type" to "tv_show", "icon" to "star")
+        val routes = mutableListOf<String>()
         rule.setContent {
-            var active by remember { mutableStateOf("home") }
-            CatalogueHeader(emptyList(), AccountMenu("Alex", null, {}, {}), active, "home") {
-                active = it
+            CatalogueFrame("home", listOf(library), AccountMenu("Alex", null, {}, {}), { routes.add(it) }) {
+                Row {
+                    CatalogueButton("First", Modifier.initialFocus()) {}
+                    CatalogueButton("Second") {}
+                }
             }
         }
-        rule.waitUntil(5000) { rule.onNodeWithText(watchlist).isDisplayed() }
-        rule.onNode(isSelected()).assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
-        rule.onNodeWithText(watchlist).assertIsFocused().assertIsNotSelected().performKeyInput {
-            pressKey(Key.DirectionCenter)
+        fun press(key: Key) = rule.onNode(isFocused()).performKeyInput { pressKey(key) }
+        val first = rule.onNodeWithText("First")
+        val before = first.assertIsFocused().fetchSemanticsNode().boundsInRoot
+        press(Key.DirectionRight)
+        rule.onNodeWithText("Second").assertIsFocused()
+        press(Key.DirectionLeft)
+        first.assertIsFocused()
+        rule.onNodeWithText(home).assertDoesNotExist()
+        press(Key.DirectionLeft)
+        rule.onNodeWithText(home).assertIsSelected().assertIsFocused()
+        org.junit.Assert.assertEquals(before, first.fetchSemanticsNode().boundsInRoot)
+        press(Key.DirectionDown)
+        rule.onNodeWithText(ctx.getString(R.string.search)).assertIsFocused().assertIsNotSelected()
+        press(Key.DirectionRight)
+        first.assertIsFocused()
+        rule.onNodeWithText(home).assertDoesNotExist()
+        press(Key.DirectionLeft)
+        repeat(3) { press(Key.DirectionDown) }
+        rule.onNodeWithText("Anime").assertIsFocused()
+        org.junit.Assert.assertTrue(routes.isEmpty())
+        press(Key.DirectionCenter)
+        org.junit.Assert.assertEquals(listOf("library/4/series"), routes)
+        org.junit.Assert.assertEquals(Glyph.Star, library.libraryGlyph())
+    }
+
+    @Test
+    fun railPinsLogoAndProfileWhenLibrariesScroll() {
+        val ctx = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val libraries = (1..14).map { json("id" to it, "name" to "Library $it", "library_type" to "movie") }
+        rule.setContent {
+            CatalogueFrame("home", libraries, AccountMenu("Alex", null, {}, {}), {}) {
+                CatalogueButton("First", Modifier.initialFocus()) {}
+            }
         }
-        rule.onNodeWithText(watchlist).assertIsSelected()
+        val avatar = rule.onNodeWithContentDescription(ctx.getString(R.string.account_menu))
+        val logo = rule.onNodeWithContentDescription("Ferelix")
+        val bottom = avatar.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val top = logo.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        rule.onNodeWithText("Alex").assertDoesNotExist()
+        rule.onNodeWithText("First").performKeyInput { pressKey(Key.DirectionLeft) }
+        rule.onNodeWithText("Alex").assertIsDisplayed()
+        rule.onNodeWithText("Library 14").requestFocus().assertIsDisplayed()
+        rule.onNodeWithText("Library 14").performKeyInput { pressKey(Key.DirectionDown) }
+        avatar.assertIsFocused()
+        org.junit.Assert.assertEquals(bottom, avatar.fetchSemanticsNode().boundsInRoot)
+        org.junit.Assert.assertEquals(top, logo.fetchSemanticsNode().boundsInRoot.top, 1f)
+        avatar.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.onNodeWithText(ctx.getString(R.string.settings)).assertIsFocused().assertIsDisplayed()
+        rule.onNodeWithText(ctx.getString(R.string.logout)).assertIsDisplayed()
+    }
+
+    @Test
+    fun tvLibraryTabsOverlayThePreview() {
+        val ctx = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val api = Api(ctx, "http://127.0.0.1")
+        rule.setContent {
+            Library(api, "test-overlay", "movie", {}, header = { error("Unexpected TV header") })
+        }
+        val tabs = rule.onNodeWithText(ctx.getString(R.string.recommended)).assertIsDisplayed()
+        val bounds = tabs.fetchSemanticsNode().boundsInRoot
+        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(bounds.left > root.width / 2)
+        org.junit.Assert.assertTrue(bounds.top < with(rule.density) { 24.dp.toPx() })
     }
 
     @Test

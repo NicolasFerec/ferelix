@@ -1,5 +1,6 @@
-import { computed, type InjectionKey, inject, onMounted, onUnmounted, provide, ref, shallowRef } from "vue";
+import { computed, type InjectionKey, inject, onUnmounted, provide, shallowRef, watch } from "vue";
 import type { ItemCard, MediaCardInfo } from "@/api/client";
+import { useDesktopCatalogue } from "./useDesktopCatalogue";
 
 export type PreviewCard = ItemCard | MediaCardInfo;
 const previewKey: InjectionKey<(card?: PreviewCard) => void> = Symbol("catalogue-preview");
@@ -9,24 +10,15 @@ export function previewId(card: PreviewCard) {
 }
 
 export function provideCataloguePreview(source: () => PreviewCard[]) {
-    const enabled = ref(false);
+    const enabled = useDesktopCatalogue();
     const selected = shallowRef<PreviewCard>();
     const cards = computed(source);
-    let query: MediaQueryList | undefined;
-    function update() {
-        enabled.value = !!query?.matches;
-        if (!enabled.value) selected.value = undefined;
-    }
-    onMounted(() => {
-        query = window.matchMedia?.("(min-width: 48rem) and (hover: hover) and (pointer: fine)");
-        query?.addEventListener?.("change", update);
-        update();
-    });
     let timer: ReturnType<typeof setTimeout>;
-    onUnmounted(() => {
+    watch(enabled, () => {
         clearTimeout(timer);
-        query?.removeEventListener?.("change", update);
+        selected.value = undefined;
     });
+    onUnmounted(() => clearTimeout(timer));
     provide(previewKey, (card) => {
         if (!enabled.value) return;
         clearTimeout(timer);

@@ -240,6 +240,7 @@ async def create_library(
         path=paths[0],
         folders=_folders(paths),
         library_type=library_data.library_type,
+        icon=library_data.icon,
         enabled=library_data.enabled,
         watch_enabled=library_data.watch_enabled,
         detect_intros=library_data.detect_intros,
@@ -342,6 +343,8 @@ async def update_library(
 
     if update_data.name is not None:
         library_path.name = update_data.name
+    if "icon" in update_data.model_fields_set:
+        library_path.icon = update_data.icon
 
     path_changed = False
     if update_data.paths is not None or update_data.path is not None:

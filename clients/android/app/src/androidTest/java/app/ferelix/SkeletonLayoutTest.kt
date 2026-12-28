@@ -172,7 +172,7 @@ class SkeletonLayoutTest {
     fun onlyPhonesUseCompactShelvesAlignedWithTheWordmark() {
         var mode by mutableIntStateOf(Configuration.UI_MODE_TYPE_NORMAL)
         var smallestWidth by mutableIntStateOf(411)
-        var librarySize by mutableStateOf(true)
+        var libraryWidth = 0f
         rule.setContent {
             val configuration =
                 Configuration(LocalConfiguration.current).apply {
@@ -182,7 +182,8 @@ class SkeletonLayoutTest {
             CompositionLocalProvider(LocalConfiguration provides configuration) {
                 Column {
                     CatalogueHeader(emptyList(), AccountMenu("Demo", null, {}, {}), "home") {}
-                    Shelf(api, "Heading", movies, librarySize = librarySize) {}
+                    libraryWidth = with(rule.density) { libraryCardWidth().toPx() }
+                    Shelf(api, "Heading", movies) {}
                 }
             }
         }
@@ -193,15 +194,13 @@ class SkeletonLayoutTest {
         assertEquals(logo.left + 5 * scale, heading.left, 2f)
         assertEquals(heading.left, firstCard().left + 3 * scale, 2f)
         assertEquals(118 * scale, firstCard().width, 2f)
-        rule.runOnIdle { librarySize = false }
-        assertEquals(118 * scale, firstCard().width, 2f)
         rule.runOnIdle { smallestWidth = 600 }
-        assertEquals(175 * scale, firstCard().width, 2f)
+        assertEquals(firstCard().width, libraryWidth, 2f)
         rule.runOnIdle {
             smallestWidth = 480
             mode = Configuration.UI_MODE_TYPE_TELEVISION
         }
-        assertEquals(175 * scale, firstCard().width, 2f)
+        assertEquals(firstCard().width, libraryWidth, 2f)
     }
 
     @Test
@@ -211,18 +210,16 @@ class SkeletonLayoutTest {
             Box(Modifier.fillMaxSize().background(Night)) {
                 if (loading) CatalogueSkeleton()
                 else
-                    LazyColumn(
-                        Modifier.fillMaxSize(),
-                        contentPadding = homePadding,
-                        verticalArrangement = shelfRowSpacing,
-                    ) {
-                        items(3) { Shelf(api, "Heading", movies) {} }
+                    CatalogueShelves(api, listOf(ShelfData("a", "Heading", movies)),
+                        androidx.compose.foundation.lazy.rememberLazyListState(), homePadding) { row, preview ->
+                        Shelf(api, row.name, row.cards, preview = preview) {}
                     }
             }
         }
-        val before = posterEdges(80.dp)
+        // Sample away from the fallback title painted on cards without artwork.
+        val before = posterEdges(135.dp)
         rule.runOnIdle { loading = false }
-        assertEquals(before, posterEdges(80.dp))
+        assertEquals(before, posterEdges(135.dp))
     }
 
     @Test

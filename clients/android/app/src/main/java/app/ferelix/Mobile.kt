@@ -69,7 +69,7 @@ internal fun libraryCardWidth(): Dp {
             val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
             insets.getLeft(density, direction) + insets.getRight(density, direction)
         } else 0
-    return LibraryGridMetrics.cardWidth(with(density) { (window - sides).toDp() }, touch, gridColumns())
+    return LibraryGridMetrics.cardWidth(with(density) { (window - sides).toDp() } - LocalNavigationInset.current, touch, gridColumns())
 }
 
 @Composable

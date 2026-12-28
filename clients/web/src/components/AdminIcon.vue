@@ -1,5 +1,11 @@
 <script setup lang="ts">
 const paths = {
+    home: "M3 10 12 3l9 7v11h-6v-7H9v7H3Z",
+    bookmark: "M5 3h14v18l-7-5-7 5Z",
+    globe: "M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M2 12H22M12 2Q3 12 12 22Q21 12 12 2Z",
+    music: "M9 18V5L21 3V16M9 18A3 3 0 1 1 3 18A3 3 0 1 1 9 18M21 16A3 3 0 1 1 15 16A3 3 0 1 1 21 16",
+    heart: "M12 21L4 13C-2 6 6 0 12 6C18 0 26 6 20 13Z",
+    star: "M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z",
     issues: "M5 22V3h9l1 3h6v10h-8l-1-3H5",
     announcements: "M3 9h6l11-6v18L9 15H3z M9 9v6 M5 15l2 6h3l-2-6",
     activity: "M2 12h5l3-9 4 18 3-9h5",

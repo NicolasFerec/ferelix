@@ -260,4 +260,20 @@
     <string name="segment_off">Off</string>
     <string name="segment_safety">You have 5 seconds to undo an automatic skip.</string>
     <string name="segment_failure">Request failed. Retry</string>
+    <string name="science_fiction">Science fiction</string>
+    <string name="action_genre">Action</string>
+    <string name="adventure_genre">Adventure</string>
+    <string name="fantasy_genre">Fantasy</string>
+    <string name="crime_genre">Crime</string>
+    <string name="drama_genre">Drama</string>
+    <string name="comedy_genre">Comedy</string>
+    <string name="family_genre">Family</string>
+    <string name="horror_genre">Horror</string>
+    <string name="history_genre">History</string>
+    <string name="mystery_genre">Mystery</string>
+    <string name="war_genre">War</string>
+    <string name="kids_genre">Kids</string>
+    <string name="documentary_genre">Documentary</string>
+    <string name="music_genre">Music</string>
+    <string name="reality_genre">Reality</string>
 </resources>

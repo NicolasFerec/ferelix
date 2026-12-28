@@ -219,8 +219,8 @@ const preview = provideCataloguePreview(() => activeTab.value === "recommended" 
 <template>
   <div class="min-h-screen bg-background">
     <MenuBar :key="menuRevision" />
-    <main id="main-content" class="page-shell">
-      <header class="mb-8 grid grid-cols-1 items-baseline gap-y-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-x-5">
+    <main id="main-content" class="page-shell library-page">
+      <header :class="{ 'over-preview': preview }" class="library-tabs mb-8 grid grid-cols-1 items-baseline gap-y-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-x-5">
         <div class="flex min-w-0 items-center gap-2">
           <h1 class="truncate text-3xl font-semibold tracking-tight text-white" :title="library?.name">
             <span v-if="loading && !library" aria-hidden="true" class="inline-block h-7 w-24 rounded-sm bg-white/10 align-middle motion-safe:animate-pulse" />
@@ -244,7 +244,7 @@ const preview = provideCataloguePreview(() => activeTab.value === "recommended" 
         </nav>
       </header>
       <LibraryForm v-if="editing && library && isAdmin" :library="library" @close="editing = false" @saved="savedLibrary" />
-      <div v-if="activeTab !== 'recommended'" class="mb-5 flex min-h-10 flex-wrap items-center gap-3 text-sm text-muted">
+      <div v-if="activeTab !== 'recommended'" class="library-controls mb-5 flex min-h-10 flex-wrap items-center gap-3 text-sm text-muted">
         <LibraryFilters v-if="!collections" :key="libraryId" :inert="!library" v-model="filters" v-model:advanced="showFilters"
           :library-id="libraryId" :kind="library?.library_type === 'movie' ? 'movie' : 'series'" />
         <div class="inline-flex items-center gap-2">
@@ -270,3 +270,64 @@ const preview = provideCataloguePreview(() => activeTab.value === "recommended" 
     </main>
   </div>
 </template>
+
+<style>
+.desktop-menu ~ .library-page {
+    --tabs-width: min(27rem, 49cqw);
+    .library-tabs {
+        position: relative;
+        z-index: 31;
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        gap: .5rem;
+        width: fit-content;
+        max-width: var(--tabs-width);
+        margin: 0 0 0 auto;
+        padding-inline: .75rem;
+        border-radius: .75rem;
+        background: color-mix(in srgb, var(--color-background) 86%, transparent);
+    }
+    .library-tabs h1 {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .library-tabs > div { flex-shrink: 0; order: 1; }
+    .library-tabs > div:has(h1:only-child) { display: contents; }
+    .library-tabs nav { gap: clamp(.5rem, 1.5cqw, 1.5rem); flex-wrap: nowrap; }
+    .library-tabs nav a { font-size: clamp(.8125rem, 1.4cqw, 1rem); }
+    .library-controls {
+        margin-top: -2.75rem;
+        margin-right: calc(var(--tabs-width) + 1rem);
+        min-height: 2.75rem;
+    }
+    .over-preview {
+        margin-bottom: -2.75rem;
+        transform: translate(-.5rem, .5rem);
+    }
+    .catalogue-preview > div:last-child {
+        max-width: min(48rem, calc(100% - var(--tabs-width) - 1rem));
+    }
+}
+@container (width < 44rem) {
+    .desktop-menu ~ .library-page .library-tabs {
+        padding-inline: .5rem;
+        gap: 0;
+    }
+    .desktop-menu ~ .library-page .library-tabs nav { gap: .5rem; }
+    .desktop-menu ~ .library-page .catalogue-preview .button-primary,
+    .desktop-menu ~ .library-page .catalogue-preview .button-secondary {
+        padding-inline: .75rem;
+        font-size: .875rem;
+    }
+}
+@media (min-height: 720px) {
+    .desktop-menu ~ .library-page .over-preview {
+        position: sticky;
+        top: 0;
+    }
+}
+</style>

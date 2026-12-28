@@ -64,6 +64,11 @@ private fun BoxScope.PosterProgress(item: Obj) {
 }
 
 @Composable
+internal fun Modifier.tvPosterWidth(skip: Boolean): Modifier =
+    if (skip || mobile()) this
+    else wrapContentWidth().widthIn(max = libraryCardWidth())
+
+@Composable
 internal fun Poster(
     api: Api,
     item: Obj,
@@ -72,7 +77,7 @@ internal fun Poster(
     context: PosterContext = PosterContext.Catalogue,
     selectOnly: Boolean = false,
     gridEntry: GridEntry? = null,
-    cardWidth: Dp = ShelfLayout.Regular.width(info),
+    cardWidth: Dp = shelfLayout().width(info),
     open: (Obj) -> Unit,
 ) {
     var focus by remember { mutableStateOf(false) }
@@ -89,7 +94,7 @@ internal fun Poster(
             open(item)
         }
     Column(
-        modifier
+        modifier.tvPosterWidth(info.landscape || gridEntry != null)
             .onFocusChanged { focus = it.isFocused }
             .graphicsLayer {
                 scaleX = if (focus) 1.035f else 1f
@@ -212,14 +217,13 @@ internal fun Shelf(
     context: PosterContext = PosterContext.Catalogue,
     selectOnly: Boolean = false,
     home: Boolean = false,
-    librarySize: Boolean = home,
     preview: PreviewFocus? = null,
     open: (Obj) -> Unit,
 ) {
-    val layout = shelfLayout(librarySize)
+    val layout = shelfLayout()
     if (title.isNotEmpty()) {
         val link = if (browse == null) Modifier else Modifier
-            .focusProperties { if (preview?.active == false) canFocus = false }
+            .focusProperties { if (preview != null) canFocus = false }
             .clickable { open(browse) }
         Text(
             title + if (browse != null) "  ›" else "",
@@ -251,6 +255,7 @@ internal fun Shelf(
                     preview?.restoreOnEntry != false &&
                     (selected == card.identity ||
                         ((focusFirst || selected.isNotEmpty()) &&
+                            (selected != MORE_CARD || browse == null) &&
                             card == items.first() &&
                             items.none { it.identity == selected }))
             )
@@ -260,11 +265,36 @@ internal fun Shelf(
                 open(it)
             }
         }
+        if (browse != null && items.isNotEmpty()) item(key = MORE_CARD) {
+            var focused by remember { mutableStateOf(false) }
+            var mod = Modifier.width(layout.posterWidth)
+            if (preview != null) mod = mod.previewFocus(null, preview)
+            if (restore && preview?.restoreOnEntry != false && selected == MORE_CARD) mod = mod.initialFocus()
+            Box(
+                mod.onFocusChanged { focused = it.isFocused }
+                    .clickable {
+                        selected = MORE_CARD
+                        open(browse)
+                    }
+                    .padding(3.dp).aspectRatio(PosterAspect)
+                    .background(if (focused) Blue else Panel, Corners)
+                    .border(2.dp, if (focused) Highlight else Color.Transparent, Corners)
+                    .padding(8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Symbol(Glyph.Right, Color.White, 30.dp)
+                    Text(tr(R.string.more_text), fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center)
+                }
+            }
+        }
     }
 }
 
 @Composable
-fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Unit, play: PreviewPlay) {
+fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Unit) {
     val model: HomeModel = viewModel()
     val (libraries, shelves, error, loaded) = model.state.collectAsState().value
     var retry by remember { mutableIntStateOf(0) }
@@ -276,23 +306,22 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
             if (model.state.value.shelves.none { it.key == last }) last = "home"
         }
     }
-    CatalogueLayout("home", go) {
-        CatalogueHeader(libraries, account, "home", last) {
-            last = it
-            if (it == "home") retry++ else go(it)
-        }
+    val navigate: (String) -> Unit = { if (it == "home") retry++ else go(it) }
+    CatalogueFrame("home", libraries, account, navigate) {
+        CatalogueHeader(libraries, account, "home", go = navigate)
         TvNotices(api)
         when {
             error && !loaded -> Failure { retry++ }
             !loaded -> CatalogueSkeleton()
             shelves.isEmpty() -> Text(tr(R.string.empty), Modifier.padding(36.dp), color = Muted)
             else ->
-                CatalogueShelves(api, shelves, state, homePadding, play, open) { row, preview ->
+                CatalogueShelves(api, shelves, state, homePadding) { row, preview ->
                     Shelf(
                         api,
                         row.name,
                         row.cards,
-                        restore = last == row.key,
+                        focusFirst = preview != null && last == "home" && row.key == shelves.first().key,
+                        restore = last == row.key || last == "home",
                         home = true,
                         preview = preview,
                         browse =

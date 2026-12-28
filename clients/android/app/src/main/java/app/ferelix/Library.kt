@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -49,15 +50,18 @@ internal fun libraryScope(library: String, kind: String, filter: Int): String {
         }
 }
 
+// TV tabs share the top of the preview or filter row without covering their text.
+internal const val LibraryContentFraction = .55f
+internal val LocalLibraryTabs = staticCompositionLocalOf { false }
+
 @Composable
 fun Library(
     api: Api,
     id: String,
     kind: String,
-    name: String,
     open: (Obj) -> Unit,
     row: Obj? = null,
-    play: PreviewPlay,
+    header: SectionHeader,
 ) {
     val prefs = remember(api) { api.context.getSharedPreferences("library-tabs", 0) }
     val pref = "${api.sessionId}:$id"
@@ -71,24 +75,12 @@ fun Library(
     var inGrid by remember { mutableStateOf(false) }
     BackHandler(inGrid && !mobile()) { activeTab.requestFocus() }
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth()
-                .padding(horizontal = if (mobile()) 12.dp else 32.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (!mobile()) {
-                Text(
-                    name,
-                    Modifier.weight(1f).padding(end = 12.dp),
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        val sections: @Composable () -> Unit = {
             Row(
-                Modifier.focusGroup().touchScroll(),
+                Modifier.focusGroup().then(
+                    if (mobile()) Modifier.touchScroll()
+                    else Modifier.horizontalScroll(rememberScrollState())
+                ),
                 horizontalArrangement = Arrangement.spacedBy(22.dp),
             ) {
                 tabs.forEachIndexed { index, label ->
@@ -105,25 +97,35 @@ fun Library(
                     }
                 }
             }
-            // Balance the title slot so the tabs stay centered on TV.
-            if (!mobile()) Spacer(Modifier.weight(1f))
         }
-        key(id, tab) {
-            if (tab == 0) Recommendations(api, id, open, play)
-            else
-                Column(
-                    Modifier.fillMaxSize().onFocusChanged { inGrid = it.hasFocus }.focusGroup()
-                ) {
-                    LibraryGrid(
-                        api,
-                        id,
-                        if (tab == 2) "collection" else kind,
-                        controls,
-                        activeTab,
-                        if (tab == 1) row else null,
-                        open,
-                    )
+        if (mobile()) {
+            header(null)
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center) { sections() }
+        }
+        Box(Modifier.fillMaxSize()) {
+            key(id, tab) {
+                if (tab == 0) {
+                    CompositionLocalProvider(LocalLibraryTabs provides !mobile()) {
+                        Recommendations(api, id, open)
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize().onFocusChanged { inGrid = it.hasFocus }.focusGroup()) {
+                        LibraryGrid(
+                            api, id, if (tab == 2) "collection" else kind, controls, activeTab,
+                            if (tab == 1) row else null, open,
+                        )
+                    }
                 }
+            }
+            if (!mobile()) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).fillMaxWidth(1f - LibraryContentFraction)
+                        .padding(top = 10.dp, end = 20.dp).wrapContentWidth(Alignment.End)
+                        .background(Night.copy(alpha = .84f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp)
+                ) { sections() }
+            }
         }
     }
 }
@@ -168,7 +170,7 @@ internal fun LibraryTab(
 }
 
 @Composable
-private fun Recommendations(api: Api, id: String, open: (Obj) -> Unit, play: PreviewPlay) {
+private fun Recommendations(api: Api, id: String, open: (Obj) -> Unit) {
     var rows by remember { mutableStateOf<List<ShelfData>?>(null) }
     var error by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
@@ -194,14 +196,13 @@ private fun Recommendations(api: Api, id: String, open: (Obj) -> Unit, play: Pre
         shelves == null -> CatalogueSkeleton(recommendedPadding)
         shelves.isEmpty() -> Text(tr(R.string.empty), Modifier.padding(32.dp), color = Muted)
         else ->
-            CatalogueShelves(api, shelves, list, recommendedPadding, play, open) { row, preview ->
+            CatalogueShelves(api, shelves, list, recommendedPadding) { row, preview ->
                 Shelf(
                     api,
                     row.name,
                     row.cards,
                     restore = last == row.key,
                     browse = row.browse,
-                    librarySize = true,
                     preview = preview,
                 ) {
                     last = row.key
@@ -296,9 +297,11 @@ private fun LibraryGrid(
         }
     val total = remember(letters) { letters.takeIf { it.isNotEmpty() }?.sumOf { it.count } }
     val control = Modifier.focusProperties { up = activeTab }
+        .then(if (mobile()) Modifier else Modifier.widthIn(max = 162.dp))
     Row(
-        Modifier.padding(horizontal = if (mobile()) 12.dp else 32.dp, vertical = 6.dp)
-            .touchScroll(),
+        if (mobile()) Modifier.padding(horizontal = 12.dp, vertical = 6.dp).touchScroll()
+        else Modifier.fillMaxWidth(LibraryContentFraction).height(58.dp)
+            .padding(start = 32.dp, end = 8.dp).horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

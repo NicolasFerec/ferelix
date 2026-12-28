@@ -3976,6 +3976,8 @@ export interface components {
              * @default movie
              */
             library_type: string;
+            /** Icon */
+            icon?: ("movie" | "tv_show" | "star" | "music" | "users" | "folder" | "globe" | "heart") | null;
             /**
              * Enabled
              * @default true
@@ -4997,6 +4999,8 @@ export interface components {
              * @default movie
              */
             library_type: string;
+            /** Icon */
+            icon?: ("movie" | "tv_show" | "star" | "music" | "users" | "folder" | "globe" | "heart") | null;
             /**
              * Enabled
              * @default true
@@ -5046,6 +5050,8 @@ export interface components {
              * @default movie
              */
             library_type: string;
+            /** Icon */
+            icon?: ("movie" | "tv_show" | "star" | "music" | "users" | "folder" | "globe" | "heart") | null;
             /**
              * Enabled
              * @default true
@@ -5097,6 +5103,8 @@ export interface components {
             paths?: string[] | null;
             /** Library Type */
             library_type?: string | null;
+            /** Icon */
+            icon?: ("movie" | "tv_show" | "star" | "music" | "users" | "folder" | "globe" | "heart") | null;
             /** Enabled */
             enabled?: boolean | null;
             /** Detect Intros */

@@ -17,7 +17,6 @@ internal data class ShelfLayout(val posterWidth: Dp, val headingStart: Dp, val i
     // The F starts 5 dp inside the 16 dp header inset. Cards add 3 dp of padding.
     companion object {
         val Phone = ShelfLayout(118.dp, 21.dp, 18.dp)
-        val Regular = ShelfLayout(175.dp, 34.dp, 32.dp)
     }
 
     val padding = PaddingValues(horizontal = inset, vertical = 10.dp)
@@ -25,11 +24,10 @@ internal data class ShelfLayout(val posterWidth: Dp, val headingStart: Dp, val i
 }
 
 @Composable
-internal fun shelfLayout(librarySize: Boolean): ShelfLayout {
+internal fun shelfLayout(): ShelfLayout {
     if (mobile() && LocalConfiguration.current.smallestScreenWidthDp in 1..599)
         return ShelfLayout.Phone
-    val layout = ShelfLayout.Regular
-    return if (librarySize) layout.copy(posterWidth = libraryCardWidth()) else layout
+    return ShelfLayout(libraryCardWidth(), 34.dp, 32.dp)
 }
 
 internal const val PosterAspect = 2f / 3

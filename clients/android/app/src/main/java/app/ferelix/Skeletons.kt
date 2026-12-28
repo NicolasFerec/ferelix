@@ -45,7 +45,7 @@ internal fun PosterSkeleton(
     context: PosterContext = PosterContext.Catalogue,
 ) {
     val episode = context == PosterContext.Season
-    Column(modifier.padding(3.dp)) {
+    Column(modifier.tvPosterWidth(episode).padding(3.dp)) {
         Block(Modifier.fillMaxWidth().aspectRatio(if (episode) StillAspect else PosterAspect))
         SkeletonLine(.77f, 20.sp, Modifier.padding(top = 12.dp))
         SkeletonLine(.58f, 16.sp)
@@ -60,8 +60,8 @@ internal val recommendedPadding = PaddingValues(vertical = 14.dp)
 internal val shelfRowSpacing = Arrangement.spacedBy(10.dp)
 
 @Composable
-internal fun ShelfSkeleton(librarySize: Boolean = false) {
-    val layout = shelfLayout(librarySize)
+internal fun ShelfSkeleton() {
+    val layout = shelfLayout()
     HeadingSkeleton(18.sp, Modifier.padding(start = layout.headingStart).width(174.dp))
     LazyRow(
         Modifier.fillMaxWidth(),
@@ -75,13 +75,25 @@ internal fun ShelfSkeleton(librarySize: Boolean = false) {
 
 @Composable
 internal fun CatalogueSkeleton(padding: PaddingValues = homePadding) {
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        userScrollEnabled = false,
-        contentPadding = padding,
-        verticalArrangement = shelfRowSpacing,
-    ) {
-        items(3) { ShelfSkeleton(librarySize = true) }
+    val touch = mobile()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val height = if (touch) 0.dp else previewHeight(maxHeight)
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            userScrollEnabled = false,
+            contentPadding = if (touch) padding else previewPadding,
+            verticalArrangement = shelfRowSpacing,
+        ) {
+            items(3) { index ->
+                Column {
+                    if (!touch && index == 0) {
+                        PreviewSkeleton(height)
+                        Spacer(Modifier.height(previewGap))
+                    }
+                    ShelfSkeleton()
+                }
+            }
+        }
     }
 }
 

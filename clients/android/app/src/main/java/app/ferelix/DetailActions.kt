@@ -265,6 +265,14 @@ internal fun PosterMenu(api: Api, card: Obj, close: () -> Unit, details: () -> U
                 Glyph.Info,
                 onClick = details,
             )
+            val trailer = item?.obj("trailer")
+            val playTrailer = LocalPlayTrailer.current
+            if (trailer != null && playTrailer != null) {
+                CatalogueButton(tr(R.string.trailer), icon = Glyph.Trailer) {
+                    close()
+                    api.openTrailer(trailer, playTrailer)
+                }
+            }
             val selection = LocalSelection.current
             if (selection != null && route.startsWith("item/"))
                 CatalogueButton(tr(R.string.select_titles), icon = Glyph.Check) {
