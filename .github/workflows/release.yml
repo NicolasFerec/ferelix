@@ -9,6 +9,11 @@ on:
         type: choice
         options: [server, android]
         required: true
+      google_play:
+        description: Android only. Add a signed Play bundle to GitHub or also distribute it to internal testers
+        type: choice
+        options: [disabled, bundle, internal]
+        default: disabled
       docker:
         description: Include Docker images for amd64 and arm64 (required for stable server releases)
         type: boolean
@@ -175,6 +180,7 @@ jobs:
     env:
       PRODUCT: ${{ inputs.product }}
       VERSION: ${{ inputs.version }}
+      GOOGLE_PLAY: ${{ inputs.google_play }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -198,12 +204,25 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v6
         if: inputs.product == 'android'
-      - name: Test and build optimized unsigned APK
+      - name: Test and build optimized APK and Play bundle
         if: inputs.product == 'android'
         working-directory: clients/android
         run: |
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:lintRelease :app:assembleRelease \
+          tasks=(:app:testDebugUnitTest :app:lintRelease :app:assembleRelease)
+          if [[ "$GOOGLE_PLAY" != disabled ]]; then tasks+=(:app:bundleRelease); fi
+          ./gradlew --no-daemon "${tasks[@]}" \
             -PferelixVersionName="$VERSION" -PferelixVersionCode=${{ steps.plan.outputs.code }}
+      - name: Validate Play bundle and version
+        if: inputs.product == 'android' && inputs.google_play != 'disabled'
+        env:
+          VERSION_CODE: ${{ steps.plan.outputs.code }}
+        run: bash .github/scripts/check-bundle.sh
+      - name: Sign the Play bundle with the separate upload key
+        if: inputs.product == 'android' && inputs.google_play != 'disabled'
+        env:
+          PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          PLAY_UPLOAD_PASSWORD: ${{ secrets.PLAY_UPLOAD_PASSWORD }}
+        run: bash .github/scripts/sign-bundle.sh
       - name: Sign and verify APK
         if: inputs.product == 'android'
         env:
@@ -309,6 +328,9 @@ jobs:
           else
             printf 'Download the signed APK and verify its SHA-256 checksum below.\n\n' > notes.md
             args+=(ferelix-android-"$VERSION".apk{,.sha256} android.json)
+            if [[ "$GOOGLE_PLAY" != disabled ]]; then
+              args+=(ferelix-android-"$VERSION".aab{,.sha256})
+            fi
           fi
           cat "$RUNNER_TEMP/changes.md" >> notes.md
           if [[ "$PRODUCT" == server && "$LINUX_PACKAGES" == true ]]; then
@@ -323,6 +345,18 @@ jobs:
             } >> notes.md
           fi
           bash .github/scripts/publish.sh "${args[@]}"
+
+  play:
+    needs: publish
+    if: always() && !cancelled() && needs.publish.result == 'success' && inputs.product == 'android' && inputs.google_play == 'internal'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/google-play.yml
+    with:
+      version: ${{ inputs.version }}
+      track: internal
+      publish: true
 
   linux-repository:
     needs: publish

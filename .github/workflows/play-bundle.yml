@@ -1,0 +1,46 @@
+name: Android Play bundle
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/play-bundle.yml'
+      - '.github/workflows/google-play.yml'
+      - '.github/workflows/release.yml'
+      - '.github/scripts/*-bundle.sh'
+      - 'clients/android/app/build.gradle.kts'
+      - 'clients/android/app/src/main/AndroidManifest.xml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-bundle-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: Verify Play packaging with a disposable key
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - name: Build, validate and test upload signing
+        env:
+          VERSION: 0.1.0-alpha.12
+          VERSION_CODE: '100014'
+        run: |
+          clients/android/gradlew -p clients/android --no-daemon :app:bundleRelease \
+            -PferelixVersionName="$VERSION" -PferelixVersionCode="$VERSION_CODE"
+          bash .github/scripts/check-bundle.sh
+          export PLAY_UPLOAD_PASSWORD=disposable
+          keytool -genkeypair -storetype PKCS12 -keystore "$RUNNER_TEMP/test.p12" -alias upload \
+            -storepass:env PLAY_UPLOAD_PASSWORD -keyalg RSA -keysize 3072 -dname CN=Test -validity 10000
+          PLAY_UPLOAD_KEYSTORE_BASE64=$(base64 -w0 "$RUNNER_TEMP/test.p12") bash .github/scripts/sign-bundle.sh
+          sha256sum -c "ferelix-android-$VERSION.aab.sha256"
