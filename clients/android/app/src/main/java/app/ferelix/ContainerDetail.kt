@@ -189,10 +189,16 @@ fun ContainerGrid(
                     value = emptySet()
                 }
         }
-    val columns = if (mobile()) gridColumns() else if (collection) GRID_COLUMNS else 4
+    val phone = if (collection) phonePosters() else null
+    val columns = when {
+        collection -> gridColumns()
+        mobile() -> columnsForWidth(windowWidthDp(), true)
+        else -> 4
+    }
     val context = if (collection) PosterContext.Collection else PosterContext.Season
-    Column(Modifier.padding(horizontal = if (portraitDetail()) 13.dp else 29.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val spacing = Arrangement.spacedBy(9.dp)
+    val inset = if (phone != null) PhonePosters.inset else if (portraitDetail()) 13.dp else 29.dp
+    Column(Modifier.padding(horizontal = inset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val spacing = Arrangement.spacedBy(if (phone != null) PhonePosters.gap else 9.dp)
         if (rows == null) {
             repeat(2) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = spacing) {

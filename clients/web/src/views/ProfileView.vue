@@ -91,7 +91,7 @@ onMounted(() => load());
         <button type="button" class="button-primary" :disabled="busy || !tastes" @click="editing=true">{{ $t(tastes && !tastes.titles.length ? 'reader.choose' : 'reader.edit') }}</button>
       </div>
       <LoadingSkeleton v-if="!tastes" layout="favorites" />
-      <ul v-else-if="tastes.titles.length" class="flex gap-4 overflow-x-auto pb-2">
+      <ul v-else-if="tastes.titles.length" class="flex gap-(--poster-gap) overflow-x-auto pb-2">
         <li v-for="taste in tastes.titles" :key="taste.key" class="poster-tile">
           <div class="grid aspect-2/3 place-items-center overflow-hidden rounded-sm bg-black/40 text-3xl text-muted"><PosterImage :src="taste.poster ? reader.posterUrl(taste.poster) : null" /></div>
           <p class="mt-2 truncate text-sm font-medium" :title="taste.title">{{ taste.title }}</p>

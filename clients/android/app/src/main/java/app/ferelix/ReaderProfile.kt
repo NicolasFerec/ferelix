@@ -272,7 +272,7 @@ internal fun FavoriteEditor(api: Api, close: () -> Unit) {
         }
     }
     Column(
-        Modifier.fillMaxSize().padding(32.dp, 14.dp),
+        Modifier.fillMaxSize().padding(readerInset, 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         FlowRow(
@@ -328,10 +328,11 @@ internal fun FavoriteEditor(api: Api, close: () -> Unit) {
         if (saving) LinearProgressIndicator()
         else
             key(query, kind) {
+                val columns = gridColumns()
                 LazyVerticalGrid(
-                    GridCells.Fixed(gridColumns()),
+                    GridCells.Fixed(columns),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = readerColumns,
                 ) {
                     if (query.isBlank() && selected.isNotEmpty())
                         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -344,7 +345,7 @@ internal fun FavoriteEditor(api: Api, close: () -> Unit) {
                                 selected.remove(it.str("key"))
                             }
                         }
-                    if (pending && results.isEmpty()) items(GRID_COLUMNS * 3) { PosterSkeleton() }
+                    if (pending && results.isEmpty()) items(columns * 3) { PosterSkeleton() }
                     items(results, key = { it.str("key") }) { row ->
                         val id = row.str("key")
                         val card = row.workCard() ?: return@items

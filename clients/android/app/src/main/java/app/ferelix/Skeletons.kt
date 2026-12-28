@@ -54,7 +54,6 @@ internal fun PosterSkeleton(
     }
 }
 
-internal val shelfSpacing = Arrangement.spacedBy(9.dp)
 internal val homePadding = PaddingValues(top = 22.dp, bottom = 32.dp)
 internal val recommendedPadding = PaddingValues(vertical = 14.dp)
 internal val shelfRowSpacing = Arrangement.spacedBy(10.dp)
@@ -66,7 +65,7 @@ internal fun ShelfSkeleton() {
     LazyRow(
         Modifier.fillMaxWidth(),
         userScrollEnabled = false,
-        horizontalArrangement = shelfSpacing,
+        horizontalArrangement = Arrangement.spacedBy(layout.gap),
         contentPadding = layout.padding,
     ) {
         items(10) { PosterSkeleton(Modifier.width(layout.posterWidth)) }
@@ -97,17 +96,18 @@ internal fun CatalogueSkeleton(padding: PaddingValues = homePadding) {
     }
 }
 
-internal fun LazyGridScope.loadingSection() {
+internal fun LazyGridScope.loadingSection(columns: Int) {
     item(span = { GridItemSpan(maxLineSpan) }) {
         HeadingSkeleton(19.sp, Modifier.padding(top = 10.dp).fillMaxWidth(.24f))
     }
-    items(GRID_COLUMNS * 3) { PosterSkeleton(context = PosterContext.Collection) }
+    items(columns * 3) { PosterSkeleton(context = PosterContext.Collection) }
 }
 
 @Composable
 internal fun PersonSkeleton() {
+    val columns = gridColumns()
     LazyVerticalGrid(
-        GridCells.Fixed(gridColumns()),
+        GridCells.Fixed(columns),
         Modifier.fillMaxSize(),
         userScrollEnabled = false,
         contentPadding = personPadding,
@@ -124,7 +124,7 @@ internal fun PersonSkeleton() {
                 }
             }
         }
-        loadingSection()
+        loadingSection(columns)
     }
 }
 

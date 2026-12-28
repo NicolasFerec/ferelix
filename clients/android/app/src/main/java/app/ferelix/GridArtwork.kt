@@ -23,8 +23,6 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
-internal const val GRID_COLUMNS = 6
-
 internal class GridEntry(val item: Obj) {
     val info = item.posterInfo()
     var bitmap by mutableStateOf<ImageBitmap?>(null)
@@ -32,10 +30,10 @@ internal class GridEntry(val item: Obj) {
 }
 
 // Visible cards first, then two rows in the scroll direction and one behind.
-internal fun gridWindow(first: Int, last: Int, count: Int, backwards: Boolean): List<Int> {
+internal fun gridWindow(first: Int, last: Int, count: Int, backwards: Boolean, columns: Int): List<Int> {
     if (first < 0 || last < first || first >= count) return emptyList()
-    val ahead = (last + 1) until minOf(count, last + 1 + GRID_COLUMNS * (if (backwards) 1 else 2))
-    val behind = (first - 1) downTo maxOf(0, first - GRID_COLUMNS * (if (backwards) 2 else 1))
+    val ahead = (last + 1) until minOf(count, last + 1 + columns * (if (backwards) 1 else 2))
+    val behind = (first - 1) downTo maxOf(0, first - columns * (if (backwards) 2 else 1))
     return (first..minOf(last, count - 1)) +
         (if (backwards) behind else ahead) +
         (if (backwards) ahead else behind)
@@ -46,6 +44,7 @@ private data class Window(
     val last: Int,
     val count: Int,
     val backward: Boolean,
+    val columns: Int,
     val width: Int,
 )
 
@@ -73,6 +72,7 @@ internal fun GridArtwork(
                         visible.last().index,
                         layout.totalItemsCount,
                         state.lastScrolledBackward,
+                        layout.maxSpan,
                         start.size.width - padding,
                     )
             }
@@ -83,7 +83,7 @@ internal fun GridArtwork(
                     val entries =
                         if (w == null) emptyList()
                         else
-                            gridWindow(w.first, w.last, w.count, w.backward).mapNotNull {
+                            gridWindow(w.first, w.last, w.count, w.backward, w.columns).mapNotNull {
                                 data[it / pageSize]?.getOrNull(it % pageSize)
                             }
                     for (entry in pending.keys.toList()) if (

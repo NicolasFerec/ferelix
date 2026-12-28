@@ -163,14 +163,21 @@
 
         /* Rows and grids share the content width, even inside a padded scroller. */
         container-type: inline-size;
-        --poster-gap: 1rem;
+        --poster-gap: 0.625rem;
         --poster-columns: 2;
         --poster-width: calc((100cqw + var(--poster-gap)) / var(--poster-columns) - var(--poster-gap));
 
-        @variant sm {
+        @media (width >= 22rem) {
             --poster-columns: 3;
         }
+        @media (width >= 32rem) {
+            --poster-columns: 4;
+        }
+        @variant sm {
+            --poster-columns: 5;
+        }
         @variant md {
+            --poster-gap: 1rem;
             --poster-columns: 4;
         }
         @variant lg {
@@ -187,7 +194,7 @@
         @apply min-h-9 [@media(pointer:coarse)]:min-h-11;
     }
     .shelf-strip {
-        @apply flex gap-4 pb-3 pt-1;
+        @apply flex gap-(--poster-gap) pb-3 pt-1;
     }
     .detail-intro {
         @apply flex flex-col gap-8 md:flex-row;
@@ -203,6 +210,17 @@
     }
     .poster-banner {
         @apply pointer-events-none absolute inset-x-0 top-0 bg-black/75 px-2 py-2 text-center text-xs font-semibold tracking-wider uppercase;
+    }
+    @variant max-md {
+        :is(.poster-tile, .poster-grid) .poster-banner {
+            @apply px-0.5 text-[10px] tracking-normal;
+        }
+        .poster-grid.episode-grid {
+            --poster-columns: 2;
+            @variant sm {
+                --poster-columns: 3;
+            }
+        }
     }
     .poster-grid {
         grid-template-columns: repeat(var(--poster-columns), minmax(0, 1fr));

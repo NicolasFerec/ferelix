@@ -51,15 +51,16 @@ class GridArtworkTest {
     @Test
     fun loadsVisiblePostersFirstAndPrioritizesTravelDirection() {
         val visible = (18..29).toList()
-        assertEquals(visible + (30..41) + (17 downTo 12), gridWindow(18, 29, 1000, false))
-        assertEquals(visible + (17 downTo 6) + (30..35), gridWindow(18, 29, 1000, true))
+        assertEquals(visible + (30..41) + (17 downTo 12), gridWindow(18, 29, 1000, false, columns = 6))
+        assertEquals(visible + (17 downTo 6) + (30..35), gridWindow(18, 29, 1000, true, columns = 6))
     }
 
     @Test
     fun neverPrefetchesOutsideTheLibraryOrThroughAWholeAlphabetJump() {
-        assertEquals((0..17).toList(), gridWindow(0, 5, 8000, false))
-        assertEquals((72..74) + (71 downTo 60), gridWindow(72, 74, 75, true))
-        assertEquals(listOf(0), gridWindow(0, 0, 1, true))
-        assertTrue(gridWindow(100, 105, 50, false).isEmpty())
+        assertEquals((0..20).toList(), gridWindow(0, 6, 8000, false, columns = 7))
+        assertEquals((0..17).toList(), gridWindow(0, 5, 8000, false, columns = 6))
+        assertEquals((72..74) + (71 downTo 60), gridWindow(72, 74, 75, true, columns = 6))
+        assertEquals(listOf(0), gridWindow(0, 0, 1, true, columns = 6))
+        assertTrue(gridWindow(100, 105, 50, false, columns = 6).isEmpty())
     }
 }

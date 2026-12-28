@@ -597,7 +597,7 @@ it("shows only the episode label and runtime in the selected season while keepin
             },
         ] as never);
     const { view } = await open("/items/1", true);
-    const card = view.get(".item-card");
+    const card = view.get(".episode-grid .item-card");
     expect(card.text()).toContain("items.episodeLabel");
     expect(card.text()).toContain("43m");
     expect(card.get("time").attributes("datetime")).toBe("2017-12-06");

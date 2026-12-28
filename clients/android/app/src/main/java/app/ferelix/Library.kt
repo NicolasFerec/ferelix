@@ -498,6 +498,7 @@ private fun PagedLibrary(
             failed = true
         }
     }
+    val phone = phonePosters()
     val columns = gridColumns()
     when {
         failed -> Failure { retry++ }
@@ -506,8 +507,8 @@ private fun PagedLibrary(
             Row(
                 Modifier.fillMaxSize()
                     .padding(
-                        start = LibraryGridMetrics.start(mobile()),
-                        end = LibraryGridMetrics.end,
+                        start = phone?.start(alphabetical) ?: LibraryGridMetrics.start(mobile()),
+                        end = phone?.end(alphabetical) ?: LibraryGridMetrics.end,
                         bottom = 12.dp,
                     )
             ) {
@@ -528,7 +529,7 @@ private fun PagedLibrary(
                             alpha = 1f - kotlin.math.abs(transition.value)
                         },
                     state = state,
-                    horizontalArrangement = Arrangement.spacedBy(LibraryGridMetrics.gap),
+                    horizontalArrangement = Arrangement.spacedBy(if (phone != null) PhonePosters.gap else LibraryGridMetrics.gap),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(vertical = 8.dp),
                 ) {
@@ -573,7 +574,7 @@ private fun PagedLibrary(
                 }
                 if (alphabetical)
                     Column(
-                        Modifier.padding(start = LibraryGridMetrics.indexGap)
+                        Modifier.padding(start = if (phone != null) 0.dp else LibraryGridMetrics.indexGap)
                             .width(LibraryGridMetrics.indexWidth)
                             .fillMaxHeight()
                             .focusGroup()

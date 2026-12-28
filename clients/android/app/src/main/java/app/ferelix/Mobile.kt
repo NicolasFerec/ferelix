@@ -31,17 +31,46 @@ internal val Context.platformName: String
 @Composable internal fun mobile() = !isTelevision(LocalConfiguration.current.uiMode)
 
 @Composable
-private fun windowWidthDp() =
+internal fun windowWidthDp() =
     with(LocalDensity.current) {
         LocalWindowInfo.current.containerSize.width.toDp().value.toInt()
     }
 
 @Composable internal fun narrow() = mobile() && windowWidthDp() < 600
 
-internal fun columnsForWidth(width: Int, touch: Boolean) =
-    if (touch) (width / 124).coerceIn(2, 8) else GRID_COLUMNS
+// One size for TV shelves and grids, based on the indexed library.
+internal const val TV_POSTER_COLUMNS = 7
 
-@Composable internal fun gridColumns() = columnsForWidth(windowWidthDp(), mobile())
+internal fun columnsForWidth(width: Int, touch: Boolean) =
+    if (touch) (width / 124).coerceIn(2, 8) else TV_POSTER_COLUMNS
+
+// Shared by horizontal shelves and every portrait grid on phones. A card includes
+// 3 dp of padding on each side, so the visible gutter is gap + 6 dp.
+internal class PhonePosters(width: Dp) {
+    companion object {
+        val minArtwork = 96.dp
+        val inset = 18.dp
+        val gap = 4.dp
+    }
+
+    private val available = width - inset * 2
+    val columns = ((available + gap) / (minArtwork + 6.dp + gap)).toInt().coerceAtLeast(2)
+    val cardWidth = ((available - gap * (columns - 1)) / columns).coerceAtLeast(7.dp)
+
+    // The alphabet takes the place of the outer margins, not part of a poster.
+    fun start(indexed: Boolean) = if (indexed) inset * 2 - LibraryGridMetrics.indexWidth else inset
+    fun end(indexed: Boolean) = if (indexed) 0.dp else inset
+}
+
+@Composable
+internal fun phonePosters(): PhonePosters? {
+    if (!mobile() || LocalConfiguration.current.smallestScreenWidthDp !in 1..599) return null
+    val width = catalogueWidth()
+    return remember(width) { PhonePosters(width) }
+}
+
+@Composable internal fun gridColumns() =
+    phonePosters()?.columns ?: columnsForWidth(windowWidthDp(), mobile())
 
 internal object LibraryGridMetrics {
     val gap = 12.dp
@@ -59,7 +88,7 @@ internal object LibraryGridMetrics {
 }
 
 @Composable
-internal fun libraryCardWidth(): Dp {
+private fun catalogueWidth(): Dp {
     val touch = mobile()
     val density = LocalDensity.current
     val window = LocalWindowInfo.current.containerSize.width
@@ -69,7 +98,13 @@ internal fun libraryCardWidth(): Dp {
             val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
             insets.getLeft(density, direction) + insets.getRight(density, direction)
         } else 0
-    return LibraryGridMetrics.cardWidth(with(density) { (window - sides).toDp() } - LocalNavigationInset.current, touch, gridColumns())
+    return with(density) { (window - sides).toDp() } - LocalNavigationInset.current
+}
+
+@Composable
+internal fun libraryCardWidth(): Dp {
+    return phonePosters()?.cardWidth
+        ?: LibraryGridMetrics.cardWidth(catalogueWidth(), mobile(), gridColumns())
 }
 
 @Composable

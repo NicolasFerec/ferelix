@@ -243,7 +243,7 @@ internal fun Shelf(
             .focusRestorer()
             .focusGroup(),
         state = row,
-        horizontalArrangement = shelfSpacing,
+        horizontalArrangement = Arrangement.spacedBy(layout.gap),
         contentPadding = layout.padding,
     ) {
         items(items, key = { it.identity }) { card ->

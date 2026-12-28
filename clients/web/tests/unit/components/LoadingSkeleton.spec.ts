@@ -26,12 +26,14 @@ it("uses the virtual grid's measured row height and only the remaining cards", a
     const view = mount(LoadingSkeleton, { props: { count: 3, rowHeight: 318.25, caption: true } });
     const grid = view.get<HTMLElement>(".poster-grid");
     expect(grid.element.style.gridAutoRows).toBe("318.25px");
+    expect(grid.classes()).not.toContain("episode-grid");
     expect(grid.element.children).toHaveLength(3);
     const card = grid.element.children[0];
     const withCaption = card.childElementCount;
     await view.setProps({ caption: false });
     expect(card.childElementCount).toBe(withCaption - 1);
     await view.setProps({ kind: "episode" });
+    expect(grid.classes()).toContain("episode-grid");
     expect(card.childElementCount).toBe(withCaption);
     expect(view.findAll(".aspect-video")).toHaveLength(3);
 });
