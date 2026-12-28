@@ -1,39 +1,48 @@
 package app.ferelix
 
-import androidx.compose.animation.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Text
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.CancellationException
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 internal val previewPadding = PaddingValues(top = 12.dp, bottom = 32.dp)
@@ -46,10 +55,13 @@ internal fun previewHeight(available: Dp): Dp {
     return (available - artwork - 114.dp).coerceIn(118.dp, 200.dp)
 }
 
-internal class PreviewFocus(val restoreOnEntry: Boolean, val activate: () -> Unit) {
+internal class PreviewFocus(
+    val restoreOnEntry: Boolean,
+    val weight: () -> Float,
+    val activate: (String) -> Unit,
+) {
     var returnTo = FocusRequester.Default
     var openCard: (Obj) -> Unit = {}
-    var selected by mutableStateOf<String?>(null)
 }
 
 @Composable
@@ -61,8 +73,7 @@ internal fun Modifier.previewFocus(card: Obj?, preview: PreviewFocus): Modifier 
     return focusRequester(poster).onFocusChanged {
         if (it.isFocused) {
             preview.returnTo = poster
-            preview.selected = card?.destination() ?: MORE_CARD
-            preview.activate()
+            preview.activate(card?.destination() ?: MORE_CARD)
         }
     }
 }
@@ -98,39 +109,65 @@ internal fun CatalogueShelves(
     }
 
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    val active = shelves.firstOrNull { it.key == selected }?.key ?: shelves.firstOrNull()?.key
-    val cache = remember(api, shelves) { mutableMapOf<String, Obj>() }
-    LaunchedEffect(active) {
-        if (selected == null) return@LaunchedEffect
-        val index = shelves.indexOfFirst { it.key == active }
-        if (index >= 0) state.animateScrollToItem(index)
+    val active = shelves.indexOfFirst { it.key == selected }.coerceAtLeast(0)
+    var routes by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
+    val scope = rememberCoroutineScope()
+    val requests = remember(api, api.catalogueRevision, api.language) {
+        PreviewRequests(scope, api.previewHistory(), api::previewDetails)
     }
     val horizontalScroll = LocalBringIntoViewSpec.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val height = previewHeight(maxHeight)
+        val density = LocalDensity.current
+        val widthPx = constraints.maxWidth
+        val heightPx = with(density) { height.roundToPx() }
+        val gapPx = with(density) { shelfRowSpacing.spacing.roundToPx() }
+        val keys = remember(shelves) { shelves.map { it.key } }
+        val position = remember(keys, state) { Animatable(active.toFloat()) }
+        val rowSizes = remember(keys, widthPx) { mutableMapOf<Int, Int>() }
+        PrefetchPreviews(api, requests, shelves, active, routes, widthPx, heightPx)
+
+        // Scroll one measured shelf while transferring the fixed preview space
+        // between siblings. Both movements sample the same interruptible clock.
+        LaunchedEffect(position, active) {
+            if (shelves.isEmpty()) return@LaunchedEffect
+            if (position.value == active.toFloat()) {
+                state.requestScrollToItem(active)
+                return@LaunchedEffect
+            }
+            position.animateTo(active.toFloat(), tween(250, easing = ShelfEasing)) {
+                val base = value.toInt()
+                val pitch = (rowSizes[base] ?: rowSizes[active] ?: 0) + gapPx
+                state.requestScrollToItem(base, ((value - base) * pitch).roundToInt())
+            }
+        }
         CompositionLocalProvider(LocalBringIntoViewSpec provides ShelfScroll) {
             LazyColumn(
                 Modifier.fillMaxSize(),
                 state = state,
-                contentPadding = previewPadding,
+                contentPadding = PaddingValues(top = previewPadding.calculateTopPadding(),
+                    bottom = (maxHeight - height).coerceAtLeast(32.dp)),
                 verticalArrangement = shelfRowSpacing,
             ) {
-                items(shelves, key = { it.key }) { row ->
-                    val visible = active == row.key
-                    val focus = remember(row.key) { PreviewFocus(visible) { selected = row.key } }
+                itemsIndexed(shelves, key = { _, row -> row.key }) { index, row ->
+                    val focus = remember(position, row.key) {
+                        PreviewFocus(active == index, { shelfWeight(position.value, index) }) {
+                            routes = routes + (row.key to it)
+                            selected = row.key
+                        }
+                    }
+                    val moving by remember(position, index) { derivedStateOf { focus.weight() > 0f } }
                     Column {
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = visible,
-                            enter = expandVertically(tween(240), expandFrom = Alignment.Bottom) + fadeIn(tween(125, 95)),
-                            exit = shrinkVertically(tween(240), shrinkTowards = Alignment.Bottom) + fadeOut(tween(100)),
-                        ) {
-                            Column {
-                                TvCataloguePreview(api, row, focus, cache, height)
-                                Spacer(Modifier.height(previewGap))
+                        if (moving || active == index) {
+                            PreviewSlot(position, index, focus) {
+                                TvCataloguePreview(api, row, focus, routes[row.key], requests, height,
+                                    active == index)
                             }
                         }
                         CompositionLocalProvider(LocalBringIntoViewSpec provides horizontalScroll) {
-                            content(row, focus)
+                            Column(Modifier.onSizeChanged { rowSizes[index] = it.height }) {
+                                content(row, focus)
+                            }
                         }
                     }
                 }
@@ -138,6 +175,35 @@ internal fun CatalogueShelves(
         }
     }
 }
+
+// Measure at full size once. Only the exposed height and layer placement change
+// as the gap opens between the two rows, so the text never wraps mid-transition.
+@Composable
+private fun PreviewSlot(
+    position: Animatable<Float, *>,
+    index: Int,
+    focus: PreviewFocus,
+    content: @Composable () -> Unit,
+) {
+    Column(Modifier.clipToBounds().layout { measurable, constraints ->
+        val panel = measurable.measure(constraints)
+        val space = (panel.height * focus.weight()).roundToInt()
+        layout(panel.width, space) {
+            val y = if (position.value > index) space - panel.height else 0
+            panel.placeWithLayer(0, y) {
+                alpha = ((focus.weight() - .28f) / .62f).coerceIn(0f, 1f)
+            }
+        }
+    }) {
+        content()
+        Spacer(Modifier.height(previewGap))
+    }
+}
+
+private val ShelfEasing = CubicBezierEasing(.42f, 0f, .58f, 1f)
+
+private fun shelfWeight(position: Float, index: Int) =
+    (1f - abs(position - index)).coerceIn(0f, 1f)
 
 @Composable
 internal fun PreviewSkeleton(height: Dp) {
@@ -161,13 +227,15 @@ private fun TvCataloguePreview(
     api: Api,
     row: ShelfData,
     focus: PreviewFocus,
-    cache: MutableMap<String, Obj>,
+    selected: String?,
+    requests: PreviewRequests,
     height: Dp,
+    active: Boolean,
 ) {
     // Keep the previous frame during quick D-pad repeats. Only load a settled selection.
-    var route by remember(row.key) { mutableStateOf(focus.selected) }
-    LaunchedEffect(focus.selected) {
-        val target = focus.selected
+    var route by remember(row.key) { mutableStateOf(selected) }
+    LaunchedEffect(selected) {
+        val target = selected
         if (route != target) delay(130)
         route = target
     }
@@ -181,32 +249,13 @@ private fun TvCataloguePreview(
         return
     }
     val card = row.cards.firstOrNull { it.destination() == route } ?: row.cards.firstOrNull() ?: return
-    val key = card.destination()
-    var details by remember(api, card) { mutableStateOf(cache[key]) }
-    LaunchedEffect(api, card) {
-        if (details != null) return@LaunchedEffect
-        val item = try {
-            when {
-                key.startsWith("item/") -> api.get("items/${key.substringAfter('/')}")
-                key.startsWith("remote/") -> {
-                    val parts = key.split('/')
-                    api.remoteTitle(parts[1], parts[2].toInt())
-                }
-                else -> card
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            details = card
-            return@LaunchedEffect
-        }
-        if (key !in cache && cache.size >= 24) cache.remove(cache.keys.first())
-        cache[key] = item
-        details = item
+    var details by remember(requests, card) { mutableStateOf(requests.cached(card)) }
+    LaunchedEffect(requests, card, active) {
+        if (active && details == null) details = requests.load(card) ?: card
     }
     val item = details
     if (item == null) PreviewSkeleton(height)
-    else PreviewPanel(api, card, item, height, focus.takeIf { route == focus.selected })
+    else PreviewPanel(api, card, item, height, focus.takeIf { active && route == selected })
 }
 
 @Composable
@@ -231,13 +280,13 @@ internal fun PreviewPanel(api: Api, card: Obj, item: Obj, height: Dp, focus: Pre
         if (backdrop.isNotBlank()) {
             Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.62f)) {
                 key(backdrop) {
-                    var loading by remember { mutableStateOf(true) }
-                    if (loading) Block(Modifier.fillMaxSize())
+                    var loaded by remember { mutableStateOf(false) }
+                    val opacity = animateFloatAsState(if (loaded) 1f else 0f,
+                        tween(200, delayMillis = 180), label = "previewBackdrop")
                     AsyncImage(
-                        api.art(backdrop), null, Modifier.fillMaxSize(),
+                        api.art(backdrop), null, Modifier.fillMaxSize().graphicsLayer { alpha = opacity.value },
                         contentScale = ContentScale.Crop,
-                        onSuccess = { loading = false },
-                        onError = { loading = false },
+                        onSuccess = { loaded = true },
                     )
                 }
                 Spacer(Modifier.matchParentSize().background(Brush.horizontalGradient(

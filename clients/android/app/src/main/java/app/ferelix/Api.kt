@@ -119,6 +119,13 @@ class Api(
     internal val sessionId: String = java.util.UUID.randomUUID().toString(),
 ) {
     internal var catalogueRevision by androidx.compose.runtime.mutableIntStateOf(0)
+    private var previews: PreviewHistory? = null
+    internal fun previewHistory(): PreviewHistory {
+        val revision = catalogueRevision
+        val locale = language
+        return previews?.takeIf { it.revision == revision && it.locale == locale }
+            ?: PreviewHistory(revision, locale).also { previews = it }
+    }
     internal val homeCache by lazy {
         HomeCache(
             java.io.File(context.cacheDir, "home-$sessionId.json"),

@@ -1,5 +1,7 @@
 package app.ferelix
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -79,9 +81,12 @@ internal fun Poster(
     selectOnly: Boolean = false,
     gridEntry: GridEntry? = null,
     cardWidth: Dp = shelfLayout().width(info),
+    preview: PreviewFocus? = null,
     open: (Obj) -> Unit,
 ) {
     var focus by remember { mutableStateOf(false) }
+    val zoom = if (preview == null) null else
+        animateFloatAsState(if (focus) 1f else 0f, tween(125), label = "posterZoom")
     val selection = LocalSelection.current
     val destination = item.destination()
     val selectionId =
@@ -98,7 +103,9 @@ internal fun Poster(
         modifier.tvPosterWidth(info.landscape || gridEntry != null)
             .onFocusChanged { focus = it.isFocused }
             .graphicsLayer {
-                scaleX = if (focus) 1.035f else 1f
+                val amount = if (zoom != null && preview != null) zoom.value * preview.weight()
+                    else if (focus) 1f else 0f
+                scaleX = 1f + .035f * amount
                 scaleY = scaleX
             }
             .combinedClickable(
@@ -266,7 +273,7 @@ internal fun Shelf(
                             items.none { it.identity == selected }))
             )
                 mod = mod.initialFocus()
-            Poster(api, card, mod, info, context, selectOnly, cardWidth = width, open = openCard)
+            Poster(api, card, mod, info, context, selectOnly, cardWidth = width, preview = preview, open = openCard)
         }
         if (browse != null && items.isNotEmpty()) item(key = MORE_CARD) {
             var focused by remember { mutableStateOf(false) }

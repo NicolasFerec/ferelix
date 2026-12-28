@@ -134,6 +134,43 @@ class CataloguePreviewTest {
     }
 
     @Test
+    fun reversingMidTransitionReturnsToTheSameHeightAndPoster() {
+        val api = Api(InstrumentationRegistry.getInstrumentation().targetContext, "http://127.0.0.1")
+        val shelves = (1..4).map { id ->
+            val card = json("id" to id, "title" to "Film $id", "file_name" to "film$id",
+                "overview" to "Synopsis $id")
+            ShelfData("s$id", "Section $id", listOf(card))
+        }
+        rule.setContent {
+            CatalogueShelves(api, shelves, androidx.compose.foundation.lazy.rememberLazyListState(),
+                homePadding) { row, preview ->
+                Shelf(api, row.name, row.cards, preview = preview) {}
+            }
+        }
+        fun poster(id: Int) = rule.onNode(hasClickAction() and hasText("Film $id"))
+        fun top(id: Int) = poster(id).fetchSemanticsNode().positionInRoot.y
+        poster(1).requestFocus()
+        val initial = top(1)
+        val below = top(2)
+        rule.mainClock.autoAdvance = false
+        poster(1).performKeyInput { pressKey(Key.DirectionDown) }
+        rule.mainClock.advanceTimeBy(80)
+        val outgoing = initial - top(1)
+        val incoming = below - top(2)
+        check(outgoing > incoming && incoming > 0 && top(2) > initial)
+        poster(2).assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
+        rule.mainClock.advanceTimeBy(400)
+        rule.mainClock.autoAdvance = true
+        poster(1).assertIsFocused()
+        assertEquals(initial, top(1), 1f)
+        for (id in 2..4) {
+            poster(id - 1).performKeyInput { pressKey(Key.DirectionDown) }
+            poster(id).assertIsFocused()
+            assertEquals(initial, top(id), 1f)
+        }
+    }
+
+    @Test
     fun verticalNavigationMovesThePreviewAndKeepsThePosterFocused() {
         val api = Api(InstrumentationRegistry.getInstrumentation().targetContext, "http://127.0.0.1")
         val shelves = (1..3).map { id ->
