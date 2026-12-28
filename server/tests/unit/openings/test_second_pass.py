@@ -189,3 +189,24 @@ async def test_real_worker_with_shifted_synthetic_signals(tmp_path):
         (marker,) = result.segments
         assert marker.start_ms == pytest.approx(4000 + 4000 * i, abs=2000)
         assert marker.end_ms == pytest.approx(36000 + 4000 * i, abs=2000)
+
+
+async def test_incremental_arrival_recovers_earlier_empty_episodes(db_session, monkeypatch, tmp_path):
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    monkeypatch.setattr(queue, "async_session_maker", async_sessionmaker(db_session.bind, expire_on_commit=False))
+    rows = []
+    for i in range(1, 5):
+        path = tmp_path / f"{i}.mkv"
+        path.touch()
+        file = MediaFile(id=i, duration=1800, file_path=str(path))
+        job = Analysis(
+            file_id=i, season="1/1", episode=i, kind="intro", state="pending" if i == 4 else "done", segments=[]
+        )
+        rows.append((job, file))
+    monkeypatch.setattr(engine, "analyze", AsyncMock(return_value={i: engine.Result([]) for i in range(1, 5)}))
+    worker = AsyncMock(return_value={"2": [20, 180], "4": [35, 195]})
+    monkeypatch.setattr(engine, "_worker", worker)
+    results = await queue.analyze_batch(rows, rows[-1][0], None, AnalysisConfig())
+    assert results[2].segments and results[4].segments
+    assert not results[1].segments and not results[3].segments

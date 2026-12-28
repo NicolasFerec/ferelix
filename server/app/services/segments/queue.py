@@ -358,13 +358,14 @@ async def fill_gaps(batch_rows, results, device, cfg):
             seen.add(key)
             refs.append((file, False, [marker.start_ms / 1000, marker.end_ms / 1000]))
 
-    for job, file in batch_rows:
+    # Probe new arrivals before previously unmatched episodes in the four pilot slots.
+    for job, file in sorted(batch_rows, key=lambda pair: pair[0].state != "pending"):
         result = results.get(file.id)
         if not result or result.error:
             continue
         if result.segments:
             add_reference(job, file, result.segments)
-        elif job.state == "pending" and (job.season, job.episode) not in seen:
+        elif job.state in ("pending", "done") and (job.season, job.episode) not in seen:
             targets.append((file, job.episode == 1, None))
             seen.add((job.season, job.episode))
     if not targets:
