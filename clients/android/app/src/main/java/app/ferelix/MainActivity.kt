@@ -441,26 +441,42 @@ fun Catalogue(api: Api, switchAccount: () -> Unit, logout: () -> Unit) {
             launchSingleTop = true
         }
     }
+    fun playRoute(item: Int, file: Int, at: Long, audio: Int, subtitle: Int, from: Int = 0) =
+        "play/$item/$file/$at/$audio/$subtitle/$from"
+    val playTrailer: (Int) -> Unit = { file -> nav.navigate(playRoute(0, file, 0, -2, -2)) }
+
+    @Composable
+    fun SectionPage(
+        entry: androidx.navigation.NavBackStackEntry,
+        route: String,
+        body: @Composable HomeModel.(HomeState, SectionHeader) -> Unit,
+    ) {
+        val home = remember(entry) { nav.getBackStackEntry("home") }
+        val model: HomeModel = androidx.lifecycle.viewmodel.compose.viewModel(home)
+        val state by model.state.collectAsState()
+        val active = route.ifEmpty { entry.savedStateHandle.get<String>("origin").orEmpty() }
+        CatalogueFrame(active, state.libraries, account, go) {
+            SelectablePage(api, playTrailer) {
+                Column(Modifier.fillMaxSize()) {
+                    model.body(state) { tools ->
+                        CatalogueHeader(state.libraries, account, active, tools = tools) {
+                            if (it != route) go(it)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Composable
     fun Page(
         entry: androidx.navigation.NavBackStackEntry,
         route: String,
         body: @Composable HomeModel.(HomeState) -> Unit,
     ) {
-        val home = remember(entry) { nav.getBackStackEntry("home") }
-        val model: HomeModel = androidx.lifecycle.viewmodel.compose.viewModel(home)
-        val state by model.state.collectAsState()
-        val active = route.ifEmpty { entry.savedStateHandle.get<String>("origin").orEmpty() }
-        CatalogueLayout(active, go) {
-            CatalogueHeader(
-                state.libraries,
-                account,
-                active,
-                initial = if (route == "watchlist") route else "",
-            ) {
-                if (it != route) go(it)
-            }
-            SelectablePage(api) { model.body(state) }
+        SectionPage(entry, route) { state, header ->
+            header(null)
+            body(state)
         }
     }
     val entry by nav.currentBackStackEntryAsState()
@@ -481,12 +497,7 @@ fun Catalogue(api: Api, switchAccount: () -> Unit, logout: () -> Unit) {
         composable("favorites") { entry ->
             Page(entry, "favorites") { FavoriteEditor(api) { nav.popBackStack() } }
         }
-        fun playRoute(item: Int, file: Int, at: Long, audio: Int, subtitle: Int, from: Int = 0) =
-            "play/$item/$file/$at/$audio/$subtitle/$from"
-        val playPreview: PreviewPlay = { item, file, position ->
-            nav.navigate(playRoute(item, file, position, -2, -2))
-        }
-        composable("home") { SelectablePage(api) { Home(api, account, go, open, playPreview) } }
+        composable("home") { SelectablePage(api, playTrailer) { Home(api, account, go, open) } }
         composable("library") { entry ->
             Page(entry, "library") { state ->
                 LibraryDirectory(api, state, refresh = { refreshHeader(api) }) { route ->
@@ -497,19 +508,18 @@ fun Catalogue(api: Api, switchAccount: () -> Unit, logout: () -> Unit) {
         composable("library/{id}/{kind}") { entry ->
             val library = entry.arguments?.getString("id")
             val kind = entry.arguments?.getString("kind")
-            Page(entry, "library/$library/$kind") { state ->
-                val name = state.libraries.firstOrNull { it.str("id") == library }?.str("name").orEmpty()
+            SectionPage(entry, "library/$library/$kind") { _, header ->
                 val row =
                     remember(entry) {
                         entry.savedStateHandle.get<String>("shelf")?.let {
                             kotlinx.serialization.json.Json.parseToJsonElement(it) as Obj
                         }
                     }
-                Library(api, requireNotNull(library), requireNotNull(kind), name, open, row, playPreview)
+                Library(api, requireNotNull(library), requireNotNull(kind), open, row, header)
             }
         }
         composable("search") { entry -> Page(entry, "search") { SearchGrid(api, open) } }
-        composable("watchlist") { entry -> Page(entry, "watchlist") { Watchlist(api, open) } }
+        composable("watchlist") { entry -> SectionPage(entry, "watchlist") { _, header -> Watchlist(api, open, header) } }
         composable("person/{id}") { entry ->
             Page(entry, "") { PersonPage(api, entry.arguments!!.getString("id")!!.toInt(), open) }
         }

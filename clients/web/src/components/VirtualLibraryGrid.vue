@@ -5,6 +5,7 @@ import { items as api, type CatalogueFilters, type ItemCard, type LibrarySort } 
 import { useCatalogueRefresh } from "@/composables/useActivity";
 import { hasSortCaption } from "@/composables/useCatalogueFilters";
 import { useDelayedLoading } from "@/composables/useDelayedLoading";
+import { useDesktopCatalogue } from "@/composables/useDesktopCatalogue";
 import { formatReleaseDate } from "@/services/mediaDisplay";
 import LibraryAlphabet from "./LibraryAlphabet.vue";
 import LoadingSkeleton from "./LoadingSkeleton.vue";
@@ -98,17 +99,18 @@ const visible = computed(() => {
   return { cards: result, top: Math.floor(offset / columns.value) * pitch.value };
 });
 
-const header = 88;
+const desktop = useDesktopCatalogue();
+const header = computed(() => desktop.value ? 16 : 88);
 function measureScroll() {
   if (!grid.value) return;
-  const local = header - grid.value.getBoundingClientRect().top;
+  const local = header.value - grid.value.getBoundingClientRect().top;
   firstRow.value = Math.max(0, Math.min(Math.floor(local / pitch.value), Math.ceil(total.value / columns.value) - 1));
 }
 function remember() {
   if (!grid.value) return;
   emit("remember", firstRow.value * columns.value, grid.value.getBoundingClientRect().top + firstRow.value * pitch.value);
 }
-function jump(index: number, delta = header) {
+function jump(index: number, delta = header.value) {
   if (!grid.value || !total.value) return;
   const row = Math.floor(Math.min(index, total.value - 1) / columns.value);
   const top = window.scrollY + grid.value.getBoundingClientRect().top + row * pitch.value - delta;

@@ -132,9 +132,11 @@ internal class Filmography(val person: Obj) {
     }
 }
 
-internal val readerColumns = Arrangement.spacedBy(10.dp)
+internal val readerInset @Composable get() = if (phonePosters() != null) PhonePosters.inset else 32.dp
+internal val readerColumns @Composable get() =
+    Arrangement.spacedBy(if (phonePosters() != null) PhonePosters.gap else 10.dp)
 internal val personRows = Arrangement.spacedBy(12.dp)
-internal val personPadding = PaddingValues(32.dp, 16.dp)
+internal val personPadding @Composable get() = PaddingValues(readerInset, 16.dp)
 
 @Composable
 internal fun PersonHeader(
@@ -358,17 +360,18 @@ fun SearchGrid(api: Api, open: (Obj) -> Unit) {
             val grid = rememberLazyGridState()
             val headingFirst =
                 local.isNotEmpty() || (!localError && people.isEmpty() && titles.isNotEmpty())
+            val columns = gridColumns()
             LazyVerticalGrid(
-                GridCells.Fixed(gridColumns()),
+                GridCells.Fixed(columns),
                 Modifier.fillMaxSize()
                     .revealTopOnFocus(grid, firstControl = if (headingFirst) 1 else 0),
                 state = grid,
-                contentPadding = PaddingValues(32.dp, 10.dp),
+                contentPadding = PaddingValues(readerInset, 10.dp),
                 horizontalArrangement = readerColumns,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (waitingForLocal) {
-                    loadingSection()
+                    loadingSection(columns)
                     return@LazyVerticalGrid
                 }
                 section(localLabel, local, api, open)
@@ -386,7 +389,7 @@ fun SearchGrid(api: Api, open: (Obj) -> Unit) {
                         }
                     }
                 if (waitingForRemote && !moreRemote) {
-                    loadingSection()
+                    loadingSection(columns)
                     return@LazyVerticalGrid
                 }
                 if (people.isNotEmpty())

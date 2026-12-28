@@ -22,6 +22,13 @@ import androidx.compose.ui.window.*
 val Highlight = Color(0xff70afff)
 
 enum class Glyph(val path: String, val filled: Boolean = false) {
+    TV("M2 7H22V21H2Z M8 2L12 7L17 2"),
+    Star("M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z"),
+    Music("M9 18V5L21 3V16M9 18A3 3 0 1 1 3 18A3 3 0 1 1 9 18M21 16A3 3 0 1 1 15 16A3 3 0 1 1 21 16"),
+    Family("M15 20V18A4 4 0 0 0 11 14H7A4 4 0 0 0 3 18V20M13 7A4 4 0 1 1 5 7A4 4 0 1 1 13 7M17 4A4 4 0 0 1 17 11M18 14Q22 15 22 20"),
+    Folder("M2 5H10L12 8H22V20H2Z"),
+    Globe("M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M2 12H22M12 2Q3 12 12 22Q21 12 12 2Z"),
+    Heart("M12 21L4 13C-2 6 6 0 12 6C18 0 26 6 20 13Z"),
     Calendar("M4 5H20V21H4ZM4 10H20M8 3V7M16 3V7"),
     Home("M3 10L12 3L21 10V21H15V14H9V21H3Z"),
     Bookmark("M5 3H19V21L12 16L5 21Z"),

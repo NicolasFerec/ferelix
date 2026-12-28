@@ -707,6 +707,18 @@
         "delete": "Supprimer la bibliothèque",
         "confirmDelete": "Êtes-vous sûr de vouloir supprimer cette bibliothèque ?",
         "name": "Nom",
+        "tvIcon": "Icône du menu Android TV",
+        "icons": {
+            "auto": "Automatique",
+            "movie": "Films",
+            "tv_show": "Séries",
+            "star": "Étoile",
+            "music": "Musique",
+            "users": "Famille",
+            "folder": "Dossier",
+            "globe": "Monde",
+            "heart": "Cœur"
+        },
         "namePlaceholder": "Ma bibliothèque",
         "path": "Chemin",
         "pathPlaceholder": "/chemin/vers/bibliotheque",

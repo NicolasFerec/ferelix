@@ -60,7 +60,7 @@ onUnmounted(() => window.clearInterval(timer));
 </script>
 
 <template>
-  <button type="button" class="relative grid size-9 shrink-0 place-items-center rounded-full text-muted hover:text-white" :aria-label="$t('recovery.inbox')" :title="$t('recovery.inbox')" @click="open = true; refresh()">
+  <button type="button" class="menu-tool relative grid size-9 shrink-0 place-items-center rounded-full text-muted hover:text-white" :aria-label="$t('recovery.inbox')" :title="$t('recovery.inbox')" @click="open = true; refresh()">
     <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
       <path d="M5 10a7 7 0 1 1 14 0c0 4 2 5 2 7H3c0-2 2-3 2-7ZM10 20q2 3 4 0" />
     </svg>

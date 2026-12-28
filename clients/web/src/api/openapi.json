@@ -15800,6 +15800,27 @@
             "title": "Library Type",
             "default": "movie"
           },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "movie",
+                  "tv_show",
+                  "star",
+                  "music",
+                  "users",
+                  "folder",
+                  "globe",
+                  "heart"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
           "enabled": {
             "type": "boolean",
             "title": "Enabled",
@@ -18664,6 +18685,27 @@
             "title": "Library Type",
             "default": "movie"
           },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "movie",
+                  "tv_show",
+                  "star",
+                  "music",
+                  "users",
+                  "folder",
+                  "globe",
+                  "heart"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
           "enabled": {
             "type": "boolean",
             "title": "Enabled",
@@ -18760,6 +18802,27 @@
             "type": "string",
             "title": "Library Type",
             "default": "movie"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "movie",
+                  "tv_show",
+                  "star",
+                  "music",
+                  "users",
+                  "folder",
+                  "globe",
+                  "heart"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
           },
           "enabled": {
             "type": "boolean",
@@ -18893,6 +18956,27 @@
               }
             ],
             "title": "Library Type"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "movie",
+                  "tv_show",
+                  "star",
+                  "music",
+                  "users",
+                  "folder",
+                  "globe",
+                  "heart"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
           },
           "enabled": {
             "anyOf": [

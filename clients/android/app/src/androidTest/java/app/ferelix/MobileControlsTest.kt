@@ -284,7 +284,7 @@ class MobileControlsTest {
     }
 
     @Test
-    fun tvHeaderOpensLibraryDirectlyWithoutBottomTabs() {
+    fun tvRailOpensLibraryDirectlyWithoutBottomTabs() {
         var route = ""
         val library = json("name" to "Cinema", "id" to 7, "library_type" to "movie")
         rule.setContent {
@@ -293,14 +293,13 @@ class MobileControlsTest {
             }
             CompositionLocalProvider(LocalConfiguration provides config) {
                 val go: (String) -> Unit = { route = it }
-                CatalogueLayout("home", go) {
+                CatalogueFrame("home", listOf(library), AccountMenu("Demo", null, {}, {}), go) {
                     CatalogueHeader(listOf(library), AccountMenu("Demo", null, {}, {}), "home", go = go)
                 }
             }
         }
         rule.onNodeWithText(context.getString(R.string.library)).assertDoesNotExist()
-        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(2)
-        rule.onNodeWithText("Cinema").performClick()
+        rule.onNodeWithContentDescription("Cinema").performClick()
         rule.runOnIdle { assertEquals("library/7/movie", route) }
         rule.onNodeWithContentDescription(context.getString(R.string.search)).assertIsDisplayed()
     }

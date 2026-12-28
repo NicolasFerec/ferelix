@@ -135,6 +135,7 @@ class TestLibraryManagement:
                 "name": "Movies",
                 "path": "/media/movies",
                 "library_type": "movie",
+                "icon": "star",
                 "enabled": True,
             },
         )
@@ -144,6 +145,7 @@ class TestLibraryManagement:
         assert data["name"] == "Movies"
         assert data["path"] == "/media/movies"
         assert data["library_type"] == "movie"
+        assert data["icon"] == "star"
         assert data["enabled"] is True
         assert data["watch_enabled"] is True
         rows = await client.get(
@@ -160,6 +162,16 @@ class TestLibraryManagement:
         listing = await client.get("/api/v1/dashboard/libraries", headers=admin_auth_headers)
         assert listing.json()[0]["watch_enabled"] is False
         assert listing.json()[0]["enabled"] is True
+
+        assert listing.json()[0]["icon"] == "star"
+        url = f"/api/v1/dashboard/libraries/{data['id']}"
+        for icon in ("heart", None):
+            updated = await client.patch(url, headers=admin_auth_headers, json={"icon": icon})
+            assert updated.json()["icon"] == icon
+            public = await client.get("/api/v1/libraries", headers=admin_auth_headers)
+            assert public.json()[0]["icon"] == icon
+        invalid = await client.patch(url, headers=admin_auth_headers, json={"icon": "invalid"})
+        assert invalid.status_code == 422
 
     @pytest.mark.asyncio
     async def test_create_library_duplicate_path(

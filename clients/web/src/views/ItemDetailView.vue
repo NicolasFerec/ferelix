@@ -322,7 +322,9 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
           </nav>
           <p v-if="seasonsError || childrenError" role="alert" class="form-error">{{ seasonsError || childrenError }}<button type="button" class="ml-3 underline" @click="revision++">{{ $t('common.retry') }}</button></p>
           <LoadingSkeleton v-else-if="showChildrenSkeleton" :kind="item.kind === 'collection' ? 'movie' : 'episode'" />
-          <div v-else-if="children.length" :inert="childrenLoading" class="grid poster-grid"><MediaList :reported="reported" :items="children" :season-context="item.kind==='series' || item.kind==='season'" :show-kind="item.kind==='collection'" @changed="revision++" /></div>
+          <div v-else-if="children.length" :inert="childrenLoading" class="grid poster-grid" :class="{ 'episode-grid': item.kind !== 'collection' }">
+            <MediaList :reported="reported" :items="children" :season-context="item.kind !== 'collection'" :show-kind="item.kind === 'collection'" @changed="revision++" />
+          </div>
           <p v-else class="empty-state">{{ $t(item.hierarchy_complete ? 'items.noChildren' : 'items.hierarchyPending') }}</p>
           <nav v-if="!showChildrenSkeleton && (page>1 || hasNext)" class="mt-8 flex justify-between gap-4" :aria-label="$t('library.pagination')"><RouterLink v-if="page>1" :to="{query:{...route.query,page:String(page-1)}}" class="button-secondary">← {{ $t('common.previous') }}</RouterLink><span v-else></span><RouterLink v-if="hasNext" :to="{query:{...route.query,page:String(page+1)}}" class="button-secondary">{{ $t('common.next') }} →</RouterLink></nav>
         </section>

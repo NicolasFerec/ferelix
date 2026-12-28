@@ -36,7 +36,7 @@ defineProps<{ layout: "detail" | "person" | "file"; kind?: string }>();
       <div class="shelf-heading mb-5 flex items-center">
         <div class="h-5 w-48 rounded-sm bg-white/10" />
       </div>
-      <div class="flex gap-4 overflow-hidden">
+      <div class="flex gap-(--poster-gap) overflow-hidden">
         <div v-for="i in 7" :key="i" class="poster-tile aspect-2/3 rounded-sm bg-white/10" />
       </div>
     </div>

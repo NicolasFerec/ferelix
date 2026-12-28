@@ -261,4 +261,20 @@
     <string name="segment_off">Désactivé</string>
     <string name="segment_safety">Après un saut automatique, vous avez 5 secondes pour revenir en arrière.</string>
     <string name="segment_failure">Échec de la requête. Réessayer</string>
+    <string name="science_fiction">Science-fiction</string>
+    <string name="action_genre">Action</string>
+    <string name="adventure_genre">Aventure</string>
+    <string name="fantasy_genre">Fantastique</string>
+    <string name="crime_genre">Policier</string>
+    <string name="drama_genre">Drame</string>
+    <string name="comedy_genre">Comédie</string>
+    <string name="family_genre">Familial</string>
+    <string name="horror_genre">Horreur</string>
+    <string name="history_genre">Histoire</string>
+    <string name="mystery_genre">Mystère</string>
+    <string name="war_genre">Guerre</string>
+    <string name="kids_genre">Jeunesse</string>
+    <string name="documentary_genre">Documentaire</string>
+    <string name="music_genre">Musique</string>
+    <string name="reality_genre">Télé-réalité</string>
 </resources>

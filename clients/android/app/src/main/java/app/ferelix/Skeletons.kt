@@ -45,7 +45,7 @@ internal fun PosterSkeleton(
     context: PosterContext = PosterContext.Catalogue,
 ) {
     val episode = context == PosterContext.Season
-    Column(modifier.padding(3.dp)) {
+    Column(modifier.tvPosterWidth(episode).padding(3.dp)) {
         Block(Modifier.fillMaxWidth().aspectRatio(if (episode) StillAspect else PosterAspect))
         SkeletonLine(.77f, 20.sp, Modifier.padding(top = 12.dp))
         SkeletonLine(.58f, 16.sp)
@@ -54,19 +54,18 @@ internal fun PosterSkeleton(
     }
 }
 
-internal val shelfSpacing = Arrangement.spacedBy(9.dp)
 internal val homePadding = PaddingValues(top = 22.dp, bottom = 32.dp)
 internal val recommendedPadding = PaddingValues(vertical = 14.dp)
 internal val shelfRowSpacing = Arrangement.spacedBy(10.dp)
 
 @Composable
-internal fun ShelfSkeleton(librarySize: Boolean = false) {
-    val layout = shelfLayout(librarySize)
+internal fun ShelfSkeleton() {
+    val layout = shelfLayout()
     HeadingSkeleton(18.sp, Modifier.padding(start = layout.headingStart).width(174.dp))
     LazyRow(
         Modifier.fillMaxWidth(),
         userScrollEnabled = false,
-        horizontalArrangement = shelfSpacing,
+        horizontalArrangement = Arrangement.spacedBy(layout.gap),
         contentPadding = layout.padding,
     ) {
         items(10) { PosterSkeleton(Modifier.width(layout.posterWidth)) }
@@ -75,27 +74,40 @@ internal fun ShelfSkeleton(librarySize: Boolean = false) {
 
 @Composable
 internal fun CatalogueSkeleton(padding: PaddingValues = homePadding) {
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        userScrollEnabled = false,
-        contentPadding = padding,
-        verticalArrangement = shelfRowSpacing,
-    ) {
-        items(3) { ShelfSkeleton(librarySize = true) }
+    val touch = mobile()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val height = if (touch) 0.dp else previewHeight(maxHeight)
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            userScrollEnabled = false,
+            contentPadding = if (touch) padding else previewPadding,
+            verticalArrangement = shelfRowSpacing,
+        ) {
+            items(3) { index ->
+                Column {
+                    if (!touch && index == 0) {
+                        PreviewSkeleton(height)
+                        Spacer(Modifier.height(previewGap))
+                    }
+                    ShelfSkeleton()
+                }
+            }
+        }
     }
 }
 
-internal fun LazyGridScope.loadingSection() {
+internal fun LazyGridScope.loadingSection(columns: Int) {
     item(span = { GridItemSpan(maxLineSpan) }) {
         HeadingSkeleton(19.sp, Modifier.padding(top = 10.dp).fillMaxWidth(.24f))
     }
-    items(GRID_COLUMNS * 3) { PosterSkeleton(context = PosterContext.Collection) }
+    items(columns * 3) { PosterSkeleton(context = PosterContext.Collection) }
 }
 
 @Composable
 internal fun PersonSkeleton() {
+    val columns = gridColumns()
     LazyVerticalGrid(
-        GridCells.Fixed(gridColumns()),
+        GridCells.Fixed(columns),
         Modifier.fillMaxSize(),
         userScrollEnabled = false,
         contentPadding = personPadding,
@@ -112,7 +124,7 @@ internal fun PersonSkeleton() {
                 }
             }
         }
-        loadingSection()
+        loadingSection(columns)
     }
 }
 

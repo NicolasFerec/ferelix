@@ -686,6 +686,18 @@
         "delete": "Delete Library",
         "confirmDelete": "Are you sure you want to delete this library?",
         "name": "Name",
+        "tvIcon": "Android TV menu icon",
+        "icons": {
+            "auto": "Automatic",
+            "movie": "Movies",
+            "tv_show": "Series",
+            "star": "Star",
+            "music": "Music",
+            "users": "Family",
+            "folder": "Folder",
+            "globe": "Globe",
+            "heart": "Heart"
+        },
         "namePlaceholder": "My Library",
         "path": "Path",
         "pathPlaceholder": "/path/to/library",

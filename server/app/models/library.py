@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
 
 RefreshDays = Literal[-1, 0, 1, 7, 30, 90]
+LibraryIcon = Literal["movie", "tv_show", "star", "music", "users", "folder", "globe", "heart"]
 
 
 class LibraryFolder(Base):
@@ -35,6 +36,7 @@ class Library(Base):
     name: Mapped[str] = mapped_column(String, nullable=False)
     path: Mapped[str] = mapped_column(String, index=True, unique=True)
     library_type: Mapped[str] = mapped_column(String, default="movie")
+    icon: Mapped[str | None]
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     detect_intros: Mapped[bool | None]
     detect_credits: Mapped[bool | None]
@@ -76,6 +78,7 @@ class LibrarySchema(BaseModel):
     path: str
     paths: list[str]
     library_type: str = "movie"
+    icon: LibraryIcon | None = None
     enabled: bool = True
     detect_intros: bool | None = None
     detect_credits: bool | None = None
@@ -94,6 +97,7 @@ class LibraryCreate(BaseModel):
     path: str | None = None
     paths: list[str] | None = Field(default=None, min_length=1)
     library_type: str = "movie"
+    icon: LibraryIcon | None = None
     enabled: bool = True
     detect_intros: bool | None = None
     detect_credits: bool | None = None
@@ -110,6 +114,7 @@ class LibraryUpdate(BaseModel):
     path: str | None = None
     paths: list[str] | None = Field(default=None, min_length=1)
     library_type: str | None = None
+    icon: LibraryIcon | None = None
     enabled: bool | None = None
     detect_intros: bool | None = None
     detect_credits: bool | None = None

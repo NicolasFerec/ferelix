@@ -54,12 +54,18 @@ private val LocalStatuses = staticCompositionLocalOf<SeriesStatuses?> { null }
 
 internal val LocalSelection = staticCompositionLocalOf<TitleSelection?> { null }
 
+internal val LocalPlayTrailer = staticCompositionLocalOf<((Int) -> Unit)?> { null }
+
 @Composable
-internal fun SelectablePage(api: Api, body: @Composable () -> Unit) {
+internal fun SelectablePage(api: Api, playTrailer: (Int) -> Unit, body: @Composable () -> Unit) {
     val selection = remember { TitleSelection() }
     val statuses = remember(api) { SeriesStatuses() }
     LaunchedEffect(statuses) { statuses.collect(api) }
-    CompositionLocalProvider(LocalSelection provides selection, LocalStatuses provides statuses) {
+    CompositionLocalProvider(
+        LocalSelection provides selection,
+        LocalStatuses provides statuses,
+        LocalPlayTrailer provides playTrailer,
+    ) {
         Box(Modifier.fillMaxSize()) {
             SharedPosterResources(body)
             if (selection.ids.isNotEmpty()) {

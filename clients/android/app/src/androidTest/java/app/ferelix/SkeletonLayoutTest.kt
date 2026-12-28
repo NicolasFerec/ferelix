@@ -131,7 +131,7 @@ class SkeletonLayoutTest {
             setLocale(java.util.Locale.FRANCE)
         }
         val resources = context.createConfigurationContext(french).resources
-        var width by mutableStateOf(ShelfLayout.Phone.posterWidth)
+        var width by mutableStateOf(PhonePosters(392.dp).cardWidth)
         rule.setContent {
             CompositionLocalProvider(
                 LocalResources provides resources,
@@ -151,7 +151,7 @@ class SkeletonLayoutTest {
                 }
             }
         }
-        for (size in listOf(ShelfLayout.Phone.posterWidth, 100.dp)) {
+        for (size in listOf(PhonePosters(392.dp).cardWidth, PhonePosters(350.dp).cardWidth)) {
             rule.runOnIdle { width = size }
             val labels = rule.onAllNodesWithText("EN DIFFUSION", useUnmergedTree = true)
             labels.assertCountEquals(2)
@@ -172,7 +172,7 @@ class SkeletonLayoutTest {
     fun onlyPhonesUseCompactShelvesAlignedWithTheWordmark() {
         var mode by mutableIntStateOf(Configuration.UI_MODE_TYPE_NORMAL)
         var smallestWidth by mutableIntStateOf(411)
-        var librarySize by mutableStateOf(true)
+        var libraryWidth = 0f
         rule.setContent {
             val configuration =
                 Configuration(LocalConfiguration.current).apply {
@@ -182,7 +182,8 @@ class SkeletonLayoutTest {
             CompositionLocalProvider(LocalConfiguration provides configuration) {
                 Column {
                     CatalogueHeader(emptyList(), AccountMenu("Demo", null, {}, {}), "home") {}
-                    Shelf(api, "Heading", movies, librarySize = librarySize) {}
+                    libraryWidth = with(rule.density) { libraryCardWidth().toPx() }
+                    Shelf(api, "Heading", movies) {}
                 }
             }
         }
@@ -192,16 +193,14 @@ class SkeletonLayoutTest {
         val scale = rule.density.density
         assertEquals(logo.left + 5 * scale, heading.left, 2f)
         assertEquals(heading.left, firstCard().left + 3 * scale, 2f)
-        assertEquals(118 * scale, firstCard().width, 2f)
-        rule.runOnIdle { librarySize = false }
-        assertEquals(118 * scale, firstCard().width, 2f)
+        assertEquals(libraryWidth, firstCard().width, 2f)
         rule.runOnIdle { smallestWidth = 600 }
-        assertEquals(175 * scale, firstCard().width, 2f)
+        assertEquals(firstCard().width, libraryWidth, 2f)
         rule.runOnIdle {
             smallestWidth = 480
             mode = Configuration.UI_MODE_TYPE_TELEVISION
         }
-        assertEquals(175 * scale, firstCard().width, 2f)
+        assertEquals(firstCard().width, libraryWidth, 2f)
     }
 
     @Test
@@ -211,18 +210,16 @@ class SkeletonLayoutTest {
             Box(Modifier.fillMaxSize().background(Night)) {
                 if (loading) CatalogueSkeleton()
                 else
-                    LazyColumn(
-                        Modifier.fillMaxSize(),
-                        contentPadding = homePadding,
-                        verticalArrangement = shelfRowSpacing,
-                    ) {
-                        items(3) { Shelf(api, "Heading", movies) {} }
+                    CatalogueShelves(api, listOf(ShelfData("a", "Heading", movies)),
+                        androidx.compose.foundation.lazy.rememberLazyListState(), homePadding) { row, preview ->
+                        Shelf(api, row.name, row.cards, preview = preview) {}
                     }
             }
         }
-        val before = posterEdges(80.dp)
+        // Sample away from the fallback title painted on cards without artwork.
+        val before = posterEdges(135.dp)
         rule.runOnIdle { loading = false }
-        assertEquals(before, posterEdges(80.dp))
+        assertEquals(before, posterEdges(135.dp))
     }
 
     @Test
@@ -230,18 +227,18 @@ class SkeletonLayoutTest {
         var loading by mutableStateOf(true)
         rule.setContent {
             LazyVerticalGrid(
-                GridCells.Fixed(GRID_COLUMNS),
+                GridCells.Fixed(TV_POSTER_COLUMNS),
                 Modifier.fillMaxSize().background(Night),
                 contentPadding = PaddingValues(32.dp, 10.dp),
                 horizontalArrangement = readerColumns,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (loading) loadingSection() else section("Films", movies, api) {}
+                if (loading) loadingSection(TV_POSTER_COLUMNS) else section("Films", movies, api) {}
             }
         }
-        val before = posterEdges(142.dp)
+        val before = posterEdges(112.dp)
         rule.runOnIdle { loading = false }
-        assertEquals(before, posterEdges(142.dp))
+        assertEquals(before, posterEdges(112.dp))
     }
 
     @Test
@@ -289,7 +286,7 @@ class SkeletonLayoutTest {
                 if (loading) PersonSkeleton()
                 else
                     LazyVerticalGrid(
-                        GridCells.Fixed(GRID_COLUMNS),
+                        GridCells.Fixed(TV_POSTER_COLUMNS),
                         contentPadding = personPadding,
                         horizontalArrangement = readerColumns,
                         verticalArrangement = personRows,
@@ -301,8 +298,8 @@ class SkeletonLayoutTest {
                     }
             }
         }
-        val before = posterEdges(142.dp)
+        val before = posterEdges(112.dp)
         rule.runOnIdle { loading = false }
-        assertEquals(before, posterEdges(142.dp))
+        assertEquals(before, posterEdges(112.dp))
     }
 }

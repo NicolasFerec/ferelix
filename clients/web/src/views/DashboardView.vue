@@ -60,7 +60,7 @@ watch(
         <div class="lg:grid lg:grid-cols-[minmax(230px,1fr)_min(1600px,100%_-_230px)_minmax(0,1fr)]">
             <aside class="border-b border-outline lg:col-start-1 lg:row-start-1 lg:w-[230px] lg:justify-self-start lg:bg-[#0e1219] lg:border-b-0 lg:border-r">
                 <nav
-                    class="ferelix-hide-scrollbar flex gap-2 overflow-auto p-3 lg:sticky lg:top-[calc(4.5rem+1px)] lg:h-[calc(100dvh-4.5rem-1px)] lg:flex-col lg:gap-7 lg:px-3.5 lg:pt-[52px] lg:pb-6"
+                    class="ferelix-hide-scrollbar flex gap-2 overflow-auto p-3 lg:sticky lg:top-[var(--catalogue-header,4.5625rem)] lg:h-[calc(100dvh-var(--catalogue-header,4.5625rem))] lg:flex-col lg:gap-7 lg:px-3.5 lg:pt-[52px] lg:pb-6"
                     :aria-label="$t('dashboard.title')"
                 >
                     <div v-for="group in groups" :key="group.title" class="flex shrink-0 gap-0.5 lg:flex-col">

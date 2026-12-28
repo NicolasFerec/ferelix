@@ -27,7 +27,7 @@ defineProps<{
         <div v-if="layout === 'rows' || heading" class="mb-4 flex h-7 items-center" :class="{ 'shelf-heading': layout === 'rows' }">
           <div class="h-5 w-48 rounded-sm bg-white/10" />
         </div>
-        <div :class="layout === 'rows' ? 'shelf-strip -mx-1 px-1 overflow-hidden' : layout === 'favorites' ? 'flex gap-4 overflow-hidden pb-2' : 'grid poster-grid'"
+        <div :class="layout === 'rows' ? 'shelf-strip -mx-1 px-1 overflow-hidden' : layout === 'favorites' ? 'flex gap-(--poster-gap) overflow-hidden pb-2' : ['grid poster-grid', { 'episode-grid': kind === 'episode' }]"
           :style="rowHeight ? { gridAutoRows: rowHeight + 'px' } : undefined">
           <div v-for="i in count ?? (layout === 'rows' || layout === 'favorites' ? 7 : 21)" :key="i"
             :class="{ 'poster-tile': layout === 'rows' || layout === 'favorites' }">
