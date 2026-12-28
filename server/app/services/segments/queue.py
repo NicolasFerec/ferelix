@@ -220,6 +220,7 @@ async def enqueue_item(db: AsyncSession, item: MediaItem, cfg: AnalysisConfig) -
                     "error": None,
                     "elapsed": 0,
                     "device": "",
+                    "recovery_only": False,
                     "fingerprint": None,
                     "segments": case(
                         (Analysis.version == stmt.excluded.version, Analysis.segments), else_=stmt.excluded.segments
@@ -319,6 +320,88 @@ async def group(db: AsyncSession, row: Analysis, cfg: AnalysisConfig | None = No
     return [(job, source) for job, source in await db.execute(query) if job.version == stamp(source, job.kind)]
 
 
+async def neighbours(db, season, cfg):
+    series, _, number = season.partition("/")
+    if not series.isdigit() or not number.isdigit() or not int(number):
+        return []
+    adjacent = [f"{series}/{n}" for n in (int(number) - 1, int(number) + 1) if n > 0]
+    query = (
+        select(Analysis, MediaFile)
+        .join(MediaFile, MediaFile.id == Analysis.file_id)
+        .where(
+            Analysis.season.in_(adjacent),
+            Analysis.kind == "intro",
+            Analysis.state == "done",
+            visible_media_filter(),
+            eligible(cfg),
+        )
+        .order_by(Analysis.episode, Analysis.season, Analysis.file_id)
+    )
+    return [(job, f) for job, f in await db.execute(query) if job.segments and job.version == stamp(f, "intro")]
+
+
+async def fill_gaps(batch_rows, results, device, cfg):
+    targets, refs = [], []
+    seen = set()
+
+    def add_reference(job, file, segments):
+        key = job.season, job.episode
+        if key in seen or not segments or len(refs) >= 4:
+            return
+        marker = segments[0]
+        if (
+            marker.kind == "intro"
+            and marker.automatic
+            and 0 <= marker.start_ms < marker.end_ms <= file.duration * 1000
+            and 6000 <= marker.end_ms - marker.start_ms <= 240000
+        ):
+            seen.add(key)
+            refs.append((file, False, [marker.start_ms / 1000, marker.end_ms / 1000]))
+
+    for job, file in batch_rows:
+        result = results.get(file.id)
+        if not result or result.error:
+            continue
+        if result.segments:
+            add_reference(job, file, result.segments)
+        elif job.state == "pending" and (job.season, job.episode) not in seen:
+            targets.append((file, job.episode == 1, None))
+            seen.add((job.season, job.episode))
+    if not targets:
+        return
+    if len(refs) < 2:
+        async with async_session_maker() as db:
+            for job, file in await neighbours(db, batch_rows[0][0].season, cfg):
+                add_reference(job, file, [MediaSegment.model_validate(x) for x in job.segments])
+    results.update(await engine.recover_intros(targets, refs, device))
+
+
+async def analyze_batch(batch_rows, row, device, cfg):
+    available = await asyncio.to_thread(lambda: [f for _, f in batch_rows if Path(f.file_path).is_file()])
+    recovery_only = row.kind == "intro" and all(j.recovery_only or j.state == "done" for j, _ in batch_rows)
+    if recovery_only:
+        results = {f.id: engine.Result([]) for f in available}
+    else:
+        results = (
+            await engine.analyze(available, row.kind, row.season, device, {j.file_id: j.episode for j, _ in batch_rows})
+            if available
+            else {}
+        )
+    if row.kind == "intro":
+        for job, _ in batch_rows:
+            if (
+                job.segments
+                and job.file_id in results
+                and (job.state == "done" or (not results[job.file_id].segments and not results[job.file_id].error))
+            ):
+                results[job.file_id] = engine.Result([MediaSegment.model_validate(x) for x in job.segments])
+        await fill_gaps(batch_rows, results, device, cfg)
+    for job, _ in batch_rows:
+        if job.file_id not in results:
+            results[job.file_id] = engine.Result([], "Media file unavailable")
+    return results
+
+
 async def process(row: Analysis, file: MediaFile, cfg: AnalysisConfig, generation: int):
     key = (row.file_id, row.kind)
     async with async_session_maker() as db:
@@ -330,7 +413,10 @@ async def process(row: Analysis, file: MediaFile, cfg: AnalysisConfig, generatio
         return
 
     def snapshot(rows):
-        return [(j.file_id, j.version, j.season, j.episode, j.priority, f.file_path) for j, f in rows]
+        return [
+            (j.file_id, j.version, j.season, j.episode, j.priority, j.state, j.recovery_only, j.segments, f.file_path)
+            for j, f in rows
+        ]
 
     device = gpu(cfg) if cfg.acceleration != "cpu" else None
     if device:
@@ -339,22 +425,14 @@ async def process(row: Analysis, file: MediaFile, cfg: AnalysisConfig, generatio
     start = monotonic()
     try:
         try:
-            available = await asyncio.to_thread(lambda: [f for _, f in batch_rows if Path(f.file_path).is_file()])
-            results = (
-                await engine.analyze(
-                    available, row.kind, row.season, device, {j.file_id: j.episode for j, _ in batch_rows}
-                )
-                if available
-                else {}
-            )
-            for job, _ in batch_rows:
-                if job.file_id not in results:
-                    results[job.file_id] = engine.Result([], "Media file unavailable")
+            results = await analyze_batch(batch_rows, row, device, cfg)
         except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
             log.warning("Segment detection failed for %s: %s", key, exc)
             message = str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__
             results = {j.file_id: engine.Result([], message[:160]) for j, _ in batch_rows}
-        elapsed = (monotonic() - start) / len(batch_rows)
+        elapsed = (monotonic() - start) / sum(
+            j.state != "done" or (not j.segments and results[j.file_id].segments != []) for j, _ in batch_rows
+        )
         async with async_session_maker() as db:
             settings = await db.get(DetectionSettings, 1)
             if not settings or settings.generation != generation:
@@ -364,7 +442,9 @@ async def process(row: Analysis, file: MediaFile, cfg: AnalysisConfig, generatio
                 return
             for job, _ in current:
                 result = results[job.file_id]
-                if result.error and job.state == "done":
+                if job.state == "done" and (
+                    result.error or (job.kind == "intro" and (job.segments or not result.segments))
+                ):
                     continue
                 if job.priority == MANUAL:
                     job.priority = 1
@@ -372,6 +452,7 @@ async def process(row: Analysis, file: MediaFile, cfg: AnalysisConfig, generatio
                 job.error = result.error
                 if not result.error:
                     job.segments = [part.model_dump() for part in result.segments]
+                job.recovery_only = False
                 job.fingerprint = None
                 job.elapsed = elapsed
                 job.device = active[key]

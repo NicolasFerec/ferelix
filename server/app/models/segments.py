@@ -66,6 +66,7 @@ class Analysis(Base):
     priority: Mapped[int]
     rank: Mapped[int] = mapped_column(default=0)
     __table_args__ = (Index("ix_segment_queue", "state", "kind", "priority", "season", "rank", "episode", "file_id"),)
+    recovery_only: Mapped[bool] = mapped_column(default=False, server_default="0")
     fingerprint: Mapped[bytes | None]
     segments: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     error: Mapped[str | None]

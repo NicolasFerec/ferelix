@@ -14,6 +14,10 @@ async def run(episodes):
     vendor = os.getenv("FERELIX_ANALYSIS_VENDOR")
     if vendor == "nvidia":
         configure_headless()
+    if isinstance(episodes, dict):
+        from .second_pass import rescue
+
+        return rescue(episodes["recovery"], tempfile.gettempdir())
     detector = Detector(tempfile.gettempdir(), vendor)
     markers = await detector.season(episodes)
     return [markers[item["episode"]][0] for item in episodes]
