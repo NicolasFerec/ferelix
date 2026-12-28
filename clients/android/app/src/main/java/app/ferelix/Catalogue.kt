@@ -234,6 +234,11 @@ internal fun Shelf(
         )
     }
     var selected by rememberSaveable { mutableStateOf("") }
+    val openCard: (Obj) -> Unit = {
+        selected = it.identity
+        open(it)
+    }
+    if (preview != null) SideEffect { preview.openCard = openCard }
     val row = rememberLazyListState()
     val active = remember { mutableStateOf(false) }
     ShelfPrefetch(api, items, row, active, layout, home)
@@ -261,10 +266,7 @@ internal fun Shelf(
                             items.none { it.identity == selected }))
             )
                 mod = mod.initialFocus()
-            Poster(api, card, mod, info, context, selectOnly, cardWidth = width) {
-                selected = it.identity
-                open(it)
-            }
+            Poster(api, card, mod, info, context, selectOnly, cardWidth = width, open = openCard)
         }
         if (browse != null && items.isNotEmpty()) item(key = MORE_CARD) {
             var focused by remember { mutableStateOf(false) }

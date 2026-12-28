@@ -51,6 +51,61 @@ class CataloguePreviewTest {
     }
 
     @Test
+    fun shortAndLongSummariesKeepTheSameCompactShelfPosition() {
+        val api = Api(InstrumentationRegistry.getInstrumentation().targetContext, "http://127.0.0.1")
+        val summary = (1..6).joinToString("\n") { "Line $it" }
+        val cards = listOf("Short", summary).mapIndexed { i, text ->
+            json("id" to i + 1, "title" to "Film $i", "file_name" to "film$i",
+                "year" to 2026, "overview" to text)
+        }
+        val shelves = listOf(ShelfData("row", "Films", cards))
+        rule.setContent {
+            CatalogueShelves(api, shelves, androidx.compose.foundation.lazy.rememberLazyListState(),
+                homePadding) { row, preview ->
+                Shelf(api, row.name, row.cards, preview = preview) {}
+            }
+        }
+        val first = rule.onNode(hasClickAction() and hasText("Film 0"))
+        first.requestFocus()
+        rule.onNodeWithText("Short").assertIsDisplayed()
+        val top = rule.onNodeWithText("Films").getUnclippedBoundsInRoot().top
+        check(top <= 220.dp)
+        first.performKeyInput { pressKey(Key.DirectionRight) }
+        rule.waitUntil(2000) { rule.onAllNodesWithText(summary).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(summary).assertIsDisplayed()
+        assertEquals(top, rule.onNodeWithText("Films").getUnclippedBoundsInRoot().top)
+    }
+
+    @Test
+    fun onlyTruncatedSummariesOfferTheFocusedCardsDetails() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val api = Api(ctx, "http://127.0.0.1")
+        val cards = listOf("Short", "Very long summary. ".repeat(100)).mapIndexed { i, text ->
+            json("id" to i + 1, "title" to "Film $i", "file_name" to "film$i", "overview" to text)
+        }
+        val opened = mutableListOf<Obj>()
+        rule.setContent {
+            CatalogueShelves(api, listOf(ShelfData("row", "Films", cards)),
+                androidx.compose.foundation.lazy.rememberLazyListState(), homePadding) { row, preview ->
+                Shelf(api, row.name, row.cards, preview = preview) { opened.add(it) }
+            }
+        }
+        val more = hasClickAction() and hasText(ctx.getString(R.string.more_text))
+        val first = rule.onNode(hasClickAction() and hasText("Film 0"))
+        first.requestFocus()
+        rule.onNodeWithText("Short").assertIsDisplayed()
+        rule.onNode(more).assertDoesNotExist()
+        first.performKeyInput { pressKey(Key.DirectionRight) }
+        rule.waitUntil(3000) { rule.onAllNodes(more).fetchSemanticsNodes().isNotEmpty() }
+        val second = rule.onNode(hasClickAction() and hasText("Film 1"))
+        second.assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
+        rule.onNode(more).assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        second.assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
+        rule.onNode(more).assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        assertEquals(listOf(cards.last()), opened)
+    }
+
+    @Test
     fun rapidKeyPressesKeepTheLastPreviewUntilFocusSettles() {
         val api = Api(InstrumentationRegistry.getInstrumentation().targetContext, "http://127.0.0.1")
         val cards = (1..3).map {

@@ -10,6 +10,13 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -35,20 +42,30 @@ internal val previewGap = 5.dp
 @Composable
 internal fun previewHeight(available: Dp): Dp {
     val artwork = (libraryCardWidth() - 6.dp) / PosterAspect
-    return (available - artwork - 114.dp).coerceIn(118.dp, 245.dp)
+    // Reserve six synopsis lines without moving the shelf as the selection changes.
+    return (available - artwork - 114.dp).coerceIn(118.dp, 200.dp)
 }
 
 internal class PreviewFocus(val restoreOnEntry: Boolean, val activate: () -> Unit) {
+    var returnTo = FocusRequester.Default
+    var openCard: (Obj) -> Unit = {}
     var selected by mutableStateOf<String?>(null)
 }
 
-internal fun Modifier.previewFocus(card: Obj?, preview: PreviewFocus): Modifier =
-    onFocusChanged {
+@Composable
+internal fun Modifier.previewFocus(card: Obj?, preview: PreviewFocus): Modifier {
+    val poster = remember { FocusRequester() }
+    DisposableEffect(preview, poster) {
+        onDispose { if (preview.returnTo === poster) preview.returnTo = FocusRequester.Default }
+    }
+    return focusRequester(poster).onFocusChanged {
         if (it.isFocused) {
+            preview.returnTo = poster
             preview.selected = card?.destination() ?: MORE_CARD
             preview.activate()
         }
     }
+}
 
 internal const val MORE_CARD = "more"
 
@@ -189,11 +206,11 @@ private fun TvCataloguePreview(
     }
     val item = details
     if (item == null) PreviewSkeleton(height)
-    else PreviewPanel(api, card, item, height)
+    else PreviewPanel(api, card, item, height, focus.takeIf { route == focus.selected })
 }
 
 @Composable
-internal fun PreviewPanel(api: Api, card: Obj, item: Obj, height: Dp) {
+internal fun PreviewPanel(api: Api, card: Obj, item: Obj, height: Dp, focus: PreviewFocus? = null) {
     val info = card.posterInfo(true)
     val backdrop = item.str("backdrop_url").ifBlank { info.url }
     val title = item.obj("series_preview")?.str("title").orEmpty().ifBlank { info.title }
@@ -239,9 +256,49 @@ internal fun PreviewPanel(api: Api, card: Obj, item: Obj, height: Dp) {
             if (metadata.isNotBlank()) Text(metadata, fontSize = 13.sp, lineHeight = 17.sp,
                 color = Color(0xffcbd5e1), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val summary = item.str("overview").ifBlank { item.str("tagline") }
-            if (summary.isNotBlank()) Text(summary, Modifier.weight(1f, fill = false),
-                fontSize = if (compact) 13.sp else 14.sp, lineHeight = if (compact) 16.sp else 18.sp, color = Color(0xffe2e8f0),
+            if (summary.isNotBlank()) {
+                PreviewSummary(summary, compact, focus, Modifier.weight(1f)) { focus?.openCard(card) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewSummary(
+    summary: String,
+    compact: Boolean,
+    focus: PreviewFocus?,
+    modifier: Modifier,
+    open: () -> Unit,
+) {
+    val style = LocalTextStyle.current.copy(
+        fontSize = if (compact) 13.sp else 14.sp,
+        lineHeight = if (compact) 16.sp else 18.sp,
+        color = Color(0xffe2e8f0),
+    )
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // Measure before reserving space for the link so it cannot cause its own overflow.
+        val truncated = measurer.measure(
+            summary, style, maxLines = 6, constraints = constraints.copy(minHeight = 0),
+        ).hasVisualOverflow
+        Column {
+            Text(summary, Modifier.weight(1f, fill = false), style = style,
                 maxLines = 6, overflow = TextOverflow.Ellipsis)
+            if (truncated && focus != null) {
+                var focused by remember { mutableStateOf(false) }
+                Text(
+                    tr(R.string.more_text),
+                    Modifier.focusProperties { down = focus.returnTo }
+                        .onFocusChanged { focused = it.isFocused }
+                        .background(if (focused) Blue else Color.Transparent, Corners)
+                        .clickable(onClick = open)
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                    color = if (focused) Color.White else Highlight,
+                    textDecoration = TextDecoration.Underline,
+                    fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1,
+                )
+            }
         }
     }
 }
