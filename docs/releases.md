@@ -7,7 +7,7 @@ The [release list](https://github.com/NicolasFerec/ferelix/releases) contains tw
 | Product | Git tag example | Delivery |
 | --- | --- | --- |
 | Ferelix Server | `server/v0.1.0-alpha.1` | `ghcr.io/nicolasferec/ferelix-server:0.1.0-alpha.1` for amd64 and arm64 |
-| Ferelix Android | `android/v0.1.0-alpha.1` | Signed APK, checksum and per-release `android.json` manifest |
+| Ferelix Android | `android/v0.1.0-alpha.1` | Signed APK, optional [Google Play bundle](google-play.md), checksums and per-release `android.json` manifest |
 
 Server releases and pre-releases include both native distributions by default alongside Docker. Clear **linux** or **windows** to skip that distribution. For a native-only server preview, clear **docker** and keep at least one native distribution selected. Stable releases require Docker to promote `latest`. Android ignores all three options.
 
@@ -33,6 +33,8 @@ For Android, find the newest stable release starting with **Ferelix Android**. V
 Never pre-create tags. Pushing a tag alone does not publish. Stable server releases stay in draft until Docker `latest` is promoted. If promotion fails, verify no newer stable release exists, then promote the digest recorded in the draft with `docker buildx imagetools create -t ghcr.io/nicolasferec/ferelix-server:latest ghcr.io/nicolasferec/ferelix-server@sha256:DIGEST`. Once promotion succeeds, publish the existing draft with `gh release edit server/vVERSION --draft=false --latest`. Do not reuse a published version.
 
 ## Android signing
+
+For the optional `google_play` input, see [Play setup, testing tracks and retries](google-play.md). Keep it disabled for APK-only releases.
 
 Before the first public release, back up a dedicated signing key securely and set these Actions secrets. Preserve the same key across versions so installed apps can upgrade.
 

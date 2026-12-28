@@ -1,0 +1,75 @@
+name: Google Play tests
+run-name: Google Play ${{ inputs.track }} · ${{ inputs.version }} · ${{ inputs.publish && 'publish' || 'validate' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing Android GitHub release version without v
+        required: true
+        type: string
+      track:
+        description: Testing track (alpha is the default closed test)
+        type: choice
+        options: [internal, alpha]
+        default: internal
+      publish:
+        description: Commit the release to testers (unchecked validates and discards the edit)
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      track:
+        required: true
+        type: string
+      publish:
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+# Google invalidates an open edit when another edit starts for the same app.
+concurrency:
+  group: ferelix-google-play
+  cancel-in-progress: false
+
+jobs:
+  distribute:
+    if: github.ref == 'refs/heads/main'
+    environment: google-play
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ inputs.version }}
+      TRACK: ${{ inputs.track }}
+      PUBLISH: ${{ inputs.publish }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch the signed bundle from the existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 .github/scripts/google_play.py --check-inputs
+          bundle="ferelix-android-$VERSION.aab"
+          gh release download "android/v$VERSION" -p "$bundle" -p "$bundle.sha256"
+          sha256sum "$bundle" | cmp - "$bundle.sha256"
+      - name: Get a short-lived Play token
+        id: auth
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          create_credentials_file: false
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+      - name: Validate or publish the testing release
+        env:
+          PLAY_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: python3 .github/scripts/google_play.py
