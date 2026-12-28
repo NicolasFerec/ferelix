@@ -134,7 +134,7 @@ internal fun DetailSkeleton(kind: String?, back: () -> Unit) {
     Column(
         Modifier.fillMaxSize().clipToBounds().wrapContentHeight(Alignment.Top, unbounded = true)
     ) {
-        DetailIntro(null, false, Modifier, back, { Block(it) }) {
+        DetailIntro(null, false, Modifier, back, { Block(it) }, heading = {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 SkeletonLine(.62f, 32.sp)
                 if (episode || kind == "movie") SkeletonLine(.32f, 32.sp)
@@ -145,6 +145,7 @@ internal fun DetailSkeleton(kind: String?, back: () -> Unit) {
                     SkeletonLine(.55f, 24.sp)
                     SkeletonLine(.24f, 24.sp)
                 }
+        }) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Block(Modifier.size(106.dp, 39.dp))
                 repeat(2) { Block(Modifier.size(39.dp)) }

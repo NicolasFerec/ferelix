@@ -11,6 +11,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 
 val Obj.isContainer
@@ -58,6 +62,15 @@ fun Obj.seasonFor(seasons: List<Obj>, selected: Int?, episode: Obj?): Int? {
         ?: seasons.firstOrNull()?.int("id")
 }
 
+internal fun Obj.upcomingEpisodeDate(locale: Locale): String? {
+    if (str("status") != "upcoming") return null
+    val episode = obj("item")?.takeIf { it.str("kind") == "episode" } ?: return null
+    return runCatching {
+        LocalDate.parse(episode.str("release_date"))
+            .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale))
+    }.getOrNull()
+}
+
 @Composable
 fun ContainerOptions(
     continuation: Obj?,
@@ -71,7 +84,10 @@ fun ContainerOptions(
     open: (Obj) -> Unit,
 ) {
     val title = playback?.item ?: continuation?.obj("item")
+    val date = continuation?.upcomingEpisodeDate(androidx.compose.ui.platform.LocalConfiguration.current.locales[0])
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        if (title?.str("kind") == "episode")
+            Text(tr(R.string.next), fontSize = 18.sp, fontWeight = FontWeight.Bold)
         if (title != null) {
             var focused by remember { mutableStateOf(false) }
             val link =
@@ -97,6 +113,14 @@ fun ContainerOptions(
             )
         }
         if (file != null) TrackButtons(file, audio, sub, pickAudio, pickSub, nextFocus = tabs)
+        else if (date != null)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Symbol(Glyph.Calendar, Highlight, 17.dp)
+                Text(stringResource(R.string.scheduled_air_date, date), color = Muted, fontSize = 14.sp)
+            }
         else
             Text(
                 tr(
@@ -167,7 +191,7 @@ fun ContainerGrid(
         }
     val columns = if (mobile()) gridColumns() else if (collection) GRID_COLUMNS else 4
     val context = if (collection) PosterContext.Collection else PosterContext.Season
-    Column(Modifier.padding(horizontal = 29.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.padding(horizontal = if (portraitDetail()) 13.dp else 29.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val spacing = Arrangement.spacedBy(9.dp)
         if (rows == null) {
             repeat(2) {

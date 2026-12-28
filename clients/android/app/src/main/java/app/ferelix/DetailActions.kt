@@ -218,6 +218,12 @@ fun DetailActions(
     }
 
     if (menu) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
+    else if (portraitDetail())
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) { actions() }
     else
         Row(
             Modifier.touchScroll(),

@@ -163,7 +163,7 @@ private fun SelectionActions(api: Api, selection: TitleSelection) {
 }
 
 @Composable
-internal fun StatusRibbon(item: Obj) {
+internal fun StatusRibbon(item: Obj, reserveCheck: Boolean = false) {
     if (item.str("kind") != "series") return
     val status =
         item.str("series_status").ifBlank {
@@ -190,6 +190,7 @@ internal fun StatusRibbon(item: Obj) {
         tr(label).uppercase(),
         Modifier.fillMaxWidth()
             .background(Color.Black.copy(.74f))
+            .padding(end = if (reserveCheck) 33.dp else 0.dp)
             .padding(horizontal = 4.dp, vertical = 5.dp),
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         lineHeight = 14.sp,

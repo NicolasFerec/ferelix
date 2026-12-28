@@ -249,8 +249,12 @@ class SkeletonLayoutTest {
             Box(Modifier.fillMaxSize().background(Night)) {
                 if (loading) DetailSkeleton(kind) {}
                 else
-                    DetailIntro(null, false, Modifier, {}, { Box(it) }) {
-                        Text("Title")
+                    DetailIntro(
+                        null, false, Modifier, {},
+                        poster = { Box(it.testTag("poster")) },
+                        heading = { Text("Title") },
+                    ) {
+                        DetailTagline("An adventure")
                     }
             }
         }
@@ -259,9 +263,18 @@ class SkeletonLayoutTest {
                 kind = type
                 loading = true
             }
-            val before = posterEdges(120.dp)
+            val before = posterEdges(80.dp)
             rule.runOnIdle { loading = false }
-            assertEquals(before, posterEdges(120.dp))
+            assertEquals(before, posterEdges(80.dp))
+            val poster = rule.onNodeWithTag("poster").fetchSemanticsNode().boundsInRoot
+            val title = rule.onNodeWithText("Title").fetchSemanticsNode().boundsInRoot
+            val tagline = rule.onNodeWithText("An adventure").fetchSemanticsNode().boundsInRoot
+            val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+            if (root.width < root.height && with(rule.density) { root.width.toDp() < 600.dp }) {
+                assertTrue(title.left >= poster.right)
+                assertTrue(tagline.top >= poster.bottom)
+                assertEquals(poster.left, tagline.left, 1f)
+            }
         }
     }
 
