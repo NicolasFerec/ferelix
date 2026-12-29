@@ -1599,7 +1599,7 @@ export const playbackSessions = {
             subtitleStreamIndex?: number | null;
         },
     ): Promise<PlaybackSessionHeartbeatResponse> {
-        const { data, error } = await client.POST("/api/v1/playback-sessions/{session_id}/heartbeat", {
+        const { data, error, response } = await client.POST("/api/v1/playback-sessions/{session_id}/heartbeat", {
             signal: AbortSignal.timeout(10000),
             params: { path: { session_id: sessionId } },
             body: {
@@ -1617,7 +1617,7 @@ export const playbackSessions = {
             },
         });
         if (error || !data) {
-            throw new Error("Failed to update playback session");
+            throw Object.assign(new Error("Failed to update playback session"), { status: response.status });
         }
         return data;
     },

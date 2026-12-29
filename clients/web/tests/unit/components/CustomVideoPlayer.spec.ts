@@ -1316,3 +1316,91 @@ it("keeps a newer jump when a replacement direct source attaches and loads metad
     await video.trigger("loadedmetadata");
     expect(video.element.currentTime).toBe(22);
 });
+
+describe("server restart", () => {
+    it("rewinds in an already buffered HLS range without contacting the server", async () => {
+        const player = await openPlayer();
+        const video = player.get("video");
+        video.element.currentTime = 60;
+        await video.trigger("timeupdate");
+        Object.defineProperty(video.element, "buffered", { value: { length: 1, start: () => 29, end: () => 70 } });
+        vi.mocked(media.getHlsStatus).mockClear();
+        player.findComponent(PlayerControls).vm.$emit("seek", 30);
+        await flushPromises();
+        expect(media.getHlsStatus).not.toHaveBeenCalled();
+        expect(media.startRemux).toHaveBeenCalledOnce();
+        expect(video.element.currentTime).toBe(30);
+    });
+
+    it("keeps the HLS buffer, then replaces a lost encoder at the last played frame", async () => {
+        vi.useFakeTimers();
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const player = await openPlayer();
+        const video = player.get("video");
+        const hls = hlsPlayers[0];
+        hls.listeners.get("buffer")?.();
+        Object.defineProperties(video.element, {
+            readyState: { value: 4 },
+            buffered: { value: { length: 1, start: () => 0, end: () => 60 } },
+        });
+        video.element.currentTime = 31;
+        await video.trigger("timeupdate");
+        hls.listeners.get("error")?.(null, { fatal: true, type: "network", response: { code: 502 } });
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(hls.destroyed).toBe(false);
+        expect(media.startRemux).toHaveBeenCalledOnce();
+        video.element.currentTime = 59;
+        vi.mocked(playbackSessions.heartbeat).mockRejectedValueOnce({ status: 410 });
+        await vi.advanceTimersByTimeAsync(500);
+        await flushPromises();
+        expect(media.startRemux).toHaveBeenLastCalledWith(1, expect.objectContaining({ startTime: 59 }));
+        expect(media.stopHls).not.toHaveBeenCalled();
+        expect(playbackSessions.create).toHaveBeenCalledOnce();
+    });
+
+    it("waits for the server before reloading direct play and preserves pause", async () => {
+        vi.useFakeTimers();
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        vi.mocked(media.getPlaybackInfo).mockResolvedValue({
+            MediaSources: [{ PlayMethod: "DirectPlay", DirectStreamUrl: "/direct" }],
+        } as never);
+        const player = await openPlayer();
+        const video = player.get("video");
+        await video.trigger("loadedmetadata");
+        await video.trigger("canplay");
+        await video.trigger("play");
+        vi.mocked(HTMLMediaElement.prototype.play).mockClear();
+        video.element.currentTime = 123;
+        await video.trigger("timeupdate");
+        await video.trigger("pause");
+        await flushPromises();
+        Object.defineProperty(video.element, "error", { value: { code: 2, MEDIA_ERR_NETWORK: 2 } });
+        const loads = vi.mocked(HTMLMediaElement.prototype.load);
+        loads.mockClear();
+        vi.mocked(playbackSessions.heartbeat)
+            .mockRejectedValueOnce({ status: 503 })
+            .mockRejectedValueOnce(new TypeError());
+        await video.trigger("error");
+        await vi.advanceTimersByTimeAsync(1500);
+        expect(loads).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(500);
+        expect(loads).toHaveBeenCalledOnce();
+        video.element.currentTime = 0;
+        await video.trigger("loadedmetadata");
+        await video.trigger("canplay");
+        expect(video.element.currentTime).toBe(123);
+        expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+        expect(media.startTranscode).not.toHaveBeenCalled();
+    });
+
+    it("never revives playback after an admin stop during recovery", async () => {
+        vi.useFakeTimers();
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const player = await openPlayer();
+        vi.mocked(playbackSessions.heartbeat).mockResolvedValueOnce({ kicked: true } as never);
+        hlsPlayers[0].listeners.get("error")?.(null, { fatal: true, type: "network" });
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(media.startRemux).toHaveBeenCalledOnce();
+        expect(player.findComponent(PlayerStatusOverlays).props("errorMessage")).toBe("player.kickedByAdmin");
+    });
+});

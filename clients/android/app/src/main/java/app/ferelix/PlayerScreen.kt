@@ -86,6 +86,7 @@ fun PlayerScreen(
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val ass = remember { AssHandler(AssRenderType.CUES) }
+    val loads = remember { PlaybackLoadPolicy() }
     val player = remember {
         val subtitles = AssSubtitleParserFactory(ass)
         val sources =
@@ -94,6 +95,7 @@ fun PlayerScreen(
                     DefaultExtractorsFactory().withAssMkvSupport(subtitles, ass),
                 )
                 .setSubtitleParserFactory(subtitles)
+                .setLoadErrorHandlingPolicy(loads)
         ExoPlayer.Builder(context)
             .setLoadControl(playbackBuffer(context))
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
@@ -107,7 +109,7 @@ fun PlayerScreen(
             .build()
             .also { ass.init(it) }
     }
-    val session = remember { Playback(api, player, ass, prefs, item, file, at, audio, sub, from) }
+    val session = remember { Playback(api, player, ass, prefs, item, file, at, audio, sub, from, loads) }
     val media = session.file
     val detailId = item.takeIf { it > 0 } ?: media?.int("item_id")
     val detail by

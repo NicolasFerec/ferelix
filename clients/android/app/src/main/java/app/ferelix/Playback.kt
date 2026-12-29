@@ -45,6 +45,7 @@ class Playback(
     initialAudio: Int,
     initialSub: Int,
     val from: Int,
+    private val loads: PlaybackLoadPolicy,
 ) : Player.Listener {
     var decoder by mutableStateOf("")
     var output by mutableStateOf("")
@@ -97,7 +98,7 @@ class Playback(
     private var closed = false
     private var applied = false
     private var networkRetries = 0
-    private var missed = 0
+    private var startedAt = 0L
     private var routeReady = false
     private val audioManager = api.context.getSystemService(AudioManager::class.java)
     private val routes =
@@ -178,13 +179,22 @@ class Playback(
                 while (isActive) {
                     delay(5000)
                     gate.withLock {
-                        if (!waiting && failure.isEmpty() && !ended)
+                        if (!waiting && failure.isEmpty() && !ended) {
+                            val before = epoch
                             try {
                                 beat()
                             } catch (e: IOException) {
-                                if (e is HttpFailure && e.status in 400..499) throw e
-                                if (++missed >= 3) throw e
+                                if (before != epoch || ended || closed || failure.isNotEmpty()) return@withLock
+                                val status = e.httpStatus()
+                                // The session survives a reboot even if its FFmpeg job did not.
+                                if (lostEncoder(status, jobId != null)) {
+                                    if (!loads.bufferedHls) {
+                                        if (networkRetries++ >= 2) throw e
+                                        restart(position, stage)
+                                    }
+                                } else if (!temporaryFailure(status)) throw e
                             }
+                        }
                     }
                 }
             } catch (e: CancellationException) {
@@ -198,6 +208,10 @@ class Playback(
                 delay(400)
                 if (!waiting && !ended && player.playbackState == Player.STATE_READY)
                     position = offset + player.currentPosition
+                if (position >= startedAt + 10_000) networkRetries = 0
+                loads.bufferedHls =
+                    jobId != null && player.playbackState == Player.STATE_READY &&
+                        player.totalBufferedDuration > 2500
                 dropped = player.videoDecoderCounters?.droppedBufferCount ?: 0
             }
         }
@@ -238,9 +252,11 @@ class Playback(
         stage = fallback
         val current = ++epoch
         position = at.coerceIn(0, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)
+        startedAt = position
         waiting = true
         failure = ""
         ended = false
+        loads.bufferedHls = false
         player.stop()
         player.clearMediaItems()
         applied = false
@@ -342,7 +358,11 @@ class Playback(
                         fonts?.forEach { (name, bytes) -> ass.addFont(name, bytes) }
                     player.prepare()
                     player.playWhenReady = !paused
-                    beat()
+                    try {
+                        beat()
+                    } catch (e: IOException) {
+                        if (!temporaryFailure(e.httpStatus())) throw e
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -372,9 +392,8 @@ class Playback(
                     ),
                 )
                 .jsonObject
-        missed = 0
         if (reply.str("kicked") == "true" || reply.obj("session")?.str("status") != "active")
-            throw HttpFailure(410)
+            throw IllegalStateException("Playback session closed")
     }
 
     fun jump(delta: Long, keyDown: Boolean): Long =
@@ -385,12 +404,12 @@ class Playback(
     fun seekTo(target: Long, quick: Boolean = false) {
         jumps.cancel()
         val at = target.coerceIn(0, (duration - 500).coerceAtLeast(0))
-        if (direct && !waiting) {
+        if (!waiting && (direct || (player.isCurrentMediaItemSeekable && localHlsRewind(at, position, offset)))) {
             position = at
             // With no sync frame in range Media3 falls back to the earliest allowed time.
             // Keep the requested position as that lower bound. Slider and resume stay exact.
             if (quick) player.setSeekParameters(SeekParameters(0, 500_000))
-            player.seekTo(at)
+            player.seekTo(at - offset)
             if (quick) player.setSeekParameters(SeekParameters.EXACT)
         } else restart(at)
     }
@@ -500,11 +519,18 @@ class Playback(
         if (closed) return
         val code = error.errorCode
         if (code in 2000..2999) {
+            val status = (error.cause as? IOException)?.httpStatus()
+            if (!temporaryFailure(status) && !lostEncoder(status, jobId != null)) {
+                fail(error)
+                return
+            }
+            if (!waiting) position = offset + player.currentPosition
+            waiting = true
             val failedEpoch = epoch
             if (networkRetries++ < 2)
                 scope.launch {
                     delay(1000)
-                    if (epoch == failedEpoch) restart(position, stage)
+                    if (epoch == failedEpoch && failure.isEmpty() && !ended) restart(position, stage)
                 }
             else fail(error)
             return
@@ -527,6 +553,7 @@ class Playback(
     }
 
     private fun fail(e: Exception) {
+        epoch++
         jumps.cancel()
         Log.w("Ferelix", "Playback failed: ${e.javaClass.simpleName}")
         player.pause()

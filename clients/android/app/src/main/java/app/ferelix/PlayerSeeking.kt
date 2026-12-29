@@ -14,11 +14,16 @@ internal fun bufferBudgetBytes(heapBytes: Long, lowRam: Boolean): Int {
     return (heapBytes / (if (lowRam) 4 else 3)).coerceAtMost(ceiling.toLong()).toInt()
 }
 
+internal const val REWIND_MS = 30_000
+
+internal fun localHlsRewind(target: Long, position: Long, offset: Long): Boolean =
+    target >= offset && target <= position && position - target <= REWIND_MS
+
 internal fun playbackBuffer(context: Context): DefaultLoadControl {
     val lowRam = context.getSystemService(ActivityManager::class.java).isLowRamDevice
     val budget = bufferBudgetBytes(Runtime.getRuntime().maxMemory(), lowRam)
-    // Reserve room for forward data even with high-bitrate video (about 16 KiB/ms).
-    val backMs = (budget / (16 * 1024)).coerceAtMost(12_000)
+    // Keep the preceding sync frame so an exact 30s rewind can decode locally.
+    // Media3 discards history under byte pressure before starving forward playback.
     // The byte target wins on high-bitrate sources. Keep startup thresholds unchanged.
     return DefaultLoadControl.Builder()
         .setBufferDurationsMsForStreaming(
@@ -29,7 +34,7 @@ internal fun playbackBuffer(context: Context): DefaultLoadControl {
         )
         .setTargetBufferBytes(budget)
         .setPrioritizeTimeOverSizeThresholdsForStreaming(false)
-        .setBackBuffer(backMs, false)
+        .setBackBuffer(REWIND_MS, true)
         .build()
 }
 

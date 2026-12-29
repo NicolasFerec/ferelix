@@ -56,6 +56,15 @@ class PlayerSeekingTest {
     }
 
     @Test
+    fun rewindsStayWithinTheCurrentEncoderTimeline() {
+        assertTrue(localHlsRewind(90_000, 120_000, 90_000))
+        assertTrue(localHlsRewind(110_000, 120_000, 90_000))
+        assertFalse(localHlsRewind(89_999, 100_000, 90_000))
+        assertFalse(localHlsRewind(89_999, 120_000, 0))
+        assertFalse(localHlsRewind(125_000, 120_000, 90_000))
+    }
+
+    @Test
     fun budgetScalesWithHeapAndCapsLargeDevices() {
         val mib = 1024 * 1024
         assertEquals(32 * mib, bufferBudgetBytes(128L * mib, true))

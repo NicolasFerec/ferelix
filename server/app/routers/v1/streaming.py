@@ -364,7 +364,8 @@ async def stream_video(
     # connection to the pool before even waiting for network storage.
     await session.commit()
     try:
-        file_size = (await asyncio.to_thread(file_path.stat)).st_size
+        file_stat = await asyncio.to_thread(file_path.stat)
+        file_size = file_stat.st_size
     except (FileNotFoundError, NotADirectoryError) as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media file not found on disk") from exc
     start, end, partial = parse_range_header(range_header, file_size)
@@ -373,6 +374,7 @@ async def stream_video(
         "Accept-Ranges": "bytes",
         "Content-Type": content_type,
         "Content-Length": str(end - start + 1),
+        "ETag": f'"{file_size:x}-{file_stat.st_mtime_ns:x}"',
         "Cache-Control": "private, no-store",
     }
 
