@@ -17,6 +17,7 @@ it("updates playback state on a stream event and keeps conversions visible with 
     const session = {
         id: "test",
         username: "Alex",
+        last_heartbeat_at: "2026-12-29T21:41:22",
         series_title: "Happy!",
         title: "Pilot",
         poster_url: "/happy.webp",
@@ -35,6 +36,7 @@ it("updates playback state on a stream event and keeps conversions visible with 
         expect(card.text()).toContain("Happy!");
         expect(card.get("img").attributes("src")).toBe("/happy.webp");
         expect(card.get("details").attributes("open")).toBeUndefined();
+        expect(card.get("details").text()).not.toContain("21:41:22");
         for (const codec of ["HEVC", "H264", "EAC3", "AAC"]) {
             expect(card.text()).toContain(codec);
             expect(card.get("details").text()).not.toContain(codec);

@@ -7,7 +7,6 @@ import PosterImage from "@/components/PosterImage.vue";
 import PosterProgress from "@/components/PosterProgress.vue";
 import WatchedBadge from "@/components/WatchedBadge.vue";
 import WatchStateMenu from "@/components/WatchStateMenu.vue";
-import { usePreviewCard } from "@/composables/useCataloguePreview";
 import { formatReleaseDate } from "@/services/mediaDisplay";
 import { isPlaybackContainer, playbackLabel, posterPlayback } from "@/services/posterPlayback";
 import AnalysisBadge from "./AnalysisBadge.vue";
@@ -25,7 +24,6 @@ const remainingMinutes = computed(() => {
   return Math.max(0, Math.ceil(seconds / 60));
 });
 const inSeason = computed(() => props.seasonContext && props.item.kind === "episode");
-const previewEvents = usePreviewCard(() => props.item);
 const needsAssociation = computed(() => props.item.metadata_status === 'needs_identification' && (['movie', 'series', 'collection'].includes(props.item.kind) || (props.item.kind === 'episode' && (props.item.season_number == null || props.item.episode_number == null))));
 const emit=defineEmits<{changed:[]; opened:[]}>();
 const title = computed(() => props.item.series_preview?.title || props.item.title);
@@ -83,7 +81,7 @@ async function continueContainer(router: Router) {
 </script>
 
 <template>
-  <article v-bind="previewEvents" class="item-card group/card relative min-w-0">
+  <article class="item-card group/card relative min-w-0">
     <div class="poster-surface group/poster relative rounded-sm">
       <RouterLink :to="destination" @click="emit('opened')" :aria-label="detailLabel" class="relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' && !portrait && !item.series_preview ? 'aspect-video' : 'aspect-2/3'">
         <PosterImage :src="poster" />

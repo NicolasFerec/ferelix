@@ -56,7 +56,7 @@ internal fun PosterSkeleton(
 
 internal val homePadding = PaddingValues(top = 22.dp, bottom = 32.dp)
 internal val recommendedPadding = PaddingValues(vertical = 14.dp)
-internal val shelfRowSpacing = Arrangement.spacedBy(10.dp)
+internal val shelfRowSpacing = Arrangement.spacedBy(6.dp)
 
 @Composable
 internal fun ShelfSkeleton() {

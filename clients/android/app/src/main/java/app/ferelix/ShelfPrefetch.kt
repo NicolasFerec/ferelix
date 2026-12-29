@@ -18,7 +18,7 @@ internal data class ShelfLayout(
     val inset: Dp,
     val gap: Dp = 9.dp,
 ) {
-    val padding = PaddingValues(horizontal = inset, vertical = 10.dp)
+    val padding = PaddingValues(horizontal = inset, vertical = 8.dp)
     fun width(info: PosterInfo) = if (info.landscape) 207.dp else posterWidth
 }
 

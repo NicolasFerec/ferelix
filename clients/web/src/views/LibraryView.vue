@@ -5,7 +5,6 @@ import { useRoute, useRouter } from "vue-router";
 import type { LibrarySort } from "@/api/client";
 import { type HomepageRow, type Library, libraries } from "@/api/client";
 import CatalogueFilters from "@/components/CatalogueFilters.vue";
-import CataloguePreview from "@/components/CataloguePreview.vue";
 import CatalogueSort from "@/components/CatalogueSort.vue";
 import LibraryFilters from "@/components/LibraryFilters.vue";
 import LibraryForm from "@/components/LibraryForm.vue";
@@ -17,7 +16,6 @@ import PosterMenu from "@/components/PosterMenu.vue";
 import VirtualLibraryGrid from "@/components/VirtualLibraryGrid.vue";
 import { useCatalogueRefresh } from "@/composables/useActivity";
 import { collectionSorts, hasSortCaption, legacyRowSorts, newSeed, rowDestination, sorts, useCatalogueFilters } from "@/composables/useCatalogueFilters";
-import { provideCataloguePreview } from "@/composables/useCataloguePreview";
 import { useToast } from "@/composables/useToast";
 import { useUser } from "@/composables/useUser";
 
@@ -213,14 +211,13 @@ watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCl
     if (!controller.signal.aborted) { loading.value = false; requestBusy.value = false; }
   }
 }, { immediate: true });
-const preview = provideCataloguePreview(() => activeTab.value === "recommended" ? rows.value.flatMap(row => row.items) : []);
 </script>
 
 <template>
   <div class="min-h-screen bg-background">
     <MenuBar :key="menuRevision" />
     <main id="main-content" class="page-shell library-page">
-      <header :class="{ 'over-preview': preview }" class="library-tabs mb-8 grid grid-cols-1 items-baseline gap-y-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-x-5">
+      <header class="library-tabs mb-8 grid grid-cols-1 items-baseline gap-y-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-x-5">
         <div class="flex min-w-0 items-center gap-2">
           <h1 class="truncate text-3xl font-semibold tracking-tight text-white" :title="library?.name">
             <span v-if="loading && !library" aria-hidden="true" class="inline-block h-7 w-24 rounded-sm bg-white/10 align-middle motion-safe:animate-pulse" />
@@ -260,7 +257,6 @@ const preview = provideCataloguePreview(() => activeTab.value === "recommended" 
       <LoadingSkeleton v-if="loading" :caption="activeTab !== 'recommended' && hasSortCaption(sort)" :layout="activeTab === 'recommended' ? 'rows' : 'grid'" />
       <div v-else-if="error" role="alert" class="empty-state"><p class="mb-5 text-red-200">{{ error }}</p><button type="button" class="button-secondary" @click="revision++">{{ $t('common.retry') }}</button></div>
       <template v-else-if="activeTab === 'recommended'">
-        <CataloguePreview v-if="preview" :card="preview" />
         <p v-if="!rows.length" class="empty-state">{{ $t('home.noRows') }}</p>
         <MediaRow v-for="row in rows" :key="`${row.playlist_id}-${row.library_id}`" :display-name="displayName(row)" :title-to="rowDestination(row)" :items="row.items" :source-library-id="libraryId" @changed="revision++" />
       </template>
@@ -304,13 +300,6 @@ const preview = provideCataloguePreview(() => activeTab.value === "recommended" 
         margin-right: calc(var(--tabs-width) + 1rem);
         min-height: 2.75rem;
     }
-    .over-preview {
-        margin-bottom: -2.75rem;
-        transform: translate(-.5rem, .5rem);
-    }
-    .catalogue-preview > div:last-child {
-        max-width: min(48rem, calc(100% - var(--tabs-width) - 1rem));
-    }
 }
 @container (width < 44rem) {
     .desktop-menu ~ .library-page .library-tabs {
@@ -318,16 +307,5 @@ const preview = provideCataloguePreview(() => activeTab.value === "recommended" 
         gap: 0;
     }
     .desktop-menu ~ .library-page .library-tabs nav { gap: .5rem; }
-    .desktop-menu ~ .library-page .catalogue-preview .button-primary,
-    .desktop-menu ~ .library-page .catalogue-preview .button-secondary {
-        padding-inline: .75rem;
-        font-size: .875rem;
-    }
-}
-@media (min-height: 720px) {
-    .desktop-menu ~ .library-page .over-preview {
-        position: sticky;
-        top: 0;
-    }
 }
 </style>

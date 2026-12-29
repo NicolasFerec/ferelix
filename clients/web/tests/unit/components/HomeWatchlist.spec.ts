@@ -57,6 +57,7 @@ it("only shows the Watchlist row once a followed title is available", async () =
 });
 
 it("links the recently added heading to the source library with its availability filter", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
     vi.mocked(libraries.getHomepageRows).mockResolvedValueOnce([
         {
             playlist_id: 1,
@@ -71,6 +72,8 @@ it("links the recently added heading to the source library with its availability
     vi.mocked(watchlist.followed).mockResolvedValueOnce({ titles: [], arrivals: 0, has_more: false });
     const view = mount(HomeView, { global: { stubs: { MenuBar: true, RouterLink: true, MediaRow: true } } });
     await flushPromises();
+    vi.unstubAllGlobals();
+    expect(items.get).not.toHaveBeenCalled();
     expect(view.getComponent({ name: "MediaRow" }).props("titleTo")).toMatchObject({
         path: "/library/4",
         query: { tab: "library", available: "true", sort: "added" },

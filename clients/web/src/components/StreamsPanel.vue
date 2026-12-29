@@ -9,7 +9,7 @@ import ActivityTasks from "./ActivityTasks.vue";
 import AdminIcon from "./AdminIcon.vue";
 import TrackBadges from "./TrackBadges.vue";
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const toast = useToast();
 
 const streams = ref<ActiveStream[]>([]);
@@ -58,21 +58,6 @@ async function stopStream(streamId: string) {
         const updated = new Set(stoppingStreams.value);
         updated.delete(streamId);
         stoppingStreams.value = updated;
-    }
-}
-
-function formatDate(dateString?: string | null) {
-    if (!dateString) return "-";
-
-    try {
-        return new Intl.DateTimeFormat(locale.value, {
-            hour: "2-digit",
-            minute: "2-digit",
-            second: "2-digit",
-            hour12: false,
-        }).format(new Date(dateString));
-    } catch {
-        return dateString;
     }
 }
 
@@ -261,7 +246,6 @@ onBeforeUnmount(() => {
                             {{ userAgentLabel(stream) }} · {{ stream.client_ip }} ·
                             {{ formatBitrate(stream.current_bitrate) }}
                         </p>
-                        <p>{{ t("streams.lastSeen") }} {{ formatDate(stream.last_heartbeat_at) }}</p>
                     </div>
                     <div v-if="stream.acceleration" class="mt-3 space-y-1">
                         <div>{{ $t("streams.acceleration") }}: {{ stream.acceleration.summary }}</div>
