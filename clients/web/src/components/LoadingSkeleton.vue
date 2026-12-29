@@ -23,8 +23,8 @@ defineProps<{
       </div>
     </div>
     <template v-else>
-      <div v-for="row in layout === 'rows' ? 2 : 1" :key="row" aria-hidden="true" :class="{ 'mb-10': layout === 'rows' }">
-        <div v-if="layout === 'rows' || heading" class="mb-4 flex h-7 items-center" :class="{ 'shelf-heading': layout === 'rows' }">
+      <div v-for="row in layout === 'rows' ? 2 : 1" :key="row" aria-hidden="true" :class="{ 'mb-5': layout === 'rows' }">
+        <div v-if="layout === 'rows' || heading" class="flex h-7 items-center" :class="layout === 'rows' ? 'shelf-heading mb-2.5' : 'mb-4'">
           <div class="h-5 w-48 rounded-sm bg-white/10" />
         </div>
         <div :class="layout === 'rows' ? 'shelf-strip -mx-1 px-1 overflow-hidden' : layout === 'favorites' ? 'flex gap-(--poster-gap) overflow-hidden pb-2' : ['grid poster-grid', { 'episode-grid': kind === 'episode' }]"

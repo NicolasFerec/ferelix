@@ -23,8 +23,8 @@ watch(() => props.count, async () => { await nextTick(); updateArrows(); });
 </script>
 
 <template>
-  <section class="mb-10" :aria-label="displayName">
-    <div class="shelf-heading mb-4 flex items-center justify-between gap-2 sm:gap-4">
+  <section class="mb-5" :aria-label="displayName">
+    <div class="shelf-heading mb-2.5 flex items-center justify-between gap-2 sm:gap-4">
       <h2 class="text-lg font-semibold leading-[1.375rem] tracking-tight sm:text-xl">
         <RouterLink v-if="titleTo" :to="titleTo" class="inline-flex items-center gap-2 hover:text-primary-300">
           {{ displayName }}
