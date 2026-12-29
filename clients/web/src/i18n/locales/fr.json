@@ -995,6 +995,8 @@
         }
     },
     "activity": {
+        "season": "Saison {number}",
+        "episode": "Épisode {number}",
         "segment_intro": "Détection des introductions",
         "segment_credits": "Détection des génériques de fin",
         "segments": "Introductions et génériques",

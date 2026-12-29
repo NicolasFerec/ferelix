@@ -3634,6 +3634,22 @@ export interface components {
             /** Automatic Kinds */
             automatic_kinds: string[];
         };
+        /** AnalysisTarget */
+        AnalysisTarget: {
+            /** File Id */
+            file_id: number;
+            /** Title */
+            title: string;
+            /** Season */
+            season?: number | null;
+            /**
+             * Episodes
+             * @default []
+             */
+            episodes: number[];
+            /** Episode Title */
+            episode_title?: string | null;
+        };
         /** AnnouncementView */
         AnnouncementView: {
             /**
@@ -6394,6 +6410,8 @@ export interface components {
             processed: number | null;
             /** Total */
             total: number | null;
+            /** Targets */
+            targets?: components["schemas"]["AnalysisTarget"][] | null;
         };
         /** SavedCard */
         SavedCard: {

@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.models import MediaFile
-from app.models.segments import MediaSegment
 from app.services.segments import chapters, engine
 from app.services.segments.skipper14 import cards, fingerprint, movie, rolls, scan, timing, video
 from app.services.transcoding.hardware import HardwareDevice
@@ -96,7 +95,7 @@ async def test_bad_cuda_output_retries_the_window_on_cpu(tmp_path, monkeypatch):
     assert "-hwaccel" not in decode.call_args.args[0]
 
 
-async def test_chaptered_season_skips_audio_and_bad_file_is_isolated(monkeypatch):
+async def test_short_season_requires_audio_even_with_named_chapters(monkeypatch):
     files = [MediaFile(id=i, file_path=str(i), duration=800) for i in range(3)]
     monkeypatch.setattr(
         timing,
@@ -105,16 +104,11 @@ async def test_chaptered_season_skips_audio_and_bad_file_is_isolated(monkeypatch
             side_effect=[([(10, "OP"), (70, "Story")], {}), ValueError("broken"), ([(10, "OP"), (70, "Story")], {})]
         ),
     )
-    sample = AsyncMock()
+    sample = AsyncMock(side_effect=RuntimeError("unavailable"))
     monkeypatch.setattr(fingerprint, "sample", sample)
     results = await engine.analyze(files, "intro", "season", None)
-    sample.assert_not_awaited()
-    assert results[1].error
-    assert (
-        results[0].segments
-        == results[2].segments
-        == [MediaSegment(kind="intro", start_ms=10000, end_ms=70000, automatic=True)]
-    )
+    assert sample.await_count == 3
+    assert all(not result.segments and result.error for result in results.values())
 
 
 def test_v14_chapter_order_and_adjacent_titles():

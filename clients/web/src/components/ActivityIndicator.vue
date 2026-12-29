@@ -6,7 +6,7 @@ import { runningTasks, streamCount } from "@/composables/useActivity";
 import { useFloatingDropdown } from "@/composables/useFloatingDropdown";
 import ActivityTasks from "./ActivityTasks.vue";
 
-const { t } = useI18n();
+const { t, n } = useI18n();
 const route = useRoute();
 const panelId = useId();
 const { isOpen, triggerRef, menuRef, menuStyle, toggle, close, updateMenuPosition } = useFloatingDropdown({ gap: 12 });
@@ -14,8 +14,9 @@ const { isOpen, triggerRef, menuRef, menuStyle, toggle, close, updateMenuPositio
 const label = computed(() =>
     [
         t("activity.title"),
+        runningTasks.value.length ? t("activity.analysing") : "",
         streamCount.value ? t("admin.sessions", streamCount.value) : "",
-        overall.value == null ? "" : overall.value + " %",
+        overall.value == null ? "" : `${n(overall.value)} %`,
     ]
         .filter(Boolean)
         .join(" · "),
@@ -43,14 +44,16 @@ const overall = computed(() => {
             total += task.count;
         }
     }
-    return measurable && total ? Math.min(100, Math.floor((done * 100) / total)) : null;
+    return measurable && total ? Math.min(100, Math.floor((done * 1000) / total) / 10) : null;
 });
 watch(runningTasks, async (tasks, previous) => {
     if (!tasks.length) finished.value = 0;
     else {
         const active = new Set(tasks.map((task) => task.id));
         for (const task of previous) {
-            if (!active.has(task.id)) finished.value += task.total || task.count;
+            // A detector can yield its worker to the other queue mid-season.
+            // Its total spans the whole library, so leaving the menu isn't completion.
+            if (!active.has(task.id) && !task.id.startsWith("segment_")) finished.value += task.total || task.count;
         }
     }
     if (isOpen.value) {
@@ -96,21 +99,22 @@ onUnmounted(() => document.removeEventListener("keydown", onEscape));
             stroke-width="2.5"
             aria-hidden="true"
         >
-            <circle cx="12" cy="12" r="9" opacity=".2" />
-            <!-- Start a fresh arc when the spinner stops, then animate only progress updates. -->
-            <circle
-                :key="overall == null ? 'spinner' : 'progress'"
-                cx="12"
-                cy="12"
-                r="9"
-                pathLength="100"
-                :stroke-linecap="overall === 0 ? 'butt' : 'round'"
-                transform="rotate(-90 12 12)"
-                :stroke-dasharray="overall == null ? '28 100' : `${overall} 100`"
-                :class="
-                    overall == null ? 'origin-center motion-safe:animate-spin' : 'motion-safe:transition-[stroke-dasharray]'
-                "
-            />
+            <g transform="rotate(-90 12 12)">
+                <circle cx="12" cy="12" r="9" opacity=".2" />
+                <!-- Start a fresh arc when the spinner stops, then animate only progress updates. -->
+                <circle
+                    :key="overall == null ? 'spinner' : 'progress'"
+                    cx="12"
+                    cy="12"
+                    r="9"
+                    pathLength="100"
+                    :stroke-linecap="overall === 0 ? 'butt' : 'round'"
+                    :stroke-dasharray="overall == null ? '28 72' : `${overall} 100`"
+                    :class="
+                        overall == null ? 'activity-arc' : 'motion-safe:transition-[stroke-dasharray]'
+                    "
+                />
+            </g>
         </svg>
         <span v-if="streamCount" class="text-sm font-semibold tabular-nums">{{ streamCount }}</span>
     </button>
@@ -126,7 +130,7 @@ onUnmounted(() => document.removeEventListener("keydown", onEscape));
             <header class="flex items-center justify-between border-b border-outline px-5 py-4">
                 <h2 class="font-semibold text-white">{{ t("activity.title") }}</h2>
                 <span v-if="overall != null" class="text-sm font-semibold tabular-nums text-primary-300"
-                    >{{ overall }} %</span
+                    >{{ n(overall) }} %</span
                 >
             </header>
             <RouterLink
@@ -140,3 +144,17 @@ onUnmounted(() => document.removeEventListener("keydown", onEscape));
         </section>
     </Teleport>
 </template>
+
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+    /* Move the dash along the fixed path, one circumference per cycle. */
+    .activity-arc {
+        animation: follow-ring 1s linear infinite;
+    }
+    @keyframes follow-ring {
+        to {
+            stroke-dashoffset: -100;
+        }
+    }
+}
+</style>

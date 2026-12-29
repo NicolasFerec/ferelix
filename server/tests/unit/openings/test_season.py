@@ -114,7 +114,6 @@ class PolicyTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unsuccessful_retry_preserves_previous_theme(self):
         motif = object()
-        self.detector.explicit = set()
         self.detector.pilots = AsyncMock(side_effect=[([[8, 40]] * 4, motif, [180] * 4), self.empty])
         with (
             patch.object(season, "named", return_value=None),

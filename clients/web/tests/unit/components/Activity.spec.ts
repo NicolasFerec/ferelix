@@ -70,23 +70,68 @@ it("shows only active cards, scan progress and indeterminate work until completi
     wrapper.unmount();
 });
 
-it.each([0, 3])("replaces the spinner when progress becomes measurable at %i/10", async (processed) => {
+it("moves the dash along the same ring and switches to measured progress", async () => {
     const { wrapper, send } = setup();
-    const arc = () => wrapper.get("button [stroke-dasharray]");
     const task = scan.tasks[0];
     await send({ ...scan, tasks: [{ ...task, processed: null, total: null }] });
-    const spinner = arc().element;
-    expect(arc().classes()).toContain("motion-safe:animate-spin");
+    const [track, arc] = wrapper.findAll("button circle");
+    for (const attr of ["cx", "cy", "r"]) expect(arc.attributes(attr)).toBe(track.attributes(attr));
+    expect(arc.attributes("transform")).toBeUndefined();
+    expect(arc.classes()).toContain("activity-arc");
+    expect(arc.attributes("pathLength")).toBe("100");
+    expect(arc.attributes("stroke-dasharray")).toBe("28 72");
+    await wrapper.get("button").trigger("click");
+    for (const processed of [0, 3, 5]) {
+        await send({ ...scan, tasks: [{ ...task, processed }] });
+        const progress = wrapper.get("button [stroke-dasharray]");
+        expect(progress.classes()).not.toContain("activity-arc");
+        expect(progress.attributes("stroke-dasharray")).toBe(`${processed * 10} 100`);
+        expect(wrapper.get("section").text()).toContain(`${processed * 10} %`);
+    }
+    wrapper.unmount();
+});
 
-    await send({ ...scan, revision: 2, tasks: [{ ...task, processed }] });
-    const progress = arc().element;
-    expect(arc().classes()).not.toContain("motion-safe:animate-spin");
-    expect(progress).not.toBe(spinner);
-    expect(arc().attributes("stroke-dasharray")).toBe(`${processed * 10} 100`);
-
-    await send({ ...scan, revision: 3, tasks: [{ ...task, processed: 5 }] });
-    expect(arc().element).toBe(progress);
-    expect(arc().attributes("stroke-dasharray")).toBe("50 100");
+it("weights analysis queues by files and lists active titles per worker", async () => {
+    const { wrapper, send } = setup();
+    const series = { file_id: 5, title: "Outlander", season: 8, episodes: [1, 2, 3, 7] };
+    const intro = {
+        ...scan.tasks[1],
+        id: "segment_intro",
+        name_key: "activity.segment_intro",
+        count: 1,
+        targets: [series],
+        processed: 10584,
+        total: 30587,
+    };
+    const credits = {
+        ...intro,
+        id: "segment_credits",
+        name_key: "activity.segment_credits",
+        processed: 8421,
+        total: 34210,
+        count: 2,
+        targets: [
+            { ...series, episodes: [7], episode_title: "The Proof" },
+            { file_id: 8, title: "Coraline", episodes: [] },
+        ],
+    };
+    await send({ ...scan, tasks: [intro, credits] });
+    await wrapper.get("button").trigger("click");
+    expect(wrapper.text()).toContain("Outlander");
+    expect(wrapper.text()).toContain("10,584 / 30,587");
+    expect(wrapper.text()).toContain("34.6 %");
+    expect(wrapper.text()).toContain("8,421 / 34,210");
+    expect(wrapper.text()).toContain("24.6 %");
+    expect(wrapper.get("header").text()).toContain("29.3 %");
+    expect(wrapper.text()).not.toContain("Episodes");
+    expect(wrapper.text()).toContain("Season 8 · Episode 7");
+    expect(wrapper.text()).toContain("The Proof");
+    expect(wrapper.text()).toContain("Coraline");
+    expect(wrapper.findAll('[role="progressbar"]')).toHaveLength(2);
+    await send({ ...scan, tasks: [intro] });
+    expect(wrapper.get("header").text()).toContain("34.6 %");
+    expect(wrapper.text()).not.toContain("Coraline");
+    expect(wrapper.text()).not.toContain("The Proof");
     wrapper.unmount();
 });
 
@@ -126,10 +171,10 @@ it("keeps the menu open across idle, queued work and completion, weighting units
     expect(wrapper.get("section").text()).toContain("activity.empty");
     const thumbnails = { ...scan.tasks[1], processed: 2, total: 4 };
     await send({ ...scan, tasks: [thumbnails] });
-    expect(wrapper.text()).toContain("2/4 · 50 %");
-    expect(wrapper.get("[stroke-dasharray]").attributes("stroke-dasharray")).toBe("50 100");
+    expect(wrapper.text()).toContain("2 / 4");
+    expect(wrapper.get("button").attributes("aria-label")).toContain("50 %");
     await send({ ...scan, tasks: [scan.tasks[0], thumbnails] });
-    expect(wrapper.get("header").text()).toContain("35 %");
+    expect(wrapper.get("header").text()).toContain("35.7 %");
     await send({ ...scan, tasks: [scan.tasks[0]] });
     expect(wrapper.get("header").text()).toContain("50 %");
     await send({ ...scan, tasks: [] });

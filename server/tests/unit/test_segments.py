@@ -348,7 +348,7 @@ async def test_worker_updates_earlier_episodes_and_ignores_stale_work(
     test_library.library_type = "tv_show"
     cfg = AnalysisConfig(enabled=True, credits=False, start=0, end=0)
     settings = DetectionSettings(id=1, activated=0, config=cfg.model_dump())
-    series = MediaItem(kind="series", metadata_library_id=test_library.id)
+    series = MediaItem(kind="series", title="Outlander", metadata_library_id=test_library.id)
     db.add_all([series, settings])
     await db.flush()
     files = []
@@ -371,10 +371,19 @@ async def test_worker_updates_earlier_episodes_and_ignores_stale_work(
         db.add(MediaItemFile(item_id=item.id, media_file_id=file.id))
     await db.commit()
     await queue.discover(db, settings, cfg)
+    monkeypatch.setattr(activity, "segment_progress", {})
+    await queue.sample_progress(db, cfg)
+    assert activity.segment_progress == {"segment_intro": (0, 4)}
     calls = []
 
     async def analyze(batch, kind, season, device, episodes):
         await asyncio.sleep(0)
+        task = next(t for t in activity.snapshot(True).tasks if t.id == "segment_intro")
+        assert (task.processed, task.total) == (0, 4)
+        assert task.targets and len(task.targets) == 1
+        target = task.targets[0]
+        assert (target.title, target.season, target.episodes) == ("Outlander", 1, (1, 2, 3, 4))
+        assert not activity.snapshot(False).tasks
         calls.append([f.id for f in batch])
         return {
             f.id: engine.Result([queue.MediaSegment(kind="intro", start_ms=24000, end_ms=80000)])
@@ -391,6 +400,7 @@ async def test_worker_updates_earlier_episodes_and_ignores_stale_work(
     assert not calls
     await queue.process(job, source, cfg, settings.generation)
     assert calls == [[f.id for f in files]]
+    assert activity.segment_progress == {"segment_intro": (4, 4)}
     assert not await queue.next_jobs(db, cfg)
     for file in files:
         hits = await queue.read_segments(db, file)
@@ -399,6 +409,7 @@ async def test_worker_updates_earlier_episodes_and_ignores_stale_work(
             assert (hits[0].start_ms, hits[0].end_ms) == (24000, 80000)
             assert not hits[0].automatic
     assert not queue.active
+    assert not any(t.id == "segment_intro" for t in activity.snapshot(True).tasks)
 
     monkeypatch.setattr(engine, "analyze", AsyncMock(side_effect=RuntimeError("Decode failed")))
     await queue.enqueue_item(db, series, cfg)
@@ -1179,6 +1190,7 @@ async def test_continuous_detection_records_one_run_per_kind(monkeypatch):
     monkeypatch.setattr(queue, "audio_unavailable", False)
     monkeypatch.setattr(queue.engine, "chromaprint_available", AsyncMock(return_value=True))
     monkeypatch.setattr(queue, "discover", AsyncMock())
+    monkeypatch.setattr(queue, "sample_progress", AsyncMock())
     batches = iter([["intro", "credits"], ["intro"], []])
 
     def choose(_db, _cfg, _first, ready):
@@ -1196,8 +1208,7 @@ async def test_continuous_detection_records_one_run_per_kind(monkeypatch):
     finished = asyncio.Event()
 
     def batch(rows, *_):
-        assert {task.id for task in activity.snapshot(True).tasks} >= {f"segment_{row.kind}" for row, _ in rows}
-        assert not activity.snapshot(False).tasks
+        assert {job.job_id for job in jobs.get_job_history()} >= {f"segment_{row.kind}" for row, _ in rows}
         return {"intro": "Decode error"} if len(rows) == 2 else {}
 
     async def idle():
@@ -1405,3 +1416,53 @@ async def test_manual_analysis_is_scoped_during_pause(
     test_library.detect_credits = False
     await db.commit()
     assert (await client.post(f"{url}/items/{seasons[1].id}", headers=admin_auth_headers)).status_code == 409
+
+
+async def test_live_credit_titles_follow_individual_workers(db_session, test_library):
+    db = db_session
+    show = MediaItem(kind="series", title="Outlander", metadata_library_id=test_library.id)
+    db.add(show)
+    await db.flush()
+    targets = []
+    for item in (
+        MediaItem(kind="movie", title="Coraline", metadata_library_id=test_library.id),
+        MediaItem(
+            kind="episode",
+            title="The Proof",
+            series_id=show.id,
+            season_number=8,
+            episode_number=7,
+            metadata_library_id=test_library.id,
+        ),
+    ):
+        file = MediaFile(
+            file_name="video.mkv",
+            file_path=f"/media/{item.kind}.mkv",
+            file_size=10,
+            file_extension="mkv",
+            duration=1800,
+        )
+        db.add_all([item, file])
+        await db.flush()
+        db.add(MediaItemFile(item_id=item.id, media_file_id=file.id))
+        await db.flush()
+        row = Analysis(file_id=file.id, kind="credits")
+        targets.append(await queue.analysis_target(db, row, file, [(row, file)]))
+
+    def current():
+        return next(t for t in activity.snapshot(True).tasks if t.id == "segment_credits")
+
+    movie, episode = targets
+    assert movie.title == "Coraline" and not movie.episodes
+    assert (episode.title, episode.season, episode.episodes, episode.episode_title) == (
+        "Outlander",
+        8,
+        (7,),
+        "The Proof",
+    )
+    with activity.track("segment_credits", target=movie):
+        with activity.track("segment_credits", target=episode):
+            assert current().targets == [movie, episode]
+            assert not activity.snapshot(False).tasks
+        assert current().targets == [movie]
+    assert not any(t.id == "segment_credits" for t in activity.snapshot(True).tasks)

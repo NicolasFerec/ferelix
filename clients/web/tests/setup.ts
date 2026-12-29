@@ -9,6 +9,8 @@ import fr from "@/i18n/locales/fr.json";
 // Most tests assert stable keys. Render translated text for copy and formatting
 // checks only, after vue-i18n has resolved and compiled the actual messages.
 const translatedKeys = new Set([
+    "activity.season",
+    "activity.episode",
     "player.seekDistance",
     "home.remainingMinutes",
     "settings.libraryScanner.autoWorkers",

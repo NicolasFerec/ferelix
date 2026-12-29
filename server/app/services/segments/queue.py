@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from contextlib import ExitStack, suppress
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic, time
@@ -10,7 +10,7 @@ from time import monotonic, time
 from sqlalchemy import and_, case, delete, func, literal, or_, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import load_only
+from sqlalchemy.orm import aliased, load_only
 
 from app.database import async_session_maker
 from app.models import Library, MediaFile, MediaItem, MediaItemFile
@@ -22,6 +22,7 @@ from app.services.scan_workers import video_budget
 from app.services.transcoder import get_transcoder
 
 from . import engine
+from .skipper14 import timing
 
 # The player still requires explicit opt-in for each kind.
 AUTOMATIC_KINDS = frozenset({"intro", "credits"})
@@ -118,18 +119,18 @@ async def read_segments(db: AsyncSession, file: MediaFile) -> list[MediaSegment]
         return []
     # The queue state tracks the latest attempt. Playback uses the last successful result for this version.
     rows = await db.execute(
-        select(Analysis.kind, Analysis.segments, Analysis.version).where(
+        select(Analysis.kind, Analysis.segments, Analysis.version, Analysis.check_chapter).where(
             Analysis.file_id == file.id,
             eligible(cfg),
         )
     )
     result = {}
-    for kind, segments, version in rows:
+    for kind, segments, version, unchecked in rows:
         if version != stamp(file, kind):
             continue
         for raw in segments:
             segment = MediaSegment.model_validate(raw)
-            segment.automatic = segment.automatic and kind in AUTOMATIC_KINDS
+            segment.automatic = segment.automatic and not unchecked and kind in AUTOMATIC_KINDS
             result[segment.start_ms] = segment
     return sorted(result.values(), key=lambda x: x.start_ms)
 
@@ -335,6 +336,7 @@ async def neighbours(db, season, cfg):
             Analysis.season.in_(adjacent),
             Analysis.kind == "intro",
             Analysis.state == "done",
+            Analysis.check_chapter.is_(False),
             visible_media_filter(),
             eligible(cfg),
         )
@@ -406,14 +408,128 @@ async def analyze_batch(batch_rows, row, device, cfg):
     return results
 
 
+async def legacy_chapter(job: Analysis, file: MediaFile) -> bool:
+    """V23 stored no source. Recheck named chapters, including adjusted edges."""
+    try:
+        chapters, _ = await timing.embedded(file)
+        part = timing.chapter(chapters, file.duration, "intro")
+    except OSError, ValueError, TimeoutError, KeyError, TypeError, RuntimeError, AttributeError:
+        # If provenance is uncertain require fresh content evidence.
+        return True
+    if not part or not job.segments:
+        return False
+    marker = job.segments[0]
+    return abs(marker["start_ms"] - part.start * 1000) <= 10000 and abs(marker["end_ms"] - part.end * 1000) <= 2000
+
+
+async def sample_progress(db: AsyncSession, cfg: AnalysisConfig) -> None:
+    # Same scope as the detection dashboard. Errors are terminal attempts too.
+    rows = await db.execute(
+        select(Analysis.kind, func.sum(case((Analysis.state != "pending", 1), else_=0)), func.count())
+        .where(eligible(cfg))
+        .group_by(Analysis.kind)
+    )
+    activity.segment_progress.clear()
+    activity.segment_progress.update({f"segment_{kind}": (processed, total) for kind, processed, total in rows})
+
+
+async def audit_chapters(rows, generation):
+    # Probe outside the database transaction. A clean file keeps its original
+    # marker and timings. The next queue iteration handles real detections.
+    decisions = {}
+    for job, file in rows:
+        if job.check_chapter:
+            decisions[job.file_id] = await legacy_chapter(job, file)
+    async with async_session_maker() as db:
+        settings = await db.get(DetectionSettings, 1)
+        if not settings or settings.generation != generation:
+            return
+        finished = 0
+        for job, _ in rows:
+            if job.file_id not in decisions:
+                continue
+            values: dict = {"check_chapter": False}
+            if decisions[job.file_id]:
+                values.update(segments=[], state="pending", recovery_only=False)
+            elif job.state == "pending" and job.priority == 0:
+                values.update(state="done")
+            changed = await db.scalar(
+                update(Analysis)
+                .where(
+                    Analysis.kind == "intro",
+                    Analysis.file_id == job.file_id,
+                    Analysis.version == job.version,
+                    Analysis.check_chapter,
+                    Analysis.state == job.state,
+                    Analysis.priority == job.priority,
+                )
+                .values(**values)
+                .returning(Analysis.state)
+            )
+            if changed == "done":
+                finished += 1
+        await db.commit()
+        activity.advance_segments("intro", finished)
+
+
+async def analysis_target(db, row, file, rows):
+    # Resolve once on dispatch, not on every activity socket heartbeat.
+    series = aliased(MediaItem)
+    query = (
+        select(
+            MediaItem.title,
+            MediaItem.original_title,
+            MediaItem.season_number,
+            MediaItem.episode_number,
+            series.title,
+            series.original_title,
+        )
+        .select_from(MediaItemFile)
+        .join(MediaItem, MediaItem.id == MediaItemFile.item_id)
+        .outerjoin(series, series.id == MediaItem.series_id)
+        .where(MediaItemFile.media_file_id == row.file_id, MediaItem.kind.in_(("movie", "episode")))
+        .order_by(MediaItem.id)
+        .limit(1)
+    )
+    item = (await db.execute(query)).first()
+    fallback = Path(file.file_name).stem
+    if not item:
+        return activity.AnalysisTarget(file_id=row.file_id, title=fallback)
+    title, original, season, episode, show, original_show = item
+    if episode is None:
+        return activity.AnalysisTarget(file_id=row.file_id, title=title or original or fallback)
+    episodes = (episode,)
+    if row.kind == "intro":
+        episodes = tuple(sorted({job.episode for job, _ in rows}))
+    return activity.AnalysisTarget(
+        file_id=row.file_id,
+        title=show or original_show or title or original or fallback,
+        season=season,
+        episodes=episodes,
+        episode_title=(title or original or None) if len(episodes) == 1 and (show or original_show) else None,
+    )
+
+
 async def process(row: Analysis, file: MediaFile, cfg: AnalysisConfig, generation: int):
-    key = (row.file_id, row.kind)
     async with async_session_maker() as db:
         settings = await db.get(DetectionSettings, 1)
         if not settings or settings.generation != generation or stamp(file, row.kind) != row.version:
             return
         batch_rows = await group(db, row, cfg)
-    if not any(j.file_id == row.file_id and j.version == row.version and j.state == "pending" for j, _ in batch_rows):
+        if not any(
+            j.file_id == row.file_id and j.version == row.version and j.state == "pending" for j, _ in batch_rows
+        ):
+            return
+        target = await analysis_target(db, row, file, batch_rows)
+    kind = "segment_intro" if row.kind == "intro" else "segment_credits"
+    with activity.track(kind, target=target):
+        return await process_group(batch_rows, row, cfg, generation)
+
+
+async def process_group(batch_rows, row, cfg, generation):
+    key = (row.file_id, row.kind)
+    if any(job.check_chapter for job, _ in batch_rows):
+        await audit_chapters(batch_rows, generation)
         return
 
     def snapshot(rows):
@@ -461,6 +577,7 @@ async def process(row: Analysis, file: MediaFile, cfg: AnalysisConfig, generatio
                 job.elapsed = elapsed
                 job.device = active[key]
             await db.commit()
+            activity.advance_segments(row.kind, sum(job.state == "pending" for job, _ in batch_rows))
             return next((job.error for job, _ in current if job.error), None)
     finally:
         if device:
@@ -547,14 +664,12 @@ async def batch(jobs, cfg, generation):
 
 async def run_batch(jobs, cfg, generation, runs):
     first = "credits" if jobs[0][0].kind == "intro" else "intro"
-    with ExitStack() as stack:
-        for kind in {row.kind for row, _ in jobs}:
-            key = "segment_intro" if kind == "intro" else "segment_credits"
-            if kind not in runs:
-                label = "Intro detection" if kind == "intro" else "Credits detection"
-                runs[kind] = start_background_run(key, f"activity.{key}", label)
-            stack.enter_context(activity.track(key))
-        errors = await batch(jobs, cfg, generation)
+    for kind in {row.kind for row, _ in jobs}:
+        key = "segment_intro" if kind == "intro" else "segment_credits"
+        if kind not in runs:
+            label = "Intro detection" if kind == "intro" else "Credits detection"
+            runs[kind] = start_background_run(key, f"activity.{key}", label)
+    errors = await batch(jobs, cfg, generation)
     for kind, error in errors.items():
         runs[kind].error = error
     return first
@@ -563,6 +678,7 @@ async def run_batch(jobs, cfg, generation, runs):
 async def monitor_segments():
     global audio_unavailable
     revision = -1
+    sample_at = 0.0
     refresh = 0.0
     cfg = AnalysisConfig()
     runs: dict[str, JobExecutionRecord] = {}
@@ -570,7 +686,7 @@ async def monitor_segments():
     while True:
         try:
             if wake.is_set():
-                refresh = 0
+                refresh = sample_at = 0
                 for kind in runs.keys() & interrupt:
                     finish_background_run(runs.pop(kind), interrupted=True)
                 interrupt.clear()
@@ -588,9 +704,13 @@ async def monitor_segments():
                         audio_unavailable = not await engine.chromaprint_available()
                         revision = activity.revision
                         await discover(db, settings, cfg)
+                        sample_at = 0
                         refresh = 0 if video_budget.playing else monotonic() + 300
                     if not video_budget.playing and video_budget.active == 0 and not wake.is_set():
                         jobs = await next_jobs(db, cfg, first, ready)
+                        if jobs and monotonic() >= sample_at:
+                            await sample_progress(db, cfg)
+                            sample_at = monotonic() + 60
             if wake.is_set():
                 continue
             for kind in runs.keys() - ready:

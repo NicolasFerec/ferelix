@@ -974,6 +974,8 @@
         }
     },
     "activity": {
+        "season": "Season {number}",
+        "episode": "Episode {number}",
         "segment_intro": "Intro detection",
         "segment_credits": "End credits detection",
         "segments": "Intros and credits",
