@@ -14680,6 +14680,54 @@
         ],
         "title": "AnalysisStatus"
       },
+      "AnalysisTarget": {
+        "properties": {
+          "file_id": {
+            "type": "integer",
+            "title": "File Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "season": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season"
+          },
+          "episodes": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Episodes",
+            "default": []
+          },
+          "episode_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Episode Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_id",
+          "title"
+        ],
+        "title": "AnalysisTarget"
+      },
       "AnnouncementView": {
         "properties": {
           "kind": {
@@ -22657,6 +22705,20 @@
               }
             ],
             "title": "Total"
+          },
+          "targets": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AnalysisTarget"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Targets"
           }
         },
         "type": "object",

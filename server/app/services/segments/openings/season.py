@@ -13,7 +13,7 @@ import numpy as np
 from app.services.segments.skipper14 import timing
 
 from .acoustic import align, detail, interval
-from .edges import fade_end, fade_start, prefix_matches, prelude, refine_edges, with_lead
+from .edges import fade_end, fade_start, prelude, refine_edges, with_lead
 from .hybrid import detect, load_model, read, spectrum
 from .motif import Motif, build, consensus
 from .network import Predictor
@@ -49,7 +49,7 @@ def specialize(spec, markers, model):
     return result
 
 
-def learn(spec, markers, short, locked):
+def learn(spec, markers, short):
     if not spec:
         return markers, None
     if not all(markers):
@@ -57,7 +57,7 @@ def learn(spec, markers, short, locked):
     details = [detail(a) for a in spec]
     if not any(markers):
         markers = recurring(details)
-    markers, lead = refine_edges(details, markers, locked)
+    markers, lead = refine_edges(details, markers, [False] * len(markers))
     motif = build(details, markers)
     if motif:
         motif.lead = lead
@@ -71,13 +71,13 @@ def learn(spec, markers, short, locked):
     lengths = [p[1] - p[0] for p in markers if p]
     return [
         p
-        if lock or not p
+        if not p
         else prelude(
             raw,
             with_lead(s, fade_end(raw, p, lengths), lead),
             motif.prelude if motif else 0,
         )
-        for raw, s, p, lock in zip(spec, details, markers, locked, strict=True)
+        for raw, s, p in zip(spec, details, markers, strict=True)
     ], motif
 
 
@@ -119,7 +119,7 @@ def complete(ep, motif, p, n):
     return None, right - left
 
 
-def rescue_template(group, spec, marks, limits, locked):
+def rescue_template(group, spec, marks, limits):
     # Two full pilots and a third cut off at the scan horizon can form
     # a season template. Extend only the truncated episode, using buffered audio.
     if not spec:
@@ -133,7 +133,7 @@ def rescue_template(group, spec, marks, limits, locked):
     clips = tuple(detail(spec[i])[round(marks[i][0] * 8) : round(marks[i][1] * 8)] for i in ids)
     pair = Motif(tuple(marks[i][0] for i in ids), clips)
     for i, p in enumerate(marks):
-        if not p or locked[i] or i in ids or p[1] - p[0] < min(widths) * 0.65:
+        if not p or i in ids or p[1] - p[0] < min(widths) * 0.65:
             continue
         n = limits[i]
         end = min(int(group[i]["duration"]), int(p[0] + max(widths)) + 5)
@@ -184,9 +184,64 @@ def search(ep, motif, recovery):
 
 
 async def named(ep):
-    chapters, _ = await timing.embedded(SimpleNamespace(file_path=ep["path"], duration=ep["duration"]))
-    p = timing.chapter(chapters, ep["duration"], "intro")
+    try:
+        chapters, _ = await timing.embedded(SimpleNamespace(file_path=ep["path"], duration=ep["duration"]))
+        p = timing.chapter(chapters, ep["duration"], "intro")
+    except ValueError, KeyError, TypeError, OSError, TimeoutError, RuntimeError, AttributeError:
+        return None
     return [p.start, p.end] if p else None
+
+
+def corroborate(seq, cue, peers):
+    """Locate the same music independently in two other episodes before refining a cut."""
+    a, b = cue
+    if b * 8 > len(seq):
+        return None
+    hits = []
+    for track, marker in peers:
+        hit = align(seq, track, cue, marker)
+        if hit and min(hit[1], b) - max(hit[0], a) >= 0.75 * (b - a):
+            hits.append(hit)
+    if len(hits) < 2:
+        return None
+    # Stay inside the repeated content if the chapter includes extra narrative.
+    left, right = np.median(hits, axis=0)
+    if np.ptp(hits, axis=0).max() > 5:
+        return None
+    return [max(a, float(left) - 1), min(b, float(right) + 1)]
+
+
+def extend_truncated(group, markers, cues, limits, spec, pcm):
+    # A chapter can guide additional sampling, never supply the missing audio evidence.
+    for i, (marker, cue) in enumerate(zip(markers, cues, strict=True)):
+        n = limits[i]
+        if not marker or not cue or not cue[0] < n < cue[1] or marker[1] < n - 2:
+            continue
+        if abs(marker[0] - cue[0]) > 12:
+            continue
+        end = min(int(group[i]["duration"]), int(cue[1]) + 3)
+        if end <= n:
+            continue
+        tail = read((group[i]["path"], n, end))
+        pcm[i] = np.concatenate((pcm[i], tail))
+        spec[i] = np.concatenate((spec[i], spectrum(tail)))
+        limits[i] = end
+
+
+def refine_cues(markers, cues, spec):
+    if not any(cues):
+        return markers
+    tracks = [detail(s) for s in spec]
+    result = markers.copy()
+    for i, (cue, marker) in enumerate(zip(cues, markers, strict=True)):
+        if not cue:
+            continue
+        if marker and min(marker[1], cue[1]) <= max(marker[0], cue[0]):
+            continue
+        peers = [(tracks[j], p) for j, p in enumerate(markers) if j != i and p]
+        if hit := corroborate(tracks[i], cue, peers):
+            result[i] = hit
+    return result
 
 
 def cache_key(group, revision):
@@ -216,11 +271,10 @@ class Detector:
         predictor = Predictor(vendor)
         self.cache = Path(cache)
         self.cache.mkdir(exist_ok=True, parents=True)
-        self.explicit = set()
         self.base = load_model(predictor, Path(__file__).with_name("hybrid.npz"))
         self.short = load_model(predictor, Path(__file__).with_name("short.npz"))
         self.revision = hashlib.sha256(
-            b"season-v8"
+            b"season-v9"
             + Path(__file__).with_name("hybrid.npz").read_bytes()
             + Path(__file__).with_name("short.npz").read_bytes()
         ).hexdigest()
@@ -230,22 +284,24 @@ class Detector:
         template_path = self.cache / (key + ".npz")
         marker_path = self.cache / (key + ".json")
         if marker_path.exists():
-            markers, has_motif, locked = json.loads(marker_path.read_text())
-            self.explicit.update(x["episode"] for x, v in zip(group, locked, strict=True) if v)
+            markers, has_motif = json.loads(marker_path.read_text())
             theme = Motif.load(template_path, key) if template_path.exists() else None
             if theme:
                 self.recovery.themes.append(theme)
             if not has_motif or theme:
                 return markers, theme if has_motif else None, [0] * 4
-        markers, limits, locked, spec, pcm = await detect(group, self.base)
-        markers, motif = learn(spec, markers, self.short, locked)
+        markers, limits, spec, pcm = detect(group, self.base)
+        cues = await asyncio.gather(*(named(ep) for ep in group))
+        extend_truncated(group, markers, cues, limits, spec, pcm)
+        markers = refine_cues(markers, cues, spec)
+        markers, motif = learn(spec, markers, self.short)
         if not motif:
-            motif = rescue_template(group, spec, markers, limits, locked)
+            motif = rescue_template(group, spec, markers, limits)
         if motif:
             for i, p in enumerate(markers):
                 if not p:
                     markers[i], limits[i] = late_opening(group[i], motif, spec[i])
-                elif not locked[i] and p[1] >= limits[i] - 2:
+                elif p[1] >= limits[i] - 2:
                     hit, n = complete(group[i], motif, p, limits[i])
                     markers[i] = hit or p
                     limits[i] += n
@@ -253,13 +309,11 @@ class Detector:
             for e, p, a in zip(group, markers, spec, strict=True):
                 if not p and len(a) >= 1200 and len(self.unmatched) < 4:
                     self.unmatched[e["episode"]] = a
-        extend_ident(group, markers, locked, spec, limits)
         self.recovery.remember(group, markers, pcm)
         if theme := motif or common_theme(spec, markers):
             theme.save(template_path, key)
             self.recovery.themes.append(theme)
-        self.explicit.update(x["episode"] for x, v in zip(group, locked, strict=True) if v)
-        save_json(marker_path, [markers, motif is not None, locked])
+        save_json(marker_path, [markers, motif is not None])
         return markers, motif, limits
 
     def cached_search(self, item, motif):
@@ -274,7 +328,6 @@ class Detector:
         return marker, n
 
     async def season(self, episodes):
-        self.explicit = set()
         self.unmatched = {}
         self.recovery = Recovery()
         if len({x["season"] for x in episodes}) != 1 or not episodes[0]["season"]:
@@ -300,12 +353,7 @@ class Detector:
                 for e in episodes:
                     i = e["episode"]
                     p, source, _ = result[i]
-                    if (
-                        p
-                        and i not in self.explicit
-                        and i not in verifier.jobs
-                        and source not in ("chapter", "keyframes")
-                    ):
+                    if p and i not in verifier.jobs and source != "keyframes":
                         verifier.queue(e, p, cache_key([e], self.revision))
             result = verifier.finish(result)
             self.recovery.rescue(episodes, result)
@@ -329,28 +377,26 @@ class Detector:
         result = {}
         pending = []
         if len(ordered) < 4:
-            return {e["episode"]: (await named(e), "chapters only", 0) for e in ordered}
+            return {e["episode"]: (None, "insufficient episodes", 0) for e in ordered}
         marks, motif, seconds = await self.pilots(ordered[:4])
         for e, p, n in zip(ordered[:4], marks, seconds, strict=True):
             result[e["episode"]] = (p, "pilot", n)
         first_motif = motif
         if sum(bool(p) for p in marks) >= 3:
             for e, p in zip(ordered[:4], marks, strict=True):
-                if p and e["episode"] not in self.explicit:
+                if p:
                     verifier.queue(e, p, cache_key([e], self.revision))
         index = 4
         while index < len(ordered):
             batch = ordered[index : index + 4]
             index += len(batch)
             if motif is None and any(marks) and len(batch) == 4:
-                # The pilots disagree, or all their markers came from chapters.
-                # Preserve the full detector even when only some have chapters.
                 marks, motif, seconds = await self.pilots(batch)
                 for e, p, n in zip(batch, marks, seconds, strict=True):
                     result[e["episode"]] = (p, "fallback", n)
                 pending = []
                 continue
-            await self.match_batch(batch, motif, result, pending)
+            self.match_batch(batch, motif, result, pending)
             if len(pending) >= (4 if motif or any(marks) else 8):
                 group = pending[:4] if motif else pending[-4:]
                 unresolved = pending[4:] if motif else pending[:-4]
@@ -395,18 +441,11 @@ class Detector:
                         i = e["episode"]
                         result[i] = (p, "keyframes", result[i][2])
 
-    async def match_batch(self, batch, motif, result, pending):
-        explicit = await asyncio.gather(*(named(e) for e in batch))
-        missing = []
-        for e, p in zip(batch, explicit, strict=True):
-            if p:
-                result[e["episode"]] = (p, "chapter", 0)
-            else:
-                missing.append(e)
-        if motif and missing:
+    def match_batch(self, batch, motif, result, pending):
+        if motif and batch:
             with ThreadPoolExecutor(3) as pool:
-                jobs = [pool.submit(self.cached_search, e, motif) for e in missing]
-                for e, job in zip(missing, jobs, strict=True):
+                jobs = [pool.submit(self.cached_search, e, motif) for e in batch]
+                for e, job in zip(batch, jobs, strict=True):
                     p, n = job.result()
                     result[e["episode"]] = (
                         p,
@@ -416,7 +455,7 @@ class Detector:
                     if not p:
                         pending.append(e)
         else:
-            for e in missing:
+            for e in batch:
                 result[e["episode"]] = (None, "deferred", 0)
                 pending.append(e)
 
@@ -425,7 +464,7 @@ class Detector:
         for e in ordered[:4]:
             i = e["episode"]
             p, _, n = result[i]
-            if i in self.explicit or (p and p[1] < n - 2):
+            if p and p[1] < n - 2:
                 continue
             if p:
                 hit, extra = complete(e, motif, p, n)
@@ -442,20 +481,3 @@ class Detector:
                 result[i] = (hit, "recovered", n + extra)
             else:
                 result[i] = (p, result[i][1], n + extra)
-
-
-def extend_ident(group, markers, locked, spec, limits):
-    # A long opening chapter can omit a recurring studio ident at time zero.
-    early = [i for i, p in enumerate(markers) if locked[i] and 0 <= p[0] <= 10 and p[1] - p[0] >= 45]
-    if len(early) >= 3 and any(markers[i][0] > 0 for i in early):
-        width = max(4, int(np.ceil(max(markers[i][0] for i in early))))
-        if spec:
-            clips = [spec[i][: 2 * width] for i in early]
-        else:
-            with ThreadPoolExecutor(3) as pool:
-                clips = [spectrum(a) for a in pool.map(read, [(group[i]["path"], 0, width) for i in early])]
-            for i in early:
-                limits[i] = width
-        for i, confirmed in zip(early, prefix_matches(clips), strict=True):
-            if confirmed:
-                markers[i] = [0.0, markers[i][1]]

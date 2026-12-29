@@ -54,34 +54,18 @@ def nearby(parts, chapters, times, vectors=None):
         pos = times.index(start)
         prior = times[pos - 1] if pos else start
         candidates = []
-        for t, name in chapters:
-            explicit = named(name)
-            if t < prior or t < start - 24 or t > end - 8 or t > start + (20 if explicit else 2):
+        for t, _ in chapters:
+            # Even a named cue may be wrong. Only refine the visually detected
+            # boundary, without jumping back across the preceding sampled shot.
+            if t < prior or abs(t - start) > 2 or t > end - 8:
                 continue
             if out and t <= out[-1][1]:
                 continue
-            if start - t > 6 or t == prior:
-                # A chapter in a long gap is useful for a cut to black.
-                # It must not move the skip over a visible preceding shot.
-                if not pos or vectors is None or vectors[pos][1] < 0.85:
-                    continue
-                if prior == t and vectors[pos - 1][1] < 0.98:
-                    continue
-                if (
-                    not explicit
-                    and start - t > 12
-                    and abs(prior - t) > 0.25
-                    and not (
-                        start - t <= 16
-                        and len(vectors[pos]) >= 42
-                        and vectors[pos][7] > 0.85
-                        and vectors[pos][41] > 0.2
-                    )
-                ):
-                    continue
-            candidates.append((not explicit, abs(t - start), t))
+            if t == prior and (not pos or vectors is None or vectors[pos - 1][1] < 0.98):
+                continue
+            candidates.append((abs(t - start), t))
         if candidates:
-            start = min(candidates)[2]
+            start = min(candidates)[1]
         out.append((start, end))
     return out
 

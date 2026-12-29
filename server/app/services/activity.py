@@ -13,7 +13,17 @@ from app.services.jobs import running_jobs
 from app.services.server_build import SERVER_BUILD, ServerBuild
 
 Kind = Literal["metadata", "artwork", "thumbnail", "export", "probe", "discovery", "segment_intro", "segment_credits"]
-_work: Counter[tuple[Kind, int | None, int | None]] = Counter()
+
+
+class AnalysisTarget(BaseModel, frozen=True):
+    file_id: int
+    title: str
+    season: int | None = None
+    episodes: tuple[int, ...] = ()
+    episode_title: str | None = None
+
+
+_work: Counter[tuple[Kind, int | None, int | None, AnalysisTarget | None]] = Counter()
 
 
 @dataclass
@@ -44,6 +54,18 @@ queues = {
     key: QueueProgress()
     for key in ("metadata", "export", "artwork", "episode_export", "thumbnail", "discovery", "probe")
 }
+
+# Absolute library totals, separate from the transient scanner queues.
+# Only the segment coordinator updates these, after a committed batch.
+segment_progress: dict[str, tuple[int, int]] = {}
+
+
+def advance_segments(kind: str, finished: int) -> None:
+    key = f"segment_{kind}"
+    if key in segment_progress:
+        processed, total = segment_progress[key]
+        segment_progress[key] = (min(total, processed + finished), total)
+
 
 revision = 0
 community_revision: int = 0
@@ -99,10 +121,11 @@ def track(
     file_id: int | None = None,
     manual_job: int | None = None,
     queue: str | None = None,
+    target: AnalysisTarget | None = None,
 ) -> Generator[None]:
     if manual_job is not None and item_id is not None:
         _manual_started(item_id, manual_job)
-    key = kind, item_id, file_id
+    key = kind, item_id, file_id, target
     _work[key] += 1
     try:
         yield
@@ -123,6 +146,7 @@ class RunningTask(BaseModel):
     count: int
     processed: int | None
     total: int | None
+    targets: list[AnalysisTarget] | None = None
 
 
 class ActivitySnapshot(BaseModel):
@@ -145,7 +169,10 @@ def snapshot(admin: bool) -> ActivitySnapshot:
     items = set(_manual)
     files: set[int] = set()
     counts: Counter[str] = Counter()
-    for (kind, item_id, file_id), count in _work.items():
+    targets: dict[str, list[AnalysisTarget]] = {}
+    for (kind, item_id, file_id, target), count in _work.items():
+        if admin and target is not None:
+            targets.setdefault(kind, []).append(target)
         counts[kind] += count
         if item_id is not None and kind != "export":
             items.add(item_id)
@@ -172,17 +199,20 @@ def snapshot(admin: bool) -> ActivitySnapshot:
                 remaining[group] += progress.remaining
         for kind in sorted(counts.keys() | remaining.keys()):
             count = max(counts[kind], remaining[kind])
-            known = kind in remaining
+            processed, total = segment_progress.get(
+                kind, (done[kind], done[kind] + count) if kind in remaining else (None, None)
+            )
             # Inline probes are included in scan progress. Deferred probes have their own queue.
-            if kind != "probe" or known:
+            if kind != "probe" or kind in remaining:
                 tasks.append(
                     RunningTask(
                         id=kind,
                         label=kind,
                         name_key=f"activity.{kind}",
                         count=count,
-                        processed=done[kind] if known else None,
-                        total=done[kind] + count if known else None,
+                        targets=targets.get(kind),
+                        processed=processed,
+                        total=total,
                     )
                 )
     return ActivitySnapshot(

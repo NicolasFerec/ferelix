@@ -9,7 +9,6 @@ import numpy as np
 
 from app.services import background_process
 from app.services.segments.skipper14 import fingerprint as fp
-from app.services.segments.skipper14 import timing
 
 from .acoustic import align, detail, interval
 from .motif import build
@@ -135,20 +134,12 @@ def refine(guesses, spec, pcm):
     return out
 
 
-async def detect(group, model):
+def detect(group, model):
     if len({x["episode"] for x in group}) != 4 or len(group) != 4:
         raise ValueError("need four distinct episodes")
     if len({x["season"] for x in group}) != 1:
         raise ValueError("mixed seasons")
     weights, threshold = model
-    chapters = []
-    for f in group:
-        ch, _ = await timing.embedded(SimpleNamespace(file_path=f["path"], duration=f["duration"]))
-        part = timing.chapter(ch, f["duration"], "intro")
-        chapters.append([part.start, part.end] if part else None)
-    locked = list(map(bool, chapters))
-    if all(chapters):
-        return chapters, [0] * 4, locked, [], []
     maxima = [min(600, int(x["duration"] / 4)) for x in group]
     pcm = [np.zeros(0, dtype="<i2") for _ in group]
     spec = [np.empty((0, 16, 16), dtype="f") for _ in group]
@@ -168,11 +159,11 @@ async def detect(group, model):
 
     limits = [min(180, n) for n in maxima]
     candidates = scan(limits)
-    if not any(chapters) and not any(p and p[1] - p[0] >= 15 for p in candidates):
+    if not any(p and p[1] - p[0] >= 15 for p in candidates):
         details = [detail(a) for a in spec]
         short = recurring(details)
         if all(short) and build(details, short):
-            return short, limits, locked, spec, pcm
+            return short, limits, spec, pcm
     stable = [p for p in candidates if p and p[1] < 165 and p[1] - p[0] >= 8]
     if len(stable) < 3 or np.ptp([p[1] - p[0] for p in stable]) > 8:
         limits = maxima
@@ -182,7 +173,7 @@ async def detect(group, model):
     if any(n * 8000 > len(a) for n, a in zip(limits, pcm, strict=True)):
         candidates = scan(limits)
     found = refine(candidates, spec, pcm)
-    return [ch or p for ch, p in zip(chapters, found, strict=True)], limits, locked, spec, pcm
+    return found, limits, spec, pcm
 
 
 def confirm_prints(pcm, guesses, out):
