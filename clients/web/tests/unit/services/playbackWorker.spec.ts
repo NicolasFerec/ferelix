@@ -63,3 +63,27 @@ it.each([partial("6789", 6, "replacement"), partial("56789", 5), new Response(nu
         expect(fetch).toHaveBeenCalledTimes(2);
     },
 );
+
+it("retries at the same offset when resumed responses fail before delivering bytes", async () => {
+    const broken = new ReadableStream({
+        start(controller) {
+            controller.error(new Error("disconnected"));
+        },
+    });
+    const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(partial("345", 3))
+        .mockResolvedValueOnce(new Response(broken, { status: 206, headers: partial("", 6).headers }))
+        .mockResolvedValueOnce(partial("", 6))
+        .mockResolvedValueOnce(partial("6789", 6));
+    expect(await (await runWorker(fetch)).text()).toBe("3456789");
+    expect(fetch.mock.calls.slice(1).map(([, options]) => options.headers.get("Range"))).toEqual(
+        Array(3).fill("bytes=6-9"),
+    );
+});
+
+it("limits retries when each resumed body is empty", async () => {
+    const fetch = vi.fn(async () => partial("", 6)).mockResolvedValueOnce(partial("345", 3));
+    await expect((await runWorker(fetch)).text()).rejects.toThrow("Cannot resume video range");
+    expect(fetch).toHaveBeenCalledTimes(33);
+});

@@ -1258,7 +1258,7 @@ export function usePlayerPlayback(
             }
             if (!current() || video.ended) return;
             if (missingJob) currentJobId.value = null;
-            const position = pendingInitialSeek.value ?? jobStartOffset.value + video.currentTime;
+            const position = jobStartOffset.value + (pendingInitialSeek.value ?? video.currentTime);
             retryCount.value++;
             stableAfter = position + 10;
             await transitionPlayback(position, t("player.buffering"), async (signal) => {

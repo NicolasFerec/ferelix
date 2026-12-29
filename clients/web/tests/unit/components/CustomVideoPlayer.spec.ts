@@ -1318,6 +1318,22 @@ it("keeps a newer jump when a replacement direct source attaches and loads metad
 });
 
 describe("server restart", () => {
+    it("keeps the absolute resume position when native HLS fails before metadata", async () => {
+        vi.useFakeTimers();
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        vi.spyOn((await import("hls.js")).default, "isSupported").mockReturnValue(false);
+        vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
+        const player = await openPlayer({ user_view: { position_seconds: 923 } });
+        const video = player.get("video");
+        expect(hlsPlayers).toHaveLength(0);
+        Object.defineProperty(video.element, "error", { value: { code: 2, MEDIA_ERR_NETWORK: 2 } });
+        await video.trigger("error");
+        await vi.advanceTimersByTimeAsync(500);
+        await flushPromises();
+        expect(media.startRemux).toHaveBeenCalledTimes(2);
+        expect(media.startRemux).toHaveBeenLastCalledWith(1, expect.objectContaining({ startTime: 923 }));
+    });
+
     it("rewinds in an already buffered HLS range without contacting the server", async () => {
         const player = await openPlayer();
         const video = player.get("video");

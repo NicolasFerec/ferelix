@@ -30,7 +30,7 @@ async function streamVideo(request) {
     const etag = response.headers.get("ETag");
     let offset = range.start;
     let reader = response.body.getReader();
-    async function resume() {
+    async function resumeAndRead() {
         const headers = new Headers(request.headers);
         headers.set("Range", `bytes=${offset}-${range.end}`);
         for (let attempt = 1; attempt <= 32; attempt++) {
@@ -50,7 +50,11 @@ async function streamVideo(request) {
                 !next.headers.has("Content-Encoding") &&
                 next.body
             ) {
-                return next.body.getReader();
+                reader = next.body.getReader();
+                const first = await reader.read().catch(() => null);
+                if (first && !first.done && first.value.byteLength) return first;
+                await reader.cancel().catch(() => {});
+                continue;
             }
             await next.body?.cancel();
             if (next.status < 500 && next.status !== 408 && next.status !== 429) break;
@@ -65,9 +69,7 @@ async function streamVideo(request) {
             }
             let chunk = await reader.read().catch(() => null);
             if (!chunk || chunk.done) {
-                reader = await resume();
-                chunk = await reader.read();
-                if (chunk.done) throw new Error("Empty video range");
+                chunk = await resumeAndRead();
             }
             offset += chunk.value.byteLength;
             controller.enqueue(chunk.value);
