@@ -98,4 +98,5 @@ Les deux préversions publiques du 19 décembre 2026 proviennent de [`05c42e5`](
 - [ ] Consigner le produit, le tag, le commit, les plateformes, les résultats des tests et la personne chargée du suivi. Préparer les notes de version, les incompatibilités et les instructions de récupération.
 - [ ] Publier d’abord le serveur compatible, puis les clients concernés via [Publish release](releases.md#publishing). Contrôler les fichiers, signatures, sommes et tags depuis un autre poste.
 - [ ] Installer depuis les liens publics et mettre à niveau une installation précédente. Vérifier connexion, scan, lecture locale et à distance, sous-titres et reprise.
+- [ ] Soumettre Ferelix à [selfh.st](https://selfh.st/submit/) avec une courte présentation du serveur multimédia, un lien vers [le site](https://ferelix.app/) et un lien vers [le dépôt GitHub](https://github.com/NicolasFerec/ferelix).
 - [ ] Surveiller les signalements après diffusion. En cas de régression critique, interrompre le déploiement, retirer le lien défectueux et publier une version corrective supérieure. Vérifier la compatibilité de la base avant toute restauration.

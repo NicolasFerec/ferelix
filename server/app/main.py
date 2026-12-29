@@ -175,6 +175,10 @@ if STATIC_DIR.exists():
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
         """Serve the SPA index.html for all non-API routes."""
+        if full_path == "playback-worker.js":
+            return FileResponse(
+                STATIC_DIR / full_path, media_type="text/javascript", headers={"Cache-Control": "no-cache"}
+            )
         # If path starts with api/, setup/, health - let it fall through to API
         if full_path.startswith(("api/", "setup/", "health")):
             raise HTTPException(status_code=404, detail="Not found")

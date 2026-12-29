@@ -95,6 +95,16 @@ export function usePlayerPlayback(
 
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
+    let reconnectId = 0;
+    let reconnecting = false;
+    let stableAfter = 0;
+
+    function cancelReconnect() {
+        clearTimeout(retryTimer);
+        reconnecting = false;
+        reconnectId++;
+    }
+
     let waitingForData = false;
     let heartbeatQueued = false;
     let heartbeatInFlight: Promise<void> | null = null;
@@ -121,7 +131,7 @@ export function usePlayerPlayback(
         isInitializing.value = true;
         loadingMessage.value = message;
         errorMessage.value = "";
-        clearTimeout(retryTimer);
+        cancelReconnect();
         try {
             await playbackOperations.run(async (signal) => {
                 try {
@@ -425,22 +435,39 @@ export function usePlayerPlayback(
             return heartbeatInFlight;
         }
         if (!sessionId || isEndingPlaybackSession.value) return;
+        const revision = mediaSourceRevision;
+        const job = currentJobId.value;
         const pending = (async () => {
-            const response = await playbackSessions.heartbeat(sessionId, {
-                positionSeconds: displayCurrentTime.value,
-                playbackGeneration,
-                durationSeconds: duration.value || props.mediaFile?.duration || null,
-                isPaused: !isPlaying.value,
-                isBuffering: isPlaying.value && waitingForData,
-                playMethod: playMethod.value,
-                transcodingType: currentSource.value?.TranscodingType as string | undefined,
-                transcodingJobId: currentJobId.value,
-                audioStreamIndex: selectedAudioStreamIndex() ?? null,
-                videoStreamIndex: selectedVideoTrack.value?.stream_index ?? null,
-                subtitleStreamIndex: selectedSubtitleTrack.value?.stream_index ?? null,
-            });
-            if (response.kicked && sessionId === playbackSessionId.value && !playbackAbort.signal.aborted) {
-                handleAdminKick();
+            const response = await playbackSessions
+                .heartbeat(sessionId, {
+                    positionSeconds: displayCurrentTime.value,
+                    playbackGeneration,
+                    durationSeconds: duration.value || props.mediaFile?.duration || null,
+                    isPaused: !isPlaying.value,
+                    isBuffering: isPlaying.value && waitingForData,
+                    playMethod: playMethod.value,
+                    transcodingType: currentSource.value?.TranscodingType as string | undefined,
+                    transcodingJobId: currentJobId.value,
+                    audioStreamIndex: selectedAudioStreamIndex() ?? null,
+                    videoStreamIndex: selectedVideoTrack.value?.stream_index ?? null,
+                    subtitleStreamIndex: selectedSubtitleTrack.value?.stream_index ?? null,
+                })
+                .catch((error) => {
+                    if (
+                        job &&
+                        job === currentJobId.value &&
+                        revision === mediaSourceRevision &&
+                        (error?.status === 404 || error?.status === 410)
+                    ) {
+                        // Only a missing/stopped encoder, never a kick (returned in the response).
+                        reconnect();
+                    }
+                    throw error;
+                });
+            if (sessionId !== playbackSessionId.value || playbackAbort.signal.aborted) return;
+            if (response.kicked) handleAdminKick();
+            else if (response.session?.status === "ended") {
+                throw Object.assign(new Error("Playback session ended"), { status: 409 });
             }
         })();
         heartbeatInFlight = pending;
@@ -466,6 +493,7 @@ export function usePlayerPlayback(
             endedRevision === revision
         )
             return false;
+        cancelReconnect();
         endedRevision = revision;
         requestedPlaying.value = false;
         isPlaying.value = false;
@@ -482,7 +510,7 @@ export function usePlayerPlayback(
     function handleAdminKick() {
         canRetry.value = false;
         playbackAbort.abort();
-        clearTimeout(retryTimer);
+        cancelReconnect();
         stopHeartbeat();
         playbackSessionId.value = null;
         errorMessage.value = t("player.kickedByAdmin");
@@ -621,10 +649,10 @@ export function usePlayerPlayback(
         return source;
     }
 
-    async function initializePlayback(resetRetries = true) {
+    async function initializePlayback() {
         if (!props.mediaFile?.id) return;
         const position = hasSourceSet.value ? absolutePosition() : getResumePosition();
-        if (resetRetries) retryCount.value = 0;
+        retryCount.value = 0;
         await transitionPlayback(position, t("player.analyzing"), async (signal) => {
             const source = await requestPlaybackSource(signal);
             availableResolutions.value = (source.AvailableResolutions || []).map((r) => ({
@@ -800,7 +828,6 @@ export function usePlayerPlayback(
             let pendingStartPosition: number | undefined = startPosition;
             const isCurrent = () => hlsInstance.value === hls && !playbackAbort.signal.aborted;
             let mediaRecoveries = 0;
-            let networkRecoveries = 0;
 
             hls.on(Hls.Events.MANIFEST_PARSED, () => {
                 if (!isCurrent()) return;
@@ -841,27 +868,10 @@ export function usePlayerPlayback(
                 if (data.fatal) {
                     switch (data.type) {
                         case Hls.ErrorTypes.NETWORK_ERROR:
-                            // Check if it's a 410 (cancelled job) or empty playlist
-                            if (data.response?.code === 410 || data.reason === "no EXTM3U delimiter") {
-                                if (retryCount.value < maxRetries) {
-                                    retryCount.value++;
-                                    const backoffDelay = Math.min(1000 * 2 ** (retryCount.value - 1), 8000);
-                                    clearTimeout(retryTimer);
-                                    retryTimer = setTimeout(() => {
-                                        if (isCurrent()) void initializePlayback(false);
-                                    }, backoffDelay);
-                                } else {
-                                    console.error("Max retries reached, giving up");
-                                    errorMessage.value = t("player.retry_failed");
-                                    cleanup();
-                                }
-                            } else {
-                                if (++networkRecoveries <= maxRetries) hls.startLoad();
-                                else {
-                                    errorMessage.value = t("player.retry_failed");
-                                    cleanup();
-                                }
-                            }
+                            if (data.response?.code === 401 || data.response?.code === 403) {
+                                errorMessage.value = t("player.retry_failed");
+                                cleanup();
+                            } else reconnect();
                             break;
                         case Hls.ErrorTypes.MEDIA_ERROR:
                             if (++mediaRecoveries <= maxRetries) hls.recoverMediaError();
@@ -893,7 +903,7 @@ export function usePlayerPlayback(
 
     function cleanup(stopCurrentJob = true) {
         mediaSourceRevision++;
-        clearTimeout(retryTimer);
+        cancelReconnect();
         clearExternalSubtitles();
         // Stop HLS job if running
         if (stopCurrentJob && currentJobId.value) {
@@ -1040,13 +1050,24 @@ export function usePlayerPlayback(
         });
     }
 
+    function hasBufferedTime(video: HTMLVideoElement, time: number, margin = 0) {
+        const ranges = video.buffered;
+        for (let i = 0; i < ranges.length; i++) {
+            if (ranges.start(i) <= time && ranges.end(i) > time + margin) return true;
+        }
+        return false;
+    }
+
     function seek(absoluteSeek: number) {
         if (!videoElement.value || !Number.isFinite(absoluteSeek)) return;
         const position = Math.max(0, Math.min(duration.value, absoluteSeek));
-        if (!isHlsPlayback.value && transitionPosition.value === null) {
+        const localTime = position - jobStartOffset.value;
+        const bufferedSeek =
+            activePlaybackKey === playbackSettingsKey() && hasBufferedTime(videoElement.value, localTime);
+        if ((!isHlsPlayback.value || bufferedSeek) && transitionPosition.value === null) {
             const resume = videoElement.value.ended && requestedPlaying.value && position < duration.value;
-            if (pendingInitialSeek.value !== null) pendingInitialSeek.value = position;
-            videoElement.value.currentTime = position;
+            if (pendingInitialSeek.value !== null) pendingInitialSeek.value = localTime;
+            videoElement.value.currentTime = localTime;
             onTimeUpdate();
             if (resume) playCurrentSource();
             return;
@@ -1122,6 +1143,7 @@ export function usePlayerPlayback(
     function onTimeUpdate() {
         if (videoElement.value) {
             currentTime.value = videoElement.value.currentTime;
+            if (retryCount.value && displayCurrentTime.value >= stableAfter) retryCount.value = 0;
         }
     }
 
@@ -1187,9 +1209,63 @@ export function usePlayerPlayback(
         isPlaying.value = false;
         // Natural completion sends pause before ended. Let onEnded decide whether
         // playback is complete, since a queued rewind can supersede that event.
-        if (!videoElement.value?.ended && !isInitializing.value && !isLoading.value) requestedPlaying.value = false;
+        if (!videoElement.value?.ended && !videoElement.value?.error && !isInitializing.value && !isLoading.value)
+            requestedPlaying.value = false;
         sendHeartbeat().catch((error) => console.warn("Playback heartbeat failed:", error));
         onControls();
+    }
+
+    // A failed segment request need not interrupt samples already appended to MSE.
+    // Probe the owned session before replacing a source: a failed start POST has
+    // an ambiguous outcome and must never be replayed blindly.
+    function reconnect() {
+        if (reconnecting || playbackAbort.signal.aborted || endedRevision !== null || !playbackSessionId.value) return;
+        reconnecting = true;
+        const id = ++reconnectId;
+        let attempts = 0;
+        const current = () => id === reconnectId && !playbackAbort.signal.aborted && endedRevision === null;
+        const fail = () => {
+            errorMessage.value = t("player.retry_failed");
+            isLoading.value = false;
+            cleanup();
+        };
+        async function probe() {
+            const video = videoElement.value;
+            if (!current() || !video || video.ended) return;
+            if (
+                !video.error &&
+                !waitingForData &&
+                video.readyState >= 3 &&
+                hasBufferedTime(video, video.currentTime, 2)
+            ) {
+                retryTimer = setTimeout(probe, 500);
+                return;
+            }
+            if (retryCount.value >= maxRetries) return fail();
+            let missingJob = false;
+            try {
+                await sendHeartbeat();
+            } catch (error) {
+                if (!current()) return;
+                const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
+                missingJob = !!currentJobId.value && (status === 404 || status === 410);
+                if (!missingJob) {
+                    if ((status >= 400 && status < 500 && status !== 408 && status !== 429) || ++attempts >= 31)
+                        return fail();
+                    retryTimer = setTimeout(probe, Math.min(500 * attempts, 2000));
+                    return;
+                }
+            }
+            if (!current() || video.ended) return;
+            if (missingJob) currentJobId.value = null;
+            const position = jobStartOffset.value + (pendingInitialSeek.value ?? video.currentTime);
+            retryCount.value++;
+            stableAfter = position + 10;
+            await transitionPlayback(position, t("player.buffering"), async (signal) => {
+                await replacePlayback(await sourceForCurrentSelection(signal), position, signal);
+            });
+        }
+        retryTimer = setTimeout(probe, 500);
     }
 
     function onError(e: Event) {
@@ -1202,6 +1278,10 @@ export function usePlayerPlayback(
 
         const error = videoElement.value?.error;
         if (!error || hlsInstance.value) return; // hls.js has its own recovery budget.
+        if (error.code === error.MEDIA_ERR_NETWORK) {
+            reconnect();
+            return;
+        }
         if (error.code === error.MEDIA_ERR_SRC_NOT_SUPPORTED || error.code === error.MEDIA_ERR_DECODE) {
             if (canRetryWithTranscoding()) void retryWithTranscoding();
             else errorMessage.value = t("player.retry_failed");
@@ -1323,7 +1403,7 @@ export function usePlayerPlayback(
         // A cached page also releases its lease. Restoration owns a fresh instance.
         lifecycle.onSuspend();
         playbackAbort.abort();
-        clearTimeout(retryTimer);
+        cancelReconnect();
         stopHeartbeat();
         const sessionId = playbackSessionId.value;
         playbackSessionId.value = null;
@@ -1353,7 +1433,7 @@ export function usePlayerPlayback(
         window.removeEventListener("pageshow", onPageShow);
         suspendedState = null;
         playbackAbort.abort();
-        clearTimeout(retryTimer);
+        cancelReconnect();
         stopHeartbeat();
         markPlaybackSessionEnded();
         cleanup();

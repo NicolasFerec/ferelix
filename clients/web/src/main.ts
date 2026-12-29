@@ -12,6 +12,11 @@ if (import.meta.env.DEV) {
 }
 
 async function mount() {
+    if ("serviceWorker" in navigator && typeof AbortSignal.any === "function") {
+        void navigator.serviceWorker.register("/playback-worker.js").catch((error) => {
+            console.warn("Native video range recovery unavailable", error);
+        });
+    }
     await restoreLegacyAccount();
     startAccount();
     createApp(App).use(router).use(i18n).mount("#app");

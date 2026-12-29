@@ -24,6 +24,17 @@ async def media_access(client, db_session, auth_headers, tmp_path, monkeypatch):
     return media, data, {"session_id": data["id"], "media_token": data["media_access_token"]}
 
 
+async def test_resume_validator_is_stable_across_ranges_and_changes_with_the_file(client, media_access, tmp_path):
+    media, _, query = media_access
+    url = f"/api/v1/stream/{media.id}"
+    first = await client.get(url, params=query, headers={"Range": "bytes=0-4"})
+    second = await client.get(url, params=query, headers={"Range": "bytes=5-9"})
+    assert first.headers["etag"] == second.headers["etag"]
+    (tmp_path / "movie.mp4").write_bytes(b"0123456789-new")
+    changed = await client.get(url, params=query, headers={"Range": "bytes=5-9"})
+    assert changed.headers["etag"] != first.headers["etag"]
+
+
 async def test_native_range_token_is_not_a_general_api_credential(client, media_access):
     media, _session, query = media_access
     response = await client.get(f"/api/v1/stream/{media.id}", params=query, headers={"Range": "bytes=2-5"})
