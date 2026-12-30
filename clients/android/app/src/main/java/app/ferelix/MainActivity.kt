@@ -141,6 +141,11 @@ fun Modifier.remoteInput(): Modifier {
 @Composable
 fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> Unit) {
     val context = LocalContext.current.applicationContext
+    var demo by rememberSaveable { mutableStateOf(false) }
+    if (demo) {
+        DemoLibrary { demo = false }
+        return
+    }
     val hosts = remember { mutableStateMapOf<String, String>() }
     var searching by remember { mutableStateOf(true) }
 
@@ -257,6 +262,7 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
                 }
             },
             back = ::back,
+            demo = { demo = true },
         )
         return
     }
@@ -282,7 +288,7 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
                     if (searching) LinearProgressIndicator()
                     else if (hosts.isEmpty()) Text(tr(R.string.no_servers), color = Muted)
                     LazyColumn(
-                        Modifier.heightIn(max = 180.dp),
+                        Modifier.weight(1f, fill = false).heightIn(max = 180.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         itemsIndexed(hosts.keys.toList(), key = { _, name -> name }) { index, name
@@ -304,6 +310,8 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
                         manual = true
                         error = false
                     }
+                    CatalogueButton(tr(R.string.demo)) { demo = true }
+                    PrivacyButton()
                 } else if (server.isEmpty()) {
                     OutlinedTextField(
                         address,

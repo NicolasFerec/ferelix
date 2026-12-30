@@ -162,6 +162,7 @@ class MobileControlsTest {
                 retry = {},
                 connect = {},
                 back = {},
+                demo = {},
             )
         }
         val empty = rule.onNodeWithText(context.getString(R.string.no_nearby_servers))

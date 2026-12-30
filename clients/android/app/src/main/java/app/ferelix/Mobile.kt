@@ -120,6 +120,7 @@ internal fun MobileConnect(
     retry: () -> Unit,
     connect: (String) -> Unit,
     back: () -> Unit,
+    demo: () -> Unit,
 ) {
     val context = LocalContext.current
     var browserError by remember(code) { mutableStateOf(false) }
@@ -172,6 +173,8 @@ internal fun MobileConnect(
                 CatalogueButton(tr(R.string.connect), Modifier.fillMaxWidth(), primary = true) {
                     if (address.isNotBlank()) connect(address)
                 }
+                CatalogueButton(tr(R.string.demo), Modifier.fillMaxWidth(), onClick = demo)
+                PrivacyButton()
                 HorizontalDivider(color = Panel)
                 Text(tr(R.string.nearby), color = Muted)
                 if (hosts.isEmpty()) {
