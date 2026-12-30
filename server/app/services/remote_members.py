@@ -112,7 +112,7 @@ def released_references():
         select(local.id)
         .where(
             local.parent_id == parent.id,
-            local.kind == "episode",
+            func.likely(local.kind == "episode"),
             local.episode_number == func.json_extract(entries.c.value, "$.episode_number"),
         )
         .correlate(parent, entries)
@@ -123,7 +123,7 @@ def released_references():
         .select_from(parent)
         .join(entries, true())
         .where(
-            parent.kind.in_(("season", "collection")),
+            func.likely(parent.kind.in_(("season", "collection"))),
             or_(released.is_(None), released <= datetime.now(UTC).date().isoformat()),
             or_(parent.kind == "collection", ~occupied),
         )

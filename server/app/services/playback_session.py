@@ -137,9 +137,7 @@ class PlaybackSessionService:
             raise HTTPException(status_code=410, detail="Playback intent was superseded or session ended")
         return playback
 
-    async def _start_hls_job_locked(
-        self, media_id: int, media_file: MediaFile, options: HlsStartOptions, client: ClientContext
-    ) -> TranscodingJob:
+    async def repair_hdr(self, media_file: MediaFile, options: HlsStartOptions) -> None:
         # Older scans read the wrong ffprobe field for transfer characteristics.
         # Repair wide-gamut metadata before deciding how to convert HDR to SDR.
         if options.video_codec != "copy" and any(
@@ -148,13 +146,18 @@ class PlaybackSessionService:
             try:
                 metadata = await asyncio.to_thread(extract_video_metadata, Path(media_file.file_path))
             except MetadataExtractionError:
-                logger.warning("Could not refresh HDR metadata for media %s; keeping scanned tracks", media_id)
+                logger.warning("Could not refresh HDR metadata for media %s; keeping scanned tracks", media_file.id)
                 metadata = {}
             for track in media_file.video_tracks:
                 for scanned in metadata.get("video_tracks", []):
                     if scanned.get("stream_index") == track.stream_index:
                         track.color_transfer = scanned.get("color_transfer") or "unknown"
             await self.session.commit()
+
+    async def _start_hls_job_locked(
+        self, media_id: int, media_file: MediaFile, options: HlsStartOptions, client: ClientContext
+    ) -> TranscodingJob:
+        await self.repair_hdr(media_file, options)
         session_id = options.playback_session_id
         playback = await self.session.get(PlaybackSession, session_id, populate_existing=True)
         if playback is None or playback.media_file_id != media_id:
@@ -168,8 +171,21 @@ class PlaybackSessionService:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         options.video_stream_index = video.stream_index if video is not None else None
         options.audio_stream_index = audio.stream_index if audio is not None else None
-        job_id = str(uuid.uuid4())
+        from app.services.playback_preload import preparations
 
+        if preparations.pending:
+            await self.session.commit()
+            job = await preparations.claim(self, playback, media_file, options, client)
+            await self._require_current_intent(session_id, options.playback_generation)
+            if job is not None:
+                return job
+        return await self.launch(media_file, options, client, str(uuid.uuid4()))
+
+    async def launch(
+        self, media_file: MediaFile, options: HlsStartOptions, client: ClientContext, job_id: str
+    ) -> TranscodingJob:
+        session_id = options.playback_session_id or None
+        media_id = media_file.id
         job = TranscodingJob(
             id=job_id,
             media_file_id=media_id,
@@ -271,50 +287,38 @@ class PlaybackSessionService:
                 "message": "Use direct streaming endpoint",
             }
 
-        settings = stream_info.TranscodeSettings
-        if stream_info.PlayMethod == PlayMethod.DIRECT_STREAM and stream_info.IsRemuxOnly:
-            job = await self.start_hls_job(
-                media_id,
-                HlsStartOptions(
-                    start_time=start_time,
-                    playback_session_id=playback_session_id,
-                    playback_generation=playback_generation,
-                    video_stream_index=stream_info.VideoStreamIndex,
-                    job_type=TranscodingJobType.REMUX,
-                    audio_stream_index=stream_info.AudioStreamIndex,
-                ),
-                client,
-            )
+        options = hls_options(stream_info, playback_session_id, playback_generation, start_time)
+        job = await self.start_hls_job(media_id, options, client)
+        if options.job_type == TranscodingJobType.REMUX:
             return _hls_response("hls_remux", job.id, "HLS remuxing started")
-
-        job_type = (
-            TranscodingJobType.AUDIO_TRANSCODE
-            if stream_info.TranscodingType == "audio-only"
-            else TranscodingJobType.HLS
-        )
-        job = await self.start_hls_job(
-            media_id,
-            HlsStartOptions(
-                start_time=start_time,
-                playback_session_id=playback_session_id,
-                playback_generation=playback_generation,
-                video_stream_index=stream_info.VideoStreamIndex,
-                job_type=job_type,
-                video_codec=getattr(settings, "VideoCodec", None) or stream_info.TranscodingVideoCodec or "h264",
-                audio_codec=getattr(settings, "AudioCodec", None) or stream_info.TranscodingAudioCodec or "aac",
-                video_bitrate=getattr(settings, "VideoBitrate", None),
-                audio_bitrate=getattr(settings, "AudioBitrate", None),
-                max_width=getattr(settings, "MaxWidth", None),
-                max_height=getattr(settings, "MaxHeight", None),
-                max_frame_rate=getattr(settings, "MaxFrameRate", None),
-                audio_stream_index=stream_info.AudioStreamIndex,
-                subtitle_stream_index=(
-                    stream_info.SubtitleStreamIndex if stream_info.SubtitleDeliveryMethod == "Encode" else None
-                ),
-            ),
-            client,
-        )
         return _hls_response("hls_transcode", job.id, "HLS transcoding started")
+
+
+def hls_options(info: StreamInfo, session_id: str, generation: int, start: float | None) -> HlsStartOptions:
+    remux = info.PlayMethod == PlayMethod.DIRECT_STREAM and info.IsRemuxOnly
+    audio = info.TranscodingType == "audio-only"
+    settings = info.TranscodeSettings
+    kind = (
+        TranscodingJobType.REMUX if remux else TranscodingJobType.AUDIO_TRANSCODE if audio else TranscodingJobType.HLS
+    )
+    return HlsStartOptions(
+        job_type=kind,
+        playback_session_id=session_id,
+        playback_generation=generation,
+        start_time=start,
+        video_stream_index=info.VideoStreamIndex,
+        audio_stream_index=info.AudioStreamIndex,
+        video_codec="copy"
+        if remux or audio
+        else getattr(settings, "VideoCodec", None) or info.TranscodingVideoCodec or "h264",
+        audio_codec="copy" if remux else getattr(settings, "AudioCodec", None) or info.TranscodingAudioCodec or "aac",
+        video_bitrate=None if audio or remux else getattr(settings, "VideoBitrate", None),
+        audio_bitrate=None if remux else getattr(settings, "AudioBitrate", None),
+        max_width=None if audio or remux else getattr(settings, "MaxWidth", None),
+        max_height=None if audio or remux else getattr(settings, "MaxHeight", None),
+        max_frame_rate=None if audio or remux else getattr(settings, "MaxFrameRate", None),
+        subtitle_stream_index=info.SubtitleStreamIndex if info.SubtitleDeliveryMethod == "Encode" else None,
+    )
 
 
 def _hls_response(method: str, job_id: str, message: str) -> dict[str, str]:

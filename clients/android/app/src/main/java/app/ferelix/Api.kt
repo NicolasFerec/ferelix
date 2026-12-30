@@ -119,6 +119,7 @@ class Api(
     internal val sessionId: String = java.util.UUID.randomUUID().toString(),
 ) {
     internal var catalogueRevision by androidx.compose.runtime.mutableIntStateOf(0)
+    internal var lastRecommendations: LibrarySnapshot? = null
     private var previews: PreviewHistory? = null
     internal fun previewHistory(): PreviewHistory {
         val revision = catalogueRevision
@@ -256,6 +257,7 @@ class Api(
     internal suspend fun forgetLocal() {
         closed = true
         context.sessionStore.edit { it.remove(storageKey) }
+        lastRecommendations = null
         homeCache.clear()
         access = ""
         refresh = ""
@@ -294,6 +296,7 @@ class Api(
                         it.remove(saved)
                     }
                     expired = true
+                    lastRecommendations = null
                     homeCache.clear()
                 }
                 throw e

@@ -1006,6 +1006,15 @@ export const metadata = {
 
 // Export media-related functions
 export const media = {
+    async prepare(mediaId: number, token: string, body: components["schemas"]["PlaybackInfoRequest"]) {
+        await client.POST("/api/v1/prepare-playback/{media_id}", {
+            params: { path: { media_id: mediaId }, query: { token } },
+            body,
+        });
+    },
+    async cancelPreparation(token: string) {
+        await client.DELETE("/api/v1/prepare-playback", { params: { query: { token } } });
+    },
     async search(q: string, skip = 0, limit = 49, signal?: AbortSignal): Promise<MediaCardInfo[]> {
         const { data, error } = await client.GET("/api/v1/media-files/search", {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),

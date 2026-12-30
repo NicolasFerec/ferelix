@@ -1971,7 +1971,13 @@ async def update_settings(
 
     settings = await get_or_create_settings(session)
 
-    for field in ("library_watch_enabled", "scan_workers", "watched_threshold_percent", "next_up_retention_days"):
+    for field in (
+        "library_watch_enabled",
+        "scan_workers",
+        "watched_threshold_percent",
+        "next_up_retention_days",
+        "playback_preload",
+    ):
         if (value := getattr(update_data, field)) is not None:
             setattr(settings, field, value)
     if update_data.library_scan_interval_minutes is not None:

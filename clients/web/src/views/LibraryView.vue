@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import type { LibrarySort } from "@/api/client";
@@ -28,7 +28,7 @@ const filters = useCatalogueFilters();
 const hasFilters = computed(() => Object.keys(filters.value).some(key => key !== "available_titles"));
 const showFilters = ref(!!filters.value.advanced);
 const library = ref<Library | null>(null);
-const rows = ref<HomepageRow[]>([]);
+const rows = shallowRef<HomepageRow[]>([]);
 const requestBusy = ref(false);
 const loading = ref(true);
 const error = ref("");
@@ -37,12 +37,12 @@ const libraryId = computed(() => Number(route.params.id));
 watch([libraryId, () => route.query.tab], () => { showFilters.value = !!filters.value.advanced; });
 const editing = ref(false);
 const scanning = ref(false);
-const menuRevision = ref(0);
+const menuLibraries = shallowRef<Library[]>([]);
 watch(libraryId, () => { editing.value = false; library.value = null; });
 
 function savedLibrary(saved: Library) {
   editing.value = false;
-  menuRevision.value++;
+  menuLibraries.value = menuLibraries.value.map(entry => entry.id === saved.id ? saved : entry);
   toast.success(t("libraries.updateSuccess"));
   if (saved.id !== libraryId.value) return;
   if (!saved.enabled) {
@@ -193,18 +193,19 @@ watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCl
   error.value = "";
   try {
     if (!Number.isSafeInteger(libraryId.value) || libraryId.value <= 0) throw new Error(t("library.invalidId"));
-    if (library.value?.id !== libraryId.value) {
-      const id = libraryId.value;
-      const availableLibraries = await libraries.getLibraries();
+    const id = libraryId.value;
+    const directory = library.value?.id === id ? undefined : libraries.getLibraries().then(entries => {
       controller.signal.throwIfAborted();
-      library.value = availableLibraries.find(item => item.id === id) || null;
-    }
-    if (!library.value) throw new Error(t("library.notFound"));
-    if (activeTab.value === "recommended") {
-      const response = await libraries.getLibraryRows(libraryId.value, controller.signal, recommendationSeed);
-      controller.signal.throwIfAborted();
-      rows.value = response.filter(row => row.items.length > 0);
-    }
+      menuLibraries.value = entries;
+      library.value = entries.find(item => item.id === id) ?? null;
+      if (!library.value) throw new Error(t("library.notFound"));
+    });
+    const [response] = await Promise.all([
+      activeTab.value === "recommended" ? libraries.getLibraryRows(id, controller.signal, recommendationSeed) : undefined,
+      directory,
+    ]);
+    controller.signal.throwIfAborted();
+    if (response) rows.value = response.filter(row => row.items.length > 0);
   } catch (cause) {
     if (!background && !controller.signal.aborted) error.value = cause instanceof Error ? cause.message : t("library.loadFailed");
   } finally {
@@ -215,7 +216,7 @@ watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCl
 
 <template>
   <div class="min-h-screen bg-background">
-    <MenuBar :key="menuRevision" />
+    <MenuBar :menu-libraries="menuLibraries" />
     <main id="main-content" class="page-shell library-page">
       <header class="library-tabs mb-8 grid grid-cols-1 items-baseline gap-y-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-x-5">
         <div class="flex min-w-0 items-center gap-2">

@@ -14,13 +14,24 @@ import PlayerInfoPanel from "./PlayerInfoPanel.vue";
 import PlayerControls from "./player/PlayerControls.vue";
 import PlayerStatusOverlays from "./player/PlayerStatusOverlays.vue";
 
-const props = defineProps<PlayerProps & { showingNext?: boolean }>();
+const props = defineProps<PlayerProps & { showingNext?: boolean; nextFile?: number; nextPosition?: number }>();
 const emit = defineEmits<{ close: []; ended: []; activity: []; restore: [state: PlaybackRestoreState] }>();
 const { t } = useI18n();
 const videoElement = ref<HTMLVideoElement | null>(null);
 const volume = ref(props.restoreState?.volume ?? 1);
 const isMuted = ref(props.restoreState?.muted ?? false);
 const { skipInfo, playbackSessionId,togglePlay, canRetry, videoSrc, currentJobId, isPlaying, currentTime, duration, isLoading, loadingMessage, errorMessage, audioTracks, subtitleTracks, progressPercent, displayCurrentTime, bufferedPercentages, selectedResolutionLabel, selectedVideoTrack, isHdrVideo, playbackInfo, mediaInfo, codecInfo, transcodeReasons, selectedAudioTrack, selectedSubtitleTrack, selectedResolution, availableResolutions, isHlsPlayback, initializePlayback, applyInitialTrackSelection, selectAudioTrack, selectSubtitleTrack, selectResolution, seek, absolutePosition, onLoadedMetadata, onTimeUpdate, onProgress, onPlay, onEnded, onPause, onError, onCanPlay, onWaiting, onPlaying } = usePlayerPlayback(props, videoElement, volume, isMuted, showControls, { onSuspend: suspendControls, onRestore: state => emit("restore", state) });
+
+import { preloadWindow, usePlaybackPreload } from "@/composables/usePlaybackPreload";
+
+const approachingEnd = computed(() => {
+  const credits = skipInfo.value?.MediaSegments?.find(segment => segment.kind === "credits");
+  return preloadWindow(displayCurrentTime.value, duration.value, credits ? credits.start_ms / 1000 : undefined);
+});
+usePlaybackPreload(() => props.nextFile && approachingEnd.value ? {
+  id: props.nextFile, position: props.nextPosition ?? 0,
+} : undefined);
+
 const { gamma, gammaProfile, setGamma } = usePlayerGamma(isHdrVideo);
 const filterId = useId();
 const controlsVisible = ref(true);

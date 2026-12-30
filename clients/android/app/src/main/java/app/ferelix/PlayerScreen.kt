@@ -212,6 +212,9 @@ fun PlayerScreen(
                 }
             }
         }
+    if (preloadWindow(session.position, session.duration, session.segments.firstOrNull { !it.intro }?.start)) {
+        PlaybackPreload(api, preview)
+    }
     var advancing by remember { mutableStateOf(false) }
     fun playNext(target: DetailPlayback?) {
         val id = target?.item?.int("id") ?: return

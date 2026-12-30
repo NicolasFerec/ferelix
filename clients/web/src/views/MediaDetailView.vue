@@ -12,6 +12,7 @@ import PosterOverlay from "@/components/PosterOverlay.vue";
 import WatchedBadge from "@/components/WatchedBadge.vue";
 import WatchlistButton from "@/components/WatchlistButton.vue";
 import { useCatalogueRefresh } from "@/composables/useActivity";
+import { usePlaybackPreload } from "@/composables/usePlaybackPreload";
 import { formatRuntime, getMediaTitleInfo } from "@/services/mediaDisplay";
 import MenuBar from "../components/MenuBar.vue";
 
@@ -79,6 +80,9 @@ function getResumePosition(): number {
   return view.position_seconds;
 }
 
+usePlaybackPreload(() => mediaFile.value?.id ? {
+  file: mediaFile.value, id: mediaFile.value.id, position: getResumePosition(), tracks: tracks.value,
+} : undefined);
 function getMediaTitle(): string {
   return displayInfo.value.title;
 }

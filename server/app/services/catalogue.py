@@ -21,6 +21,7 @@ from app.models import (
     WatchlistEntry,
 )
 from app.models.metadata import ItemCardSchema
+from app.services import shelf_cache
 from app.services.catalogue_filters import CatalogueFilters, CatalogueRow, catalogue_order
 from app.services.catalogue_rules import CatalogueGroup, CatalogueRule
 from app.services.library_paths import library_roots
@@ -157,10 +158,29 @@ async def _title_rows(
     from app.services.item_catalogue import item_cards, visible_item_filter
 
     selections = []
+    ranked: dict[int, list[int]] = {}
+    misses = {}
+    generation = shelf_cache.revision(session.sync_session)
     for row, library in rows:
         spec = browse_spec(row)
         if spec is None:
             continue
+        ranked[row.id] = []
+        # Explicit allowlist. Custom rules can compare personal ratings or
+        # watched status. Duration depends on the viewer's selected edition.
+        if (
+            generation is not None
+            and spec.sort
+            in ("added", "added_asc", "release", "release_asc", "title", "title_desc", "score", "score_asc")
+            and spec.catalogue.watched is None
+            and (not spec.catalogue.advanced or (row.is_special and spec.sort == "release"))
+        ):
+            key = (session.get_bind(), library.id, library.library_type, row.id, spec.model_dump_json())
+            cached = shelf_cache.shelves.get(key)
+            if cached is not None:
+                ranked[row.id] = list(cached)
+                continue
+            misses[row.id] = key
         query, _, order = catalogue_order(select(MediaItem.id), spec.sort, library.id, user_id, seeds.get(row.id, 0))
         kind = "movie" if library.library_type == "movie" else "series"
         page = (
@@ -176,21 +196,18 @@ async def _title_rows(
             .subquery()
         )
         selections.append(select(literal(row.id).label("row_id"), page.c.id, page.c.position))
-    if not selections:
-        return {}
-    candidates = union_all(*selections).subquery()
-    pairs = (
-        await session.execute(select(candidates).order_by(candidates.c.row_id, candidates.c.position, candidates.c.id))
-    ).all()
-    ids = list(dict.fromkeys(pair.id for pair in pairs))
+    if selections:
+        candidates = union_all(*selections).subquery()
+        pairs = await session.execute(
+            select(candidates).order_by(candidates.c.row_id, candidates.c.position, candidates.c.id)
+        )
+        for pair in pairs:
+            ranked[pair.row_id].append(pair.id)
+        for row_id, key in misses.items():
+            shelf_cache.shelves.put(key, tuple(ranked[row_id]), generation)
+    ids = list(dict.fromkeys(item for group in ranked.values() for item in group))
     cards = {card.id: card for card in await item_cards(session, user_id, ids)}
-    result: dict[int, list[ItemCardSchema]] = {
-        row.id: [] for row, _ in rows if row.is_special or "catalogue" in row.filter_criteria
-    }
-    for pair in pairs:
-        if pair.id in cards:
-            result[pair.row_id].append(cards[pair.id])
-    return result
+    return {row_id: [cards[item] for item in group if item in cards] for row_id, group in ranked.items()}
 
 
 async def recommendation_cards(

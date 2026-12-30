@@ -13,6 +13,7 @@ from app.database import get_session
 from app.dependencies import get_current_active_user
 from app.models import Artwork, Library, MediaItem, MediaItemFile, RecommendationRow, User
 from app.models.metadata import ItemCardSchema, ItemDetailSchema, ItemKind
+from app.services import shelf_cache
 from app.services.catalogue import legacy_titles
 from app.services.catalogue_filters import (
     CatalogueFacet,
@@ -53,6 +54,12 @@ CurrentUser = Annotated[User, Depends(get_current_active_user)]
 
 class BrowseQuery(CatalogueFilters):
     row_id: int | None = Field(default=None, gt=0)
+
+    def ranking_key(self, session: AsyncSession) -> tuple | None:
+        # Row access must be checked on each request. Advanced rules can be personal.
+        if self.row_id or self.advanced or self.watched is not None:
+            return None
+        return (session.get_bind(), self.model_dump_json(exclude={"seed"}))
 
     async def row_titles(self, session: AsyncSession, library_id: int | None):
         result = (
@@ -140,6 +147,10 @@ async def library_filter_values(
 async def library_alphabet(
     session: Session, user: CurrentUser, params: Annotated[AlphabetQuery, Query()]
 ) -> dict[str, int]:
+    generation = shelf_cache.revision(session.sync_session)
+    key = params.ranking_key(session) if generation is not None else None
+    if key is not None and (cached := shelf_cache.alphabets.get(key)) is not None:
+        return cached.copy()
     query = (
         select(letter, func.count())
         .where(
@@ -153,7 +164,10 @@ async def library_alphabet(
         titles = await params.row_titles(session, params.library_id)
         query = query.join(titles, titles.c.id == MediaItem.id)
     rows = await session.execute(query)
-    return dict(rows.tuples().all())
+    counts = dict(rows.tuples().all())
+    if key is not None:
+        shelf_cache.alphabets.put(key, counts.copy(), generation)
+    return counts
 
 
 def _is_library_sort(sort: LibrarySort | CollectionSort) -> TypeIs[LibrarySort]:
@@ -251,6 +265,15 @@ async def _list_page(
     if container:
         return await _member_page(session, user_id, container, query, params.skip, params.limit)
     query = query.offset(params.skip).limit(params.limit)
+    if metric is None and not params.q and params.sort in (None, "title", "title_desc", "score", "score_asc"):
+        generation = shelf_cache.revision(session.sync_session)
+        key = params.ranking_key(session) if generation is not None else None
+        if key is not None:
+            ids = shelf_cache.pages.get(key)
+            if ids is None:
+                ids = tuple(await session.scalars(query))
+                shelf_cache.pages.put(key, ids, generation)
+            return await item_cards(session, user_id, ids)
     return await _page_cards(session, user_id, query, metric, duration=params.sort in ("duration", "duration_asc"))
 
 

@@ -570,6 +570,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/prepare-playback/{media_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare Playback */
+        post: operations["prepare_playback_api_v1_prepare_playback__media_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/prepare-playback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cancel Preparation */
+        delete: operations["cancel_preparation_api_v1_prepare_playback_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries": {
         parameters: {
             query?: never;
@@ -6597,6 +6631,12 @@ export interface components {
              */
             watched_threshold_percent: number;
             /**
+             * Playback Preload
+             * @default transcode
+             * @enum {string}
+             */
+            playback_preload: "off" | "read" | "transcode";
+            /**
              * Next Up Retention Days
              * @default 90
              */
@@ -6624,6 +6664,8 @@ export interface components {
             hardware_transcoding_device?: string | null;
             /** Watched Threshold Percent */
             watched_threshold_percent?: number | null;
+            /** Playback Preload */
+            playback_preload?: ("off" | "read" | "transcode") | null;
             /** Next Up Retention Days */
             next_up_retention_days?: number | null;
         };
@@ -8356,6 +8398,72 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PlaybackInfoResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepare_playback_api_v1_prepare_playback__media_id__post: {
+        parameters: {
+            query: {
+                token: string;
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                media_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybackInfoRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_preparation_api_v1_prepare_playback_delete: {
+        parameters: {
+            query: {
+                token: string;
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -28,6 +28,7 @@ import WatchlistButton from "@/components/WatchlistButton.vue";
 import WatchStateMenu from "@/components/WatchStateMenu.vue";
 import { useCatalogueRefresh } from "@/composables/useActivity";
 import { useDelayedLoading } from "@/composables/useDelayedLoading";
+import { usePlaybackPreload } from "@/composables/usePlaybackPreload";
 import { useUser } from "@/composables/useUser";
 import { formatTime } from "@/services/playerUi";
 import { isPlaybackContainer, playbackLabel } from "@/services/posterPlayback";
@@ -123,6 +124,9 @@ watch([playableFileId, tracksRetry], async ([id], _, onCleanup) => {
   }
 });
 const position = computed(() => continuation.value?.status === "ready" ? continuation.value.position_seconds : playable.value?.position_seconds ?? 0);
+usePlaybackPreload(() => trackFile.value && playableFileId.value ? {
+  file: trackFile.value, id: playableFileId.value, position: position.value, tracks: tracks.value,
+} : undefined);
 const canResume = computed(() => playable.value?.resume_active && position.value > 0);
 const playLabel = computed(() => {
   const label = t(playbackLabel(item.value, playable.value));

@@ -6,7 +6,7 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
 private const val MAX_BYTES = 2 * 1024 * 1024
-private const val MAX_AGE = 24 * 60 * 60 * 1000L
+private const val MAX_AGE = 30 * 60 * 1000L
 
 internal fun HomeState.snapshot(locale: String): Obj =
     json(
@@ -40,7 +40,7 @@ internal fun Obj.homeState(locale: String): HomeState? {
         list("shelves").map {
             ShelfData(it.str("key"), it.str("name"), it.list("cards"), it.obj("browse"))
         }
-    if (shelves.any { it.key == "next" }) return null
+    if (shelves.isEmpty() || shelves.any { it.key == "next" }) return null
     return HomeState(list("libraries"), shelves, loaded = true)
 }
 
