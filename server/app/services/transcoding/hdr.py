@@ -3,7 +3,8 @@
 import logging
 import subprocess
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -81,13 +82,11 @@ def hdr_candidates(backend: str, transfer: str, path: str | None, index: int | N
                 "vaapi",
             )
         # Derive VA-API and Vulkan from the same render node, including on hybrid systems.
-        yield HdrPipeline(
+        drm = ("-init_hw_device", f"drm=dr:{path}", "-init_hw_device", "vaapi=va@dr")
+        vulkan = HdrPipeline(
             "vaapi-vulkan",
             (
-                "-init_hw_device",
-                f"drm=dr:{path}",
-                "-init_hw_device",
-                "vaapi=va@dr",
+                *drm,
                 "-init_hw_device",
                 "vulkan=vk@dr",
                 "-filter_hw_device",
@@ -101,6 +100,12 @@ def hdr_candidates(backend: str, transfer: str, path: str | None, index: int | N
             "hwmap=derive_device=vaapi,format=vaapi,scale_vaapi=format=nv12:out_range=tv",
             "vaapi",
         )
+        yield vulkan
+        # Some FFmpeg/libplacebo builds reject an imported Vulkan context.
+        # Only allow implicit selection on a single render node, and still
+        # require the complete DRM mapping and real encode probe to succeed.
+        if list(Path("/dev/dri").glob("renderD*")) == [Path(path)] and not Path("/dev/nvidiactl").exists():
+            yield replace(vulkan, name="vaapi-libplacebo", input_args=(*drm, *decode))
         yield HdrPipeline(
             "vaapi-opencl",
             (*va, "-init_hw_device", "opencl=ocl@va", "-filter_hw_device", "ocl", *decode),

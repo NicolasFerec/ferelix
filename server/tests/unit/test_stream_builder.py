@@ -473,3 +473,17 @@ def test_native_and_hls_decoder_support_are_independent() -> None:
     assert builder.build_stream_info(create_media_file("hevc", container=".mkv")).TranscodingType == "full"
     profile.HlsProfiles = []
     assert StreamBuilder(profile).build_stream_info(create_media_file(container=".mkv")).PlayMethod == PlayMethod.NONE
+
+
+def test_hevc_audio_only_does_not_require_h264_support():
+    profile = create_device_profile([
+        DirectPlayProfile(Type="Video", Container="mp4", VideoCodec="hevc", AudioCodec="aac")
+    ])
+    media = create_media_file("hevc", "truehd")
+    builder = StreamBuilder(profile)
+    info = builder.build_stream_info(media)
+    assert info.TranscodingType == "audio-only" and info.TranscodingVideoCodec == "copy"
+    assert info.TranscodingContainer == "fmp4"
+    assert builder.build_stream_info(media, allow_video_stream_copy=False).PlayMethod == PlayMethod.NONE
+    profile.HlsProfiles = []
+    assert StreamBuilder(profile).build_stream_info(media).PlayMethod == PlayMethod.NONE

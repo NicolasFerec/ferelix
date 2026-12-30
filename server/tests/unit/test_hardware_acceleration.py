@@ -403,3 +403,18 @@ def test_vaapi_timeout_excludes_only_broken_encoder(monkeypatch, caplog):
     assert device.encoders == {"h264": "h264_vaapi"}
     assert device.name == "VAAPI renderD128"
     assert "hevc_vaapi on /dev/dri/renderD128 timed out during encode" in caplog.text
+
+
+@pytest.mark.parametrize("nodes", [["renderD128"], ["renderD128", "renderD129"], ["renderD129"]])
+def test_implicit_vulkan_is_only_probed_on_the_single_requested_gpu(monkeypatch, nodes):
+    from app.services.transcoding.hdr import hdr_candidates
+
+    monkeypatch.setattr(Path, "glob", lambda *_: [Path("/dev/dri") / node for node in nodes])
+    monkeypatch.setattr(Path, "exists", lambda path: str(path) != "/dev/nvidiactl")
+    pipelines = list(hdr_candidates("vaapi", "smpte2084", "/dev/dri/renderD128", None))
+    implicit = [p for p in pipelines if p.name == "vaapi-libplacebo"]
+    assert bool(implicit) == (nodes == ["renderD128"])
+    if implicit:
+        assert "-filter_hw_device" not in implicit[0].input_args
+        assert "drm=dr:/dev/dri/renderD128" in implicit[0].input_args
+        assert "hwdownload" not in implicit[0].filters

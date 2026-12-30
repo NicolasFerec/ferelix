@@ -434,3 +434,25 @@ def test_quick_sync_resizes_sdr_on_device():
     assert cmd[cmd.index("-hwaccel") + 1] == "qsv"
     assert cmd[cmd.index("-vf") + 1].startswith("scale_qsv=")
     assert cmd[cmd.index("-pix_fmt") + 1] == "qsv"
+
+
+@pytest.mark.parametrize("bitmap", [False, True])
+def test_vaapi_burn_in_keeps_subtitles_out_of_hdr_conversion(bitmap):
+    hw = HardwareAcceleration(selected_device="auto")
+    hw.devices = [HardwareDevice("va", "vaapi", "GPU", path="/dev/dri/renderD128", encoders={"h264": "h264_vaapi"})]
+    hw._detected = True
+    cmd = HlsCommandBuilder("ffmpeg", hw).build_transcode(
+        HlsCommandOptions(
+            "movie.mkv",
+            "list",
+            "pattern",
+            source_color_transfer="smpte2084",
+            max_height=720,
+            subtitle_stream_index=3,
+            is_image_subtitle=bitmap,
+        )
+    )
+    graph = cmd[cmd.index("-filter_complex" if bitmap else "-vf") + 1]
+    assert graph.index("tonemap=") < graph.index("overlay" if bitmap else "subtitles=") < graph.index("hwupload")
+    if bitmap:
+        assert "[sdr];[sdr][0:3]overlay,scale=" in graph

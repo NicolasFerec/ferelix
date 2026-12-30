@@ -121,7 +121,7 @@ class FFmpegTranscoder:
         max_width: int | None = None,
         max_height: int | None = None,
         max_frame_rate: float | None = None,
-        segment_duration: int = 6,
+        segment_duration: int | None = None,
         session_id: str | None = None,
         client_ip: str | None = None,
         user_agent: str | None = None,
@@ -155,7 +155,9 @@ class FFmpegTranscoder:
             max_width=max_width,
             max_height=max_height,
             max_frame_rate=max_frame_rate,
-            segment_duration=segment_duration,
+            # EVENT players reload on the target duration. Keep it short and stable
+            # for video encodes. Copied video is bound to the source keyframes.
+            segment_duration=segment_duration if segment_duration is not None else (6 if video_codec == "copy" else 2),
             video_stream_index=video_stream_index,
             audio_stream_index=audio_stream_index,
             subtitle_stream_index=subtitle_stream_index if burn_subtitle else None,
@@ -820,7 +822,7 @@ class FFmpegTranscoder:
             )
             video = hasattr(self, "scheduler") and job_id in self.scheduler.jobs
             if not video:
-                await self._ensure_process_running(job_id, process)
+                await self._ensure_process_running(job_id, process, playlist_path)
             self._active_jobs[job_id] = process
             await self._set_process_id(job_id, process.pid)
             await self._register_playback_buffer(job_id)
@@ -854,9 +856,15 @@ class FFmpegTranscoder:
             logger.error("Failed to start %s job %s: %s", operation, job_id, exc)
             raise HTTPException(status_code=500, detail=f"Failed to start {operation}: {exc}") from exc
 
-    async def _ensure_process_running(self, job_id: str, process: asyncio.subprocess.Process) -> None:
+    async def _ensure_process_running(
+        self, job_id: str, process: asyncio.subprocess.Process, playlist_path: Path
+    ) -> None:
         try:
-            await asyncio.wait_for(process.wait(), timeout=0.1)
+            async with asyncio.timeout(0.1):
+                while process.returncode is None:
+                    if await is_playlist_ready(playlist_path):
+                        return
+                    await asyncio.sleep(0.02)
         except TimeoutError:
             logger.info("FFmpeg process %s started successfully for job %s", process.pid, job_id)
             return
@@ -891,7 +899,7 @@ class FFmpegTranscoder:
                 return
             if process.returncode is not None:
                 return
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(0.1)
 
         if process.returncode is None:
             message = f"FFmpeg did not create an HLS playlist within {int(timeout_seconds)} seconds"

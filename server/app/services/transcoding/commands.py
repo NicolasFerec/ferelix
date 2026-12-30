@@ -201,13 +201,20 @@ class HlsCommandBuilder:
             software_filters = self._video_filters(options, "libx264", False)
             # Composite at the source resolution so bitmap subtitle positions stay
             # aligned, then resize the entire frame and upload it for VAAPI.
+            # Bitmap palettes are SDR. Convert the source before overlay reduces
+            # it to 8 bits, keeping the subtitle whites out of the tone mapper.
+            before_overlay = ""
+            if self._needs_tonemap(options) and options.source_color_transfer:
+                tone_map = software_tonemap(options.source_color_transfer)
+                software_filters.remove(tone_map)
+                before_overlay = f"{tone_map}[sdr];[sdr]"
             output_filter = ",".join(["overlay", *software_filters])
             if "vaapi" in encoder:
                 output_filter += ",format=nv12,hwupload"
             video_input = f"0:{options.video_stream_index}" if options.video_stream_index is not None else "0:V:0"
             cmd.extend([
                 "-filter_complex",
-                f"[{video_input}][0:{options.subtitle_stream_index}]{output_filter}[vout]",
+                f"[{video_input}]{before_overlay}[0:{options.subtitle_stream_index}]{output_filter}[vout]",
                 "-map",
                 "[vout]",
             ])
@@ -218,7 +225,7 @@ class HlsCommandBuilder:
         filename = escape_filter_filename(options.input_path)
         subtitle_filter = f"subtitles=filename={filename}:stream_index={options.subtitle_filter_index}"
         if "vaapi" in encoder:
-            vf_filters.insert(0, subtitle_filter)
+            vf_filters.insert(vf_filters.index("format=nv12"), subtitle_filter)
         else:
             vf_filters.append(subtitle_filter)
 

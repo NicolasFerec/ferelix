@@ -97,3 +97,34 @@ async def test_readiness_handles_playlist_deleted_between_exists_and_stat(tmp_pa
     playlist = tmp_path / "playlist.m3u8"
     monkeypatch.setattr(Path, "exists", lambda path: True)
     assert await is_playlist_ready(playlist) is False
+
+
+@pytest.mark.parametrize("cancelled", [True, False])
+async def test_playlist_detection_polls_files_without_polling_sql_each_time(tmp_path, monkeypatch, cancelled):
+    import asyncio
+    from unittest.mock import AsyncMock, MagicMock
+
+    from app.models import TranscodingJob
+    from app.models.transcoding import TranscodingJobStatus
+    from app.services import streaming_io
+
+    playlist = tmp_path / "list.m3u8"
+    job = TranscodingJob(playlist_path=str(playlist), status=TranscodingJobStatus.RUNNING)
+    session = AsyncMock()
+    ready = AsyncMock(side_effect=[False, False, True])
+    monkeypatch.setattr(streaming_io, "is_playlist_ready", ready)
+
+    def sleep(seconds):
+        assert seconds <= 0.05
+        if cancelled:
+            job.status = TranscodingJobStatus.CANCELLED
+
+    monkeypatch.setattr(streaming_io, "asyncio", MagicMock(wraps=asyncio, sleep=AsyncMock(side_effect=sleep)))
+    if cancelled:
+        with pytest.raises(HTTPException) as error:
+            await streaming_io.wait_for_playlist(job, session)
+        assert error.value.status_code == 410
+    else:
+        assert await streaming_io.wait_for_playlist(job, session) == playlist
+    assert session.refresh.await_count == 2
+    session.commit.assert_awaited_once()

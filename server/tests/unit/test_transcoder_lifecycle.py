@@ -1,5 +1,6 @@
 """Regression coverage for encoder ownership and bounded process cleanup."""
 
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
@@ -106,7 +107,7 @@ async def test_stop_between_spawn_and_pid_registration_reaps_process(job, monkey
     process.communicate = AsyncMock(return_value=(b"", b""))
     monkeypatch.setattr("app.services.transcoder.asyncio.create_subprocess_exec", AsyncMock(return_value=process))
 
-    async def stop_before_registration(_job_id, _process):
+    async def stop_before_registration(_job_id, _process, _playlist):
         job.status = TranscodingJobStatus.CANCELLED
         await db_session.commit()
 
@@ -310,3 +311,38 @@ async def test_pressure_cleanup_respects_viewer_lease(job, db_session, monkeypat
     transcoder._next_pressure_cleanup = 0
     assert await transcoder.cleanup_if_needed() == 1
     remove.assert_called_once_with("/job")
+
+
+async def test_ready_remux_skips_liveness_delay(tmp_path, monkeypatch):
+    process = MagicMock(returncode=None)
+    playlist = tmp_path / "list.m3u8"
+    playlist.write_text("#EXTM3U\n#EXTINF:6,\nsegment.ts\n")
+    (tmp_path / "segment.ts").write_bytes(b"video")
+    sleep = AsyncMock()
+    monkeypatch.setattr(
+        "app.services.transcoder.asyncio", MagicMock(wraps=asyncio, sleep=sleep, timeout=asyncio.timeout)
+    )
+    await object.__new__(FFmpegTranscoder)._ensure_process_running("job", process, playlist)
+    sleep.assert_not_awaited()
+
+
+async def test_recent_segment_access_avoids_writes_and_checks_cleanup(job, db_session):
+    from fastapi import HTTPException
+    from sqlalchemy import update
+
+    from app.services.streaming_io import touch_job
+
+    await touch_job(db_session, job)
+    renewed = job.last_accessed_at
+    await touch_job(db_session, job)
+    assert job.last_accessed_at == renewed
+    await db_session.execute(
+        update(TranscodingJob)
+        .where(TranscodingJob.id == job.id)
+        .values(status=TranscodingJobStatus.STOPPING)
+        .execution_options(synchronize_session=False)
+    )
+    await db_session.commit()
+    with pytest.raises(HTTPException) as error:
+        await touch_job(db_session, job)
+    assert error.value.status_code == 410

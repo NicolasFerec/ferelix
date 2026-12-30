@@ -350,6 +350,9 @@ class Scheduler:
             return 1 + pipeline.priority, pipeline.name
         if o.source_color_transfer in HDR_TRANSFERS:
             return 1, "CPU HDR → " + d.type
+        if d.type == "amf":
+            # The D3D11 path downloads frames for software scaling before AMF.
+            return 2, "d3d11va → CPU → amf"
         return 4, {"nvidia": "scale_cuda", "vaapi": "scale_vaapi", "qsv": "scale_qsv"}.get(d.type, d.type)
 
     def _full(self, key: str, active: list[Lease], occupied: int, requested: float) -> bool:

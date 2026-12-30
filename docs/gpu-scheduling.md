@@ -62,3 +62,20 @@ A synthetic 66-second 720p24 H.264/AAC clip with six-second segments was switche
 Chrome with HLS.js and an Android TV API 34 emulator with Media3 1.10.1 played across the resulting discontinuities without a rebuffer or frame drop at the switch. These were local playback tests of the assembled streams. They do not measure client behavior under network congestion. The Android test used a standalone Media3 activity.
 
 Intel, NVIDIA, cross-vendor contention, overlapping API budgets, session limits and energy trade-offs were simulated. No physical two-board migration or whole-server power comparison was performed.
+
+### HLS startup and hardware checks
+
+Video re-encodes target two seconds per segment for the whole EVENT playlist. Keeping a stable target allows clients to refresh in time for the next segment. A two-second opening segment with a six-second target risks running out of media before the next [playlist reload](https://www.rfc-editor.org/rfc/rfc8216#section-6.3.4). Remux and audio-only jobs retain the six-second target because they depend on source keyframes. Shorter segments increase HTTP requests and playlist size. Recent HLS reads check the cleanup state but skip refreshing the access timestamp for ten seconds.
+
+Windows AMF with D3D11 decoding currently brings frames back to system memory. The scheduler prefers an available GPU-resident path over that hybrid path. On a single VAAPI render node without NVIDIA, the HDR probe can also try libplacebo's own Vulkan context if importing the explicitly selected one fails. It must still encode a sample for the requested codec and transfer function. Bitmap subtitles are composited after software tone mapping and before resizing.
+
+Local measurements used FFmpeg 9.0.3 on a Ryzen 5 PRO 8640HS with Radeon 760M. The table shows median time from spawning FFmpeg to the first playlist on a synthetic 25-second H.264/AAC 1080p24 source scaled to 720p at 4 Mbit/s. Each cell represents three runs.
+
+| Encoder | Start position | Six seconds | Two seconds |
+|---|---:|---:|---:|
+| libx264 | 0 s | 702 ms | 443 ms |
+| libx264 | 10.5 s | 662 ms | 409 ms |
+| VAAPI | 0 s | 539 ms | 303 ms |
+| VAAPI | 10.5 s | 526 ms | 306 ms |
+
+A separate Chrome check served HLS.js and the growing playlist over loopback. FFmpeg read a synthetic 720p24 clip at 4× speed and encoded 480p H.264 with libx264. Changing the segment target and file polling interval together reduced median launch-to-first-frame time from 2.19 s to 1.14 s (three runs per setting). This harness simulated polling and excluded authentication, the server database, preload and WAN latency. The final two-second run played through ten seconds without a stall or dropped frame.
