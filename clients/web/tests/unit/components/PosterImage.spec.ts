@@ -27,3 +27,19 @@ it("offers small authenticated posters only for local catalogue cards", async ()
         expect(view.get("img").attributes("srcset")).toBeUndefined();
     }
 });
+
+it("retains a loaded catalogue thumbnail until the full poster is ready", async () => {
+    const src = "/api/v1/items/3/images/poster?v=preview&api_key=xyz";
+    const view = mount(PosterImage, { props: { src } });
+    const card = src + "&card=true";
+    Object.defineProperty(view.get("img").element, "currentSrc", { value: new URL(card, location.origin).href });
+    await view.get("img").trigger("load");
+    view.unmount();
+    const detail = mount(PosterImage, { props: { src, eager: true } });
+    expect(detail.findAll("img").map((img) => img.attributes("src"))).toEqual([card, src]);
+    await detail.get('img[fetchpriority="high"]').trigger("load");
+    expect(detail.findAll("img").map((img) => img.attributes("src"))).toEqual([src]);
+    await detail.setProps({ src: src.replace("preview", "updated") });
+    expect(detail.findAll("img")).toHaveLength(1);
+    detail.unmount();
+});
