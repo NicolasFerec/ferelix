@@ -146,6 +146,17 @@ class MobileControlsTest {
     }
 
     @Test
+    fun privacyPolicyIsAvailableBeforeLogin() {
+        rule.setContent { Connect {} }
+        val policy = rule.onNodeWithText(context.getString(R.string.privacy_text))
+        policy.assertDoesNotExist()
+        rule.onNodeWithText(context.getString(R.string.privacy)).performClick()
+        policy.assertExists()
+        rule.onNodeWithText(context.getString(R.string.back)).performClick()
+        policy.assertDoesNotExist()
+    }
+
+    @Test
     fun showEmptyMessageOnlyAfterDiscoveryFinishesWithoutResults() {
         var searching by mutableStateOf(true)
         var hosts by mutableStateOf(emptyMap<String, String>())

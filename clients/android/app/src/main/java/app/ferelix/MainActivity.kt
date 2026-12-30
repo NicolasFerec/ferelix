@@ -282,7 +282,7 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
                     if (searching) LinearProgressIndicator()
                     else if (hosts.isEmpty()) Text(tr(R.string.no_servers), color = Muted)
                     LazyColumn(
-                        Modifier.heightIn(max = 180.dp),
+                        Modifier.weight(1f, fill = false).heightIn(max = 180.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         itemsIndexed(hosts.keys.toList(), key = { _, name -> name }) { index, name
@@ -304,6 +304,7 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
                         manual = true
                         error = false
                     }
+                    PrivacyButton()
                 } else if (server.isEmpty()) {
                     OutlinedTextField(
                         address,

@@ -172,6 +172,7 @@ internal fun MobileConnect(
                 CatalogueButton(tr(R.string.connect), Modifier.fillMaxWidth(), primary = true) {
                     if (address.isNotBlank()) connect(address)
                 }
+                PrivacyButton()
                 HorizontalDivider(color = Panel)
                 Text(tr(R.string.nearby), color = Muted)
                 if (hosts.isEmpty()) {

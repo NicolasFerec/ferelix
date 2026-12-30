@@ -76,6 +76,7 @@ fun Settings(api: Api, prefs: Options, close: () -> Unit) {
                     },
                 )
                 SettingsSection(R.string.this_device, Glyph.Settings) {
+                    PrivacyButton()
                     AdaptivePair(
                         first = { AutoLogin(prefs) },
                         second = {
