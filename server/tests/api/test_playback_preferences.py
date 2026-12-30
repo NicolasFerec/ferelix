@@ -265,3 +265,52 @@ async def test_preload_respects_mode_visibility_and_history(
     assert (await client.delete("/api/v1/prepare-playback?token=test", headers=headers)).status_code == 204
     assert await db_session.scalar(select(PlaybackSession.id)) is None
     assert await db_session.scalar(select(TranscodingJob.id)) is None
+
+
+async def test_buffered_direct_play_promotes_once(client, db_session, test_user, test_library, preference_media):
+    from sqlalchemy import select
+
+    from app.services.playback_preload import preparations
+
+    path = Path(preference_media.file_path)
+    import asyncio
+
+    preference_media.file_size = await asyncio.to_thread(path.write_bytes, b"synthetic")
+    test_library.path = str(path.parent)
+    await db_session.commit()
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "username": test_user.username,
+            "password": "testpassword123",
+            "device_type": "web",
+            "device_id": "buffer",
+        },
+    )
+    headers = {"Authorization": "Bearer " + login.json()["access_token"]}
+    mid = preference_media.id
+    try:
+        response = await client.post(
+            f"/api/v1/prepare-playback/{mid}?token=test&buffer=true",
+            headers=headers,
+            json=profile_request(SubtitleStreamIndex=-1, AudioStreamIndex=1),
+        )
+        assert response.status_code == 200, response.text
+        grant = response.json()
+        assert grant["job_id"] is None
+        assert await db_session.scalar(select(PlaybackSession.id)) is None
+        params = {"session_id": grant["id"], "media_token": grant["media_access_token"]}
+        url = f"/api/v1/stream/{mid}"
+        assert (await client.get(url, params={**params, "media_token": "wrong"})).status_code == 401
+        assert (await client.get(url + "0", params=params)).status_code == 404
+        assert (await client.get(url, params=params, headers={"Range": "bytes=0-2"})).content == b"syn"
+        assert await db_session.scalar(select(PlaybackSession.id)) is None
+        payload = {"media_file_id": mid, "prepared_session_id": grant["id"]}
+        response = await client.post("/api/v1/playback-sessions", headers=headers, json=payload)
+        assert response.is_success, response.text
+        assert response.json()["id"] == grant["id"]
+        assert response.json()["playback_generation"] == 1
+        assert (await client.get(url, params=params)).content == b"synthetic"
+        assert (await client.post("/api/v1/playback-sessions", headers=headers, json=payload)).status_code == 409
+    finally:
+        await preparations.stop()

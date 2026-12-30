@@ -1,4 +1,4 @@
-"""One disposable, sessionless HLS job per server. Never authorize media here."""
+"""One disposable preparation per server. Only activation records a view."""
 
 import asyncio
 import logging
@@ -6,14 +6,19 @@ import uuid
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from fastapi import HTTPException
 from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.models import MediaFile, PlaybackSession, Settings, TranscodingJob
 from app.models.playback import PlayMethod, StreamInfo
 from app.models.transcoding import TranscodingJobStatus
+from app.services.catalogue import visible_media_filter
 from app.services.playback_session import ClientContext, HlsStartOptions, PlaybackSessionService, hls_options
 from app.services.stream_builder import select_audio_track, select_video_track
 from app.services.transcoder import FFmpegTranscoder
+from app.services.viewing import record_playback_started
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +53,8 @@ class Pending:
     key: tuple
     encoder: FFmpegTranscoder
     expiry: asyncio.TimerHandle
+    grant: PlaybackSession | None = None
+    direct: bool = False
 
 
 class Preparations:
@@ -75,7 +82,10 @@ class Preparations:
         if pending:
             self.pending = None
             pending.expiry.cancel()
-            await pending.encoder.stop_job(pending.job)
+            if pending.grant:
+                pending.grant.status = "ended"
+            if not pending.direct:
+                await pending.encoder.stop_job(pending.job)
 
     async def leave(self, owner: tuple[int, str], token: str) -> None:
         async with self.lock:
@@ -93,7 +103,8 @@ class Preparations:
         file: MediaFile,
         info: StreamInfo | None,
         start: float,
-    ) -> None:
+        grant: PlaybackSession | None = None,
+    ) -> Pending | None:
         if self.lock.locked() or self.reading:
             return
         encoder = service.transcoder
@@ -103,6 +114,19 @@ class Preparations:
                 if self.pending.owner != owner:
                     return
                 await self.stop()
+            if grant and info and info.PlayMethod == PlayMethod.DIRECT_PLAY:
+                ident = str(uuid.uuid4())
+                self.pending = Pending(
+                    owner,
+                    token,
+                    ident,
+                    signature(file, hls_options(info, "", 0, start)),
+                    encoder,
+                    self.schedule(90, ident),
+                    grant,
+                    direct=True,
+                )
+                return self.pending
             if (
                 info is not None
                 and info.PlayMethod not in (PlayMethod.DIRECT_PLAY, PlayMethod.NONE)
@@ -128,7 +152,8 @@ class Preparations:
                 except BaseException:
                     await self.stop()
                     raise
-                return
+                self.pending.grant = grant
+                return self.pending
         self.reading = True
         try:
             await asyncio.to_thread(read_start, Path(file.file_path), start, file.duration)
@@ -136,6 +161,75 @@ class Preparations:
             logger.debug("Unable to prime file %s", file.id)
         finally:
             self.reading = False
+
+    def staged(self, ident: str) -> PlaybackSession | None:
+        pending = self.pending
+        if pending and pending.grant and pending.grant.id == ident:
+            return pending.grant
+        return None
+
+    async def activate(self, session: AsyncSession, playback: PlaybackSession, ident: str, item_id: int | None):
+        # The grant stays in memory until a single atomic promotion. Never add
+        # the shared transient ORM object to a request's SQLAlchemy session.
+        await session.commit()
+        async with self.lock:
+            pending = self.pending
+            grant = self.staged(ident)
+            if (
+                not pending
+                or not grant
+                or pending.owner != (playback.user_id, playback.device_session_id)
+                or grant.media_file_id != playback.media_file_id
+                or grant.credentials_version != playback.credentials_version
+            ):
+                raise HTTPException(409, "Preparation expired")
+            settings = await session.get(Settings, 1, populate_existing=True)
+            file = await session.scalar(
+                select(MediaFile)
+                .options(selectinload(MediaFile.video_tracks))
+                .where(MediaFile.id == grant.media_file_id, visible_media_filter())
+                .execution_options(populate_existing=True)
+            )
+            if (
+                not file
+                or (settings and settings.playback_preload != "transcode")
+                or signature(file, pending.key[-1]) != pending.key
+            ):
+                raise HTTPException(409, "Preparation changed")
+            playback.id = grant.id
+            playback.media_token_hash = grant.media_token_hash
+            playback.playback_generation = 1
+            playback.position_seconds = pending.key[-1].start_time or 0
+            playback.transcoding_job_id = None if pending.direct else pending.job
+            session.add(playback)
+            await record_playback_started(session, playback, item_id)
+            if not pending.direct:
+                await session.flush()
+                adopted = await session.scalar(
+                    update(TranscodingJob)
+                    .where(
+                        TranscodingJob.id == pending.job,
+                        TranscodingJob.session_id.is_(None),
+                        TranscodingJob.status.in_([TranscodingJobStatus.RUNNING, TranscodingJobStatus.COMPLETED]),
+                    )
+                    .values(
+                        session_id=ident,
+                        playback_generation=1,
+                        client_ip=playback.client_ip,
+                        user_agent=playback.user_agent,
+                        is_throttled=False,
+                    )
+                    .returning(TranscodingJob.id)
+                )
+                if not adopted:
+                    await session.rollback()
+                    raise HTTPException(409, "Prepared stream unavailable")
+            await session.commit()
+            self.pending = None
+            pending.expiry.cancel()
+            if not pending.direct:
+                pending.encoder.adopt_preparation(pending.job, ident, 1)
+            logger.info("Activated buffered playback for media %s", playback.media_file_id)
 
     async def claim(
         self,

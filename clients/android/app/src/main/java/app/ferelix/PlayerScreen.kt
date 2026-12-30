@@ -70,6 +70,46 @@ internal fun ImmersivePlayback() {
     }
 }
 
+internal fun createPlayback(
+    api: Api,
+    prefs: Options,
+    item: Int,
+    file: Int,
+    at: Long,
+    audio: Int,
+    sub: Int,
+    from: Int,
+    preparing: Boolean = false,
+): Playback {
+    val control = StartupControl(playbackBuffer(api.context), preparing)
+    val ass = AssHandler(AssRenderType.CUES)
+    val loads = PlaybackLoadPolicy()
+    val context = api.context
+    val player = run {
+        val subtitles = AssSubtitleParserFactory(ass)
+        val sources =
+            DefaultMediaSourceFactory(
+                    OkHttpDataSource.Factory(api.http.forPlayback()),
+                    DefaultExtractorsFactory().withAssMkvSupport(subtitles, ass),
+                )
+                .setSubtitleParserFactory(subtitles)
+                .setLoadErrorHandlingPolicy(loads)
+        ExoPlayer.Builder(context)
+            .setLoadControl(control)
+            .setAudioAttributes(AudioAttributes.DEFAULT, true)
+            .setHandleAudioBecomingNoisy(true)
+            .setVideoChangeFrameRateStrategy(
+                if (prefs.enabled("frame")) C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
+                else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+            )
+            .setMediaSourceFactory(sources)
+            .setRenderersFactory(TvRenderers(context, prefs).withAssSupport(ass))
+            .build()
+            .also { ass.init(it) }
+    }
+    return Playback(api, player, ass, prefs, item, file, at, audio, sub, from, loads, control)
+}
+
 @Composable
 fun PlayerScreen(
     api: Api,
@@ -85,31 +125,15 @@ fun PlayerScreen(
 ) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val ass = remember { AssHandler(AssRenderType.CUES) }
-    val loads = remember { PlaybackLoadPolicy() }
-    val player = remember {
-        val subtitles = AssSubtitleParserFactory(ass)
-        val sources =
-            DefaultMediaSourceFactory(
-                    OkHttpDataSource.Factory(api.http.forPlayback()),
-                    DefaultExtractorsFactory().withAssMkvSupport(subtitles, ass),
-                )
-                .setSubtitleParserFactory(subtitles)
-                .setLoadErrorHandlingPolicy(loads)
-        ExoPlayer.Builder(context)
-            .setLoadControl(playbackBuffer(context))
-            .setAudioAttributes(AudioAttributes.DEFAULT, true)
-            .setHandleAudioBecomingNoisy(true)
-            .setVideoChangeFrameRateStrategy(
-                if (prefs.enabled("frame")) C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
-                else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
-            )
-            .setMediaSourceFactory(sources)
-            .setRenderersFactory(TvRenderers(context, prefs).withAssSupport(ass))
-            .build()
-            .also { ass.init(it) }
+    val session = remember {
+        val warm = api.warm
+        if (from == 0 && warm != null && warm.matches(item, file, at, audio, sub)) {
+            api.warm = null
+            warm.claimed = true
+            warm.playback
+        } else createPlayback(api, prefs, item, file, at, audio, sub, from)
     }
-    val session = remember { Playback(api, player, ass, prefs, item, file, at, audio, sub, from, loads) }
+    val player = session.player
     val media = session.file
     val detailId = item.takeIf { it > 0 } ?: media?.int("item_id")
     val detail by

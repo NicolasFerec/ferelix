@@ -1,9 +1,11 @@
 """API endpoints for managing media library and files (v1 with authentication)."""
 
+import uuid
 from collections import Counter
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import case, func, or_, select
@@ -47,7 +49,7 @@ from app.services.catalogue import (
 from app.services.catalogue_filters import CatalogueRow
 from app.services.item_catalogue import add_home_file_previews, enrich_file_cards
 from app.services.library_paths import library_file_filter
-from app.services.media_access import require_owned_playback_session
+from app.services.media_access import issue_media_token, require_owned_playback_session
 from app.services.playback_preferences import resolve_playback_tracks
 from app.services.playback_preload import preparations
 from app.services.playback_session import ClientContext, PlaybackSessionService
@@ -130,19 +132,31 @@ async def get_playback_info(
     )
 
 
-@router.post("/prepare-playback/{media_id}", status_code=204)
+class BufferedPlayback(BaseModel):
+    id: str
+    media_access_token: str
+    job_id: str | None
+    info: PlaybackInfoResponse
+
+
+@router.post(
+    "/prepare-playback/{media_id}",
+    response_model=BufferedPlayback,
+    responses={204: {"description": "No client buffer"}},
+)
 async def prepare_playback(
     media_id: int,
     token: Annotated[str, Query(min_length=1, max_length=64)],
     body: PlaybackInfoRequest,
     user: Annotated[User, Depends(get_current_active_user)],
     session: Annotated[AsyncSession, Depends(get_session)],
-) -> None:
+    buffer: bool = False,
+) -> BufferedPlayback | Response:
     sid = session.info.get("sid")
     settings = await session.get(Settings, 1)
     mode = settings.playback_preload if settings else "transcode"
     if not sid or mode == "off":
-        return
+        return Response(status_code=204)
     # Leave other viewers' playback and buffering alone. A playing device can
     # still prepare its own successor.
     if await session.scalar(
@@ -153,18 +167,36 @@ async def prepare_playback(
         )
         .limit(1)
     ):
-        return
+        return Response(status_code=204)
     file = await session.scalar(select(MediaFile).where(MediaFile.id == media_id, visible_media_filter()))
     if file is None:
         raise HTTPException(404, "Media file not found")
     info = None
+    grant = None
+    secret = ""
     if mode == "transcode":
         response = await get_playback_info(media_id, body, user, session)
         info = response.MediaSources[0]
+        if buffer:
+            secret, digest = issue_media_token()
+            grant = PlaybackSession(
+                id=str(uuid.uuid4()),
+                user_id=user.id,
+                device_session_id=sid,
+                media_file_id=media_id,
+                credentials_version=user.credentials_version,
+                media_token_hash=digest,
+                status="active",
+                last_heartbeat_at=datetime.now(UTC),
+            )
     await session.commit()
-    await preparations.prepare(
-        PlaybackSessionService(session), (user.id, sid), token, file, info, body.StartTimeSeconds or 0
+    pending = await preparations.prepare(
+        PlaybackSessionService(session), (user.id, sid), token, file, info, body.StartTimeSeconds or 0, grant
     )
+    if not pending or not grant:
+        return Response(status_code=204)
+    grant.transcoding_job_id = None if pending.direct else pending.job
+    return BufferedPlayback(id=grant.id, media_access_token=secret, job_id=grant.transcoding_job_id, info=response)
 
 
 @router.delete("/prepare-playback", status_code=204)

@@ -34,6 +34,22 @@ def session_is_live(playback: PlaybackSession) -> bool:
     return playback.status == PlaybackSessionStatus.ACTIVE and heartbeat > datetime.now(UTC) - MEDIA_ACCESS_IDLE_TIMEOUT
 
 
+def staged_playback(ident: str) -> PlaybackSession | None:
+    # The encoder imports the scanner, which also uses the session timeout.
+    from app.services.playback_preload import preparations
+
+    return preparations.staged(ident)
+
+
+def owns_media_job(playback: PlaybackSession, job: TranscodingJob) -> bool:
+    return job.session_id == playback.id or (
+        job.session_id is None
+        and playback is staged_playback(playback.id)
+        and playback.transcoding_job_id == job.id
+        and playback.media_file_id == job.media_file_id
+    )
+
+
 async def get_playback_media_session(
     request: Request,
     session: Annotated[AsyncSession, Depends(get_session)],
@@ -47,7 +63,7 @@ async def get_playback_media_session(
     an API access JWT. Its authority expires with the session's heartbeat lease;
     it cannot authenticate catalogue, account, session mutation or admin routes.
     """
-    playback = await session.get(PlaybackSession, session_id)
+    playback = staged_playback(session_id) or await session.get(PlaybackSession, session_id)
     if playback is None:
         raise HTTPException(status_code=404, detail="Playback session not found")
     user = await session.get(User, playback.user_id)
@@ -80,9 +96,16 @@ async def get_playback_media_session(
     if media_id is not None and int(media_id) != playback.media_file_id:
         raise HTTPException(status_code=404, detail="Media does not belong to this playback session")
     job_id = request.path_params.get("job_id")
+    if (
+        playback is staged_playback(session_id)
+        and not job_id
+        and playback.transcoding_job_id
+        and request.url.path.startswith("/api/v1/stream/")
+    ):
+        raise HTTPException(404, "Invalid prepared source")
     if job_id is not None:
         job = await session.get(TranscodingJob, job_id)
-        if job is None or job.session_id != playback.id:
+        if job is None or not owns_media_job(playback, job):
             raise HTTPException(status_code=404, detail="Transcoding job not found")
     return playback
 

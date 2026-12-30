@@ -1007,10 +1007,11 @@ export const metadata = {
 // Export media-related functions
 export const media = {
     async prepare(mediaId: number, token: string, body: components["schemas"]["PlaybackInfoRequest"]) {
-        await client.POST("/api/v1/prepare-playback/{media_id}", {
-            params: { path: { media_id: mediaId }, query: { token } },
+        const { data } = await client.POST("/api/v1/prepare-playback/{media_id}", {
+            params: { path: { media_id: mediaId }, query: { token, buffer: true } },
             body,
         });
+        return data;
     },
     async cancelPreparation(token: string) {
         await client.DELETE("/api/v1/prepare-playback", { params: { query: { token } } });
@@ -1586,6 +1587,7 @@ export const playbackSessions = {
     async create(
         payload: {
             mediaFileId: number;
+            preparedSessionId?: string;
             itemId?: number;
             continuationFromItemId?: number;
             durationSeconds?: number | null;
@@ -1599,6 +1601,7 @@ export const playbackSessions = {
             signal,
             body: {
                 media_file_id: payload.mediaFileId,
+                prepared_session_id: payload.preparedSessionId,
                 item_id: payload.itemId,
                 continuation_from_item_id: payload.continuationFromItemId,
                 duration_seconds: payload.durationSeconds,

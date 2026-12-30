@@ -68,6 +68,7 @@ class PlaybackSessionCreate(BaseModel):
     media_file_id: int
     item_id: int | None = None
     continuation_from_item_id: int | None = None
+    prepared_session_id: str | None = None
     duration_seconds: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     video_stream_index: int | None = None
     audio_stream_index: int | None = None

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import VideoSurface from "@/components/player/VideoSurface.vue";
 import IssueDialog from "./IssueDialog.vue";
 import Notices from "./Notices.vue";
 import PlayerSkip from "./player/PlayerSkip.vue";
@@ -346,9 +347,9 @@ function toggleInfoPanel() {
         </filter>
       </defs>
     </svg>
-    <video
+    <VideoSurface :prepared="props.prepared"
       :style="gamma === 1 ? undefined : { filter: `url(#${filterId})` }"
-      ref="videoElement"
+      @element="videoElement=$event"
       :src="videoSrc || undefined"
       class="w-full h-full object-contain"
       playsinline

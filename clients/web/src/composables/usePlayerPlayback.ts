@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import type { PlaybackInfoResponse } from "@/api/client";
 import { type MediaAccess, type MediaFile, media, mediaSessionUrl, playbackSessions } from "@/api/client";
 import { buildPlaybackProfile } from "@/services/deviceProfile";
+import type { BufferedVideo } from "@/services/playbackBuffer";
 import {
     createPlaybackOperations,
     defaultAudioStreamIndex,
@@ -36,6 +37,7 @@ export interface PlaybackRestoreState {
 }
 
 export interface PlayerProps {
+    prepared?: BufferedVideo;
     mediaFile: MediaFile;
     restoreState?: PlaybackRestoreState;
     itemId?: number;
@@ -378,7 +380,7 @@ export function usePlayerPlayback(
         return requestPlaybackSource(signal, requestedResolution(), isHlsPlayback.value);
     }
 
-    async function ensurePlaybackSession(signal: AbortSignal) {
+    async function ensurePlaybackSession(signal: AbortSignal, hot?: BufferedVideo) {
         if (playbackSessionId.value || !props.mediaFile?.id) return playbackSessionId.value;
 
         isEndingPlaybackSession.value = false;
@@ -387,6 +389,7 @@ export function usePlayerPlayback(
                 playbackSessions.create(
                     {
                         mediaFileId: props.mediaFile.id,
+                        ...(hot ? { preparedSessionId: hot.grant.id } : {}),
                         itemId: props.itemId ?? props.mediaFile.item_id ?? undefined,
                         continuationFromItemId: props.continuationFromItemId,
                         videoStreamIndex: selectedVideoTrack.value?.stream_index,
@@ -403,8 +406,11 @@ export function usePlayerPlayback(
             playbackAbort.signal.throwIfAborted();
         }
         playbackSessionId.value = session.id;
-        mediaAccess.value = { sessionId: session.id, token: session.media_access_token };
-        playbackGeneration = 0;
+        mediaAccess.value = {
+            sessionId: session.id,
+            token: hot?.grant.media_access_token ?? session.media_access_token,
+        };
+        playbackGeneration = hot ? 1 : 0;
         startHeartbeat();
         signal.throwIfAborted();
         return session.id;
@@ -626,6 +632,10 @@ export function usePlayerPlayback(
             },
         );
         signal.throwIfAborted();
+        return acceptPlaybackInfo(response);
+    }
+
+    function acceptPlaybackInfo(response: PlaybackInfoResponse) {
         skipInfo.value = response;
         const source = response.MediaSources?.[0] as StreamSource | undefined;
         if (!source || source.PlayMethod === "None") throw new Error(t("player.noCompatibleMethod"));
@@ -646,20 +656,72 @@ export function usePlayerPlayback(
         return source;
     }
 
+    function setResolutions(source: StreamSource) {
+        availableResolutions.value = (source.AvailableResolutions || []).map((r) => ({
+            width: r.width as number,
+            height: r.height as number,
+            label: r.label as string,
+            is_original: r.is_original as boolean,
+        }));
+        selectedResolution.value ??=
+            availableResolutions.value.find((r) => r.is_original) || availableResolutions.value[0] || null;
+    }
+
+    let prepared = props.prepared;
+    async function activate(hot: BufferedVideo, signal: AbortSignal) {
+        const video = hot.video;
+        const source = acceptPlaybackInfo(hot.grant.info);
+        setResolutions(source);
+        preferredSource.value = currentSource.value = source;
+        preferredSourceKey = sourceSettingsKey();
+        activePlaybackKey = playbackSettingsKey();
+        playMethod.value = source.PlayMethod as PlaybackMethod;
+        transcodeReasons.value = source.TranscodeReasons || [];
+        appliedBurnedSubtitle = selectedBurnedSubtitleStreamIndex();
+        isHlsPlayback.value = !!hot.grant.job_id;
+        jobStartOffset.value = hot.grant.job_id ? hot.position : 0;
+        currentTime.value = video.currentTime;
+        hasSourceSet.value = true;
+        video.volume = volume.value;
+        video.muted = isMuted.value;
+        if (!isHlsPlayback.value && selectedAudioTrack.value) selectNativeAudioTrack(selectedAudioTrack.value);
+        if (hot.hls) hlsInstance.value = hot.hls;
+        isLoading.value = false;
+        if (requestedPlaying.value) playCurrentSource();
+        try {
+            await ensurePlaybackSession(signal, hot);
+        } catch (error) {
+            video.pause();
+            cleanup(false);
+            video.removeAttribute("src");
+            video.load();
+            signal.throwIfAborted();
+            if ((error as { status?: number })?.status !== 409) throw error;
+            initialTracksResolved = false;
+            hasSourceSet.value = false;
+            isLoading.value = true;
+            return false;
+        }
+        currentJobId.value = hot.grant.job_id ?? null;
+        if (hot.hls) {
+            await setupHlsPlayer("", 0, signal, (await import("hls.js")).default, hot.hls);
+        }
+        onProgress();
+        void sendHeartbeat().catch((error) => console.warn("Playback heartbeat failed:", error));
+        void loadSelectedTextSubtitle();
+        return true;
+    }
+
     async function initializePlayback() {
         if (!props.mediaFile?.id) return;
         const position = hasSourceSet.value ? absolutePosition() : getResumePosition();
         retryCount.value = 0;
         await transitionPlayback(position, t("player.analyzing"), async (signal) => {
+            const hot = prepared;
+            prepared = undefined;
+            if (hot && (await activate(hot, signal))) return;
             const source = await requestPlaybackSource(signal);
-            availableResolutions.value = (source.AvailableResolutions || []).map((r) => ({
-                width: r.width as number,
-                height: r.height as number,
-                label: r.label as string,
-                is_original: r.is_original as boolean,
-            }));
-            selectedResolution.value ??=
-                availableResolutions.value.find((r) => r.is_original) || availableResolutions.value[0] || null;
+            setResolutions(source);
             await replacePlayback(source, position, signal);
         });
     }
@@ -778,10 +840,11 @@ export function usePlayerPlayback(
         startPosition: number,
         signal: AbortSignal,
         Hls: typeof import("hls.js").default | null,
+        warmed?: import("hls.js").default,
     ) {
         signal.throwIfAborted();
         // Cleanup existing HLS instance
-        if (hlsInstance.value) {
+        if (!warmed && hlsInstance.value) {
             hlsInstance.value.destroy();
             hlsInstance.value = null;
         }
@@ -819,12 +882,17 @@ export function usePlayerPlayback(
                 },
             };
 
-            const hls = new Hls(hlsConfig);
+            const hls = warmed ?? new Hls(hlsConfig);
+            if (warmed) {
+                hls.config.maxBufferLength = hlsConfig.maxBufferLength;
+                hls.config.maxMaxBufferLength = hlsConfig.maxMaxBufferLength;
+                hls.config.xhrSetup = hlsConfig.xhrSetup;
+            }
 
             hlsInstance.value = hls;
 
             // Track if we should seek when buffer is ready
-            let pendingStartPosition: number | undefined = startPosition;
+            let pendingStartPosition: number | undefined = warmed ? undefined : startPosition;
             const isCurrent = () => hlsInstance.value === hls && !playbackAbort.signal.aborted;
             let mediaRecoveries = 0;
 
@@ -887,6 +955,7 @@ export function usePlayerPlayback(
                 }
             });
 
+            if (warmed) return;
             hls.loadSource(playlistUrl);
             hls.attachMedia(videoElement.value);
         } else if (videoElement.value.canPlayType("application/vnd.apple.mpegurl")) {
