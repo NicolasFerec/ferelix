@@ -48,10 +48,26 @@ export function usePlaybackPreload(target: () => Target | undefined) {
                     StartTimeSeconds: position,
                 });
             }
-            const timer = setTimeout(() => {
-                if (!document.hidden) void prepare(value).catch(() => {});
-            }, 1500);
+            let timer: ReturnType<typeof setTimeout>;
+            let preparing = false;
+            const schedule = () => {
+                clearTimeout(timer);
+                if (document.hidden || preparing || sent) return;
+                timer = setTimeout(async () => {
+                    preparing = true;
+                    try {
+                        await prepare(value);
+                    } catch {
+                        // A speculative request must never prevent normal playback.
+                    } finally {
+                        preparing = false;
+                    }
+                }, 600);
+            };
+            document.addEventListener("visibilitychange", schedule);
+            schedule();
             cleanup(() => {
+                document.removeEventListener("visibilitychange", schedule);
                 clearTimeout(timer);
                 controller.abort();
                 if (sent) void media.cancelPreparation(token).catch(() => {});

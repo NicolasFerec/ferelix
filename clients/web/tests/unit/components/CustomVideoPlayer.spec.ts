@@ -156,6 +156,20 @@ async function openPlayer(
     return wrapper;
 }
 
+it("opens a prepared playlist without polling or showing transcode progress", async () => {
+    vi.mocked(media.startRemux).mockResolvedValueOnce({
+        id: "prepare-ready",
+        status: "running",
+        playlist_ready: true,
+        start_time: 0,
+    } as never);
+    await openPlayer();
+    expect(media.startRemux).toHaveBeenCalledOnce();
+    expect(media.getHlsStatus).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ method: "HEAD" }));
+    expect(hlsPlayers).toHaveLength(1);
+});
+
 it("removes burned subtitles by replacing the stream when subtitles are disabled", async () => {
     const player = await openPlayer();
     const controls = player.findComponent(PlayerControls);

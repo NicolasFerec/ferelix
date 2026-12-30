@@ -155,7 +155,9 @@ it("renders resume before slower recommendations and keeps the row mounted", asy
     const resume = vi.spyOn(items, "resume").mockResolvedValueOnce([{ id: 8, title: "Test" } as never]);
     vi.mocked(watchlist.followed).mockResolvedValue({ titles: [], arrivals: 0, has_more: false });
     const view = mount(HomeView, {
-        global: { stubs: { MenuBar: true, MediaRow: true, RouterLink: true, LoadingSkeleton: true } },
+        global: {
+            stubs: { MenuBar: true, MediaRow: true, RouterLink: true, LoadingSkeleton: true, FollowedTitleCard: true },
+        },
     });
     await flushPromises();
     const first = view.getComponent({ name: "MediaRow" }).element;
@@ -229,12 +231,22 @@ it("merges resume items and next episodes without including sequels or duplicati
     view.unmount();
 });
 
-it("paints recommendations before next-up and reuses them only in the same session", async () => {
+it("keeps recommendations below pending personal rows and restores all rows only for the same session", async () => {
     const select = (session_id: string) => vi.mocked(account).mockReturnValue({ session_id } as never);
     const visit = () =>
         mount(HomeView, {
-            global: { stubs: { MenuBar: true, MediaRow: true, RouterLink: true, LoadingSkeleton: true } },
+            global: {
+                stubs: {
+                    MenuBar: true,
+                    MediaRow: true,
+                    RouterLink: true,
+                    LoadingSkeleton: true,
+                    FollowedTitleCard: true,
+                },
+            },
         });
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    vi.stubGlobal("sessionStorage", frame.contentWindow?.sessionStorage);
     select("home-a");
     try {
         const pending = Promise.withResolvers<never[]>();
@@ -242,17 +254,27 @@ it("paints recommendations before next-up and reuses them only in the same sessi
         vi.mocked(libraries.getHomepageRows).mockResolvedValueOnce([
             { playlist_id: 1, library_id: 1, name: "Action", display_name: "Action", items: [{ id: 1 }] } as never,
         ]);
+        vi.mocked(watchlist.followed).mockResolvedValueOnce({
+            titles: [{ title: "Saved", kind: "movie", tmdb_id: 5, item: { availability: "available" } } as never],
+            arrivals: 0,
+            has_more: false,
+        });
         const first = visit();
         await flushPromises();
-        expect(first.getComponent({ name: "MediaRow" }).props("displayName")).toBe("Action");
-        pending.resolve([]);
+        expect(first.findComponent({ name: "MediaRow" }).exists()).toBe(false);
+        expect(first.find("loading-skeleton-stub").exists()).toBe(true);
+        pending.resolve([{ id: 8, kind: "episode", series_id: 7 } as never]);
         await flushPromises();
         first.unmount();
 
         const refresh = Promise.withResolvers<never[]>();
         vi.mocked(libraries.getHomepageRows).mockReturnValueOnce(refresh.promise);
         const back = visit();
-        expect(back.getComponent({ name: "MediaRow" }).props("displayName")).toBe("Action");
+        expect(back.findAllComponents({ name: "MediaRow" }).map((row) => row.props("displayName"))).toEqual([
+            "home.continueWatching",
+            "Action",
+        ]);
+        expect(back.find("followed-title-card-stub").exists()).toBe(true);
         expect(back.find("loading-skeleton-stub").exists()).toBe(false);
         back.unmount();
 
@@ -265,5 +287,7 @@ it("paints recommendations before next-up and reuses them only in the same sessi
         other.unmount();
     } finally {
         vi.mocked(account).mockReturnValue(null);
+        frame.remove();
+        vi.unstubAllGlobals();
     }
 });

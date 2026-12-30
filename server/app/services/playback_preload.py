@@ -83,7 +83,7 @@ class Preparations:
             if pending and pending.owner == owner and pending.token == token:
                 # The detail view also unmounts while the player is starting.
                 pending.expiry.cancel()
-                pending.expiry = self.schedule(6, pending.job)
+                pending.expiry = self.schedule(15, pending.job)
 
     async def prepare(
         self,
@@ -183,7 +183,9 @@ class Preparations:
                         self.pending = None
                         pending.expiry.cancel()
                         pending.encoder.adopt_preparation(pending.job, playback.id, options.playback_generation)
+                        logger.info("Reused prepared HLS job %s for media %s", pending.job, file.id)
                         return adopted
+            logger.info("Discarding HLS preparation %s: session, source, options or job no longer match", pending.job)
             await session.commit()
             await self.stop()
             return None

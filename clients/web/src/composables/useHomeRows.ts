@@ -13,20 +13,44 @@ import { account } from "@/services/accounts";
 import { useCatalogueRefresh } from "./useActivity";
 import { newSeed } from "./useCatalogueFilters";
 
-// A single in-memory snapshot for back navigation. Never persist credentials
-// or restore another session's shelves. Always refresh on entry.
-let preview: { session: string; expires: number; rows: HomepageRow[] } | undefined;
+// One tab-local preview, scoped to the authenticated session. A reload (including
+// after a server restart) can paint it while all five requests revalidate.
+const cacheKey = "ferelix.home.v1";
+type Preview = {
+    session: string;
+    expires: number;
+    rows: HomepageRow[];
+    followed: FollowedCard[];
+    saved: MediaCardInfo[];
+    resume: ItemCard[];
+};
+
+function restore(session?: string) {
+    try {
+        const value: Preview | null = JSON.parse(sessionStorage.getItem(cacheKey) ?? "null");
+        if (
+            session &&
+            value?.session === session &&
+            value.expires > Date.now() &&
+            [value.rows, value.followed, value.saved, value.resume].every(Array.isArray)
+        )
+            return value;
+        sessionStorage.removeItem(cacheKey);
+    } catch {
+        // Storage may be disabled or a previous entry unreadable.
+    }
+}
 
 export function useHomeRows() {
     const { t } = useI18n();
     const session = account()?.session_id;
-    if (!session || preview?.session !== session || preview.expires <= Date.now()) preview = undefined;
+    const preview = restore(session);
     const rows = shallowRef<HomepageRow[]>(preview?.rows ?? []);
-    const followed = shallowRef<FollowedCard[]>([]);
-    const watchlistItems = shallowRef<MediaCardInfo[]>([]);
-    const continueWatchingItems = shallowRef<ItemCard[]>([]);
+    const followed = shallowRef<FollowedCard[]>(preview?.followed ?? []);
+    const watchlistItems = shallowRef<MediaCardInfo[]>(preview?.saved ?? []);
+    const continueWatchingItems = shallowRef<ItemCard[]>(preview?.resume ?? []);
     const busy = ref(false);
-    const loading = ref(!rows.value.length);
+    const loading = ref(!preview);
     const error = ref("");
     const seed = newSeed();
     let request: AbortController | undefined;
@@ -39,57 +63,69 @@ export function useHomeRows() {
         const { signal } = controller;
         const current = () => !signal.aborted && account()?.session_id === session;
         busy.value = true;
-        loading.value = !loaded && !rows.value.length;
+        loading.value = !loaded && !preview;
         error.value = "";
         try {
-            const recommendations = libraries.getHomepageRows(signal, seed).then((result) => {
-                if (!current()) return;
-                rows.value = result.filter((row) => row.items.length);
-                if (rows.value.length) loading.value = false;
-                if (session) {
-                    const stable = rows.value.filter((row) => row.shuffle_seed == null);
-                    preview = { session, rows: stable, expires: Date.now() + 30 * 60_000 };
+            // Start the top shelves first. A lower shelf must never paint before
+            // we know whether the shelves above it exist.
+            const resume = items.resume(24, signal).then((active) => {
+                if (current() && !preview && !loaded && active.length) continueWatchingItems.value = active;
+                return active;
+            });
+            const personal = Promise.allSettled([
+                resume,
+                items.nextUp(24, signal, true),
+                watchlist.list(0, 12, signal),
+                watchlist.followed(0, 12, signal, { availableOnly: true }),
+            ]).then(([active, next, saved, tracked]) => {
+                if (!current()) return false;
+                if (active.status === "fulfilled") {
+                    const series = new Set(active.value.flatMap((item) => (item.series_id ? [item.series_id] : [])));
+                    const upcoming = next.status === "fulfilled" ? next.value : [];
+                    continueWatchingItems.value = [
+                        ...active.value,
+                        ...upcoming.filter(
+                            (item) => item.kind === "episode" && !(item.series_id && series.has(item.series_id)),
+                        ),
+                    ];
                 }
+                if (saved.status === "fulfilled") watchlistItems.value = saved.value;
+                if (tracked.status === "fulfilled")
+                    followed.value = tracked.value.titles.filter((title) => title.item?.availability === "available");
+                return [active, next, saved, tracked].every((result) => result.status === "fulfilled");
             });
-            const resume = items.resume(24, signal).then((result) => {
-                if (!loaded && current()) continueWatchingItems.value = result;
-                return result;
-            });
-            const continuation = Promise.all([resume, items.nextUp(24, signal, true)]).then(([active, next]) => {
-                if (!current()) return;
-                const series = new Set(active.flatMap((item) => (item.series_id ? [item.series_id] : [])));
-                continueWatchingItems.value = [
-                    ...active,
-                    ...next.filter(
-                        (item) => item.kind === "episode" && !(item.series_id && series.has(item.series_id)),
-                    ),
-                ];
-            });
-            const saved = watchlist
-                .list(0, 12, signal)
-                .then((result) => {
-                    if (!current()) return;
-                    watchlistItems.value = result;
-                    if (result.length) loading.value = false;
-                })
-                .catch(() => {});
-            const tracked = watchlist
-                .followed(0, 12, signal, { availableOnly: true })
-                .then((result) => {
-                    if (!current()) return;
-                    followed.value = result.titles.filter((title) => title.item?.availability === "available");
-                    if (followed.value.length) loading.value = false;
-                })
-                .catch(() => {});
-            const results = await Promise.allSettled([recommendations, continuation, saved, tracked]);
+            const [personalResult, recommendations] = await Promise.allSettled([
+                personal,
+                libraries.getHomepageRows(signal, seed),
+            ]);
             if (!current()) return;
             loaded = true;
+            if (recommendations.status === "fulfilled")
+                rows.value = recommendations.value.filter((row) => row.items.length);
+            const complete =
+                personalResult.status === "fulfilled" && personalResult.value && recommendations.status === "fulfilled";
+            if (complete && session) {
+                const snapshot: Preview = {
+                    session,
+                    expires: Date.now() + 30 * 60_000,
+                    rows: rows.value.filter((row) => row.shuffle_seed == null),
+                    followed: followed.value,
+                    saved: watchlistItems.value,
+                    resume: continueWatchingItems.value,
+                };
+                try {
+                    sessionStorage.setItem(cacheKey, JSON.stringify(snapshot));
+                } catch {
+                    // A storage quota should never block live results.
+                }
+            }
             if (
+                !complete &&
                 !background &&
-                results.some((result) => result.status === "rejected") &&
                 !rows.value.length &&
                 !watchlistItems.value.length &&
-                !followed.value.length
+                !followed.value.length &&
+                !continueWatchingItems.value.length
             )
                 error.value = t("home.loadFailed");
         } finally {

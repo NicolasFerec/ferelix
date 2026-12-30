@@ -92,10 +92,13 @@ watch(() => [route.params.id, route.query.item, reload.value], async (_, __, onC
   error.value = "";
   navigating.value = false;
   try {
-    const result = await media.getMediaFile(Number(route.params.id), controller.signal);
-    controller.signal.throwIfAborted();
-    const itemId = positiveQuery(route.query.item) ?? result.item_id;
-    const resolved = itemId ? await items.get(itemId, controller.signal) : await items.forFile(result.id, controller.signal);
+    const file = media.getMediaFile(Number(route.params.id), controller.signal);
+    const itemId = positiveQuery(route.query.item);
+    const detail = itemId ? items.get(itemId, controller.signal) : file.then(result => {
+      controller.signal.throwIfAborted();
+      return result.item_id ? items.get(result.item_id, controller.signal) : items.forFile(result.id, controller.signal);
+    });
+    const [result, resolved] = await Promise.all([file, detail]);
     controller.signal.throwIfAborted();
     item.value = resolved;
     mediaFile.value = result;

@@ -7018,6 +7018,11 @@ export interface components {
             media_file_id: number;
             type: components["schemas"]["TranscodingJobType"];
             status: components["schemas"]["TranscodingJobStatus"];
+            /**
+             * Playlist Ready
+             * @default false
+             */
+            playlist_ready: boolean;
             /** Video Codec */
             video_codec?: string | null;
             /** Audio Codec */

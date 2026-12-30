@@ -53,6 +53,12 @@ function getDisplayName(row: HomepageRow): string {
         :display-name="$t('home.continueWatching')"
         resume-row :items="continueWatchingItems" @changed="loadRows"
       />
+      <HorizontalRow v-if="watchlistItems.length || followed.length" title-to="/watchlist"
+        :display-name="$t('watchlist.title')" :count="watchlistItems.length + followed.length">
+        <FollowedTitleCard v-for="title in followed" :key="title.kind + title.tmdb_id" :title="title"
+          class="poster-tile" @changed="loadRows()" />
+        <MediaList v-if="watchlistItems.length" horizontal :items="watchlistItems" @changed="loadRows()" />
+      </HorizontalRow>
       <LoadingSkeleton v-if="loading" layout="rows" />
 
       <div v-else-if="error" role="alert" class="text-center py-12">
@@ -82,12 +88,6 @@ function getDisplayName(row: HomepageRow): string {
           <p v-else>{{ t("home.readerEmpty") }}</p>
         </div>
         <div v-else>
-          <HorizontalRow v-if="watchlistItems.length || followed.length" title-to="/watchlist"
-            :display-name="$t('watchlist.title')" :count="watchlistItems.length + followed.length">
-            <FollowedTitleCard v-for="title in followed" :key="title.kind + title.tmdb_id" :title="title"
-              class="poster-tile" @changed="loadRows()" />
-            <MediaList v-if="watchlistItems.length" horizontal :items="watchlistItems" @changed="loadRows()" />
-          </HorizontalRow>
           <MediaRow
             v-for="row in rows"
             :key="`${row.playlist_id}-${row.library_id}`"

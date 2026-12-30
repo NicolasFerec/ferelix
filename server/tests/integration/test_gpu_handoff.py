@@ -205,10 +205,12 @@ async def test_handoff(encoder_db, monkeypatch, tmp_path, case, video):
 
 
 async def test_speculative_encoder_pauses_and_transfers_to_real_session(encoder_db, monkeypatch, tmp_path, video):
+    from fastapi import Request
     from sqlalchemy import select
 
     from app.models import Settings
     from app.models.playback import PlayMethod, StreamInfo
+    from app.routers.v1.streaming import start_hls_job_response
     from app.services.playback_preload import preparations
     from app.services.playback_session import PlaybackSessionService, hls_options
 
@@ -254,8 +256,12 @@ async def test_speculative_encoder_pauses_and_transfers_to_real_session(encoder_
         db.add(playback)
         await db.commit()
         await preparations.leave((1, "device"), "token")
-        adopted = await service.start_hls_job(file.id, hls_options(info, playback.id, 1, None))
-        assert adopted.id == job_id and adopted.session_id == playback.id and adopted.playback_generation == 1
+        response = await start_hls_job_response(
+            file.id, Request({"type": "http", "headers": []}), db, hls_options(info, playback.id, 1, None), "start"
+        )
+        assert response.id == job_id and response.playlist_ready and response.playback_generation == 1
+        await db.refresh(row)
+        assert row.session_id == playback.id
         assert encoder._active_jobs[job_id] is process
         assert not encoder._playback_buffers[job_id].paused
         assert preparations.pending is None

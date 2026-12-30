@@ -25,6 +25,7 @@ from app.models import (
     RecommendationRow,
     Settings,
     User,
+    WatchlistEntry,
     WatchlistState,
 )
 from app.models.metadata import ItemCardSchema
@@ -319,7 +320,10 @@ async def get_watchlist(
     after_id: Annotated[int | None, Query(ge=0)] = None,
 ) -> list[MediaCardSchema]:
     """Get a stable page of the current user's visible saved films."""
-    query = media_card_query(user.id).where(visible_media_filter(), watchlist_membership(user.id))
+    # Drive the lookup from the user's saved IDs. A correlated EXISTS here
+    # can check library roots for every file when the list is short or empty.
+    saved = select(WatchlistEntry.media_file_id).where(WatchlistEntry.user_id == user.id)
+    query = media_card_query(user.id).where(MediaFile.id.in_(saved), visible_media_filter())
     if after_id is not None:
         if skip:
             raise HTTPException(status_code=422, detail="Use either skip or after_id")

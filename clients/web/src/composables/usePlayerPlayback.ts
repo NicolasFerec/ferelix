@@ -733,17 +733,19 @@ export function usePlayerPlayback(
             });
             currentJobId.value = job.id;
             try {
-                const status = await waitForHlsReadyService(
-                    job.id,
-                    (status) => {
-                        loadingMessage.value = t("player.transcodingProgress", {
-                            progress: Math.round(status.progress_percent || 0),
-                        });
-                    },
-                    120000,
-                    signal,
-                    mediaAccess.value,
-                );
+                const status = job.playlist_ready
+                    ? job
+                    : await waitForHlsReadyService(
+                          job.id,
+                          (status) => {
+                              loadingMessage.value = t("player.transcodingProgress", {
+                                  progress: Math.round(status.progress_percent || 0),
+                              });
+                          },
+                          120000,
+                          signal,
+                          mediaAccess.value,
+                      );
                 signal.throwIfAborted();
                 jobStartOffset.value = status.start_time ?? position;
                 currentTime.value = Math.max(0, position - jobStartOffset.value);

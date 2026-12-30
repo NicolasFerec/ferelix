@@ -103,6 +103,7 @@ class TranscodingJobSchema(BaseModel):
     media_file_id: int
     type: TranscodingJobType
     status: TranscodingJobStatus
+    playlist_ready: bool = False
 
     # Transcoding settings
     video_codec: str | None = None
