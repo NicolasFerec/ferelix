@@ -141,11 +141,6 @@ fun Modifier.remoteInput(): Modifier {
 @Composable
 fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> Unit) {
     val context = LocalContext.current.applicationContext
-    var demo by rememberSaveable { mutableStateOf(false) }
-    if (demo) {
-        DemoLibrary { demo = false }
-        return
-    }
     val hosts = remember { mutableStateMapOf<String, String>() }
     var searching by remember { mutableStateOf(true) }
 
@@ -262,7 +257,6 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
                 }
             },
             back = ::back,
-            demo = { demo = true },
         )
         return
     }
@@ -310,7 +304,6 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
                         manual = true
                         error = false
                     }
-                    CatalogueButton(tr(R.string.demo)) { demo = true }
                     PrivacyButton()
                 } else if (server.isEmpty()) {
                     OutlinedTextField(
