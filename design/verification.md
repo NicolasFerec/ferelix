@@ -17,12 +17,12 @@ The [shared examples](../contracts/scenarios) link server decisions to client as
 
 ## Visual checks
 
-Install Chromium and the two emulator images once. The baseline uses DejaVu Sans on Linux and Android API 36 (default revision 2 and Android TV revision 4).
+Install Chromium and the two emulator images once. The Web references use Liberation Sans on Linux (`fonts-liberation` on Ubuntu or `liberation-sans-fonts` on Fedora). The capture checks for this font before taking screenshots. Android uses API 36 (default revision 2 and Android TV revision 4).
 
 ```bash
 nvm use
 pnpm --dir clients/web exec playwright install chromium --only-shell
-sdkmanager 'system-images;android-36;default;x86_64' 'system-images;android-36;android-tv;x86_64'
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'system-images;android-36;default;x86_64' 'system-images;android-36;android-tv;x86_64'
 pnpm visual
 ```
 

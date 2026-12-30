@@ -127,7 +127,7 @@ jobs:
         if: '!cancelled()'
         run: |
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          sdkmanager 'emulator' 'system-images;android-36;default;x86_64' 'system-images;android-36;android-tv;x86_64'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'emulator' 'system-images;android-36;default;x86_64' 'system-images;android-36;android-tv;x86_64'
           cd clients/android
           ./gradlew --build-cache --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Phone and touch navigation

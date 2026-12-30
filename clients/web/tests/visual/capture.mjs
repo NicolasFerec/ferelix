@@ -62,9 +62,18 @@ async function capture() {
             ]) {
                 console.log(platform, name);
                 await page.goto(origin + path);
+                if (name === "home") {
+                    // Fail before taking misleading screenshots on hosts missing the reference font.
+                    const available = await page.evaluate(async () => {
+                        const font = new FontFace("Probe", 'local("Liberation Sans")');
+                        await font.load().catch(() => {});
+                        return font.status === "loaded";
+                    });
+                    assert.ok(available, "Install Liberation Sans to reproduce the Web references");
+                }
                 await page.addStyleTag({
                     content:
-                        "html {font-family: 'DejaVu Sans',sans-serif} * {animation:none!important;transition:none!important;caret-color:transparent}",
+                        "html {font-family: 'Liberation Sans',sans-serif} * {animation:none!important;transition:none!important;caret-color:transparent}",
                 });
                 try {
                     await page.locator(selector).first().waitFor({ timeout: 15000 });
