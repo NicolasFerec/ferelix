@@ -658,7 +658,7 @@ class Playback(
             position = offset + player.currentPosition
         scope.cancel()
         player.release()
-        CoroutineScope(Dispatchers.Main).launch {
+        api.playbackClosing = CoroutineScope(Dispatchers.Main).launch {
             gate.withLock {
                 if (session.isNotEmpty()) {
                     if (!waiting && !buffering && failure.isEmpty()) runCatching { beat(false) }

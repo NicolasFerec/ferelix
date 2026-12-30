@@ -118,6 +118,7 @@ class Api(
     val server: String,
     internal val sessionId: String = java.util.UUID.randomUUID().toString(),
 ) {
+    internal var playbackClosing: Job? = null
     internal var warm: WarmPlayback? = null
     internal var catalogueRevision by androidx.compose.runtime.mutableIntStateOf(0)
     internal var lastRecommendations: LibrarySnapshot? = null

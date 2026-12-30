@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
 import { type MediaFile, media } from "@/api/client";
 import { preloadWindow, usePlaybackPreload } from "@/composables/usePlaybackPreload";
+import { trackPlaybackClose } from "@/services/playbackBuffer";
 
 vi.mock("@/api/client", () => ({
     media: { prepare: vi.fn().mockResolvedValue(null), cancelPreparation: vi.fn().mockResolvedValue(null) },
@@ -66,6 +67,35 @@ it("prepares a detail opened in a background tab when it becomes visible", async
     } finally {
         scope.stop();
         hidden.mockRestore();
+        vi.useRealTimers();
+    }
+});
+
+it("waits for the outgoing encoder without reviving an abandoned detail", async () => {
+    vi.useFakeTimers();
+    vi.mocked(media.prepare).mockClear();
+    const scope = effectScope();
+    const id = ref(3);
+    let release = () => {};
+    trackPlaybackClose(
+        new Promise<void>((resolve) => {
+            release = resolve;
+        }),
+    );
+    try {
+        scope.run(() => usePlaybackPreload(() => ({ id: id.value, file: { id: id.value } as MediaFile, position: 0 })));
+        await vi.advanceTimersByTimeAsync(500);
+        id.value = 4;
+        await nextTick();
+        await vi.advanceTimersByTimeAsync(500);
+        expect(media.prepare).not.toHaveBeenCalled();
+        release();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(media.prepare).toHaveBeenCalledOnce();
+        expect(vi.mocked(media.prepare).mock.calls[0][0]).toBe(4);
+    } finally {
+        release();
+        scope.stop();
         vi.useRealTimers();
     }
 });

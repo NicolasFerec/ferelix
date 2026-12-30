@@ -3,7 +3,7 @@ import { type ItemDetail, items, type MediaFile, media } from "@/api/client";
 import type { TrackSelection } from "@/components/PlaybackTrackOptions.vue";
 import { account } from "@/services/accounts";
 import { buildPlaybackProfile } from "@/services/deviceProfile";
-import { bufferVideo, leaveBuffer } from "@/services/playbackBuffer";
+import { bufferVideo, leaveBuffer, waitForPlaybackClose } from "@/services/playbackBuffer";
 
 type Target = {
     id: number;
@@ -36,6 +36,7 @@ export function usePlaybackPreload(target: () => Target | undefined) {
                 const audio = source.audio_tracks ?? [];
                 const defaultAudio = audio.find((track) => track.is_default) ?? audio[0];
                 const { profile, allowVideoStreamCopy } = await buildPlaybackProfile(selected, source.bitrate);
+                await waitForPlaybackClose();
                 if (signal.aborted || document.hidden) return;
                 sent = true;
                 const owner = account()?.session_id;
