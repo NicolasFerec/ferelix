@@ -27,6 +27,7 @@ class CheckScopeTests(unittest.TestCase):
             "contracts/scenarios/test.json",
             "design/foundations/tokens.json",
             "specs/parity.json",
+            ".github/workflows/visuals.yml",
         ]:
             self.assertTrue(product_checks([path]), path)
         self.assertFalse(product_checks(["server/tests/a.py", "docs/releases.md", "linux/build.sh"]))

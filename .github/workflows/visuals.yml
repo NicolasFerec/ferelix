@@ -1,0 +1,71 @@
+name: Interface checks
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  visuals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-deps
+        with:
+          component: web
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - name: Capture desktop and mobile
+        id: web
+        run: |
+          pnpm --dir clients/web exec playwright install --with-deps chromium --only-shell
+          pnpm visual:web
+      - name: Install Android emulator and system images
+        id: images
+        if: '!cancelled()'
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'emulator' 'system-images;android-36;default;x86_64' 'system-images;android-36;android-tv;x86_64'
+      - name: Build app and instrumentation APKs
+        id: apk
+        if: "!cancelled() && steps.images.outcome == 'success'"
+        working-directory: clients/android
+        run: ./gradlew --build-cache --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      # The hosted runner can reset /dev/kvm permissions when the first emulator exits.
+      - name: Phone and touch navigation
+        id: phone
+        if: "!cancelled() && steps.apk.outcome == 'success'"
+        run: |
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          bash dev/capture-android.sh phone
+      - name: TV and D-pad navigation
+        id: tv
+        if: "!cancelled() && steps.apk.outcome == 'success'"
+        run: |
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          bash dev/capture-android.sh tv
+      - name: Compare with checked-in references
+        if: '!cancelled()'
+        run: |
+          echo 'Capture jobs — Web ${{ steps.web.outcome }}, phone ${{ steps.phone.outcome }}, TV ${{ steps.tv.outcome }}' >> "$GITHUB_STEP_SUMMARY"
+          pnpm visual:report
+      - name: Publish comparison even on a regression
+        if: '!cancelled()'
+        uses: actions/upload-artifact@v6
+        with:
+          name: ferelix-interfaces
+          include-hidden-files: true
+          path: |
+            .visual/index.html
+            .visual/*/*.png
+            .visual/*/results.txt
+          retention-days: 14

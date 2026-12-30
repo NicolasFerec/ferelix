@@ -1,4 +1,4 @@
-"""Select PR checks conservatively. Releases always run both suites."""
+"""Select fast PR suites. The release workflow schedules interface checks separately."""
 
 import subprocess
 
@@ -26,6 +26,7 @@ def product_checks(paths):
         in {
             ".github/workflows/ci.yml",
             ".github/workflows/android.yml",
+            ".github/workflows/visuals.yml",
             ".github/scripts/check_scope.py",
             "dev/tokens.mjs",
             "dev/parity.mjs",

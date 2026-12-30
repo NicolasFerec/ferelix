@@ -95,75 +95,8 @@ jobs:
     if: needs.changes.outputs.product == 'true'
     uses: ./.github/workflows/android.yml
 
-  visuals:
-    needs: changes
-    if: needs.changes.outputs.product == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - uses: ./.github/actions/setup-deps
-        with:
-          component: web
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-read-only: true
-      - name: Capture desktop and mobile
-        id: web
-        run: |
-          pnpm --dir clients/web exec playwright install --with-deps chromium --only-shell
-          pnpm visual:web
-      - name: Install Android emulator and system images
-        id: images
-        if: '!cancelled()'
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'emulator' 'system-images;android-36;default;x86_64' 'system-images;android-36;android-tv;x86_64'
-      - name: Build app and instrumentation APKs
-        id: apk
-        if: "!cancelled() && steps.images.outcome == 'success'"
-        working-directory: clients/android
-        run: ./gradlew --build-cache --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
-      # The hosted runner can reset /dev/kvm permissions when the first emulator exits.
-      - name: Phone and touch navigation
-        id: phone
-        if: "!cancelled() && steps.apk.outcome == 'success'"
-        run: |
-          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          bash dev/capture-android.sh phone
-      - name: TV and D-pad navigation
-        id: tv
-        if: "!cancelled() && steps.apk.outcome == 'success'"
-        run: |
-          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          bash dev/capture-android.sh tv
-      - name: Compare with checked-in references and PR base
-        if: '!cancelled()'
-        run: |
-          echo 'Capture jobs — Web ${{ steps.web.outcome }}, phone ${{ steps.phone.outcome }}, TV ${{ steps.tv.outcome }}' >> "$GITHUB_STEP_SUMMARY"
-          node clients/web/tests/visual/report.mjs --base
-      - name: Publish comparison even on a regression
-        if: '!cancelled()'
-        uses: actions/upload-artifact@v6
-        with:
-          name: ferelix-interfaces
-          include-hidden-files: true
-          path: |
-            .visual/index.html
-            .visual/*/*.png
-            .visual/*/results.txt
-          retention-days: 14
-
   review:
-    needs: [changes, web, server, android, visuals]
+    needs: [changes, web, server, android]
     if: "!cancelled() && needs.changes.outputs.product == 'true'"
     runs-on: ubuntu-latest
     steps:
@@ -184,9 +117,8 @@ jobs:
           | Web, tokens, coverage and translations | ${{ needs.web.result }} |
           | Server | ${{ needs.server.result }} |
           | Android unit tests, translations and lint | ${{ needs.android.result }} |
-          | Visual comparisons and selected instrumented tests | ${{ needs.visuals.result }} |
 
-          Review the ferelix-interfaces artifact and the visual job summary for individual screens.
+          Full visual and device checks run before every release and pre-release. Run Interface checks manually for earlier feedback.
           REPORT
           [[ "${{ needs.web.result }}" == success && "${{ needs.android.result }}" == success &&
-             "${{ needs.visuals.result }}" == success && "${{ needs.server.result }}" =~ ^(success|skipped)$ ]]
+             "${{ needs.server.result }}" =~ ^(success|skipped)$ ]]

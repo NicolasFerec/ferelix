@@ -34,6 +34,12 @@ pnpm visual
 
 ## Pull requests
 
-Client, server application and shared specification changes run both client suites and visual checks. Server tests also run for server or shared changes. See [check_scope.py](../.github/scripts/check_scope.py). The review job reports actual job outcomes and direct matches from the matrix. The visual job uploads **ferelix-interfaces**, including the comparison even on a visual failure. When the PR updates a reference, the gallery also shows its previous version from the merge commit's first parent when available.
+Client, server application and shared specification changes run Web tests, design checks, Android unit tests and lint. Server tests and the API projection check also run for server or shared changes. See [check_scope.py](../.github/scripts/check_scope.py). The review job reports suite outcomes and direct matches from the matrix.
+
+Automatic PR checks skip the browser captures and Android emulators. For UI changes, capture the affected profiles locally or run **Actions → Interface checks → Run workflow** on the branch. Attach the evidence to the PR. A green PR alone does not establish visual parity.
 
 Report each affected profile, its changed behavior or reason for no change, actual test results, visual evidence, known deviations and any skipped checks. A successful image comparison alone does not establish feature completeness. Use the cross-platform skill for a separate review of intent and behavior.
+
+## Releases and pre-releases
+
+[Publish release](../.github/workflows/release.yml) requires [Interface checks](../.github/workflows/visuals.yml) on the selected commit for both products and both channels. The job compares all four profiles with their checked-in references and runs the phone and TV interaction tests. The **ferelix-interfaces** artifact contains the report and available captures even when comparison fails. A failed, cancelled or skipped check blocks publication. The manual workflow runs the same checks without publishing.

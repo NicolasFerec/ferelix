@@ -1,6 +1,6 @@
 # Product releases
 
-The [release list](https://github.com/NicolasFerec/ferelix/releases) contains two products sharing a version sequence since `0.1.0-alpha.15`. A release only builds the selected product. The server embeds the web client. Android can ship separately, even from the same commit.
+The [release list](https://github.com/NicolasFerec/ferelix/releases) contains two products sharing a version sequence since `0.1.0-alpha.15`. A release only publishes the selected product. The server embeds the web client. Android can ship separately, even from the same commit.
 
 | Product | Git tag example | Delivery |
 | --- | --- | --- |
@@ -28,7 +28,8 @@ For Android, find the newest stable release starting with **Ferelix Android**. V
 
 1. Merge the changes and check CI. Open **Actions → Publish release → Run workflow** on **main**. Only main can publish. The workflow uses the commit selected at dispatch time.
 2. Select `server` or `android`. Set **channel** explicitly. The default `preview` publishes a GitHub pre-release. Choose `stable` for a public release, including a version with an alpha suffix. This also selects the Linux package repository and Docker channel for server releases. Google Play distribution remains a separate input. Windows in-app updates still require the release flag and version suffix to agree. Leave **version** at `0.1.0-alpha` for the next alpha. To change series, enter e.g. `0.1.0-beta`, `0.1.0-rc` or the stable version `0.1.0`. An explicit preview number is accepted only if it matches the automatic choice. Moving to a newer series closes the previous one for both products.
-3. The workflow runs product checks, builds the artifact and creates the prefixed tag and release. Notes cover first-parent commits touching product paths since the previous tag of that product. For a coordinated launch, dispatch once per product on the same commit, server first.
+3. Both products require [Interface checks](../design/verification.md#releases-and-pre-releases) on `preview` and `stable`. If a screenshot or emulator test fails, inspect the **ferelix-interfaces** artifact before retrying. You can also run **Actions → Interface checks** on a branch without publishing.
+4. After the required checks pass, the workflow publishes the selected product and creates the prefixed tag and release. Notes cover first-parent commits touching product paths since the previous tag of that product. For a coordinated launch, dispatch once per product on the same commit, server first.
 
 The workflow queues both products together. The first run starts at alpha.15, after Android alpha.14 and server alpha.9. The second product reuses the latest number if it targets the same commit in the same series. Otherwise each preview takes the next number, so Android can ship alpha.16 alone, the server alpha.17 alone, and both alpha.18. Each product keeps its own tag and release notes. The resolved version appears in the run summary.
 
