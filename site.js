@@ -17,6 +17,64 @@ all(".screen").forEach(
       $("#light").scrollTop = 0;
     }),
 );
+// Use only browser-provided hints. A generic Linux UA cannot identify a distro.
+async function detectPlatform() {
+  const hints = navigator.userAgentData;
+  const ua = navigator.userAgent;
+  const os = hints?.platform || navigator.platform;
+  if (os === "Android" || /Android/i.test(ua))
+    return { file: "apk", label: "Android" };
+  if (/CrOS/i.test(ua) || os === "Chrome OS") return null;
+  if (/^Win/i.test(os) || /Windows NT/i.test(ua)) {
+    let file;
+    if (hints?.getHighEntropyValues) {
+      try {
+        const { architecture, bitness, wow64 } =
+          await hints.getHighEntropyValues(["architecture", "bitness", "wow64"]);
+        if (architecture === "arm" && bitness === "64") file = "arm64";
+        if (architecture === "x86" && (bitness === "64" || wow64)) file = "x64";
+      } catch {
+        // The user may block architecture hints.
+      }
+    } else if (/ARM64|aarch64/i.test(ua)) {
+      file = "arm64";
+    } else if (/Win64|WOW64|x86_64/i.test(ua) && !/Chrome\//.test(ua)) {
+      file = "x64";
+    }
+    return { platform: "windows", file, label: "Windows" };
+  }
+  if (/Linux/i.test(os) || /Linux/i.test(ua)) {
+    let file;
+    if (!/\b(i[3-6]86|armv7l)\b/i.test(ua)) {
+      if (/\b(Ubuntu|Debian|Linux Mint)\b/i.test(ua)) file = "deb";
+      if (/\bFedora\b/i.test(ua)) file = "rpm";
+    }
+    return { platform: "linux", file, label: "Linux" };
+  }
+  return null;
+}
+
+let recommendation;
+function showRecommendation() {
+  const link = $("#recommended");
+  const label = link.querySelector("span");
+  if (!recommendation) {
+    label.textContent = text("Télécharger", "Download");
+    return;
+  }
+  const { platform, file } = recommendation;
+  const suffix = { x64: "x64", arm64: "ARM64", deb: "DEB", rpm: "RPM", apk: "APK" };
+  const target = recommendation.label + (file ? " · " + suffix[file] : "");
+  label.textContent = text("Télécharger pour ", "Download for ") + target;
+  $(".actions .apk").hidden = true;
+  $("#all-downloads").hidden = false;
+  if (file) {
+    link.href = $(file === "apk" ? ".products .apk" : "#" + file).href;
+    link.setAttribute("download", "");
+    link.title = target + " · " + downloads.get(platform ? "server" : "android").version;
+  }
+}
+
 all(".platform").forEach((platform) => {
   const trigger = platform.querySelector("button");
   const packages = platform.querySelector(".packages");
@@ -94,7 +152,31 @@ function showDownloads() {
       }
     }
   }
+  showRecommendation();
 }
+
+detectPlatform().then((result) => {
+  recommendation = result;
+  if (result?.platform) {
+    const platform = $("#" + result.platform);
+    platform.parentElement.prepend(platform);
+    if (result.file) {
+      platform.querySelector(".packages").prepend($("#" + result.file));
+    } else {
+      // Open the existing picker directly when only the OS is known.
+      $("#recommended").onclick = (event) => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const trigger = platform.querySelector("button");
+        trigger.scrollIntoView({ behavior: "instant", block: "center" });
+        trigger.focus({ preventScroll: true });
+        if (trigger.getAttribute("aria-expanded") !== "true") trigger.click();
+      };
+    }
+  }
+  showRecommendation();
+});
 
 for (const product of ["server", "android"])
   downloads.set(product, { version: featured, sizes: {} });

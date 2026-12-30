@@ -381,12 +381,22 @@ dialog h3 {
 .actions .btn {
   padding-inline: 17px;
 }
+@media (min-width: 661px) and (max-width: 1240px) {
+  .heroText .actions:has(#all-downloads:not([hidden])) {
+    display: inline-grid;
+    grid-template-columns: 1fr;
+    max-width: 100%;
+  }
+}
 @media (min-width: 661px) and (max-width: 950px) {
   .heroText .actions {
     max-width: 52%;
   }
 }
 @media (max-width: 520px) {
+  .heroText .actions:has(#all-downloads:not([hidden])) {
+    grid-template-columns: 1fr;
+  }
   .heroText .actions {
     display: grid;
     grid-template-columns: 1fr 1fr;
