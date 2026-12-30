@@ -382,11 +382,11 @@ onBeforeUnmount(() => {
             </h4>
             <div class="-mr-1.5 -mt-2 flex shrink-0 items-center">
               <RouterLink v-if="settingsTargets[job.id]" :to="settingsTargets[job.id]"
-                class="grid size-9 place-items-center rounded-full text-muted transition-colors hover:text-white"
+                class="grid size-9 place-items-center rounded-sm text-muted transition-colors hover:text-white"
                 :title="$t('common.edit')" :aria-label="`${$t('common.edit')} · ${getJobName(job)}`">
                 <AdminIcon name="edit" class="size-4" />
               </RouterLink>
-              <button type="button" class="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-muted transition-colors hover:text-primary-400 disabled:cursor-default disabled:opacity-50"
+              <button type="button" class="grid size-9 shrink-0 cursor-pointer place-items-center rounded-sm text-muted transition-colors hover:text-primary-400 disabled:cursor-default disabled:opacity-50"
                 :title="$t('jobs.trigger')"
                 :aria-label="`${$t('jobs.trigger')} · ${getJobName(job)}`"
                 :disabled="triggeringJobs.has(job.id) || job.status === 'running'"

@@ -66,7 +66,7 @@ onBeforeUnmount(() => {
     <td class="px-6 py-4 whitespace-nowrap text-sm">
       <span
         :class="[
-          'px-2 py-1 rounded-full text-xs font-medium',
+          'px-2 py-1 rounded-sm text-xs font-medium',
           row.visible_on_homepage ? 'bg-green-900 text-green-300' : 'bg-gray-700 text-gray-400',
         ]"
       >
@@ -76,7 +76,7 @@ onBeforeUnmount(() => {
     <td class="px-6 py-4 whitespace-nowrap text-sm">
       <span
         :class="[
-          'px-2 py-1 rounded-full text-xs font-medium',
+          'px-2 py-1 rounded-sm text-xs font-medium',
           row.visible_on_recommend ? 'bg-green-900 text-green-300' : 'bg-gray-700 text-gray-400',
         ]"
       >
@@ -86,7 +86,7 @@ onBeforeUnmount(() => {
     <td class="px-6 py-4 whitespace-nowrap text-sm">
       <span
         v-if="row.is_special"
-        class="px-2 py-1 rounded-full text-xs font-medium bg-yellow-900 text-yellow-300"
+        class="px-2 py-1 rounded-sm text-xs font-medium bg-yellow-900 text-yellow-300"
       >
         {{ $t('recommendationRows.special') }}
       </span>

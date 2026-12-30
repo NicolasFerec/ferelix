@@ -7,14 +7,15 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import case, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
 from app.database import get_session
 from app.dependencies import get_scheduler, require_admin
+from app.i18n import language
 from app.models import (
     Artwork,
     Library,
@@ -50,7 +51,7 @@ from app.services.activity import playback_changed
 from app.services.catalogue import recommendation_cards
 from app.services.catalogue_filters import CatalogueRow
 from app.services.directory_browser import DirectoryItem, browse_directory_items
-from app.services.item_catalogue import artwork_url
+from app.services.item_catalogue import artwork_url, visible_item_filter
 from app.services.jobs import (
     JobExecutionRecord,
     JobState,
@@ -460,6 +461,7 @@ class JobTriggerResponse(BaseModel):
 
 @router.post("/libraries/{library_id}/scan", response_model=JobTriggerResponse)
 async def scan_library(
+    request: Request,
     library_id: int,
     session: Annotated[AsyncSession, Depends(get_session)],
     scheduler: Annotated[AsyncIOScheduler, Depends(get_scheduler)],
@@ -490,7 +492,9 @@ async def scan_library(
 
     return JobTriggerResponse(
         success=True,
-        message=f"Scan started for library {library_id}. Job ID: {job_id}",
+        message=f"Analyse de la bibliothèque {library_id} lancée. Tâche : {job_id}"
+        if language(request) == "fr"
+        else f"Scan started for library {library_id}. Job ID: {job_id}",
     )
 
 
@@ -563,6 +567,7 @@ class ActiveStreamSchema(BaseModel):
     user_id: int
     username: str
     media_file_id: int
+    item_id: int | None = None
     media_file_name: str | None = None
     media_file_path: str | None = None
     thumbnail_url: str | None = None
@@ -613,6 +618,7 @@ async def list_jobs(
 
 @router.post("/jobs/{job_id}/trigger", response_model=JobTriggerResponse)
 async def trigger_job(
+    request: Request,
     job_id: str,
     scheduler: Annotated[AsyncIOScheduler, Depends(get_scheduler)],
 ) -> JobTriggerResponse:
@@ -638,7 +644,9 @@ async def trigger_job(
         scheduler.modify_job(job_id, next_run_time=datetime.now(UTC))
         return JobTriggerResponse(
             success=True,
-            message=f"Job '{job_id}' triggered successfully",
+            message=f"Tâche « {job_id} » lancée"
+            if language(request) == "fr"
+            else f"Job '{job_id}' triggered successfully",
         )
     except Exception as e:
         raise HTTPException(
@@ -649,6 +657,7 @@ async def trigger_job(
 
 @router.post("/jobs/{job_id}/cancel", response_model=JobTriggerResponse)
 async def cancel_job(
+    request: Request,
     job_id: str,
     scheduler: Annotated[AsyncIOScheduler, Depends(get_scheduler)],
 ) -> JobTriggerResponse:
@@ -690,7 +699,9 @@ async def cancel_job(
 
     return JobTriggerResponse(
         success=True,
-        message=f"Cancellation requested for job '{job_id}'",
+        message=f"Annulation de la tâche « {job_id} » demandée"
+        if language(request) == "fr"
+        else f"Cancellation requested for job '{job_id}'",
     )
 
 
@@ -721,6 +732,7 @@ async def list_active_streams(
             MediaItem.season_number,
             MediaItem.episode_number,
             series.title,
+            case((visible_item_filter(), MediaItem.id)),
             Artwork,
         )
         .outerjoin(MediaItem, MediaItem.id == PlaybackSession.item_id)
@@ -741,7 +753,19 @@ async def list_active_streams(
     )
 
     streams = []
-    for playback_session, media_file, user, job, title, released, season, episode, show, poster in result.all():
+    for (
+        playback_session,
+        media_file,
+        user,
+        job,
+        title,
+        released,
+        season,
+        episode,
+        show,
+        item_id,
+        poster,
+    ) in result.all():
         duration = playback_session.duration_seconds or media_file.duration
         streams.append(
             ActiveStreamSchema(
@@ -749,6 +773,7 @@ async def list_active_streams(
                 user_id=user.id,
                 username=user.username,
                 media_file_id=playback_session.media_file_id,
+                item_id=item_id,
                 media_file_name=media_file.file_name if media_file else None,
                 media_file_path=media_file.file_path if media_file else None,
                 thumbnail_url=media_file.thumbnail_url if media_file else None,

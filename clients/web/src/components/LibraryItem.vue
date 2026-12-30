@@ -62,7 +62,7 @@ async function handleScan() {
 <template>
     <article
         :draggable="draggable"
-        class="relative min-w-0 rounded-[13px] border p-4 text-sm"
+        class="relative min-w-0 rounded-sm border p-4 text-sm"
         :class="
             selected
                 ? 'border-primary-400 bg-primary-500/10 ring-1 ring-primary-400'
@@ -77,7 +77,7 @@ async function handleScan() {
         >
             <span v-if="draggable" aria-hidden="true" class="relative z-10 cursor-grab text-lg text-muted active:cursor-grabbing">⠿</span>
             <span
-                class="grid size-11 shrink-0 place-items-center rounded-[10px]"
+                class="grid size-11 shrink-0 place-items-center rounded-sm"
                 :class="
                     library.library_type === 'movie'
                         ? 'bg-primary-500/15 text-primary-200'
@@ -94,7 +94,7 @@ async function handleScan() {
             <AdminIcon
                 v-if="selected"
                 name="check"
-                class="ml-auto size-5 self-start rounded-full bg-primary-500 p-0.5 text-white"
+                class="ml-auto size-5 self-start rounded-sm bg-primary-500 p-0.5 text-white"
             />
             <span v-for="path in library.paths ?? [library.path]" :key="path" class="relative flex min-w-0 basis-full items-center gap-2 text-muted">
                 <AdminIcon name="folder" class="size-4 shrink-0" />

@@ -3,7 +3,6 @@ package app.ferelix
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -97,12 +96,11 @@ private fun LibraryTile(api: Api, library: Obj, posters: List<String>, open: () 
     val movie = library.str("library_type") == "movie"
     val icon = if (movie) Glyph.Trailer else Glyph.VideoTrack
     val accent = if (movie) Highlight else Color(0xffb8a5ff)
-    val shape = RoundedCornerShape(14.dp)
     Box(
         Modifier.fillMaxWidth()
-            .clip(shape)
+            .clip(Corners)
             .background(Brush.horizontalGradient(listOf(Panel, accent.copy(.22f))))
-            .border(1.dp, accent.copy(.16f), shape)
+            .border(1.dp, accent.copy(.16f), Corners)
             .clickable(role = Role.Button, onClick = open)
     ) {
         Box(

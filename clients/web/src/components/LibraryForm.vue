@@ -295,7 +295,7 @@ async function handleSubmit() {
     place-items: center;
     width: 32px;
     height: 32px;
-    border-radius: 6px;
+    border-radius: var(--ui-radius);
 }
 .folder-action:hover {
     background: rgb(255 255 255 / 6%);

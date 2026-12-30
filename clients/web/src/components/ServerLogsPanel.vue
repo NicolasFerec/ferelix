@@ -587,7 +587,7 @@ onBeforeUnmount(() => {
       <button
         v-if="!autoscroll"
         type="button"
-        class="return-live absolute bottom-5 left-1/2 flex -translate-x-1/2 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-primary-600 px-3 py-1.5 text-xs font-semibold text-white shadow-lg shadow-black/50 transition-colors hover:bg-primary-500"
+        class="return-live absolute bottom-5 left-1/2 flex -translate-x-1/2 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-sm bg-primary-600 px-3 py-1.5 text-xs font-semibold text-white shadow-lg shadow-black/50 transition-colors hover:bg-primary-500"
         @click="setAutoscroll(true)"
       >
         <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

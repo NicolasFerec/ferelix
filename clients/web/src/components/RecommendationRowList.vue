@@ -184,10 +184,10 @@ onMounted(() => {
 
 <style scoped>
 .recommendation-row-list tbody tr:last-child td:first-child {
-  border-bottom-left-radius: 0.5rem;
+  border-bottom-left-radius: var(--ui-radius);
 }
 
 .recommendation-row-list tbody tr:last-child td:last-child {
-  border-bottom-right-radius: 0.5rem;
+  border-bottom-right-radius: var(--ui-radius);
 }
 </style>

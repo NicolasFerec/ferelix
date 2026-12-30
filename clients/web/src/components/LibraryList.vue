@@ -216,7 +216,7 @@ onMounted(() => {
                     :aria-label="library.name"
                     :key="library.id"
                     class="min-w-0 max-w-[var(--card-width)] max-sm:basis-[82%] max-sm:shrink-0 max-sm:snap-start"
-                    :class="{ 'rounded-[13px] outline-2 outline-dashed outline-primary-400': target === index }"
+                    :class="{ 'rounded-sm outline-2 outline-dashed outline-primary-400': target === index }"
                     @dragover.prevent="dragged !== null && (target = index)"
                     @drop.prevent="move(dragged, index)"
                 >

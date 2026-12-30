@@ -488,9 +488,15 @@ it.each([
     } as never);
     const { view } = await open();
     expect(view.get('a.button-primary[href^="/player/22"]').text()).toBe(resume ? label + " 1:30" : label);
-    const restart = view.find('a.button-secondary[href^="/player/22"]');
+    const restart = view.find('a.button-icon[href^="/player/22"]');
     expect(restart.exists()).toBe(resume);
-    if (resume) expect(restart.attributes("href")).toContain("position=0");
+    if (resume) {
+        expect(restart.attributes("href")).toContain("position=0");
+        expect(restart.attributes("aria-label")).toBe("mediaDetail.restart");
+        expect(restart.attributes("title")).toBe("mediaDetail.restart");
+        expect(restart.text()).toBe("");
+        expect(restart.find('svg[aria-hidden="true"]').exists()).toBe(true);
+    }
     expect(view.get('a[href^="/items/12?"]').text()).toBe("items.seasonNumber · items.episodeLabel · Pilot");
 });
 

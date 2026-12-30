@@ -5,6 +5,7 @@ const current = shallowRef<ServerActivity>();
 export const activityStatus = shallowRef<"checking" | "online" | "unavailable">("checking");
 export const serverBuild = computed(() => current.value?.server_build);
 export const streamRevision = computed(() => current.value?.stream_revision);
+export const activeStreams = computed(() => current.value?.streams ?? []);
 export const streamCount = computed(() => current.value?.stream_count ?? 0);
 export const runningTasks = computed(() => current.value?.tasks ?? []);
 const items = computed(() => new Set(current.value?.item_ids));
@@ -71,7 +72,14 @@ export function useActivityConnection(user: Ref<User | null>) {
                 } catch {
                     if (!disposed && request === controller) activityStatus.value = "unavailable";
                     if (!disposed && request === controller && current.value) {
-                        current.value = { ...current.value, stream_count: 0, tasks: [], file_ids: [], item_ids: [] };
+                        current.value = {
+                            ...current.value,
+                            stream_count: 0,
+                            streams: [],
+                            tasks: [],
+                            file_ids: [],
+                            item_ids: [],
+                        };
                     }
                 } finally {
                     clearTimeout(timeout);

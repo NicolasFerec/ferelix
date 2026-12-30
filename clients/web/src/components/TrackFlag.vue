@@ -16,5 +16,5 @@ const src = computed(() => flags[`/node_modules/flag-icons/flags/4x3/${props.reg
 
 <template>
   <img v-if="src" :src="src" alt="" aria-hidden="true" width="16" height="12"
-    class="inline-block h-3 w-4 shrink-0 rounded-[2px] align-middle ring-1 ring-white/15" />
+    class="inline-block h-3 w-4 shrink-0 rounded-sm align-middle ring-1 ring-white/15" />
 </template>

@@ -15,6 +15,7 @@ from sqlalchemy.orm import selectinload
 
 from app.database import get_session
 from app.dependencies import get_current_active_user
+from app.i18n import language
 from app.models import (
     MediaFile,
     PlaybackSession,
@@ -188,6 +189,7 @@ async def create_playback_session(
 
 @router.post("/playback-sessions/{session_id}/heartbeat", response_model=PlaybackSessionHeartbeatResponse)
 async def heartbeat_playback_session(
+    request: Request,
     session_id: str,
     payload: PlaybackSessionHeartbeat,
     user: Annotated[User, Depends(get_current_active_user)],
@@ -202,7 +204,9 @@ async def heartbeat_playback_session(
         return PlaybackSessionHeartbeatResponse(
             session=PlaybackSessionSchema.model_validate(playback_session),
             kicked=True,
-            message="Playback was stopped by an administrator.",
+            message="Lecture arrêtée par un administrateur."
+            if language(request) == "fr"
+            else "Playback was stopped by an administrator.",
         )
 
     if playback_session.status != PlaybackSessionStatus.ACTIVE:
@@ -681,6 +685,7 @@ async def get_hls_status(
 
 @router.delete("/hls/{job_id}/stop")
 async def stop_hls_stream(
+    request: Request,
     job_id: str,
     session: Annotated[AsyncSession, Depends(get_session)],
     _user: Annotated[User, Depends(get_current_active_user)],
@@ -692,7 +697,7 @@ async def stop_hls_stream(
     success = await transcoder.stop_job(job_id)
 
     if success:
-        return {"message": "Transcoding job stopped"}
+        return {"message": "Transcodage arrêté" if language(request) == "fr" else "Transcoding job stopped"}
     else:
         raise HTTPException(status_code=503, detail="Transcoding job could not be stopped")
 

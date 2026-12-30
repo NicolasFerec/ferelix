@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from app.services.jobs import running_jobs
+from app.services.jobs import running_background_ids, running_jobs
 from app.services.server_build import SERVER_BUILD, ServerBuild
 
 Kind = Literal["metadata", "artwork", "thumbnail", "export", "probe", "discovery", "segment_intro", "segment_credits"]
@@ -17,6 +17,8 @@ Kind = Literal["metadata", "artwork", "thumbnail", "export", "probe", "discovery
 
 class AnalysisTarget(BaseModel, frozen=True):
     file_id: int
+    item_id: int | None = None
+    season_id: int | None = None
     title: str
     season: int | None = None
     episodes: tuple[int, ...] = ()
@@ -149,6 +151,12 @@ class RunningTask(BaseModel):
     targets: list[AnalysisTarget] | None = None
 
 
+class PlaybackTarget(AnalysisTarget):
+    id: str
+    is_paused: bool
+    is_buffering: bool
+
+
 class ActivitySnapshot(BaseModel):
     community_revision: int = 0
     server_build: ServerBuild | None = None
@@ -157,6 +165,7 @@ class ActivitySnapshot(BaseModel):
     file_ids: list[int]
     revision: int
     manual_revision: int = 0
+    streams: tuple[PlaybackTarget, ...] = ()
     stream_count: int = 0
     stream_revision: int = 0
 
@@ -179,6 +188,9 @@ def snapshot(admin: bool) -> ActivitySnapshot:
         if file_id is not None:
             files.add(file_id)
     if admin:
+        # Keep the parent visible between batches without counting it as another worker.
+        for job_id in running_background_ids():
+            counts.setdefault(job_id, 1)
         for state in running_jobs():
             tasks.append(
                 RunningTask(

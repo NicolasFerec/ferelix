@@ -154,6 +154,8 @@ _JOB_STATES: dict[str, JobState] = {
 
 # In-memory job execution history (last 100 executions)
 _JOB_EXECUTION_HISTORY: deque[JobExecutionRecord] = deque(maxlen=100)
+# Continuous runs may outlive their entry in the bounded history.
+_BACKGROUND_RUNS: dict[int, JobExecutionRecord] = {}
 MAX_COMPLETED_JOB_STATES = 100
 
 
@@ -428,11 +430,17 @@ def start_background_run(job_id: str, name_key: str, label: str) -> JobExecution
     record = JobExecutionRecord(
         job_id=job_id, job_name=label, name_key=name_key, job_type="background", started_at=datetime.now(UTC)
     )
+    _BACKGROUND_RUNS[record.execution_id] = record
     _JOB_EXECUTION_HISTORY.append(record)
     return record
 
 
+def running_background_ids() -> set[str]:
+    return {record.job_id for record in _BACKGROUND_RUNS.values()}
+
+
 def finish_background_run(record: JobExecutionRecord, *, interrupted: bool = False) -> None:
+    _BACKGROUND_RUNS.pop(record.execution_id, None)
     record.status = "failed" if record.error else "cancelled" if interrupted else "completed"
     record.completed_at = datetime.now(UTC)
     record.duration_seconds = (record.completed_at - record.started_at).total_seconds()

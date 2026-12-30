@@ -164,7 +164,7 @@ onUnmounted(() => { cancelContinuation(); window.removeEventListener("keydown", 
       :initial-subtitle-stream-index="numberQueryValue(route.query.subtitle)" @close="handleClose" @ended="handleEnded" @activity="cancelContinuation" @restore="restorePlayer">
       <template #transport>
         <button v-if="preview && !continuation && !continuationLoading && !continuationError" type="button"
-          class="grid size-10 shrink-0 place-items-center rounded-full text-white hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-primary-400"
+          class="grid size-10 shrink-0 place-items-center rounded-sm text-white hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-primary-400"
           :aria-label="t('items.nextEpisode')" :title="[t('items.nextEpisode'), preview.item?.title].filter(Boolean).join(' · ')"
           :disabled="navigating" @click="playNext(preview)">
           <svg aria-hidden="true" class="size-6" fill="currentColor" viewBox="0 0 24 24"><path d="M5 5v14l11-7zM17 5h3v14h-3z"/></svg>

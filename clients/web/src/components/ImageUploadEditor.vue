@@ -270,7 +270,7 @@ onBeforeUnmount(() => {
         >
           <button
             type="button"
-            class="pointer-events-none inline-flex h-10 w-10 items-center justify-center rounded-full bg-gray-950/80 text-gray-100 shadow-lg ring-1 ring-white/15 transition-colors hover:bg-gray-800 group-hover:pointer-events-auto group-focus-within:pointer-events-auto"
+            class="pointer-events-none inline-flex h-10 w-10 items-center justify-center rounded-sm bg-gray-950/80 text-gray-100 shadow-lg ring-1 ring-white/15 transition-colors hover:bg-gray-800 group-hover:pointer-events-auto group-focus-within:pointer-events-auto"
             :class="{ 'pointer-events-auto': isTouchOverlayVisible }"
             :aria-label="t('imageUpload.chooseImage')"
             :title="t('imageUpload.chooseImage')"
@@ -288,7 +288,7 @@ onBeforeUnmount(() => {
           <button
             v-if="hasImage"
             type="button"
-            class="pointer-events-none inline-flex h-10 w-10 items-center justify-center rounded-full bg-red-950/80 text-red-100 shadow-lg ring-1 ring-white/15 transition-colors hover:bg-red-900 group-hover:pointer-events-auto group-focus-within:pointer-events-auto"
+            class="pointer-events-none inline-flex h-10 w-10 items-center justify-center rounded-sm bg-red-950/80 text-red-100 shadow-lg ring-1 ring-white/15 transition-colors hover:bg-red-900 group-hover:pointer-events-auto group-focus-within:pointer-events-auto"
             :class="{ 'pointer-events-auto': isTouchOverlayVisible }"
             :aria-label="t('imageUpload.removeImage')"
             :title="t('imageUpload.removeImage')"

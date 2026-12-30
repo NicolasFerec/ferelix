@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -23,17 +24,43 @@ import androidx.compose.ui.window.*
 import java.util.Locale
 import kotlinx.serialization.json.*
 
-internal fun Obj.displayMethod(): String =
+internal fun Obj.displayMethod(): Int? =
     when {
         str("PlayMethod") == "Transcode" ->
             when (str("TranscodingType")) {
-                "audio-only" -> "Transcode (audio)"
-                "video-only" -> "Transcode (video)"
-                else -> "Transcode (full)"
+                "audio-only" -> R.string.info_audio_transcode
+                "video-only" -> R.string.info_video_transcode
+                else -> R.string.info_full_transcode
             }
         str("PlayMethod") == "DirectStream" || str("IsRemuxOnly") == "true" ->
-            "DirectStream (remux)"
-        else -> str("PlayMethod").ifBlank { "-" }
+            R.string.info_direct_stream
+        str("PlayMethod") == "DirectPlay" -> R.string.info_direct_play
+        else -> null
+    }
+
+internal fun transcodeReasonLabel(reason: String): Int? =
+    when (reason) {
+        "ContainerNotSupported" -> R.string.reason_container_not_supported
+        "VideoCodecNotSupported" -> R.string.reason_video_codec_not_supported
+        "AudioCodecNotSupported" -> R.string.reason_audio_codec_not_supported
+        "SubtitleCodecNotSupported" -> R.string.reason_subtitle_codec_not_supported
+        "VideoProfileNotSupported" -> R.string.reason_video_profile_not_supported
+        "VideoLevelNotSupported" -> R.string.reason_video_level_not_supported
+        "VideoResolutionNotSupported" -> R.string.reason_video_resolution_not_supported
+        "VideoBitDepthNotSupported" -> R.string.reason_video_bit_depth_not_supported
+        "VideoFramerateNotSupported" -> R.string.reason_video_framerate_not_supported
+        "VideoBitrateNotSupported" -> R.string.reason_video_bitrate_not_supported
+        "VideoRangeNotSupported" -> R.string.reason_video_range_not_supported
+        "AudioChannelsNotSupported" -> R.string.reason_audio_channels_not_supported
+        "AudioSampleRateNotSupported" -> R.string.reason_audio_sample_rate_not_supported
+        "AudioBitrateNotSupported" -> R.string.reason_audio_bitrate_not_supported
+        "VideoDisabled" -> R.string.reason_video_disabled
+        "AudioTranscodeRequired" -> R.string.reason_audio_transcode_required
+        "DirectPlayError" -> R.string.reason_direct_play_error
+        "UnknownVideoStreamInfo" -> R.string.reason_unknown_video_stream_info
+        "UnknownAudioStreamInfo" -> R.string.reason_unknown_audio_stream_info
+        "RequestedResolution" -> R.string.reason_requested_resolution
+        else -> null
     }
 
 internal fun formatBitrate(rate: Double): String =
@@ -192,7 +219,7 @@ fun PlaybackInfoPanel(session: Playback, close: () -> Unit) {
         val format = if (session.waiting) null else session.player.videoFormat
         Section(R.string.info_playback_method) {
             Text(
-                plan?.displayMethod() ?: "-",
+                plan?.displayMethod()?.let { tr(it) } ?: "-",
                 color = Color(0xff10b981),
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
@@ -247,10 +274,10 @@ fun PlaybackInfoPanel(session: Playback, close: () -> Unit) {
                             R.string.info_channels,
                             when (it) {
                                 1 -> "1.0 (Mono)"
-                                2 -> "2.0 (Stereo)"
-                                6 -> "5.1 (Surround)"
-                                8 -> "7.1 (Surround)"
-                                else -> stringResource(R.string.info_channels_value, it)
+                                2 -> "2.0 (${tr(R.string.info_stereo)})"
+                                6 -> "5.1 (${tr(R.string.info_surround)})"
+                                8 -> "7.1 (${tr(R.string.info_surround)})"
+                                else -> pluralStringResource(R.plurals.info_channels_value, it, it)
                             },
                         )
                     }
@@ -267,7 +294,7 @@ fun PlaybackInfoPanel(session: Playback, close: () -> Unit) {
         if (reasons.isNotEmpty())
             Section(R.string.info_transcode_reasons) {
                 for (reason in reasons) Text(
-                    "•  $reason",
+                    "•  ${transcodeReasonLabel(reason)?.let { tr(it) } ?: reason}",
                     fontSize = 11.sp,
                     color = Color.White.copy(.8f),
                 )

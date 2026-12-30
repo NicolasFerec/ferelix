@@ -2,8 +2,9 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
-import { runningTasks, streamCount } from "@/composables/useActivity";
+import { activeStreams, runningTasks, streamCount } from "@/composables/useActivity";
 import { useFloatingDropdown } from "@/composables/useFloatingDropdown";
+import ActivityMedia from "./ActivityMedia.vue";
 import ActivityTasks from "./ActivityTasks.vue";
 
 const { t, n } = useI18n();
@@ -46,7 +47,7 @@ const overall = computed(() => {
     }
     return measurable && total ? Math.min(100, Math.floor((done * 1000) / total) / 10) : null;
 });
-watch(runningTasks, async (tasks, previous) => {
+watch(runningTasks, (tasks, previous) => {
     if (!tasks.length) finished.value = 0;
     else {
         const active = new Set(tasks.map((task) => task.id));
@@ -56,6 +57,8 @@ watch(runningTasks, async (tasks, previous) => {
             if (!active.has(task.id) && !task.id.startsWith("segment_")) finished.value += task.total || task.count;
         }
     }
+});
+watch([runningTasks, activeStreams], async () => {
     if (isOpen.value) {
         await nextTick();
         updateMenuPosition();
@@ -70,7 +73,7 @@ onUnmounted(() => document.removeEventListener("keydown", onEscape));
         ref="triggerRef"
         type="button"
         :class="streamCount ? 'text-primary-300' : 'text-muted'"
-        class="menu-tool flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-full hover:text-white aria-expanded:text-white focus-visible:outline-2"
+        class="menu-tool flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-sm hover:text-white aria-expanded:text-white focus-visible:outline-2"
         :aria-label="label"
         :title="label"
         :aria-controls="panelId"
@@ -133,14 +136,23 @@ onUnmounted(() => document.removeEventListener("keydown", onEscape));
                     >{{ n(overall) }} %</span
                 >
             </header>
-            <RouterLink
-                v-if="streamCount"
-                class="block border-b border-outline px-5 py-3 text-sm text-primary-300 hover:text-white"
-                to="/dashboard"
-                @click="close"
-                >{{ t("admin.sessions", streamCount) }}</RouterLink
-            >
-            <ActivityTasks v-if="runningTasks.length || !streamCount" />
+            <div v-if="streamCount" class="border-b border-outline px-5 py-3 text-sm">
+                <RouterLink class="text-primary-300 hover:text-white" to="/dashboard" @click="close">
+                    {{ t("admin.sessions", streamCount) }} ›
+                </RouterLink>
+                <ul v-if="activeStreams.length" class="mt-2 space-y-2">
+                    <li v-for="stream in activeStreams" :key="stream.id" class="flex items-start gap-2">
+                        <span
+                            class="mt-1.5 size-2 shrink-0 rounded-full"
+                            :class="stream.is_paused ? 'bg-amber-300' : stream.is_buffering ? 'bg-primary-300' : 'bg-emerald-300'"
+                            role="img"
+                            :aria-label="stream.is_paused ? t('streams.paused') : stream.is_buffering ? t('player.buffering') : t('streams.playing')"
+                        />
+                        <ActivityMedia :target="stream" @navigate="close" />
+                    </li>
+                </ul>
+            </div>
+            <ActivityTasks v-if="runningTasks.length || !streamCount" @navigate="close" />
         </section>
     </Teleport>
 </template>

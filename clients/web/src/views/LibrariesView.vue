@@ -56,7 +56,7 @@ onUnmounted(() => controller.abort());
       <p v-else-if="!available.length" class="empty-state">{{ $t('home.noLibraries') }}</p>
       <div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         <RouterLink v-for="library in available" :key="library.id" :to="{ name: 'library', params: { id: library.id } }"
-          class="relative flex min-h-36 flex-col justify-center gap-2 overflow-hidden rounded-[0.875rem] border bg-linear-to-r from-surface py-5 pl-5 pr-32 transition-colors hover:border-current"
+          class="relative flex min-h-36 flex-col justify-center gap-2 overflow-hidden rounded-sm border bg-linear-to-r from-surface py-5 pl-5 pr-32 transition-colors hover:border-current"
           :class="library.library_type === 'movie' ? 'border-primary-200/20 to-primary-300/20 text-primary-200' : 'border-violet-300/20 to-violet-400/20 text-violet-300'">
           <span class="flex items-center gap-2 text-sm font-medium">
             <svg class="size-5" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" viewBox="0 0 24 24">

@@ -45,8 +45,8 @@ onMounted(refresh);
                     </span>
                     <span v-else class="text-sm text-muted">{{ t("storage.unavailable") }}</span>
                 </div>
-                <div v-if="volume.total && volume.free !== null" class="h-2 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
-                    <div class="h-full rounded-full" :class="volume.free / volume.total < 0.1 ? 'bg-amber-400' : 'bg-primary-400'" :style="{ width: `${(1 - volume.free / volume.total) * 100}%` }" />
+                <div v-if="volume.total && volume.free !== null" class="h-2 overflow-hidden rounded-sm bg-white/10" aria-hidden="true">
+                    <div class="h-full rounded-sm" :class="volume.free / volume.total < 0.1 ? 'bg-amber-400' : 'bg-primary-400'" :style="{ width: `${(1 - volume.free / volume.total) * 100}%` }" />
                 </div>
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
                     <span>{{ t(`storage.${volume.medium}`) }}</span>

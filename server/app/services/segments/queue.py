@@ -483,6 +483,9 @@ async def analysis_target(db, row, file, rows):
             MediaItem.episode_number,
             series.title,
             series.original_title,
+            MediaItem.id,
+            series.id,
+            MediaItem.parent_id,
         )
         .select_from(MediaItemFile)
         .join(MediaItem, MediaItem.id == MediaItemFile.item_id)
@@ -495,14 +498,16 @@ async def analysis_target(db, row, file, rows):
     fallback = Path(file.file_name).stem
     if not item:
         return activity.AnalysisTarget(file_id=row.file_id, title=fallback)
-    title, original, season, episode, show, original_show = item
+    title, original, season, episode, show, original_show, item_id, series_id, parent_id = item
     if episode is None:
-        return activity.AnalysisTarget(file_id=row.file_id, title=title or original or fallback)
+        return activity.AnalysisTarget(file_id=row.file_id, item_id=item_id, title=title or original or fallback)
     episodes = (episode,)
     if row.kind == "intro":
         episodes = tuple(sorted({job.episode for job, _ in rows}))
     return activity.AnalysisTarget(
         file_id=row.file_id,
+        item_id=series_id if row.kind == "intro" and series_id else item_id,
+        season_id=parent_id if row.kind == "intro" and series_id else None,
         title=show or original_show or title or original or fallback,
         season=season,
         episodes=episodes,

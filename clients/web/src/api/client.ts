@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 /**
  * API client for Ferelix backend
  * Uses openapi-fetch for type-safe API calls with automatic token refresh
@@ -71,9 +72,9 @@ export interface MediaAccess {
 
 /** Media URLs use a revocable playback grant, independent of short-lived API tokens. */
 export function mediaSessionUrl(value: string, access?: MediaAccess): string {
-    if (!access?.sessionId || !access.token) throw new Error("No active playback session");
+    if (!access?.sessionId || !access.token) throw new Error(i18n.global.t("errors.noActivePlaybackSession"));
     const url = new URL(value, window.location.origin);
-    if (url.origin !== window.location.origin) throw new Error("Invalid media origin");
+    if (url.origin !== window.location.origin) throw new Error(i18n.global.t("errors.invalidMediaOrigin"));
     url.searchParams.delete("api_key");
     url.searchParams.set("session_id", access.sessionId);
     url.searchParams.set("media_token", access.token);
@@ -143,6 +144,9 @@ function apiErrorMessage(error: unknown, fallback: string): string {
         if (typeof detail === "string" && detail) {
             return detail;
         }
+        if (Array.isArray(detail) && typeof detail[0]?.msg === "string") {
+            return detail[0].msg;
+        }
     }
     return fallback;
 }
@@ -167,7 +171,7 @@ async function refreshAccessToken(): Promise<string> {
     const original = getRefreshToken();
     if (!id) return rotate();
     return locked(id, async () => {
-        if (id !== selected() || !account(id)) throw new Error("Session changed");
+        if (id !== selected() || !account(id)) throw new Error(i18n.global.t("errors.sessionChanged"));
         if (original !== getRefreshToken()) return account(id)?.access_token ?? "";
         return rotate();
     });
@@ -178,7 +182,7 @@ async function rotate(): Promise<string> {
     const refreshToken = getRefreshToken();
 
     if (!refreshToken) {
-        throw new Error("No refresh token available");
+        throw new Error(i18n.global.t("errors.noRefreshTokenAvailable"));
     }
 
     const response = await fetch("/api/v1/auth/refresh", {
@@ -191,15 +195,15 @@ async function rotate(): Promise<string> {
     });
 
     if (generation !== tokenGeneration || refreshToken !== getRefreshToken())
-        throw new Error("Session changed during refresh");
+        throw new Error(i18n.global.t("errors.sessionChangedDuringRefresh"));
     if (!response.ok) {
         if (response.status === 401 || response.status === 403) expireSession();
-        throw new Error("Token refresh failed");
+        throw new Error(i18n.global.t("errors.tokenRefreshFailed"));
     }
 
     const data = await response.json();
-    if (generation !== tokenGeneration) throw new Error("Session changed during refresh");
-    if (refreshToken !== getRefreshToken()) throw new Error("Session changed");
+    if (generation !== tokenGeneration) throw new Error(i18n.global.t("errors.sessionChangedDuringRefresh"));
+    if (refreshToken !== getRefreshToken()) throw new Error(i18n.global.t("errors.sessionChanged"));
     if (data.user) {
         storeGrant(data, !selected());
         localStorage.removeItem(TOKEN_KEY);
@@ -207,6 +211,17 @@ async function rotate(): Promise<string> {
     } else persistTokens(data.access_token, data.refresh_token);
     return data.access_token;
 }
+
+const languageMiddleware: Middleware = {
+    onRequest({ request }) {
+        request.headers.set("Accept-Language", i18n.global.locale.value);
+    },
+    onError({ error, request }) {
+        if (error instanceof TypeError && !request.signal.aborted) {
+            return new TypeError(i18n.global.t("errors.network"), { cause: error });
+        }
+    },
+};
 
 /**
  * Auth middleware for openapi-fetch
@@ -226,7 +241,7 @@ const authMiddleware: Middleware = {
 
     async onResponse({ request, response }) {
         const generation = requestGenerations.get(request);
-        if (generation !== sessionKey()) throw new Error("Session changed during request");
+        if (generation !== sessionKey()) throw new Error(i18n.global.t("errors.sessionChangedDuringRequest"));
         if (response.status === 401 && getRefreshToken()) {
             let refreshPromise = refreshes.get(generation);
             if (!refreshPromise) {
@@ -235,12 +250,12 @@ const authMiddleware: Middleware = {
             }
             // All waiting requests share both the success and failure of this refresh.
             const accessToken = await refreshPromise;
-            if (generation !== sessionKey()) throw new Error("Session changed during request");
+            if (generation !== sessionKey()) throw new Error(i18n.global.t("errors.sessionChangedDuringRequest"));
             const retry = replayRequests.get(request);
-            if (!retry) throw new Error("Request cannot be retried");
+            if (!retry) throw new Error(i18n.global.t("errors.requestCannotBeRetried"));
             retry.headers.set("Authorization", `Bearer ${accessToken}`);
             const retriedResponse = await fetch(retry);
-            if (generation !== sessionKey()) throw new Error("Session changed during request");
+            if (generation !== sessionKey()) throw new Error(i18n.global.t("errors.sessionChangedDuringRequest"));
             if (retriedResponse.status === 401) expireSession();
             return retriedResponse;
         }
@@ -251,10 +266,11 @@ const authMiddleware: Middleware = {
 
 // Create the type-safe API client
 const client = createClient<paths>({ baseUrl: "" });
-client.use(authMiddleware);
+client.use(languageMiddleware, authMiddleware);
 
 // Also create a public client (no auth middleware) for login/setup endpoints
 const publicClient = createClient<paths>({ baseUrl: "" });
+publicClient.use(languageMiddleware);
 
 // Export the raw client for direct access if needed
 export { client, publicClient };
@@ -271,7 +287,7 @@ export async function acceptAccount(data: Grant) {
                 body: { refresh_token: data.refresh_token },
             });
             location.replace("/accounts");
-            throw new Error("Account limit reached");
+            throw new Error(i18n.global.t("errors.accountLimitReached"));
         }
         const replacing = old && old.session_id !== data.session_id;
         const index = replacing ? accounts().findIndex((entry) => entry.session_id === old.session_id) : -1;
@@ -311,12 +327,12 @@ export async function checkAccount(id: string, remove = false) {
                 forget(id);
                 return;
             }
-            if (!refreshed.data) throw new Error("Refresh unavailable");
+            if (!refreshed.data) throw new Error(i18n.global.t("errors.refreshUnavailable"));
             saved = refreshed.data;
             storeGrant(saved, false);
             result = await request();
         }
-        if (!result.response.ok) throw new Error("Account unavailable");
+        if (!result.response.ok) throw new Error(i18n.global.t("errors.accountUnavailable"));
         if (account(id)?.session_id !== saved.session_id) return;
         if (remove) forget(id);
         else if (
@@ -333,12 +349,12 @@ export const removeAccount = (id: string) => checkAccount(id, true);
 export const unraid = {
     async status() {
         const { data } = await client.GET("/api/v1/unraid");
-        if (!data) throw new Error("Cannot read Unraid settings");
+        if (!data) throw new Error(i18n.global.t("errors.cannotReadUnraidSettings"));
         return data;
     },
     async start(nas: string) {
         const { data } = await client.POST("/api/v1/unraid/start", { body: { nas } });
-        if (!data) throw new Error("Cannot start authorization");
+        if (!data) throw new Error(i18n.global.t("errors.cannotStartAuthorization"));
         return data;
     },
     async finish(ticket: components["schemas"]["Ticket"]) {
@@ -347,18 +363,18 @@ export const unraid = {
     },
     async disconnect() {
         const { response } = await client.DELETE("/api/v1/unraid");
-        if (!response.ok) throw new Error("Cannot disconnect Unraid");
+        if (!response.ok) throw new Error(i18n.global.t("errors.cannotDisconnectUnraid"));
     },
 };
 
 export const recovery = {
     async request(username: string) {
         const { response } = await publicClient.POST("/api/v1/auth/forgot-password", { body: { username } });
-        if (!response.ok) throw new Error("Request failed");
+        if (!response.ok) throw new Error(i18n.global.t("errors.requestFailed"));
     },
     async inbox() {
         const { data } = await client.GET("/api/v1/dashboard/recovery");
-        if (!data) throw new Error("Cannot load requests");
+        if (!data) throw new Error(i18n.global.t("errors.cannotLoadRequests"));
         return data;
     },
     async resolve(key: string, password?: string) {
@@ -366,7 +382,7 @@ export const recovery = {
         const { response } = password
             ? await client.POST("/api/v1/dashboard/recovery/{key}", { params, body: { password } })
             : await client.DELETE("/api/v1/dashboard/recovery/{key}", { params });
-        if (!response.ok) throw new Error("Cannot resolve request");
+        if (!response.ok) throw new Error(i18n.global.t("errors.cannotResolveRequest"));
     },
 };
 
@@ -392,7 +408,7 @@ export const auth = {
         });
 
         if (error || !data) {
-            throw Object.assign(new Error("Login failed"), { status: response.status });
+            throw Object.assign(new Error(i18n.global.t("errors.loginFailed")), { status: response.status });
         }
 
         await acceptAccount(data);
@@ -446,7 +462,7 @@ export const auth = {
             body: { username, password, language, ...installation() },
         });
 
-        if (error || !data) throw new Error(apiErrorMessage(error, "Setup failed"));
+        if (error || !data) throw new Error(apiErrorMessage(error, i18n.global.t("errors.setupFailed")));
         if (data.access_token && data.refresh_token) {
             await acceptAccount(data);
         }
@@ -461,12 +477,12 @@ export const auth = {
         const current = account();
         if (current?.scope === "viewer") {
             const { data } = await client.GET("/api/v1/users/me/identity");
-            if (!data) throw new Error("Identity unavailable");
+            if (!data) throw new Error(i18n.global.t("errors.identityUnavailable"));
             return { ...current.user, ...data };
         }
         const { data, error } = await client.GET("/api/v1/users/me", { signal: AbortSignal.timeout(15000) });
         if (error || !data) {
-            throw new Error("Failed to get current user");
+            throw new Error(i18n.global.t("errors.failedToGetCurrentUser"));
         }
         return data;
     },
@@ -479,7 +495,7 @@ export const auth = {
             body: userData,
         });
         if (error || !data) {
-            throw new Error(apiErrorMessage(error, "Failed to update current user"));
+            throw new Error(apiErrorMessage(error, i18n.global.t("errors.failedToUpdateCurrentUser")));
         }
         return data;
     },
@@ -497,7 +513,7 @@ export const auth = {
             body: formData,
         });
         if (!response.ok) {
-            throw new Error("Failed to upload profile image");
+            throw new Error(i18n.global.t("errors.failedToUploadProfileImage"));
         }
         return (await response.json()) as User;
     },
@@ -512,7 +528,7 @@ export const auth = {
             headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
         });
         if (!response.ok) {
-            throw new Error("Failed to delete profile image");
+            throw new Error(i18n.global.t("errors.failedToDeleteProfileImage"));
         }
         return (await response.json()) as User;
     },
@@ -532,7 +548,7 @@ export const watchlist = {
             params: { query: { skip, limit, sort } },
             signal,
         });
-        if (error || !data) throw new Error("Failed to load Watchlist");
+        if (error || !data) throw new Error(i18n.global.t("errors.failedToLoadWatchlist"));
         return data;
     },
     async followed(skip = 0, limit = 48, signal?: AbortSignal, options: { availableOnly?: boolean } = {}) {
@@ -540,28 +556,28 @@ export const watchlist = {
             params: { query: { skip, limit, available_only: options.availableOnly } },
             signal,
         });
-        if (error || !data) throw new Error("Failed to load followed titles");
+        if (error || !data) throw new Error(i18n.global.t("errors.failedToLoadFollowedTitles"));
         return data;
     },
     async follow(path: FollowTarget, language: string, save: boolean) {
         const result = save
             ? await client.PUT("/api/v1/users/me/followed/{kind}/{tmdb_id}", { params: { path, query: { language } } })
             : await client.DELETE("/api/v1/users/me/followed/{kind}/{tmdb_id}", { params: { path } });
-        if (result.error || result.data !== save) throw new Error("Failed to update followed title");
+        if (result.error || result.data !== save) throw new Error(i18n.global.t("errors.failedToUpdateFollowedTitle"));
         return result.data;
     },
     async acknowledge({ kind, tmdb_id }: FollowTarget) {
         const { error } = await client.PUT("/api/v1/users/me/followed/{kind}/{tmdb_id}/seen", {
             params: { path: { kind, tmdb_id } },
         });
-        if (error) throw new Error("Failed to acknowledge arrival");
+        if (error) throw new Error(i18n.global.t("errors.failedToAcknowledgeArrival"));
     },
     async list(skip = 0, limit = 49, signal?: AbortSignal): Promise<MediaCardInfo[]> {
         const { data, error } = await client.GET("/api/v1/users/me/watchlist", {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
             params: { query: { skip, limit } },
         });
-        if (error || !data) throw new Error("Failed to get watchlist");
+        if (error || !data) throw new Error(i18n.global.t("errors.failedToGetWatchlist"));
         return data;
     },
     async add(mediaId: number) {
@@ -569,7 +585,7 @@ export const watchlist = {
             signal: AbortSignal.timeout(15000),
             params: { path: { media_id: mediaId } },
         });
-        if (error || !data) throw new Error("Failed to add to watchlist");
+        if (error || !data) throw new Error(i18n.global.t("errors.failedToAddToWatchlist"));
         return data;
     },
     async remove(mediaId: number) {
@@ -577,7 +593,7 @@ export const watchlist = {
             signal: AbortSignal.timeout(15000),
             params: { path: { media_id: mediaId } },
         });
-        if (error || !data) throw new Error("Failed to remove from watchlist");
+        if (error || !data) throw new Error(i18n.global.t("errors.failedToRemoveFromWatchlist"));
         return data;
     },
 };
@@ -610,7 +626,7 @@ export const items = {
             params: { path: { season_id, number } },
             signal,
         });
-        if (error || !data) throw new Error("Episode unavailable");
+        if (error || !data) throw new Error(i18n.global.t("errors.episodeUnavailable"));
         return data;
     },
     async filterValues(query: FilterQuery, signal: AbortSignal) {
@@ -618,7 +634,7 @@ export const items = {
             params: { query },
             signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
         });
-        if (error || !data) throw new Error("Failed to load filter values");
+        if (error || !data) throw new Error(i18n.global.t("errors.failedToLoadFilterValues"));
         return data;
     },
     async genres(library_id: number, kind: "movie" | "series", signal: AbortSignal) {
@@ -626,7 +642,7 @@ export const items = {
             params: { query: { library_id, kind } },
             signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
         });
-        if (error || !data) throw new Error("Failed to load genres");
+        if (error || !data) throw new Error(i18n.global.t("errors.failedToLoadGenres"));
         return data;
     },
     async alphabet(
@@ -639,7 +655,7 @@ export const items = {
             params: { query: { library_id, kind, ...filters, advanced: JSON.stringify(filters.advanced) } },
             signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
         });
-        if (error || !data) throw new Error("Failed to load catalogue index");
+        if (error || !data) throw new Error(i18n.global.t("errors.failedToLoadCatalogueIndex"));
         return data;
     },
     async watchSelection(ids: number[], watched: boolean, token?: string) {
@@ -648,9 +664,12 @@ export const items = {
             signal: AbortSignal.timeout(30000),
         });
         if (error || !data)
-            throw Object.assign(new Error(apiErrorMessage(error, "Failed to update viewing history")), {
-                status: response.status,
-            });
+            throw Object.assign(
+                new Error(apiErrorMessage(error, i18n.global.t("errors.failedToUpdateViewingHistory"))),
+                {
+                    status: response.status,
+                },
+            );
         return data;
     },
     async list(
@@ -672,7 +691,7 @@ export const items = {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
             params: { query: { limit: 49, ...options, advanced: JSON.stringify(options.advanced) } },
         });
-        if (error || !data) throw new Error(apiErrorMessage(error, "Failed to load items"));
+        if (error || !data) throw new Error(apiErrorMessage(error, i18n.global.t("errors.failedToLoadItems")));
         return data;
     },
     async get(itemId: number, signal?: AbortSignal): Promise<ItemDetail> {
@@ -680,7 +699,7 @@ export const items = {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
             params: { path: { item_id: itemId } },
         });
-        if (error || !data) throw new Error(apiErrorMessage(error, "Failed to load item"));
+        if (error || !data) throw new Error(apiErrorMessage(error, i18n.global.t("errors.failedToLoadItem")));
         return data;
     },
     async forFile(mediaId: number, signal?: AbortSignal): Promise<ItemDetail | null> {
@@ -688,7 +707,7 @@ export const items = {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
             params: { path: { media_id: mediaId } },
         });
-        if (error) throw new Error(apiErrorMessage(error, "Failed to resolve item"));
+        if (error) throw new Error(apiErrorMessage(error, i18n.global.t("errors.failedToResolveItem")));
         return data ?? null;
     },
     async resume(limit = 24, signal?: AbortSignal): Promise<ItemCard[]> {
@@ -696,7 +715,7 @@ export const items = {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
             params: { query: { limit } },
         });
-        if (error || !data) throw new Error(apiErrorMessage(error, "Failed to load resume items"));
+        if (error || !data) throw new Error(apiErrorMessage(error, i18n.global.t("errors.failedToLoadResumeItems")));
         return data;
     },
     async nextUp(limit = 24, signal?: AbortSignal, episodesOnly = false): Promise<ItemCard[]> {
@@ -704,7 +723,7 @@ export const items = {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
             params: { query: { limit, episodes_only: episodesOnly } },
         });
-        if (error || !data) throw new Error(apiErrorMessage(error, "Failed to load next episodes"));
+        if (error || !data) throw new Error(apiErrorMessage(error, i18n.global.t("errors.failedToLoadNextEpisodes")));
         return data;
     },
     async continuation(itemId: number, mode: "next" | "continue", signal?: AbortSignal) {
@@ -712,7 +731,7 @@ export const items = {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
             params: { path: { item_id: itemId }, query: { mode } },
         });
-        if (error || !data) throw new Error(apiErrorMessage(error, "Failed to load continuation"));
+        if (error || !data) throw new Error(apiErrorMessage(error, i18n.global.t("errors.failedToLoadContinuation")));
         return data;
     },
     async setWatched(itemId: number, watched: boolean, expectedRevision: number) {
@@ -722,7 +741,7 @@ export const items = {
             body: { watched, expected_revision: expectedRevision },
         });
         if (error || !data)
-            throw Object.assign(new Error(apiErrorMessage(error, "Failed to update watched state")), {
+            throw Object.assign(new Error(apiErrorMessage(error, i18n.global.t("errors.failedToUpdateWatchedState"))), {
                 status: response.status,
             });
         return data;
@@ -734,7 +753,7 @@ export const items = {
             body: { watched, preview: revisionToken === undefined, revision_token: revisionToken },
         });
         if (error || !data)
-            throw Object.assign(new Error(apiErrorMessage(error, "Failed to update watched state")), {
+            throw Object.assign(new Error(apiErrorMessage(error, i18n.global.t("errors.failedToUpdateWatchedState"))), {
                 status: response.status,
             });
         return data;
@@ -761,7 +780,7 @@ export type ManagerConfig = components["schemas"]["Credentials"];
 export const metadata = {
     async managers() {
         const { data, error } = await client.GET("/api/v1/dashboard/metadata/managers");
-        if (error || !data) throw new Error("Cannot load managers");
+        if (error || !data) throw new Error(i18n.global.t("errors.cannotLoadManagers"));
         return data;
     },
     async configure(manager: ManagerName, body: ManagerConfig) {
@@ -769,14 +788,14 @@ export const metadata = {
             params: { path: { manager } },
             body,
         });
-        if (error || !data) throw new Error("Cannot configure manager");
+        if (error || !data) throw new Error(i18n.global.t("errors.cannotConfigureManager"));
         return data;
     },
     async removeManager(manager: ManagerName) {
         const { response } = await client.DELETE("/api/v1/dashboard/metadata/managers/{manager}", {
             params: { path: { manager } },
         });
-        if (!response.ok) throw new Error("Cannot remove manager");
+        if (!response.ok) throw new Error(i18n.global.t("errors.cannotRemoveManager"));
     },
     async mapSeasons(itemId: number, expectedRevision: number, mappings: SeasonMapping[]) {
         const { data, error, response } = await client.PUT(
@@ -786,7 +805,8 @@ export const metadata = {
                 body: { expected_revision: expectedRevision, mappings },
             },
         );
-        if (error || !data) throw Object.assign(new Error("Cannot map seasons"), { status: response.status });
+        if (error || !data)
+            throw Object.assign(new Error(i18n.global.t("errors.cannotMapSeasons")), { status: response.status });
         return data;
     },
     async refreshSelection(ids: number[]) {
@@ -794,7 +814,7 @@ export const metadata = {
             body: { item_ids: ids },
             signal: AbortSignal.timeout(30000),
         });
-        if (error || !data) throw new Error(apiErrorMessage(error, "Failed to refresh selection"));
+        if (error || !data) throw new Error(apiErrorMessage(error, i18n.global.t("errors.failedToRefreshSelection")));
         return data;
     },
     async collectionSuggestions(q: string, signal: AbortSignal) {
@@ -802,7 +822,7 @@ export const metadata = {
             params: { query: { q } },
             signal,
         });
-        if (error || !data) throw new Error("Suggestions unavailable");
+        if (error || !data) throw new Error(i18n.global.t("errors.suggestionsUnavailable"));
         return data;
     },
     async suggestions(field: SuggestionField, q: string, signal: AbortSignal) {
@@ -810,7 +830,7 @@ export const metadata = {
             params: { query: { field, q } },
             signal,
         });
-        if (error || !data) throw new Error("Suggestions unavailable");
+        if (error || !data) throw new Error(i18n.global.t("errors.suggestionsUnavailable"));
         return data;
     },
     async artworkOptions(itemId: number, signal: AbortSignal) {
@@ -818,7 +838,7 @@ export const metadata = {
             params: { path: { item_id: itemId } },
             signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
         });
-        if (error || !data) throw new Error("Artwork unavailable");
+        if (error || !data) throw new Error(i18n.global.t("errors.artworkUnavailable"));
         return data;
     },
     async updateWithFiles(itemId: number, patch: MetadataPatch, files: FormData) {
@@ -831,7 +851,7 @@ export const metadata = {
             bodySerializer: () => files,
         });
         if (error || !data)
-            throw Object.assign(new Error(apiErrorMessage(error, "Failed to update metadata")), {
+            throw Object.assign(new Error(apiErrorMessage(error, i18n.global.t("errors.failedToUpdateMetadata"))), {
                 status: response.status,
             });
         return data;
@@ -841,7 +861,7 @@ export const metadata = {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
             params: { path: { item_id: itemId } },
         });
-        if (error || !data) throw new Error(apiErrorMessage(error, "Failed to load metadata"));
+        if (error || !data) throw new Error(apiErrorMessage(error, i18n.global.t("errors.failedToLoadMetadata")));
         return data;
     },
     async update(itemId: number, body: MetadataPatch): Promise<MetadataItem> {
@@ -851,7 +871,7 @@ export const metadata = {
             body,
         });
         if (error || !data)
-            throw Object.assign(new Error(apiErrorMessage(error, "Failed to update metadata")), {
+            throw Object.assign(new Error(apiErrorMessage(error, i18n.global.t("errors.failedToUpdateMetadata"))), {
                 status: response.status,
             });
         return data;
@@ -868,14 +888,14 @@ export const metadata = {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
             params: { query: { q, kind, locale, provider, year } },
         });
-        if (error || !data) throw new Error(apiErrorMessage(error, "Failed to search metadata"));
+        if (error || !data) throw new Error(apiErrorMessage(error, i18n.global.t("errors.failedToSearchMetadata")));
         return data;
     },
     async providers(signal?: AbortSignal) {
         const { data, error } = await client.GET("/api/v1/dashboard/metadata/providers", {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
         });
-        if (error || !data) throw new Error(apiErrorMessage(error, "Failed to load providers"));
+        if (error || !data) throw new Error(apiErrorMessage(error, i18n.global.t("errors.failedToLoadProviders")));
         return data;
     },
     async preview(
@@ -889,7 +909,7 @@ export const metadata = {
             signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
             params: { query: { kind, provider, provider_id: providerId, locale } },
         });
-        if (error || !data) throw new Error(apiErrorMessage(error, "Failed to load preview"));
+        if (error || !data) throw new Error(apiErrorMessage(error, i18n.global.t("errors.failedToLoadPreview")));
         return data;
     },
     async detach(itemId: number, expectedRevision: number) {
@@ -899,7 +919,7 @@ export const metadata = {
             body: { expected_revision: expectedRevision },
         });
         if (error || !data)
-            throw Object.assign(new Error(apiErrorMessage(error, "Failed to detach item")), {
+            throw Object.assign(new Error(apiErrorMessage(error, i18n.global.t("errors.failedToDetachItem"))), {
                 status: response.status,
             });
         return data;
@@ -911,7 +931,7 @@ export const metadata = {
             body: { expected_revision: expectedRevision, provider, provider_id: providerId },
         });
         if (error || !data)
-            throw Object.assign(new Error(apiErrorMessage(error, "Failed to identify item")), {
+            throw Object.assign(new Error(apiErrorMessage(error, i18n.global.t("errors.failedToIdentifyItem"))), {
                 status: response.status,
             });
         return data;
@@ -923,7 +943,7 @@ export const metadata = {
             body: { expected_revision: expectedRevision, mode },
         });
         if (error || !data)
-            throw Object.assign(new Error(apiErrorMessage(error, "Failed to refresh metadata")), {
+            throw Object.assign(new Error(apiErrorMessage(error, i18n.global.t("errors.failedToRefreshMetadata"))), {
                 status: response.status,
             });
         return data;
@@ -935,7 +955,7 @@ export const metadata = {
             body: { expected_revision: expectedRevision, fields },
         });
         if (error || !data)
-            throw Object.assign(new Error(apiErrorMessage(error, "Failed to restore metadata")), {
+            throw Object.assign(new Error(apiErrorMessage(error, i18n.global.t("errors.failedToRestoreMetadata"))), {
                 status: response.status,
             });
         return data;
@@ -958,7 +978,7 @@ export const metadata = {
             },
         });
         if (error || !data)
-            throw Object.assign(new Error(apiErrorMessage(error, "Failed to associate episode")), {
+            throw Object.assign(new Error(apiErrorMessage(error, i18n.global.t("errors.failedToAssociateEpisode"))), {
                 status: response.status,
             });
         return data;
@@ -977,7 +997,7 @@ export const metadata = {
             },
         );
         if (error || !data)
-            throw Object.assign(new Error(apiErrorMessage(error, "Failed to update image")), {
+            throw Object.assign(new Error(apiErrorMessage(error, i18n.global.t("errors.failedToUpdateImage"))), {
                 status: response.status,
             });
         return data;
@@ -991,7 +1011,7 @@ export const media = {
             signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
             params: { query: { q, skip, limit, sort: "relevance" } },
         });
-        if (error || !data) throw new Error("Failed to search media");
+        if (error || !data) throw new Error(i18n.global.t("errors.failedToSearchMedia"));
         return data;
     },
     /**
@@ -1002,7 +1022,7 @@ export const media = {
             params: { query: { limit } },
         });
         if (error || !data) {
-            throw new Error("Failed to get continue watching media");
+            throw new Error(i18n.global.t("errors.failedToGetContinueWatchingMedia"));
         }
         return data;
     },
@@ -1016,7 +1036,7 @@ export const media = {
             params: { path: { media_id: id } },
         });
         if (error || !data) {
-            throw new Error("Failed to get media file");
+            throw new Error(i18n.global.t("errors.failedToGetMediaFile"));
         }
         return data;
     },
@@ -1062,7 +1082,7 @@ export const media = {
             },
         });
         if (error || !data) {
-            throw new Error("Failed to get playback info");
+            throw new Error(i18n.global.t("errors.failedToGetPlaybackInfo"));
         }
         return data;
     },
@@ -1095,7 +1115,7 @@ export const media = {
             },
         });
         if (error || !data) {
-            throw Object.assign(new Error(apiErrorMessage(error, "Failed to start remux")), {
+            throw Object.assign(new Error(apiErrorMessage(error, i18n.global.t("errors.failedToStartRemux"))), {
                 status: response.status,
             });
         }
@@ -1146,7 +1166,7 @@ export const media = {
             },
         });
         if (error || !data) {
-            throw Object.assign(new Error(apiErrorMessage(error, "Failed to start transcode")), {
+            throw Object.assign(new Error(apiErrorMessage(error, i18n.global.t("errors.failedToStartTranscode"))), {
                 status: response.status,
             });
         }
@@ -1185,9 +1205,12 @@ export const media = {
             },
         });
         if (error || !data) {
-            throw Object.assign(new Error(apiErrorMessage(error, "Failed to start audio transcode")), {
-                status: response.status,
-            });
+            throw Object.assign(
+                new Error(apiErrorMessage(error, i18n.global.t("errors.failedToStartAudioTranscode"))),
+                {
+                    status: response.status,
+                },
+            );
         }
         return data;
     },
@@ -1201,7 +1224,7 @@ export const media = {
             params: { path: { job_id: jobId } },
         });
         if (error || !data) {
-            throw new Error("Failed to get HLS status");
+            throw new Error(i18n.global.t("errors.failedToGetHlsStatus"));
         }
         return data;
     },
@@ -1215,7 +1238,7 @@ export const media = {
             params: { path: { job_id: jobId } },
         });
         if (error) {
-            throw new Error("Failed to stop HLS job");
+            throw new Error(i18n.global.t("errors.failedToStopHlsJob"));
         }
     },
 
@@ -1255,7 +1278,7 @@ export const libraries = {
     async getLibraries(): Promise<Library[]> {
         const { data, error } = await client.GET("/api/v1/libraries");
         if (error || !data) {
-            throw new Error("Failed to get libraries");
+            throw new Error(i18n.global.t("errors.failedToGetLibraries"));
         }
         return data;
     },
@@ -1272,14 +1295,14 @@ export const libraries = {
             },
         });
         if (error || !data) {
-            throw new Error("Failed to get library items");
+            throw new Error(i18n.global.t("errors.failedToGetLibraryItems"));
         }
         return data;
     },
 
     async reorder(ids: number[]): Promise<void> {
         const { response } = await client.PUT("/api/v1/dashboard/library-order", { body: ids });
-        if (!response.ok) throw new Error("Failed to save library order");
+        if (!response.ok) throw new Error(i18n.global.t("errors.failedToSaveLibraryOrder"));
     },
 
     /**
@@ -1288,7 +1311,7 @@ export const libraries = {
     async getAllLibraries(): Promise<DashboardLibrary[]> {
         const { data, error } = await client.GET("/api/v1/dashboard/libraries");
         if (error || !data) {
-            throw new Error("Failed to get all libraries");
+            throw new Error(i18n.global.t("errors.failedToGetAllLibraries"));
         }
         return data;
     },
@@ -1299,7 +1322,7 @@ export const libraries = {
     async createLibrary(body: LibraryCreate): Promise<Library> {
         const { data, error, response } = await client.POST("/api/v1/dashboard/libraries", { body });
         if (error || !data) {
-            throw Object.assign(new Error("Failed to create library"), { status: response.status });
+            throw Object.assign(new Error(i18n.global.t("errors.failedToCreateLibrary")), { status: response.status });
         }
         return data;
     },
@@ -1313,7 +1336,7 @@ export const libraries = {
             body: libraryData,
         });
         if (error || !data) {
-            throw Object.assign(new Error("Failed to update library"), { status: response.status });
+            throw Object.assign(new Error(i18n.global.t("errors.failedToUpdateLibrary")), { status: response.status });
         }
         return data;
     },
@@ -1326,7 +1349,7 @@ export const libraries = {
             params: { path: { library_id: id } },
         });
         if (error) {
-            throw new Error("Failed to delete library");
+            throw new Error(i18n.global.t("errors.failedToDeleteLibrary"));
         }
     },
 
@@ -1334,7 +1357,7 @@ export const libraries = {
         const { data, error } = await client.POST("/api/v1/dashboard/metadata/libraries/{library_id}/refresh", {
             params: { path: { library_id: libraryId } },
         });
-        if (error) throw new Error("Failed to refresh library metadata");
+        if (error) throw new Error(i18n.global.t("errors.failedToRefreshLibraryMetadata"));
         return data;
     },
 
@@ -1346,7 +1369,7 @@ export const libraries = {
             params: { path: { library_id: libraryId } },
         });
         if (error) {
-            throw new Error("Failed to scan library");
+            throw new Error(i18n.global.t("errors.failedToScanLibrary"));
         }
     },
 
@@ -1358,7 +1381,7 @@ export const libraries = {
             params: { query: { path } },
         });
         if (error || !data) {
-            throw new Error("Failed to browse directory");
+            throw new Error(i18n.global.t("errors.failedToBrowseDirectory"));
         }
         return data;
     },
@@ -1369,7 +1392,7 @@ export const libraries = {
     async getHomepageRows(signal?: AbortSignal, seed?: number): Promise<HomepageRow[]> {
         const { data, error } = await client.GET("/api/v1/homepage/rows", { signal, params: { query: { seed } } });
         if (error || !data) {
-            throw new Error("Failed to get homepage rows");
+            throw new Error(i18n.global.t("errors.failedToGetHomepageRows"));
         }
         return data;
     },
@@ -1383,7 +1406,7 @@ export const libraries = {
             params: { path: { library_id: libraryId }, query: { seed } },
         });
         if (error || !data) {
-            throw new Error("Failed to get library rows");
+            throw new Error(i18n.global.t("errors.failedToGetLibraryRows"));
         }
         return data;
     },
@@ -1397,7 +1420,7 @@ export const jobs = {
     async getJobs(signal?: AbortSignal): Promise<Job[]> {
         const { data, error } = await client.GET("/api/v1/dashboard/jobs", { signal });
         if (error || !data) {
-            throw new Error("Failed to get jobs");
+            throw new Error(i18n.global.t("errors.failedToGetJobs"));
         }
         return data;
     },
@@ -1411,7 +1434,7 @@ export const jobs = {
             signal,
         });
         if (error || !data) {
-            throw new Error("Failed to get job history");
+            throw new Error(i18n.global.t("errors.failedToGetJobHistory"));
         }
         return data;
     },
@@ -1424,7 +1447,7 @@ export const jobs = {
             params: { path: { job_id: jobId } },
         });
         if (error) {
-            throw new Error("Failed to trigger job");
+            throw new Error(i18n.global.t("errors.failedToTriggerJob"));
         }
     },
 
@@ -1436,7 +1459,7 @@ export const jobs = {
             params: { path: { job_id: jobId } },
         });
         if (error) {
-            throw new Error("Failed to cancel job");
+            throw new Error(i18n.global.t("errors.failedToCancelJob"));
         }
     },
 };
@@ -1449,7 +1472,7 @@ export const streams = {
     async getActiveStreams(): Promise<ActiveStream[]> {
         const { data, error } = await client.GET("/api/v1/dashboard/streams");
         if (error || !data) {
-            throw new Error("Failed to get active streams");
+            throw new Error(i18n.global.t("errors.failedToGetActiveStreams"));
         }
         return data;
     },
@@ -1462,7 +1485,7 @@ export const streams = {
             params: { path: { session_id: jobId } },
         });
         if (error) {
-            throw new Error("Failed to stop stream");
+            throw new Error(i18n.global.t("errors.failedToStopStream"));
         }
     },
 };
@@ -1471,14 +1494,14 @@ export const serverLogs = {
     async getConfig(): Promise<LogsConfig> {
         const { data, error } = await client.GET("/api/v1/dashboard/logs/config");
         if (error || !data) {
-            throw new Error("Failed to get server logs configuration");
+            throw new Error(i18n.global.t("errors.failedToGetServerLogsConfiguration"));
         }
         return data;
     },
 
     async getLogs(body: components["schemas"]["LogWindowQuery"], signal?: AbortSignal): Promise<LogsResponse> {
         const { data, error } = await client.POST("/api/v1/dashboard/logs/window", { body, signal });
-        if (error || !data) throw new Error("Failed to get server logs");
+        if (error || !data) throw new Error(i18n.global.t("errors.failedToGetServerLogs"));
         return data;
     },
 };
@@ -1488,7 +1511,7 @@ export const dashboardUsers = {
     async listUsers(): Promise<User[]> {
         const { data, error } = await client.GET("/api/v1/dashboard/users");
         if (error || !data) {
-            throw new Error("Failed to get users");
+            throw new Error(i18n.global.t("errors.failedToGetUsers"));
         }
         return data;
     },
@@ -1498,7 +1521,7 @@ export const dashboardUsers = {
             body: userData,
         });
         if (error || !data) {
-            throw new Error("Failed to create user");
+            throw new Error(i18n.global.t("errors.failedToCreateUser"));
         }
         return data;
     },
@@ -1509,7 +1532,7 @@ export const dashboardUsers = {
             body: userData,
         });
         if (error || !data) {
-            throw new Error("Failed to update user");
+            throw new Error(i18n.global.t("errors.failedToUpdateUser"));
         }
         return data;
     },
@@ -1519,7 +1542,7 @@ export const dashboardUsers = {
             params: { path: { user_id: id } },
         });
         if (error) {
-            throw new Error("Failed to delete user");
+            throw new Error(i18n.global.t("errors.failedToDeleteUser"));
         }
     },
 
@@ -1533,7 +1556,7 @@ export const dashboardUsers = {
             body: formData,
         });
         if (!response.ok) {
-            throw new Error("Failed to upload profile image");
+            throw new Error(i18n.global.t("errors.failedToUploadProfileImage"));
         }
         return (await response.json()) as User;
     },
@@ -1543,7 +1566,7 @@ export const dashboardUsers = {
             params: { path: { user_id: id } },
         });
         if (error || !data) {
-            throw new Error("Failed to delete profile image");
+            throw new Error(i18n.global.t("errors.failedToDeleteProfileImage"));
         }
         return data;
     },
@@ -1576,9 +1599,12 @@ export const playbackSessions = {
             },
         });
         if (error || !data) {
-            throw Object.assign(new Error(apiErrorMessage(error, "Failed to create playback session")), {
-                status: response.status,
-            });
+            throw Object.assign(
+                new Error(apiErrorMessage(error, i18n.global.t("errors.failedToCreatePlaybackSession"))),
+                {
+                    status: response.status,
+                },
+            );
         }
         return data;
     },
@@ -1617,7 +1643,9 @@ export const playbackSessions = {
             },
         });
         if (error || !data) {
-            throw Object.assign(new Error("Failed to update playback session"), { status: response.status });
+            throw Object.assign(new Error(i18n.global.t("errors.failedToUpdatePlaybackSession")), {
+                status: response.status,
+            });
         }
         return data;
     },
@@ -1631,7 +1659,8 @@ export const playbackSessions = {
             credentials: "same-origin",
             headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
         });
-        if (!response.ok && response.status !== 404) throw new Error("Failed to end playback session");
+        if (!response.ok && response.status !== 404)
+            throw new Error(i18n.global.t("errors.failedToEndPlaybackSession"));
     },
 
     async end(sessionId: string, signal?: AbortSignal): Promise<void> {
@@ -1640,7 +1669,7 @@ export const playbackSessions = {
             params: { path: { session_id: sessionId } },
         });
         if (error) {
-            throw new Error("Failed to end playback session");
+            throw new Error(i18n.global.t("errors.failedToEndPlaybackSession"));
         }
     },
 };
@@ -1649,7 +1678,7 @@ export const playbackSessions = {
 export const settings = {
     async getImageUsage() {
         const { data, error } = await client.GET("/api/v1/dashboard/image-storage");
-        if (error || !data) throw new Error("Cannot load image storage");
+        if (error || !data) throw new Error(i18n.global.t("errors.cannotLoadImageStorage"));
         return data;
     },
     /**
@@ -1658,7 +1687,7 @@ export const settings = {
     async getSettings(): Promise<Settings> {
         const { data, error } = await client.GET("/api/v1/dashboard/settings");
         if (error || !data) {
-            throw new Error("Failed to get settings");
+            throw new Error(i18n.global.t("errors.failedToGetSettings"));
         }
         return data;
     },
@@ -1671,7 +1700,7 @@ export const settings = {
             body: settingsData,
         });
         if (error || !data) {
-            throw new Error("Failed to update settings");
+            throw new Error(i18n.global.t("errors.failedToUpdateSettings"));
         }
         return data;
     },
@@ -1681,7 +1710,7 @@ export const settings = {
      */
     async getGpuActivity(): Promise<GpuSnapshot> {
         const { data, error } = await client.GET("/api/v1/dashboard/hardware-transcoding/live");
-        if (error || !data) throw new Error("Failed to load GPU activity");
+        if (error || !data) throw new Error(i18n.global.t("errors.failedToLoadGpuActivity"));
         return data;
     },
     async getHardwareTranscodingStatus(refresh = false): Promise<HardwareAccelerationStatus> {
@@ -1689,7 +1718,7 @@ export const settings = {
             params: { query: { refresh } },
         });
         if (error || !data) {
-            throw new Error("Failed to get hardware transcoding status");
+            throw new Error(i18n.global.t("errors.failedToGetHardwareTranscodingStatus"));
         }
         return data;
     },
@@ -1710,7 +1739,8 @@ export const recommendationRows = {
             body: criteria,
             signal,
         });
-        if (error || !data) throw Object.assign(new Error("Preview unavailable"), { status: response.status });
+        if (error || !data)
+            throw Object.assign(new Error(i18n.global.t("errors.previewUnavailable")), { status: response.status });
         return data;
     },
     /**
@@ -1721,7 +1751,7 @@ export const recommendationRows = {
             params: { query: { skip, limit } },
         });
         if (error || !data) {
-            throw new Error("Failed to get recommendation rows");
+            throw new Error(i18n.global.t("errors.failedToGetRecommendationRows"));
         }
         return data;
     },
@@ -1734,7 +1764,7 @@ export const recommendationRows = {
             params: { path: { row_id: id } },
         });
         if (error || !data) {
-            throw new Error("Failed to get recommendation row");
+            throw new Error(i18n.global.t("errors.failedToGetRecommendationRow"));
         }
         return data;
     },
@@ -1747,7 +1777,7 @@ export const recommendationRows = {
             body: rowData,
         });
         if (error || !data) {
-            throw new Error("Failed to create recommendation row");
+            throw new Error(i18n.global.t("errors.failedToCreateRecommendationRow"));
         }
         return data;
     },
@@ -1761,7 +1791,7 @@ export const recommendationRows = {
             body: rowData,
         });
         if (error || !data) {
-            throw new Error("Failed to update recommendation row");
+            throw new Error(i18n.global.t("errors.failedToUpdateRecommendationRow"));
         }
         return data;
     },
@@ -1774,7 +1804,7 @@ export const recommendationRows = {
             params: { path: { row_id: id } },
         });
         if (error) {
-            throw new Error("Failed to delete recommendation row");
+            throw new Error(i18n.global.t("errors.failedToDeleteRecommendationRow"));
         }
     },
 
@@ -1786,7 +1816,7 @@ export const recommendationRows = {
             params: { path: { library_id: libraryId } },
         });
         if (error || !data) {
-            throw new Error("Failed to get library recommendation rows");
+            throw new Error(i18n.global.t("errors.failedToGetLibraryRecommendationRows"));
         }
         return data;
     },
@@ -1800,7 +1830,7 @@ export const recommendationRows = {
             body: rowData,
         });
         if (error || !data) {
-            throw new Error("Failed to add library recommendation row");
+            throw new Error(i18n.global.t("errors.failedToAddLibraryRecommendationRow"));
         }
         return data;
     },
@@ -1821,7 +1851,7 @@ export const recommendationRows = {
             },
         );
         if (error || !data) {
-            throw new Error("Failed to update library recommendation row");
+            throw new Error(i18n.global.t("errors.failedToUpdateLibraryRecommendationRow"));
         }
         return data;
     },
@@ -1834,7 +1864,7 @@ export const recommendationRows = {
             params: { path: { library_id: libraryId, row_id: rowId } },
         });
         if (error) {
-            throw new Error("Failed to remove library recommendation row");
+            throw new Error(i18n.global.t("errors.failedToRemoveLibraryRecommendationRow"));
         }
     },
 };
@@ -1855,7 +1885,7 @@ export const activity = {
     },
     async snapshot(signal: AbortSignal): Promise<ServerActivity> {
         const { data, error } = await client.GET("/api/v1/activity", { signal });
-        if (error || !data) throw new Error("Cannot read server activity");
+        if (error || !data) throw new Error(i18n.global.t("errors.cannotReadServerActivity"));
         return data;
     },
 };
@@ -1876,22 +1906,23 @@ export const reader = {
             params: { path: { item_id } },
             body: { stars },
         });
-        if (!data || error) throw new Error("Rating update failed");
+        if (!data || error) throw new Error(i18n.global.t("errors.ratingUpdateFailed"));
         return data.stars;
     },
     async activity(offset: number, limit: number) {
         const { data, error } = await client.GET("/api/v1/profile/activity", { params: { query: { offset, limit } } });
-        if (!data || error) throw new Error("Activity unavailable");
+        if (!data || error) throw new Error(i18n.global.t("errors.activityUnavailable"));
         return data;
     },
     async tastes() {
         const { data, error } = await client.GET("/api/v1/profile/tastes");
-        if (!data || error) throw new Error("Tastes unavailable");
+        if (!data || error) throw new Error(i18n.global.t("errors.tastesUnavailable"));
         return data;
     },
     async saveTastes(body: TasteList) {
         const { data, error, response } = await client.PUT("/api/v1/profile/tastes", { body });
-        if (!data || error) throw Object.assign(new Error("Tastes update failed"), { status: response.status });
+        if (!data || error)
+            throw Object.assign(new Error(i18n.global.t("errors.tastesUpdateFailed")), { status: response.status });
         return data;
     },
     async search(q: string, language: string, signal: AbortSignal, page = 1, kind: TasteKind = "all") {
@@ -1899,7 +1930,7 @@ export const reader = {
             params: { query: { q, language, page, kind } },
             signal,
         });
-        if (!data || error) throw new Error("Search failed");
+        if (!data || error) throw new Error(i18n.global.t("errors.searchFailed"));
         return data;
     },
     async discover(q: string, language: string, page: number, signal: AbortSignal) {
@@ -1907,7 +1938,7 @@ export const reader = {
             params: { query: { q, language, page } },
             signal,
         });
-        if (!data || error) throw new Error("TMDB search unavailable");
+        if (!data || error) throw new Error(i18n.global.t("errors.tmdbSearchUnavailable"));
         return data;
     },
     async seriesStatuses(ids: number[], signal: AbortSignal) {
@@ -1915,7 +1946,7 @@ export const reader = {
             params: { query: { ids } },
             signal,
         });
-        if (!data || error) throw new Error("Series statuses unavailable");
+        if (!data || error) throw new Error(i18n.global.t("errors.seriesStatusesUnavailable"));
         return data;
     },
     async remoteDetail(
@@ -1928,7 +1959,7 @@ export const reader = {
             params: { path: { kind, tmdb_id }, query: { language } },
             signal,
         });
-        if (!data || error) throw new Error("TMDB title unavailable");
+        if (!data || error) throw new Error(i18n.global.t("errors.tmdbTitleUnavailable"));
         return data;
     },
     async person(person_id: number, language: string, signal: AbortSignal) {
@@ -1936,7 +1967,7 @@ export const reader = {
             params: { path: { person_id }, query: { language } },
             signal,
         });
-        if (!data || error) throw new Error("Person unavailable");
+        if (!data || error) throw new Error(i18n.global.t("errors.personUnavailable"));
         return data;
     },
 };
@@ -1944,23 +1975,23 @@ export const reader = {
 export const tvPairing = {
     async preview(code: string) {
         const { data } = await client.POST("/api/v1/auth/pairing/preview", { body: { code } });
-        if (!data) throw new Error("Invalid TV code");
+        if (!data) throw new Error(i18n.global.t("errors.invalidTvCode"));
         return data.name;
     },
     async approve(code: string) {
         const { response } = await client.POST("/api/v1/auth/pairing/approve", { body: { code } });
-        if (!response.ok) throw new Error("TV pairing failed");
+        if (!response.ok) throw new Error(i18n.global.t("errors.tvPairingFailed"));
     },
     async devices() {
         const { data } = await client.GET("/api/v1/auth/tv/devices");
-        if (!data) throw new Error("Could not load devices");
+        if (!data) throw new Error(i18n.global.t("errors.couldNotLoadDevices"));
         return data;
     },
     async revoke(id: string) {
         const { response } = await client.DELETE("/api/v1/auth/tv/devices/{device_id}", {
             params: { path: { device_id: id } },
         });
-        if (!response.ok) throw new Error("Could not revoke device");
+        if (!response.ok) throw new Error(i18n.global.t("errors.couldNotRevokeDevice"));
     },
 };
 
@@ -1968,7 +1999,7 @@ export type WindowsStatus = components["schemas"]["WindowsStatus"];
 export const windowsApi = {
     async status() {
         const { data, error } = await client.GET("/api/v1/dashboard/windows");
-        if (error) throw new Error("Cannot read Windows integration status");
+        if (error) throw new Error(i18n.global.t("errors.cannotReadWindowsIntegrationStatus"));
         return data;
     },
     async configure(body: components["schemas"]["WindowsSettings"], action: "save" | "check" | "install") {
@@ -1976,11 +2007,11 @@ export const windowsApi = {
             body,
             params: { query: { check: action === "check", install: action === "install" } },
         });
-        if (error) throw new Error("Cannot configure updates");
+        if (error) throw new Error(i18n.global.t("errors.cannotConfigureUpdates"));
     },
     async connect(body: components["schemas"]["Share"], save: boolean) {
         const { error } = await client.POST("/api/v1/dashboard/windows/shares", { body, params: { query: { save } } });
-        if (error) throw new Error("Cannot access network share");
+        if (error) throw new Error(i18n.global.t("errors.cannotAccessNetworkShare"));
     },
 };
 export type RemoteConfig = components["schemas"]["RemoteConfig"];
@@ -2007,7 +2038,7 @@ export async function serverStorage(measure = false): Promise<StorageVolume[]> {
     const { data, error } = measure
         ? await client.POST("/api/v1/dashboard/storage/measure")
         : await client.GET("/api/v1/dashboard/storage");
-    if (error || !data) throw new Error("Storage diagnostics unavailable");
+    if (error || !data) throw new Error(i18n.global.t("errors.storageDiagnosticsUnavailable"));
     return data;
 }
 

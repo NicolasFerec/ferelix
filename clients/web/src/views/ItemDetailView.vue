@@ -273,9 +273,14 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                     <StarRating :key="item.id" :item-id="item.id" :title="item.title" :stars="item.my_rating" @saved="item.my_rating=$event" />
                   </template>
                 </ItemHeading>
-                <div class="flex flex-wrap items-start gap-3">
+                <div class="detail-actions flex flex-wrap items-start gap-3">
                   <RouterLink v-if="playable" :to="playLocation" class="button-primary"><svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="currentColor"><path d="M9 5v14l11-7z"/></svg>{{ playLabel }}</RouterLink>
-                  <RouterLink v-if="canResume" class="button-secondary" :to="{ ...playLocation, query: { ...playLocation.query, position: '0' } }">{{ t("mediaDetail.restart") }}</RouterLink>
+                  <RouterLink v-if="canResume" class="button-icon" :to="{ ...playLocation, query: { ...playLocation.query, position: '0' } }"
+                    :aria-label="t('mediaDetail.restart')" :title="t('mediaDetail.restart')">
+                    <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M3 10a9 9 0 1 1 2.2 8M3 4v6h6" />
+                    </svg>
+                  </RouterLink>
                   <UnavailableButton v-else-if="continuation?.status === 'missing' || continuation?.status === 'upcoming' || (!hasChildren && item.availability !== 'available')" />
                   <TrailerButton v-if="item.trailer" :key="item.id" :trailer="item.trailer" :title="item.title" />
                   <WatchlistButton v-if="item.followed_tmdb_id && (item.kind === 'movie' || item.kind === 'series')" :key="item.id"

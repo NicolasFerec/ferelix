@@ -13,6 +13,7 @@ from pathlib import Path
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 
+from app.i18n import host_text
 from app.services.auth import SECRET_KEY
 
 logger = logging.getLogger(__name__)
@@ -67,10 +68,15 @@ async def send(endpoint: str, key: str, *, test: bool = False) -> None:
         raise ValueError
     message = {
         "title": "Ferelix",
-        "subject": "Ferelix · Notifications" if test else "Ferelix · Account recovery",
-        "description": "Unraid notifications connected."
+        "subject": "Ferelix · Notifications"
         if test
-        else "Open Ferelix as an administrator to review a password reset request.",
+        else host_text("Ferelix · Account recovery", "Ferelix · Récupération du compte"),
+        "description": host_text("Unraid notifications connected.", "Notifications Unraid activées.")
+        if test
+        else host_text(
+            "Open Ferelix as an administrator to review a password reset request.",
+            "Ouvrez Ferelix avec un compte administrateur pour consulter une demande de réinitialisation de mot de passe.",
+        ),
         "importance": "INFO",
     }
     async with asyncio.timeout(10), httpx.AsyncClient(timeout=5, trust_env=False, follow_redirects=False) as client:
@@ -121,20 +127,32 @@ def configure_locally() -> None:
     from getpass import getpass
 
     if not sys.stdin.isatty():
-        raise SystemExit("Use an interactive terminal.")
+        raise SystemExit(host_text("Use an interactive terminal.", "Utilisez un terminal interactif."))
 
     if not detected() or os.getenv("FERELIX_UNRAID_URL"):
-        raise SystemExit("Check HOST_OS=Unraid and remove any FERELIX_UNRAID_URL override first.")
+        raise SystemExit(
+            host_text(
+                "Check HOST_OS=Unraid and remove any FERELIX_UNRAID_URL override first.",
+                "Vérifiez que HOST_OS=Unraid et supprimez la variable FERELIX_UNRAID_URL avant de continuer.",
+            )
+        )
     try:
-        nas = origin(input("Unraid HTTPS origin: ").strip())
-        key = getpass("Notification-only API key: ").strip()
+        nas = origin(input(host_text("Unraid HTTPS origin: ", "Adresse HTTPS du serveur Unraid : ")).strip())
+        key = getpass(host_text("Notification-only API key: ", "Clé API réservée aux notifications : ")).strip()
         asyncio.run(send(nas + "/graphql", key, test=True))
         save(nas, key)
     except DELIVERY_ERRORS:
         raise SystemExit(
-            "Check the Unraid HTTPS address, notification permission and configuration directory."
+            host_text(
+                "Check the Unraid HTTPS address, notification permission and configuration directory.",
+                "Vérifiez l'adresse HTTPS du serveur Unraid, les autorisations de notification et le dossier de configuration.",
+            )
         ) from None
-    print("Test notification sent. Ferelix is connected.")
+    print(
+        host_text(
+            "Test notification sent. Ferelix is connected.", "Notification de test envoyée. Ferelix est connecté."
+        )
+    )
 
 
 if __name__ == "__main__":

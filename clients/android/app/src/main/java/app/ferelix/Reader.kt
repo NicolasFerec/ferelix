@@ -202,7 +202,7 @@ internal fun PersonPage(api: Api, id: Int, open: (Obj) -> Unit) {
                     .filter { it.isNotBlank() }
                     .joinToString(" – ") +
                     if (age != null && age >= 0)
-                        " (" + api.context.getString(R.string.age_years, age) + ")"
+                        " (" + api.context.resources.getQuantityString(R.plurals.age_years, age, age) + ")"
                     else ""
             listOf(lifespan, p.str("birthplace")).filter { it.isNotBlank() }.joinToString(" · ")
         }

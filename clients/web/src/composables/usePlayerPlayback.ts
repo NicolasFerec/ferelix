@@ -264,20 +264,17 @@ export function usePlayerPlayback(
     });
 
     const playbackInfo = computed(() => {
-        let displayMethod: string = playMethod.value;
-
-        if (playMethod.value === "Transcode" && currentSource.value) {
-            const transcodingType = currentSource.value.TranscodingType || "full";
-
-            if (transcodingType === "audio-only") {
-                displayMethod = "Transcode (audio)";
-            } else if (transcodingType === "video-only") {
-                displayMethod = "Transcode (video)";
-            } else if (transcodingType === "full") {
-                displayMethod = "Transcode (full)";
-            }
+        let displayMethod = t("player.info.directPlay");
+        if (playMethod.value === "Transcode") {
+            const type = currentSource.value?.TranscodingType;
+            displayMethod =
+                type === "audio-only"
+                    ? t("player.info.audioTranscode")
+                    : type === "video-only"
+                      ? t("player.info.videoTranscode")
+                      : t("player.info.fullTranscode");
         } else if (playMethod.value === "DirectStream" || currentSource.value?.IsRemuxOnly) {
-            displayMethod = "DirectStream (remux)";
+            displayMethod = t("player.info.directStream");
         }
 
         return {
@@ -467,7 +464,7 @@ export function usePlayerPlayback(
             if (sessionId !== playbackSessionId.value || playbackAbort.signal.aborted) return;
             if (response.kicked) handleAdminKick();
             else if (response.session?.status === "ended") {
-                throw Object.assign(new Error("Playback session ended"), { status: 409 });
+                throw Object.assign(new Error(t("errors.playbackSessionEnded")), { status: 409 });
             }
         })();
         heartbeatInFlight = pending;
@@ -718,7 +715,7 @@ export function usePlayerPlayback(
         if (source.PlayMethod === "DirectPlay" && source.DirectStreamUrl) {
             await setupDirectPlay(source.DirectStreamUrl, position, signal);
         } else if (source.TranscodingUrl) {
-            if (!playbackSessionId.value) throw new Error("No active playback session");
+            if (!playbackSessionId.value) throw new Error(t("errors.noActivePlaybackSession"));
             isHlsPlayback.value = true;
             // Fetch the HLS engine while FFmpeg starts. DirectPlay never downloads it.
             const engine = import("hls.js").then((module) => module.default).catch(() => null);
@@ -766,7 +763,7 @@ export function usePlayerPlayback(
                 throw error;
             }
         } else {
-            throw new Error("No valid playback URL available");
+            throw new Error(t("errors.noValidPlaybackUrlAvailable"));
         }
         signal.throwIfAborted();
         activePlaybackKey = playbackKey;
@@ -897,7 +894,7 @@ export function usePlayerPlayback(
             resumeDirectPlayback = true;
             isLoading.value = false;
         } else {
-            throw new Error("HLS is not supported in this browser");
+            throw new Error(t("errors.hlsIsNotSupportedInThisBrowser"));
         }
     }
 
@@ -1010,7 +1007,7 @@ export function usePlayerPlayback(
         if (isHlsPlayback.value && jobStartOffset.value > 0) {
             try {
                 const response = await fetch(subtitleUrl, { signal: subtitleAbort.signal });
-                if (!response.ok) throw new Error("Failed to load subtitles");
+                if (!response.ok) throw new Error(t("errors.failedToLoadSubtitles"));
                 const vttContent = await response.text();
                 if (request !== subtitleRequest || playbackAbort.signal.aborted) return;
                 const adjustedVtt = adjustWebVttForOffset(vttContent, offset);

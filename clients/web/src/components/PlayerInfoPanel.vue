@@ -83,7 +83,7 @@
         <h4>{{ $t("player.info.transcodeReasons") }}</h4>
         <ul class="reason-list">
           <li v-for="reason in transcodeReasons" :key="reason" class="reason-item">
-            {{ reason }}
+            {{ te(`player.info.reasons.${reason}`) ? t(`player.info.reasons.${reason}`) : reason }}
           </li>
         </ul>
       </div>
@@ -104,7 +104,7 @@
 import { useI18n } from "vue-i18n";
 import TrackBadges from "./TrackBadges.vue";
 
-const { t } = useI18n();
+const { t, te } = useI18n();
 
 interface PlaybackInfo {
   playMethod: string;
@@ -171,9 +171,9 @@ const formatBitrate = (bitrate: number): string => {
 const formatChannels = (channels: number): string => {
   const channelMap: Record<number, string> = {
     1: "1.0 (Mono)",
-    2: "2.0 (Stereo)",
-    6: "5.1 (Surround)",
-    8: "7.1 (Surround)",
+    2: `2.0 (${t("player.info.stereo")})`,
+    6: `5.1 (${t("player.info.surround")})`,
+    8: `7.1 (${t("player.info.surround")})`,
   };
   return channelMap[channels] || t("player.info.channelsValue", { channels });
 };

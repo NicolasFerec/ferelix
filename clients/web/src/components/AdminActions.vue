@@ -47,7 +47,7 @@ fieldset :deep(button) {
     display: flex;
     width: 100%;
     padding: 9px 12px;
-    border-radius: 6px;
+    border-radius: var(--ui-radius);
     cursor: pointer;
 }
 fieldset :deep(button:hover) {
