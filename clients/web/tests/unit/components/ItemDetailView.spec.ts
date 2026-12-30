@@ -740,3 +740,20 @@ it.each(["Épisode 1", "Episode 01"])("omits a repeated episode label on the ser
     const { view } = await open();
     expect(view.get('a[href^="/items/12?"]').text()).toBe("items.seasonNumber · items.episodeLabel");
 });
+
+it("prioritizes the poster and backdrop while keeping cast names visible", async () => {
+    vi.mocked(items.get).mockResolvedValueOnce({
+        ...series,
+        kind: "movie",
+        poster_url: "/poster",
+        backdrop_url: "/background",
+        credits: [{ name: "Ada", group: "cast", portrait_url: "/api/v1/items/1/portraits/photo" }],
+    } as never);
+    const { view } = await open();
+    expect(view.get(".cast-member").text()).toContain("Ada");
+    expect(view.find(".cast-member img").exists()).toBe(false);
+    await view.get(".detail-poster img").trigger("load");
+    expect(view.find(".cast-member img").exists()).toBe(false);
+    await view.get('img[src="/background"]').trigger("error");
+    expect(view.get(".cast-member img").attributes("fetchpriority")).toBe("low");
+});

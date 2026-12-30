@@ -4,7 +4,7 @@ import { type ItemDetail, items } from "@/api/client";
 import PersonPlaceholder from "@/components/PersonPlaceholder.vue";
 import HorizontalRow from "./HorizontalRow.vue";
 
-const props = defineProps<{ credits: ItemDetail["credits"]; remote?: boolean }>();
+const props = defineProps<{ credits: ItemDetail["credits"]; remote?: boolean; deferPortraits?: boolean }>();
 const failed = ref(new Set<string>());
 type Person = { url?: string; key: string; name: string; roles: Set<string>; portrait: string | null };
 
@@ -41,8 +41,8 @@ const actors = computed(() => {
     <HorizontalRow :display-name="$t('metadata.cast')" :count="actors.length">
       <component :is="actor.url ? 'RouterLink' : 'div'" :to="actor.url" :class="{ 'group hover:text-primary-300': actor.url }" v-for="actor in actors" :key="actor.key" class="cast-member w-28 shrink-0 snap-start text-center sm:w-32">
         <div class="relative mx-auto mb-3 grid aspect-2/3 w-24 max-w-full place-items-center overflow-hidden rounded-sm bg-white/5 sm:w-28">
-          <img v-if="actor.portrait && !failed.has(actor.portrait)" :src="actor.portrait" alt=""
-            referrerpolicy="no-referrer" loading="lazy" decoding="async" width="112" height="168" class="absolute inset-0 size-full object-contain"
+          <img v-if="!deferPortraits && actor.portrait && !failed.has(actor.portrait)" :src="actor.portrait" alt=""
+            referrerpolicy="no-referrer" loading="lazy" fetchpriority="low" decoding="async" width="112" height="168" class="absolute inset-0 size-full object-contain"
             @error="failed.add(actor.portrait)" />
           <PersonPlaceholder v-else class="size-3/5 text-white/25" />
         </div>

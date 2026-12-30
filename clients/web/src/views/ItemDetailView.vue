@@ -90,6 +90,19 @@ const covers=computed(()=>item.value?.kind==="collection" && !poster.value
   ? children.value.flatMap(child=>child.poster_url ? [items.artworkUrl(child.poster_url) as string] : []).slice(0,4)
   : []);
 const backdrop=computed(()=>items.artworkUrl(item.value?.backdrop_url));
+const detailPoster = computed(() => seriesPoster.value ? items.artworkUrl(seriesPoster.value) : poster.value);
+const posterPending = ref(false);
+const backdropPending = ref(false);
+// Keep the cast layout visible, but avoid competing with the two main images
+// for server connections. Never block portraits on a stalled request.
+watch([detailPoster, backdrop], ([cover, background], previous, cleanup) => {
+  if (cover !== previous[0]) posterPending.value = !!cover;
+  if (background !== previous[1]) backdropPending.value = !!background;
+  const timer = setTimeout(() => {
+    posterPending.value = backdropPending.value = false;
+  }, 1200);
+  cleanup(() => clearTimeout(timer));
+});
 const playable=computed(()=>isPlaybackContainer(item.value) ? continuation.value?.status === "ready" ? continuation.value.item : null : item.value?.availability === "available" && item.value.playable_file_id ? item.value : null);
 const playableTitle = computed(() => {
   const target = playable.value;
@@ -252,14 +265,14 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
       <div v-else-if="error" role="alert" class="page-shell empty-state"><p class="mb-4 text-red-200">{{ error }}</p><button type="button" class="button-secondary" @click="revision++">{{ $t('common.retry') }}</button></div>
       <template v-else-if="item">
         <div class="relative overflow-hidden">
-          <img v-if="backdrop" :src="backdrop" alt="" class="pointer-events-none absolute inset-0 size-full object-cover object-top opacity-20" />
+          <img v-if="backdrop" :key="backdrop" :src="backdrop" fetchpriority="high" @load="backdropPending = false" @error="backdropPending = false" alt="" class="pointer-events-none absolute inset-0 size-full object-cover object-top opacity-20" />
           <div class="pointer-events-none absolute inset-0 bg-linear-to-t from-background via-background/60 to-transparent"></div>
           <div class="page-shell relative">
             <BackLink class="mb-5" :fallback="item.parent_id ? '/items/' + item.parent_id : '/'" />
             <div class="detail-intro">
               <div class="detail-poster">
                 <div class="group/poster relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' && !seriesPoster ? 'aspect-video' : 'aspect-2/3'">
-                  <PosterImage eager v-if="!covers.length" :src="seriesPoster ? items.artworkUrl(seriesPoster) : poster" :alt="seriesPoster ? item.series_preview?.title || item.title : item.title" />
+                  <PosterImage eager v-if="!covers.length" :src="detailPoster" @settled="posterPending = false" :alt="seriesPoster ? item.series_preview?.title || item.title : item.title" />
                   <div v-else class="grid size-full gap-0.5" :class="covers.length>=4?'grid-cols-2 grid-rows-2':'grid-cols-1'">
                     <img v-for="(cover,index) in covers" :key="index" :src="cover" alt="" class="size-full min-h-0 object-cover" />
                   </div>
@@ -337,7 +350,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
           <p v-else class="empty-state">{{ $t(item.hierarchy_complete ? 'items.noChildren' : 'items.hierarchyPending') }}</p>
           <nav v-if="!showChildrenSkeleton && (page>1 || hasNext)" class="mt-8 flex justify-between gap-4" :aria-label="$t('library.pagination')"><RouterLink v-if="page>1" :to="{query:{...route.query,page:String(page-1)}}" class="button-secondary">← {{ $t('common.previous') }}</RouterLink><span v-else></span><RouterLink v-if="hasNext" :to="{query:{...route.query,page:String(page+1)}}" class="button-secondary">{{ $t('common.next') }} →</RouterLink></nav>
         </section>
-        <ItemCredits v-if="item.credits.length && !showChildrenSkeleton" :key="item.id" :credits="item.credits" />
+        <ItemCredits v-if="item.credits.length && !showChildrenSkeleton" :key="item.id" :credits="item.credits" :defer-portraits="posterPending || backdropPending" />
         <div v-if="firstCollection?.id && !showChildrenSkeleton" class="page-shell pt-0">
           <MediaRow v-if="collectionItems.length"
             :key="firstCollection.id"
