@@ -1,17 +1,17 @@
 Package: ferelix-runtime
 Architecture: arm64
-Version: 1798600938-1
+Version: 1798645879-1
 Priority: optional
 Section: video
 Maintainer: Ferelix <noreply@github.com>
-Installed-Size: 208156
+Installed-Size: 238413
 Depends: systemd, passwd, ca-certificates, libc6 (>= 2.35), libstdc++6, libgcc-s1, zlib1g
-Filename: ./ferelix-runtime-1798600938-arm64.deb
-Size: 62546196
-MD5sum: 5f030a2f6fc36b15cecd6bde0b2aa3a3
-SHA1: 585344727ac4b90bb5c86676269612e4ce2cf673
-SHA256: 73c3444f2eca4e4f2a058bd83abe261f26f6b4094936f049ba4bc91eb0d49be1
-SHA512: 98c2249cb6c9c381e824c0a41e0a53ad4b2cba28474414fce449498e04eac998dd396987c98b907356f60801ce41e76e023aadc28059fe2aac4eafd7e0d3dfd6
+Filename: ./ferelix-runtime-1798645879-arm64.deb
+Size: 69531066
+MD5sum: dfeb73af50bd57e554571000fab8d6e4
+SHA1: a9c98c39a0297379d675927e5d28bc43b45dd76e
+SHA256: 1b6b580944765b63a02d7e17333c758fc7bb2025659014af929283c495f5d8ec
+SHA512: a144b0f4fd80e4a2d23b1546a90307403340ac9c92a15ab1cf91de83f99c9ccd7857116c8c22cd6219a1d84e2a1f95ee1bbe41f9e24efaa3da9991235ea54b12
 Homepage: https://github.com/NicolasFerec/ferelix
 Description: CPython and locked Python libraries (3.15.3+20261215)
 
