@@ -1,0 +1,36 @@
+html.localized[lang="fr"] .translation[lang="en"],
+html.localized[lang="en"] .translation[lang="fr"],
+html:not(.localized) .language,
+html:not(.localized) #top .translation[lang="en"] {
+  display: none;
+}
+.language {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  background: #101723;
+  border: 1px solid #ffffff24;
+  border-radius: 9px;
+}
+.language button {
+  background: transparent;
+  border: 0;
+  color: #b6c1d3;
+  font: 600 12px/1 Inter, system-ui, sans-serif;
+  cursor: pointer;
+  padding: 0;
+  width: 36px;
+  height: 32px;
+  border-radius: 6px;
+}
+.language button:hover {
+  color: white;
+}
+.language button[aria-pressed="true"] {
+  background: #1b4079;
+  color: white;
+}
+.language button:focus-visible {
+  outline: 2px solid #80b4ff;
+  outline-offset: 1px;
+}

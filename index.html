@@ -3,13 +3,15 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta
+    <meta data-en-content="Host your movies and TV shows on your own server and watch on the web or Android TV with Ferelix, without a subscription."
       name="description"
       content="Hébergez vos films et séries sur votre serveur et regardez-les sur le web et sur Android TV avec Ferelix, sans abonnement."
     />
-    <title>Ferelix · Votre cinéma, chez vous</title>
+    <title data-en-text="Ferelix · Your home cinema">Ferelix · Votre cinéma, chez vous</title>
     <link rel="icon" href="assets/ferelix-icon.svg" />
-    <link rel="stylesheet" href="style.css?v=8" />
+    <link rel="stylesheet" href="style.css?v=9" />
+    <link rel="stylesheet" href="language.css" />
+    <script src="language.js"></script>
   </head>
   <body id="top">
     <div class="hero">
@@ -18,13 +20,17 @@
           ><img src="assets/ferelix-wordmark.svg" alt="Ferelix"
         /></a>
         <nav id="nav">
-          <a href="#features">Fonctionnalités</a
-          ><a href="#library">Bibliothèque</a
+          <a data-en-text="Features" href="#features">Fonctionnalités</a
+          ><a data-en-text="Library" href="#library">Bibliothèque</a
           ><a href="https://github.com/NicolasFerec/ferelix#readme"
             >Documentation</a
           >
         </nav>
         <div class="row">
+          <div class="language" role="group" aria-label="Langue">
+            <button type="button" lang="fr" aria-label="Français">FR</button>
+            <button type="button" lang="en" aria-label="English">EN</button>
+          </div>
           <a
             class="link"
             aria-label="GitHub"
@@ -49,7 +55,7 @@
             </svg>
             GitHub</a
           ><a class="btn primary" href="#downloads" hidden
-            >Téléchargement
+            ><span data-en-text="Download">Téléchargement</span>
             <svg
               aria-hidden="true"
               class="lucide lucide-chevron-right"
@@ -95,82 +101,83 @@
       <div class="perspective wrap">
         <div class="catalogue" aria-hidden="true">
           <div>
-            <img alt="" src="assets/posters/arrival.jpg" /><strong
+            <img alt="" src="assets/posters/arrival.jpg" /><strong data-en-text="Arrival"
               >Premier Contact</strong
-            ><small>2016 · 1h56</small>
+            ><small data-en-text="2016 · 1h 56m">2016 · 1h56</small>
           </div>
           <div>
             <img alt="" src="assets/posters/stranger.jpg" /><strong
               >Stranger Things</strong
-            ><small>Série · 2016</small>
+            ><small data-en-text="TV series · 2016">Série · 2016</small>
           </div>
           <div>
             <img alt="" src="assets/posters/interstellar.jpg" /><strong
               >Interstellar</strong
-            ><small>2014 · 2h49</small>
+            ><small data-en-text="2014 · 2h 49m">2014 · 2h49</small>
           </div>
           <div>
             <img alt="" src="assets/posters/soul.jpg" /><strong>Soul</strong
-            ><small>2020 · 1h40</small>
+            ><small data-en-text="2020 · 1h 40m">2020 · 1h40</small>
           </div>
           <div>
             <img alt="" src="assets/posters/alien.jpg" /><strong>Alien</strong
-            ><small>1979 · 1h57</small>
+            ><small data-en-text="1979 · 1h 57m">1979 · 1h57</small>
           </div>
           <div>
             <img alt="" src="assets/posters/arcane.jpg" /><strong>Arcane</strong
-            ><small>Série · 2021</small>
+            ><small data-en-text="TV series · 2021">Série · 2021</small>
           </div>
           <div>
-            <img alt="" src="assets/posters/dune.jpg" /><strong
+            <img alt="" src="assets/posters/dune.jpg" /><strong data-en-text="Dune: Part Two"
               >Dune : Deuxième partie</strong
-            ><small>2024 · 2h46</small>
+            ><small data-en-text="2024 · 2h 46m">2024 · 2h46</small>
           </div>
           <div>
-            <img alt="" src="assets/posters/spider.jpg" /><strong
+            <img alt="" src="assets/posters/spider.jpg" /><strong data-en-text="Spider-Man: Across the Spider-Verse"
               >Spider-Man : Across the Spider-Verse</strong
-            ><small>2023 · 2h20</small>
+            ><small data-en-text="2023 · 2h 20m">2023 · 2h20</small>
           </div>
           <div>
-            <img alt="" src="assets/posters/totoro.jpg" /><strong
+            <img alt="" src="assets/posters/totoro.jpg" /><strong data-en-text="My Neighbor Totoro"
               >Mon voisin Totoro</strong
-            ><small>1988 · 1h26</small>
+            ><small data-en-text="1988 · 1h 26m">1988 · 1h26</small>
           </div>
           <div>
             <img alt="" src="assets/posters/blade.jpg" /><strong
               >Blade Runner 2049</strong
-            ><small>2017 · 2h44</small>
+            ><small data-en-text="2017 · 2h 44m">2017 · 2h44</small>
           </div>
           <div>
-            <img alt="" src="assets/posters/matrix.jpg" /><strong>Matrix</strong
-            ><small>1999 · 2h16</small>
+            <img alt="" src="assets/posters/matrix.jpg" /><strong data-en-text="The Matrix">Matrix</strong
+            ><small data-en-text="1999 · 2h 16m">1999 · 2h16</small>
           </div>
           <div>
             <img alt="" src="assets/posters/last.jpg" /><strong
               >The Last of Us</strong
-            ><small>Série · 2023</small>
+            ><small data-en-text="TV series · 2023">Série · 2023</small>
           </div>
           <div>
             <img alt="" src="assets/posters/inception.jpg" /><strong
               >Inception</strong
-            ><small>2010 · 2h28</small>
+            ><small data-en-text="2010 · 2h 28m">2010 · 2h28</small>
           </div>
           <div>
             <img alt="" src="assets/posters/oppenheimer.jpg" /><strong
               >Oppenheimer</strong
-            ><small>2023 · 3h00</small>
+            ><small data-en-text="2023 · 3h 00m">2023 · 3h00</small>
           </div>
           <div>
             <img alt="" src="assets/posters/batman.jpg" /><strong
               >The Batman</strong
-            ><small>2022 · 2h56</small>
+            ><small data-en-text="2022 · 2h 56m">2022 · 2h56</small>
           </div>
         </div>
       </div>
       <div class="wrap heroText">
-        <div class="eyebrow">Serveur multimédia open source</div>
-        <h1>Votre cinéma,<br /><span>chez vous.</span></h1>
-        <p>
+        <div data-en-text="Open source media server" class="eyebrow">Serveur multimédia open source</div>
+        <h1 class="translation" lang="fr">Votre cinéma,<br /><span>chez vous.</span></h1>
+        <h1 class="translation" lang="en">Your cinema,<br /><span>at home.</span></h1>
+        <p data-en-text="Keep your movies and TV shows on your own server. Watch them on the web or on Android TV without a subscription.">
           Rassemblez vos films et séries sur votre propre serveur. Profitez-en
           sur le web et sur Android TV, sans abonnement.
         </p>
@@ -193,12 +200,12 @@
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" x2="12" y1="15" y2="3" />
             </svg>
-            Téléchargement</a
+            <span data-en-text="Download">Téléchargement</span></a
           ><a class="btn apk" hidden
             ><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084-.1494-1.7526-3.021-2.0215-3.4864a1.1451 1.1451 0 0 0-.1406-.1914c-.3312-.364-.9054-.4859-1.379-.203-.475.282-.7136.9361-.3886 1.5019 1.9466 3.3696-.0966-.2158 1.9473 3.3593.0172.031-.4946.2642-1.3926 1.0177C2.8987 12.176.452 14.772 0 18.9902h24c-.119-1.1108-.3686-2.099-.7461-3.0683-.7438-1.9118-1.8435-3.2928-2.7402-4.1836a12.1048 12.1048 0 0 0-2.1309-1.6875c.6594-1.122 1.312-2.2559 1.9649-3.3848.2077-.3615.1886-.7956-.0079-1.1191a1.1001 1.1001 0 0 0-.8515-.5332c-.5225-.0536-.9392.3128-1.0488.5449zm-.0391 8.461c.3944.5926.324 1.3306-.1563 1.6503-.4799.3197-1.188.0985-1.582-.4941-.3944-.5927-.324-1.3307.1563-1.6504.4727-.315 1.1812-.1086 1.582.4941zM7.207 13.5273c.4803.3197.5506 1.0577.1563 1.6504-.394.5926-1.1038.8138-1.584.4941-.48-.3197-.5503-1.0577-.1563-1.6504.4008-.6021 1.1087-.8106 1.584-.4941z"/>
                 </svg>
-            APK Android TV</a
+            <span data-en-text="Android TV APK">APK Android TV</span></a
           >
         </div>
       </div>
@@ -224,8 +231,8 @@
             />
             <path d="m9 12 2 2 4-4" />
           </svg>
-          <h3>Vos fichiers, vos comptes</h3>
-          <p>
+          <h3 data-en-text="Your files, your accounts">Vos fichiers, vos comptes</h3>
+          <p data-en-text="Your videos, accounts and watch history stay on your server. No external account required.">
             Vos vidéos, vos comptes et votre historique restent sur votre
             serveur. Aucun compte externe à créer.
           </p>
@@ -254,8 +261,8 @@
             <line x1="8" x2="8" y1="10" y2="14" />
             <line x1="16" x2="16" y1="18" y2="22" />
           </svg>
-          <h3>Des réglages prêts à l’emploi</h3>
-          <p>
+          <h3 data-en-text="Ready to play">Des réglages prêts à l’emploi</h3>
+          <p data-en-text="Add your folders. Ferelix detects your hardware and picks the right playback mode for each device.">
             Ajoutez vos dossiers. Ferelix détecte votre matériel et choisit le
             mode de lecture adapté à chaque appareil.
           </p>
@@ -278,8 +285,8 @@
             <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
             <path d="M2 12h20" />
           </svg>
-          <h3>Accès à distance gratuit</h3>
-          <p>
+          <h3 data-en-text="Free remote access">Accès à distance gratuit</h3>
+          <p data-en-text="Set up secure access to your server and watch your movies wherever you are at no extra cost.">
             Une fois l’accès sécurisé à votre serveur configuré, regardez vos
             films où que vous soyez, sans supplément.
           </p>
@@ -309,8 +316,8 @@
             <path d="M9 2v2" />
             <path d="M9 20v2" />
           </svg>
-          <h3>Accélération matérielle incluse</h3>
-          <p>
+          <h3 data-en-text="Hardware acceleration included">Accélération matérielle incluse</h3>
+          <p data-en-text="Can’t play a video format on your TV? Ferelix can use your GPU to convert it on the fly, with no subscription.">
             Votre télé ne lit pas un format vidéo ? Ferelix peut utiliser votre
             GPU pour le convertir à la volée, sans abonnement.
           </p>
@@ -319,17 +326,17 @@
       <div class="stories wrap" id="library">
         <section class="story">
           <div>
-            <div class="eyebrow">Bibliothèque</div>
-            <h2>De vos dossiers à votre vidéothèque</h2>
-            <p>
+            <div data-en-text="Library" class="eyebrow">Bibliothèque</div>
+            <h2 data-en-text="From folders to a movie library">De vos dossiers à votre vidéothèque</h2>
+            <p data-en-text="Choose the folders to share on your NAS or computer. Ferelix identifies movies and shows, groups episodes by season and retrieves posters, summaries and cast information from TMDB.">
               Choisissez les dossiers à partager sur votre NAS ou votre
               ordinateur. Ferelix identifie vos films et séries, regroupe les
               épisodes par saison et récupère les affiches, les résumés et la
               distribution auprès de TMDB.
             </p>
           </div>
-          <button class="screen" aria-label="Agrandir la fiche du film Matrix">
-            <img
+          <button data-en-aria-label="Enlarge the details for The Matrix" class="screen" aria-label="Agrandir la fiche du film Matrix">
+            <img data-en-alt="The Matrix details in a web browser"
               alt="Fiche de Matrix dans le navigateur"
               loading="lazy"
               src="assets/web.png"
@@ -338,19 +345,19 @@
         </section>
         <section class="story">
           <div>
-            <div class="eyebrow">Reprise de lecture</div>
-            <h2>Reprenez là où vous en étiez</h2>
-            <p>
+            <div data-en-text="Resume playback" class="eyebrow">Reprise de lecture</div>
+            <h2 data-en-text="Pick up where you left off">Reprenez là où vous en étiez</h2>
+            <p data-en-text="Pause an episode on your computer and resume at the same spot on your TV. Ferelix saves each profile’s progress on your server.">
               Mettez un épisode en pause sur votre ordinateur et retrouvez-le au
               même instant sur votre télé. Ferelix enregistre la progression de
               chaque profil sur votre serveur.
             </p>
           </div>
-          <button
+          <button data-en-aria-label="Enlarge the resume playback screen on Android TV"
             class="screen"
             aria-label="Agrandir la reprise de lecture sur Android TV"
           >
-            <img
+            <img data-en-alt="Happy! with the Resume button on Android TV"
               alt="Fiche de la série Happy! avec le bouton Reprendre sur Android TV"
               loading="lazy"
               src="assets/resume.png"
@@ -359,19 +366,19 @@
         </section>
         <section class="story" id="energy">
           <div>
-            <div class="eyebrow">Accélération matérielle</div>
-            <h2>Gestion automatique de plusieurs GPU</h2>
-            <p>
+            <div data-en-text="Hardware acceleration" class="eyebrow">Accélération matérielle</div>
+            <h2 data-en-text="Automatic GPU selection">Gestion automatique de plusieurs GPU</h2>
+            <p data-en-text="Ferelix detects the integrated and dedicated GPUs on your server, tests their capabilities and distributes video conversions across them.">
               Ferelix détecte les GPU intégrés (iGPU) et dédiés de votre serveur,
               teste leurs capacités et répartit les conversions vidéo entre eux.
             </p>
-            <p>
+            <p data-en-text="In power saving mode, the dedicated GPU can stay idle when the integrated GPU can handle playback on its own.">
               Avec la stratégie « Économie d’énergie », si l’iGPU suffit pour
               assurer la lecture, la carte dédiée peut rester au repos.
             </p>
           </div>
-          <button class="screen" aria-label="Agrandir les paramètres de répartition entre les GPU">
-            <img
+          <button data-en-aria-label="Enlarge GPU allocation settings" class="screen" aria-label="Agrandir les paramètres de répartition entre les GPU">
+            <img data-en-alt="Power saving mode with Intel UHD Graphics 770 preferred over a dedicated NVIDIA GeForce RTX 4060"
               src="assets/gpu.png"
               width="1766"
               height="942"
@@ -382,7 +389,7 @@
         </section>
       </div>
       <section class="wrap" id="downloads" hidden>
-        <h2>Téléchargements</h2>
+        <h2 data-en-text="Downloads">Téléchargements</h2>
         <div class="products">
           <article id="server-downloads" hidden>
             <svg
@@ -403,8 +410,8 @@
               <line x1="6" x2="6.01" y1="6" y2="6" />
               <line x1="6" x2="6.01" y1="18" y2="18" />
             </svg>
-            <h3>Serveur</h3>
-            <p>
+            <h3 data-en-text="Server">Serveur</h3>
+            <p data-en-text="Install Ferelix on your computer or NAS, then add your movie and TV folders.">
               Installez Ferelix sur votre ordinateur ou votre NAS, puis ajoutez
               vos dossiers de films et de séries.
             </p>
@@ -439,7 +446,7 @@
                   </svg>
                 </button>
                 <div id="packages" hidden>
-                  <a id="deb" download hidden>DEB · Debian et Ubuntu<small></small></a>
+                  <a id="deb" download hidden><span data-en-text="DEB · Debian and Ubuntu">DEB · Debian et Ubuntu</span><small></small></a>
                   <a id="rpm" download hidden>RPM · Fedora<small></small></a>
                 </div>
               </div>
@@ -468,7 +475,7 @@
               <rect x="2" y="3" width="20" height="14" rx="2" />
             </svg>
             <h3>Clients</h3>
-            <p id="client-description">Retrouvez votre bibliothèque sur Android TV.</p>
+            <p data-en-text="Access your library on Android TV." id="client-description">Retrouvez votre bibliothèque sur Android TV.</p>
             <div class="choices">
               <button class="btn" data-dialog="browser" hidden>
                 <svg aria-hidden="true"
@@ -487,13 +494,13 @@
                   <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
                   <path d="M2 12h20" />
                 </svg>
-                Navigateur web
+                <span data-en-text="Web browser">Navigateur web</span>
               </button>
               <a class="btn apk" hidden
                 ><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084-.1494-1.7526-3.021-2.0215-3.4864a1.1451 1.1451 0 0 0-.1406-.1914c-.3312-.364-.9054-.4859-1.379-.203-.475.282-.7136.9361-.3886 1.5019 1.9466 3.3696-.0966-.2158 1.9473 3.3593.0172.031-.4946.2642-1.3926 1.0177C2.8987 12.176.452 14.772 0 18.9902h24c-.119-1.1108-.3686-2.099-.7461-3.0683-.7438-1.9118-1.8435-3.2928-2.7402-4.1836a12.1048 12.1048 0 0 0-2.1309-1.6875c.6594-1.122 1.312-2.2559 1.9649-3.3848.2077-.3615.1886-.7956-.0079-1.1191a1.1001 1.1001 0 0 0-.8515-.5332c-.5225-.0536-.9392.3128-1.0488.5449zm-.0391 8.461c.3944.5926.324 1.3306-.1563 1.6503-.4799.3197-1.188.0985-1.582-.4941-.3944-.5927-.324-1.3307.1563-1.6504.4727-.315 1.1812-.1086 1.582.4941zM7.207 13.5273c.4803.3197.5506 1.0577.1563 1.6504-.394.5926-1.1038.8138-1.584.4941-.48-.3197-.5503-1.0577-.1563-1.6504.4008-.6021 1.1087-.8106 1.584-.4941z"/>
                 </svg>
-                APK Android TV</a
+                <span data-en-text="Android TV APK">APK Android TV</span></a
               >
             </div>
             <small id="apk-status" hidden></small>
@@ -506,15 +513,16 @@
         ><img src="assets/ferelix-wordmark.svg" alt="Ferelix"
       /></a>
       <div class="row">
+        <a data-en-text="Android privacy policy" href="privacy.html">Confidentialité Android</a>
         <a href="https://github.com/NicolasFerec/ferelix#readme"
           >Documentation</a
-        ><a href="https://github.com/NicolasFerec/ferelix/issues"
+        ><a data-en-text="Report a bug" href="https://github.com/NicolasFerec/ferelix/issues"
           >Signaler un bug</a
         >
       </div>
     </footer>
     <dialog id="light">
-      <button class="close" aria-label="Fermer">
+      <button data-en-aria-label="Close" class="close" aria-label="Fermer">
         <svg
           aria-hidden="true"
           class="lucide lucide-x"
@@ -534,7 +542,7 @@
       ><img alt="" />
     </dialog>
     <dialog id="docker" aria-labelledby="docker-title">
-      <button class="close" aria-label="Fermer">
+      <button data-en-aria-label="Close" class="close" aria-label="Fermer">
         <svg
           aria-hidden="true"
           class="lucide lucide-x"
@@ -552,17 +560,16 @@
           <path d="m6 6 12 12" />
         </svg>
       </button>
-      <h3 id="docker-title">Installer avec Docker</h3>
-      <p>
-        Remplacez <code>/chemin/vers/videos</code> par votre dossier de médias,
-        puis lancez cette commande sur votre serveur.
-      </p>
+      <h3 data-en-text="Install with Docker" id="docker-title">Installer avec Docker</h3>
+      <p class="translation" lang="fr">Remplacez <code>/chemin/vers/videos</code> par votre dossier de médias,
+        puis lancez cette commande sur votre serveur.</p>
+      <p class="translation" lang="en">Replace <code>/path/to/videos</code> with your media folder, then run this command on your server.</p>
       <pre id="cmd">
 docker run -d --name ferelix \
   --restart unless-stopped \
   -p 8659:8000 \
   -v ferelix-config:/config \
-  -v /chemin/vers/videos:/media:ro \
+  -v <span data-en-text="/path/to/videos">/chemin/vers/videos</span>:/media:ro \
   ghcr.io/nicolasferec/ferelix-server:latest</pre
       >
       <button class="link" data-copy="cmd">
@@ -582,15 +589,14 @@ docker run -d --name ferelix \
           <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
           <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
         </svg>
-        <span>Copier la commande</span>
+        <span data-en-text="Copy command">Copier la commande</span>
       </button>
-      <p>
-        Ouvrez ensuite <strong>http://localhost:8659</strong> sur le serveur, ou
-        remplacez localhost par son adresse réseau.
-      </p>
+      <p class="translation" lang="fr">Ouvrez ensuite <strong>http://localhost:8659</strong> sur le serveur, ou
+        remplacez localhost par son adresse réseau.</p>
+      <p class="translation" lang="en">Open <strong>http://localhost:8659</strong> on the server, or replace localhost with its network address.</p>
     </dialog>
     <dialog id="unraid" aria-labelledby="unraid-title">
-      <button class="close" aria-label="Fermer">
+      <button data-en-aria-label="Close" class="close" aria-label="Fermer">
         <svg
           aria-hidden="true"
           class="lucide lucide-x"
@@ -608,16 +614,16 @@ docker run -d --name ferelix \
           <path d="m6 6 12 12" />
         </svg>
       </button>
-      <h3 id="unraid-title">Installer sur Unraid</h3>
+      <h3 data-en-text="Install on Unraid" id="unraid-title">Installer sur Unraid</h3>
       <ol>
         <li>
-          Dans le terminal d’Unraid, ajoutez le
-          <a
+          <span data-en-text="In the Unraid terminal, add the">Dans le terminal d’Unraid, ajoutez le</span>
+          <a data-en-text="Ferelix template"
             class="link"
             href="https://github.com/NicolasFerec/ferelix/blob/main/docker/unraid-template.xml"
             >modèle Ferelix</a
           >
-          avec cette commande.
+          <span data-en-text="with this command.">avec cette commande.</span>
           <pre id="template">
 dir=/boot/config/plugins/dockerMan/templates-user
 mkdir -p "$dir" &amp;&amp; test ! -e "$dir/my-Ferelix.xml" &amp;&amp; curl -fL "https://raw.githubusercontent.com/NicolasFerec/ferelix/main/docker/unraid-template.xml" -o "$dir/my-Ferelix.xml" &amp;&amp;
@@ -642,29 +648,26 @@ sed -i 's|ferelix-server:[a-z]*&lt;|ferelix-server:latest&lt;|' "$dir/my-Ferelix
                 d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"
               />
             </svg>
-            <span>Copier la commande</span>
+            <span data-en-text="Copy command">Copier la commande</span>
           </button>
         </li>
-        <li>
-          Dans <strong>Docker → Add Container</strong>, choisissez
+        <li class="translation" lang="fr">Dans <strong>Docker → Add Container</strong>, choisissez
           <strong>Ferelix</strong> dans la section
-          <strong>User templates</strong> du menu <strong>Template</strong>.
-        </li>
-        <li>
-          Dans <strong>Media Directory</strong>, indiquez le dossier de vos
+          <strong>User templates</strong> du menu <strong>Template</strong>.</li>
+        <li class="translation" lang="en">Go to <strong>Docker → Add Container</strong>. In the <strong>Template</strong> menu, select <strong>Ferelix</strong> under <strong>User templates</strong>.</li>
+        <li class="translation" lang="fr">Dans <strong>Media Directory</strong>, indiquez le dossier de vos
           vidéos. Gardez <code>/config</code> sur un stockage persistant.
           Vérifiez que le champ <strong>Repository</strong> contient
-          <code>ghcr.io/nicolasferec/ferelix-server:latest</code>.
-        </li>
-        <li>
-          Cliquez sur <strong>Apply</strong>, puis sur l’icône Ferelix et
+          <code>ghcr.io/nicolasferec/ferelix-server:latest</code>.</li>
+        <li class="translation" lang="en">Set <strong>Media Directory</strong> to your video folder. Keep <code>/config</code> on persistent storage. Check that <strong>Repository</strong> is set to <code>ghcr.io/nicolasferec/ferelix-server:latest</code>.</li>
+        <li class="translation" lang="fr">Cliquez sur <strong>Apply</strong>, puis sur l’icône Ferelix et
           <strong>WebUI</strong>. Ajoutez votre bibliothèque en sélectionnant
-          <code>/media</code>.
-        </li>
+          <code>/media</code>.</li>
+        <li class="translation" lang="en">Click <strong>Apply</strong>, then click the Ferelix icon and select <strong>WebUI</strong>. Add your library by selecting <code>/media</code>.</li>
       </ol>
     </dialog>
     <dialog id="browser" aria-labelledby="browser-title">
-      <button class="close" aria-label="Fermer">
+      <button data-en-aria-label="Close" class="close" aria-label="Fermer">
         <svg
           aria-hidden="true"
           class="lucide lucide-x"
@@ -682,21 +685,19 @@ sed -i 's|ferelix-server:[a-z]*&lt;|ferelix-server:latest&lt;|' "$dir/my-Ferelix
           <path d="m6 6 12 12" />
         </svg>
       </button>
-      <h3 id="browser-title">Ouvrir le client web</h3>
-      <p>
+      <h3 data-en-text="Open the web player" id="browser-title">Ouvrir le client web</h3>
+      <p data-en-text="Once Ferelix is installed, open its address in a browser on the same network.">
         Une fois Ferelix installé, ouvrez son adresse dans votre navigateur sur
         le même réseau.
       </p>
-      <p>
-        Sur l’ordinateur qui héberge le serveur, utilisez
+      <p class="translation" lang="fr">Sur l’ordinateur qui héberge le serveur, utilisez
         <code>http://localhost:8659</code>. Sur un autre appareil, remplacez
-        <code>localhost</code> par l’adresse IP du serveur.
-      </p>
-      <p>
-        Sur Unraid, ouvrez le menu du conteneur Ferelix et choisissez
-        <strong>WebUI</strong>.
-      </p>
+        <code>localhost</code> par l’adresse IP du serveur.</p>
+      <p class="translation" lang="en">On the server, open <code>http://localhost:8659</code>. On another device, replace <code>localhost</code> with the server’s IP address.</p>
+      <p class="translation" lang="fr">Sur Unraid, ouvrez le menu du conteneur Ferelix et choisissez
+        <strong>WebUI</strong>.</p>
+      <p class="translation" lang="en">On Unraid, open the Ferelix container menu and select <strong>WebUI</strong>.</p>
     </dialog>
-    <script src="site.js?v=5"></script>
+    <script src="site.js?v=6"></script>
   </body>
 </html>

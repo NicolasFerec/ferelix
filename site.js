@@ -1,3 +1,4 @@
+const { text } = language;
 const $ = (q) => document.querySelector(q),
   all = (q) => document.querySelectorAll(q);
 $(".menu").onclick = () =>
@@ -23,7 +24,7 @@ function download(url, description) {
     a.setAttribute("download", "");
     a.hidden = false;
     a.title = description;
-    a.setAttribute("aria-label", "Télécharger l’APK Android TV");
+    a.setAttribute("aria-label", text("Télécharger l’APK Android TV", "Download the Android TV APK"));
   });
   $("#apk-status").hidden = false;
 }
@@ -59,19 +60,26 @@ linux.onfocusout = (event) => {
   if (!linux.contains(event.relatedTarget)) showPackages(false);
 };
 
+const offers = new Map();
 function offer(release, version, format, name) {
   const asset = release.assets.find(
     (a) => a.name === name && a.state === "uploaded" && a.size > 0,
   );
-  if (!asset) return false;
+  if (!asset) return;
   const url = asset.browser_download_url;
   const base = "https://github.com/NicolasFerec/ferelix/releases/download/";
   if (![release.tag_name, encodeURIComponent(release.tag_name)].some(
     (tag) => url === base + tag + "/" + name,
-  )) return false;
+  )) return;
 
-  const size = (asset.size / 1048576).toFixed(1).replace(".", ",");
-  const info = version + " · " + size + " Mo";
+  offers.set(format, { url, version, bytes: asset.size });
+  showOffer(format);
+}
+
+function showOffer(format) {
+  const { url, version, bytes } = offers.get(format);
+  const size = (bytes / 1048576).toFixed(1);
+  const info = version + " · " + text(size.replace(".", ",") + " Mo", size + " MB");
   if (format === "apk") {
     download(url, "Android TV · " + info);
   } else {
@@ -86,15 +94,25 @@ function offer(release, version, format, name) {
       linux.hidden = false;
     }
   }
-  return true;
 }
 
+function describeClient() {
+  $("#client-description").textContent = text(
+    "Accédez à votre bibliothèque dans un navigateur. Le client web est inclus avec le serveur.",
+    "Access your library in a browser. The web player is included with the server.",
+  );
+}
+
+document.addEventListener("ferelix:language", () => {
+  if (!$("#server-downloads").hidden) describeClient();
+  for (const format of offers.keys()) showOffer(format);
+});
+
 async function releases() {
-  const found = new Set();
   try {
     let next =
       "https://api.github.com/repos/NicolasFerec/ferelix/releases?per_page=100";
-    while (next && found.size < 4) {
+    while (next && offers.size < 4) {
       const response = await fetch(next, { signal: AbortSignal.timeout(4500) });
       if (!response.ok) return;
       const list = await response.json();
@@ -108,8 +126,7 @@ async function releases() {
         if (product === "server") {
           $("#server-downloads").hidden = false;
           $('[data-dialog="browser"]').hidden = false;
-          $("#client-description").textContent =
-            "Accédez à votre bibliothèque dans un navigateur. Le client web est inclus avec le serveur.";
+          describeClient();
         }
         const files = product === "android-tv"
           ? { apk: `ferelix-android-tv-${version}.apk` }
@@ -119,8 +136,7 @@ async function releases() {
               rpm: `ferelix-server-${version}-x86_64.rpm`,
             };
         for (const [format, name] of Object.entries(files)) {
-          if (!found.has(format) && offer(release, version, format, name))
-            found.add(format);
+          if (!offers.has(format)) offer(release, version, format, name);
         }
       }
       next = response.headers.get("link")?.match(/<([^>]+)>; rel="next"/)?.[1];
@@ -128,7 +144,7 @@ async function releases() {
   } catch {
     // Leave unavailable downloads hidden.
   } finally {
-    if (!$("#server-downloads").hidden || found.has("apk")) {
+    if (!$("#server-downloads").hidden || offers.has("apk")) {
       all('#downloads, a[href="#downloads"]').forEach((el) => { el.hidden = false; });
     }
   }
@@ -154,12 +170,12 @@ all("[data-copy]").forEach((button) => {
   button.onclick = async () => {
     try {
       await navigator.clipboard.writeText(command.textContent);
-      label.textContent = "Commande copiée";
+      label.textContent = text("Commande copiée", "Command copied");
     } catch {
       getSelection().selectAllChildren(command);
-      label.textContent = "Sélection prête à copier";
+      label.textContent = text("Sélection prête à copier", "Command selected for copying");
     }
-    setTimeout(() => (label.textContent = "Copier la commande"), 2200);
+    setTimeout(() => (label.textContent = text("Copier la commande", "Copy command")), 2200);
   };
 });
 
