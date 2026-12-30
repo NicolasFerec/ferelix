@@ -1,6 +1,6 @@
 # Product releases
 
-The [release list](https://github.com/NicolasFerec/ferelix/releases) contains two independently versioned products. A release only builds the selected product. The server embeds the web client. Android can ship separately, even from the same commit.
+The [release list](https://github.com/NicolasFerec/ferelix/releases) contains two products sharing a version sequence since `0.1.0-alpha.15`. A release only builds the selected product. The server embeds the web client. Android can ship separately, even from the same commit.
 
 | Product | Git tag example | Delivery |
 | --- | --- | --- |
@@ -27,8 +27,12 @@ For Android, find the newest stable release starting with **Ferelix Android**. V
 ## Publishing
 
 1. Merge the changes and check CI. Open **Actions → Publish release → Run workflow** on **main**. Only main can publish. The workflow uses the commit selected at dispatch time.
-2. Select `server` or `android` and enter a version without a leading v. Use e.g. `0.1.0-alpha.1`, `0.1.0-beta.1`, `0.1.0-rc.1`, then `0.1.0`. Versions must increase within each product, including previews. Finish a stable release before starting previews of the next minor version if you need that stable release.
-3. The workflow runs product checks, builds the artifact and creates the prefixed tag and release. Notes cover first-parent commits touching product paths since the previous tag of that product. For a coordinated launch, run once per product. Publish the compatible server first.
+2. Select `server` or `android`. Leave **version** at `0.1.0-alpha` for the next alpha. To change series, enter e.g. `0.1.0-beta`, `0.1.0-rc` or the stable version `0.1.0`. An explicit preview number is accepted only if it matches the automatic choice. Moving to a newer series closes the previous one for both products.
+3. The workflow runs product checks, builds the artifact and creates the prefixed tag and release. Notes cover first-parent commits touching product paths since the previous tag of that product. For a coordinated launch, dispatch once per product on the same commit, server first.
+
+The workflow queues both products together. The first run starts at alpha.15, after Android alpha.14 and server alpha.9. The second product reuses the latest number if it targets the same commit in the same series. Otherwise each preview takes the next number, so Android can ship alpha.16 alone, the server alpha.17 alone, and both alpha.18. Each product keeps its own tag and release notes. The resolved version appears in the run summary.
+
+The shared sequence respects Android's 30 previews per phase. After alpha.30, select the next phase or a newer base version. If another release has taken the planned number since a failed build, dispatch a fresh run to rebuild with the new number.
 
 Never pre-create tags. Pushing a tag alone does not publish. Stable server releases stay in draft until Docker `latest` is promoted. If promotion fails, verify no newer stable release exists, then promote the digest recorded in the draft with `docker buildx imagetools create -t ghcr.io/nicolasferec/ferelix-server:latest ghcr.io/nicolasferec/ferelix-server@sha256:DIGEST`. Once promotion succeeds, publish the existing draft with `gh release edit server/vVERSION --draft=false --latest`. Do not reuse a published version.
 
