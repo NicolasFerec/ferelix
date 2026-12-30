@@ -5439,6 +5439,8 @@ export interface components {
              * @default false
              */
             in_watchlist: boolean;
+            /** Progress Percent */
+            readonly progress_percent: number;
         };
         /**
          * MediaFileSchema
@@ -5544,6 +5546,8 @@ export interface components {
              * @default []
              */
             subtitle_tracks: components["schemas"]["SubtitleTrackSchema"][];
+            /** Progress Percent */
+            readonly progress_percent: number;
         };
         /** MediaSegment */
         MediaSegment: {

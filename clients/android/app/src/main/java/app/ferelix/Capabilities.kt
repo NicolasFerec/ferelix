@@ -529,3 +529,10 @@ internal fun transcodeCaps(
         listOf(json("Type" to "Video", "Codec" to "h264", "Conditions" to JsonArray(conditions)))
     )
 }
+
+internal fun Obj.resolveAudio(requested: Int): Int =
+    if (requested == -2) int("default_audio_stream_index") ?: track("audio")?.index ?: -1
+    else requested
+
+internal fun Obj.resolveSubtitle(requested: Int): Int =
+    if (requested == -2) int("default_subtitle_stream_index") ?: -1 else requested

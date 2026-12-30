@@ -20087,6 +20087,11 @@
             "type": "boolean",
             "title": "In Watchlist",
             "default": false
+          },
+          "progress_percent": {
+            "type": "number",
+            "title": "Progress Percent",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -20094,7 +20099,8 @@
           "id",
           "file_name",
           "file_extension",
-          "created_at"
+          "created_at",
+          "progress_percent"
         ],
         "title": "MediaCardSchema",
         "description": "Catalogue projection; tracks and server diagnostics belong to media details."
@@ -20429,6 +20435,11 @@
             "type": "array",
             "title": "Subtitle Tracks",
             "default": []
+          },
+          "progress_percent": {
+            "type": "number",
+            "title": "Progress Percent",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -20440,7 +20451,8 @@
           "file_path",
           "file_size",
           "updated_at",
-          "scanned_at"
+          "scanned_at",
+          "progress_percent"
         ],
         "title": "MediaFileSchema",
         "description": "Schema for MediaFile API responses."

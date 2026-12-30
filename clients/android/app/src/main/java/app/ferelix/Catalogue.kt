@@ -49,19 +49,19 @@ internal fun Obj.posterInfo(home: Boolean = false): PosterInfo {
 
 @Composable
 private fun BoxScope.PosterProgress(item: Obj) {
-    val fraction = (item.num("progress_percent") / 100).toFloat().coerceIn(0f, 1f)
+    val fraction = item.posterFraction()
     if (fraction <= 0f) return
     Box(
         Modifier.align(Alignment.BottomStart)
             .fillMaxWidth()
-            .height(6.dp)
+            .height(ProgressHeight)
             .background(Color.Black.copy(alpha = .6f))
     ) {
         Box(
             Modifier.widthIn(min = 2.dp)
                 .fillMaxWidth(fraction)
                 .fillMaxHeight()
-                .background(Color(0xff0055d6))
+                .background(ProgressColor)
         )
     }
 }
@@ -86,7 +86,7 @@ internal fun Poster(
 ) {
     var focus by remember { mutableStateOf(false) }
     val zoom = if (preview == null) null else
-        animateFloatAsState(if (focus) 1f else 0f, tween(125), label = "posterZoom")
+        animateFloatAsState(if (focus) 1f else 0f, tween(PosterZoomMillis), label = "posterZoom")
     val selection = LocalSelection.current
     val destination = item.destination()
     val selectionId =
@@ -201,9 +201,9 @@ internal fun Poster(
         if (gridTitle == null) {
             Text(
                 info.title,
-                Modifier.padding(top = 12.dp),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                Modifier.padding(top = CaptionGap),
+                fontSize = PosterTitleSize,
+                lineHeight = PosterTitleLine,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

@@ -1,0 +1,7 @@
+# Controls
+
+- Give the primary action one filled blue button and an explicit verb. Secondary actions use restrained surfaces or named icons. Preserve the accessible label when space hides text. Expanded labels must leave the primary action reachable. Keep disabled, pressed, selected and focused states distinguishable.
+- Use native menus or dialogs with a visible title, safe dismissal and focus return. Destructive bulk actions show scope and confirmation. Prevent repeated submissions, restore actions on failure and keep entered data for retry.
+- Keep the heading, timeline, current and total time readable against variable artwork or video. Distinguish loaded from played progress. Keep the seek thumb visible at both ends. Preserve the last confirmed state while switching tracks. Explain a required transcode. Provide close and retry on playback errors.
+- While skipping, give the active skip or undo action priority over the underlying transport. Avoid toggling twice on remote key release. Offer play and cancel on the next-episode screen. Reserve space for a two-line title and separate season information from actions. Test disabled autoplay and an active countdown.
+- Loading reserves the final layout. Show a short localized empty state after the first response. For recoverable errors offer a retry near the affected content. Never expose raw credentials or file paths in reader messages.

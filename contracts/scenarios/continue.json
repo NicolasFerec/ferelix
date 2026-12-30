@@ -1,0 +1,9 @@
+[
+  {
+    "active": [{"id":1,"kind":"movie"},{"id":2,"kind":"episode","series_id":7}],
+    "next": [{"id":3,"kind":"episode","series_id":7},{"id":4,"kind":"movie"},{"id":5,"kind":"episode","series_id":8}],
+    "ids": [1,2,5]
+  },
+  {"active":[],"next":[{"id":6,"kind":"episode","series_id":2}],"ids":[6]},
+  {"active":[],"next":[],"ids":[]}
+]

@@ -1,0 +1,141 @@
+# Ferelix client coverage
+
+Generated from [parity.json](parity.json) with `pnpm design:generate`. See [the audit](audit.md) for scope and known gaps.
+Present means implemented, native means adapted input or playback, partial means a known gap, outside means excluded from the current client, and planned means pending. These are code observations. See CI for executed checks.
+
+| Feature | Web desktop | Web mobile | Android touch | Android TV | Notes |
+| --- | --- | --- | --- | --- | --- |
+| [Server selection, sign-in and pairing](access.md) | native | native | native | native | Web authorizes a pairing code. Android discovers the server and can initiate pairing. Both retain separate accounts. |
+| [Devices and sessions](access.md) | present | present | present | present | Check current-device sign-out separately from remote revocation. |
+| [Home and continue watching](catalogue.md) | present | present | partial | partial | Web adds a watchlist shelf. Android filters remote episodes and falls back to recent items. TV previews the focused title. |
+| [Artwork, caption, status and progress](catalogue.md) | present | present | present | present | TV focus stays on the image. Web exposes a separate play target. Android long-press opens the menu. |
+| [Library directory, rows, grids and filters](catalogue.md) | present | present | present | present | Adaptive grids on touch, seven portrait columns on TV. |
+| [Local and discovery results](catalogue.md) | present | present | present | present | Web also has inline search. Wait for the first local page before inserting remote sections. |
+| [Saved and followed titles](catalogue.md) | present | present | present | present | Both page available and unavailable titles. Check arrival badges separately from list membership. |
+| [Movies, episodes and physical files](details.md) | present | present | present | present | Keep file and editorial IDs distinct. The visual case exercises an active movie. |
+| [Series, seasons, collections and continuation](details.md) | present | present | present | present | Browsing another season must preserve the main continuation target. |
+| [Cast, people and remote details](details.md) | present | present | present | present | Keep remote identity distinct from local IDs. Only link supported people. |
+| [Watched, reset, selection and bulk actions](details.md) | present | present | present | present | Watch state and progress are independent. Require a preview for bulk changes. |
+| [Player, seek and next episode](playback.md) | native | native | native | native | Browser media and Media3 use different decoders. The capture freezes the real next-episode overlay at seven seconds. |
+| [Audio, subtitles, quality and preload](playback.md) | native | native | native | native | Resolve the same absolute stream indexes. Delivery varies with device capabilities. |
+| [Skip intro, credits and undo](playback.md) | present | present | present | present | Check automatic and manual paths with skip disabled, ask and auto. |
+| [History, ratings and favourites](access.md) | present | present | present | present | User-specific history, rating and taste changes must survive a refresh. |
+| [Account and device settings](access.md) | present | present | partial | partial | Android provides device settings and links to Web for account settings. Keep server preferences separate from local options. |
+| [Issue reports and notices](access.md) | present | present | partial | partial | Android has issue reporting and notices. No equivalent of the full Web inbox identified. |
+| [Setup, dashboard and metadata editing](access.md) | present | present | outside | outside | Current administration surface is Web. Preserve server authorization regardless of visibility. |
+
+## Implementations and related tests
+
+### Server selection, sign-in and pairing
+
+- web — `accounts`, `login`, `tv`
+
+[auth.py](../server/app/routers/v1/auth.py) · [pairing.py](../server/app/routers/v1/pairing.py) · [accounts.py](../server/app/services/accounts.py) · [LoginView.vue](../clients/web/src/views/LoginView.vue) · [TvPairingView.vue](../clients/web/src/views/TvPairingView.vue) · [AccountsView.vue](../clients/web/src/views/AccountsView.vue) · [accounts.ts](../clients/web/src/services/accounts.ts) · [MainActivity.kt](../clients/android/app/src/main/java/app/ferelix/MainActivity.kt) · [Accounts.kt](../clients/android/app/src/main/java/app/ferelix/Accounts.kt) · [Discovery.kt](../clients/android/app/src/main/java/app/ferelix/Discovery.kt) · [Api.kt](../clients/android/app/src/main/java/app/ferelix/Api.kt) · [AccountsView.spec.ts](../clients/web/tests/unit/components/AccountsView.spec.ts) · [TvPairingView.spec.ts](../clients/web/tests/unit/components/TvPairingView.spec.ts) · [AccountsTest.kt](../clients/android/app/src/test/java/app/ferelix/AccountsTest.kt) · [access.md](../specs/access.md)
+
+### Devices and sessions
+
+- web — `devices`
+
+[users.py](../server/app/routers/v1/users.py) · [DevicesView.vue](../clients/web/src/views/DevicesView.vue) · [Accounts.kt](../clients/android/app/src/main/java/app/ferelix/Accounts.kt) · [access.md](../specs/access.md)
+
+### Home and continue watching
+
+- web — `home`
+- android — `home`
+
+[catalogue.py](../server/app/services/catalogue.py) · [continuation.py](../server/app/services/continuation.py) · [HomeView.vue](../clients/web/src/views/HomeView.vue) · [useHomeRows.ts](../clients/web/src/composables/useHomeRows.ts) · [MediaRow.vue](../clients/web/src/components/MediaRow.vue) · [HorizontalRow.vue](../clients/web/src/components/HorizontalRow.vue) · [HomeModel.kt](../clients/android/app/src/main/java/app/ferelix/HomeModel.kt) · [HomeCache.kt](../clients/android/app/src/main/java/app/ferelix/HomeCache.kt) · [Catalogue.kt](../clients/android/app/src/main/java/app/ferelix/Catalogue.kt) · [CataloguePreview.kt](../clients/android/app/src/main/java/app/ferelix/CataloguePreview.kt) · [CatalogueRow.kt](../clients/android/app/src/main/java/app/ferelix/CatalogueRow.kt) · [HomeWatchlist.spec.ts](../clients/web/tests/unit/components/HomeWatchlist.spec.ts) · [HorizontalRow.spec.ts](../clients/web/tests/unit/components/HorizontalRow.spec.ts) · [CatalogueTest.kt](../clients/android/app/src/test/java/app/ferelix/CatalogueTest.kt) · [RemoteTest.kt](../clients/android/app/src/androidTest/java/app/ferelix/RemoteTest.kt) · [MobileControlsTest.kt](../clients/android/app/src/androidTest/java/app/ferelix/MobileControlsTest.kt) · [continue.json](../contracts/scenarios/continue.json) · [contracts.spec.ts](../clients/web/tests/unit/contracts.spec.ts) · [ContractsTest.kt](../clients/android/app/src/test/java/app/ferelix/ContractsTest.kt) · [catalogue.md](../specs/catalogue.md)
+
+[Web desktop](../design/references/desktop/home.png) · [Web mobile](../design/references/mobile/home.png) · [Android touch](../design/references/phone/home.png) · [Android TV](../design/references/tv/home.png)
+
+### Artwork, caption, status and progress
+
+[card_progress.py](../server/app/services/card_progress.py) · [item_catalogue.py](../server/app/services/item_catalogue.py) · [media_file.py](../server/app/models/media_file.py) · [MediaCard.vue](../clients/web/src/components/MediaCard.vue) · [ItemCard.vue](../clients/web/src/components/ItemCard.vue) · [PosterProgress.vue](../clients/web/src/components/PosterProgress.vue) · [PosterImage.vue](../clients/web/src/components/PosterImage.vue) · [cardState.ts](../clients/web/src/services/cardState.ts) · [Catalogue.kt](../clients/android/app/src/main/java/app/ferelix/Catalogue.kt) · [CardState.kt](../clients/android/app/src/main/java/app/ferelix/CardState.kt) · [PosterDetails.kt](../clients/android/app/src/main/java/app/ferelix/PosterDetails.kt) · [GridArtwork.kt](../clients/android/app/src/main/java/app/ferelix/GridArtwork.kt) · [DetailArtwork.kt](../clients/android/app/src/main/java/app/ferelix/DetailArtwork.kt) · [CardViewingState.spec.ts](../clients/web/tests/unit/components/CardViewingState.spec.ts) · [CatalogueTest.kt](../clients/android/app/src/test/java/app/ferelix/CatalogueTest.kt) · [RemoteTest.kt](../clients/android/app/src/androidTest/java/app/ferelix/RemoteTest.kt) · [viewing.json](../contracts/scenarios/viewing.json) · [contracts.spec.ts](../clients/web/tests/unit/contracts.spec.ts) · [ContractsTest.kt](../clients/android/app/src/test/java/app/ferelix/ContractsTest.kt) · [test_client_contracts.py](../server/tests/unit/test_client_contracts.py) · [catalogue.md](../specs/catalogue.md)
+
+### Library directory, rows, grids and filters
+
+- web — `libraries`, `library`
+- android — `library`, `library/{id}/{kind}`
+
+[catalogue_filters.py](../server/app/services/catalogue_filters.py) · [items.py](../server/app/routers/v1/items.py) · [LibraryView.vue](../clients/web/src/views/LibraryView.vue) · [LibrariesView.vue](../clients/web/src/views/LibrariesView.vue) · [VirtualLibraryGrid.vue](../clients/web/src/components/VirtualLibraryGrid.vue) · [LibraryFilters.vue](../clients/web/src/components/LibraryFilters.vue) · [Library.kt](../clients/android/app/src/main/java/app/ferelix/Library.kt) · [LibraryFilters.kt](../clients/android/app/src/main/java/app/ferelix/LibraryFilters.kt) · [LibraryDirectory.kt](../clients/android/app/src/main/java/app/ferelix/LibraryDirectory.kt) · [Mobile.kt](../clients/android/app/src/main/java/app/ferelix/Mobile.kt) · [LibrariesView.spec.ts](../clients/web/tests/unit/components/LibrariesView.spec.ts) · [CatalogueRequestTest.kt](../clients/android/app/src/test/java/app/ferelix/CatalogueRequestTest.kt) · [GridArtworkTest.kt](../clients/android/app/src/test/java/app/ferelix/GridArtworkTest.kt) · [catalogue.md](../specs/catalogue.md)
+
+### Local and discovery results
+
+- web — `search`
+- android — `search`
+
+[reader.py](../server/app/routers/v1/reader.py) · [items.py](../server/app/routers/v1/items.py) · [DiscoveryView.vue](../clients/web/src/views/DiscoveryView.vue) · [SearchResults.vue](../clients/web/src/components/SearchResults.vue) · [InlineSearch.vue](../clients/web/src/components/InlineSearch.vue) · [Reader.kt](../clients/android/app/src/main/java/app/ferelix/Reader.kt) · [DiscoveryView.spec.ts](../clients/web/tests/unit/components/DiscoveryView.spec.ts) · [InlineSearch.spec.ts](../clients/web/tests/unit/components/InlineSearch.spec.ts) · [CatalogueTest.kt](../clients/android/app/src/test/java/app/ferelix/CatalogueTest.kt) · [catalogue.md](../specs/catalogue.md)
+
+[Web desktop](../design/references/desktop/search.png) · [Web mobile](../design/references/mobile/search.png) · [Android touch](../design/references/phone/search.png) · [Android TV](../design/references/tv/search.png)
+
+### Saved and followed titles
+
+- web — `watchlist`
+- android — `watchlist`
+
+[watchlist.py](../server/app/services/watchlist.py) · [watchlist_page.py](../server/app/services/watchlist_page.py) · [DiscoveryView.vue](../clients/web/src/views/DiscoveryView.vue) · [FollowedTitleCard.vue](../clients/web/src/components/FollowedTitleCard.vue) · [WatchlistButton.vue](../clients/web/src/components/WatchlistButton.vue) · [Watchlist.kt](../clients/android/app/src/main/java/app/ferelix/Watchlist.kt) · [DetailActions.kt](../clients/android/app/src/main/java/app/ferelix/DetailActions.kt) · [WatchlistButton.spec.ts](../clients/web/tests/unit/components/WatchlistButton.spec.ts) · [DiscoveryView.spec.ts](../clients/web/tests/unit/components/DiscoveryView.spec.ts) · [CatalogueTest.kt](../clients/android/app/src/test/java/app/ferelix/CatalogueTest.kt) · [catalogue.md](../specs/catalogue.md)
+
+### Movies, episodes and physical files
+
+- web — `item-detail`, `media-detail`
+- android — `item/{id}`, `file/{id}`
+
+[media.py](../server/app/routers/v1/media.py) · [item_catalogue.py](../server/app/services/item_catalogue.py) · [ItemDetailView.vue](../clients/web/src/views/ItemDetailView.vue) · [MediaDetailView.vue](../clients/web/src/views/MediaDetailView.vue) · [ItemHeading.vue](../clients/web/src/components/ItemHeading.vue) · [Catalogue.kt](../clients/android/app/src/main/java/app/ferelix/Catalogue.kt) · [DetailActions.kt](../clients/android/app/src/main/java/app/ferelix/DetailActions.kt) · [DetailMetadata.kt](../clients/android/app/src/main/java/app/ferelix/DetailMetadata.kt) · [ItemDetailView.spec.ts](../clients/web/tests/unit/components/ItemDetailView.spec.ts) · [MediaDetailPreferences.spec.ts](../clients/web/tests/unit/components/MediaDetailPreferences.spec.ts) · [DetailArtworkTest.kt](../clients/android/app/src/test/java/app/ferelix/DetailArtworkTest.kt) · [details.md](../specs/details.md)
+
+[Web desktop](../design/references/desktop/movie.png) · [Web mobile](../design/references/mobile/movie.png) · [Android touch](../design/references/phone/movie.png) · [Android TV](../design/references/tv/movie.png)
+
+### Series, seasons, collections and continuation
+
+[continuation.py](../server/app/services/continuation.py) · [ItemDetailView.vue](../clients/web/src/views/ItemDetailView.vue) · [SeasonTab.vue](../clients/web/src/components/SeasonTab.vue) · [posterPlayback.ts](../clients/web/src/services/posterPlayback.ts) · [ContainerDetail.kt](../clients/android/app/src/main/java/app/ferelix/ContainerDetail.kt) · [Catalogue.kt](../clients/android/app/src/main/java/app/ferelix/Catalogue.kt) · [ItemDetailView.spec.ts](../clients/web/tests/unit/components/ItemDetailView.spec.ts) · [CatalogueTest.kt](../clients/android/app/src/test/java/app/ferelix/CatalogueTest.kt) · [details.md](../specs/details.md)
+
+[Web desktop](../design/references/desktop/series.png) · [Web mobile](../design/references/mobile/series.png) · [Android touch](../design/references/phone/series.png) · [Android TV](../design/references/tv/series.png)
+
+### Cast, people and remote details
+
+- web — `person`, `remote-detail`, `remote-episode`
+- android — `person/{id}`, `remote/{kind}/{id}`, `episode/{id}/{number}`
+
+[reader.py](../server/app/routers/v1/reader.py) · [PersonView.vue](../clients/web/src/views/PersonView.vue) · [RemoteDetailView.vue](../clients/web/src/views/RemoteDetailView.vue) · [ItemCredits.vue](../clients/web/src/components/ItemCredits.vue) · [Reader.kt](../clients/android/app/src/main/java/app/ferelix/Reader.kt) · [Catalogue.kt](../clients/android/app/src/main/java/app/ferelix/Catalogue.kt) · [DetailMetadata.kt](../clients/android/app/src/main/java/app/ferelix/DetailMetadata.kt) · [PersonFilmography.spec.ts](../clients/web/tests/unit/components/PersonFilmography.spec.ts) · [CatalogueTest.kt](../clients/android/app/src/test/java/app/ferelix/CatalogueTest.kt) · [details.md](../specs/details.md)
+
+### Watched, reset, selection and bulk actions
+
+[viewing.py](../server/app/services/viewing.py) · [viewing.py](../server/app/routers/v1/viewing.py) · [WatchStateMenu.vue](../clients/web/src/components/WatchStateMenu.vue) · [SelectionActions.vue](../clients/web/src/components/SelectionActions.vue) · [MediaList.vue](../clients/web/src/components/MediaList.vue) · [Selection.kt](../clients/android/app/src/main/java/app/ferelix/Selection.kt) · [DetailActions.kt](../clients/android/app/src/main/java/app/ferelix/DetailActions.kt) · [WatchStateMenu.spec.ts](../clients/web/tests/unit/components/WatchStateMenu.spec.ts) · [MediaList.spec.ts](../clients/web/tests/unit/components/MediaList.spec.ts) · [CatalogueTest.kt](../clients/android/app/src/test/java/app/ferelix/CatalogueTest.kt) · [details.md](../specs/details.md)
+
+### Player, seek and next episode
+
+- web — `player`
+- android — `play/{item}/{file}/{at}/{audio}/{sub}/{from}`
+
+[playback_session.py](../server/app/services/playback_session.py) · [streaming.py](../server/app/routers/v1/streaming.py) · [stream_builder.py](../server/app/services/stream_builder.py) · [PlayerView.vue](../clients/web/src/views/PlayerView.vue) · [CustomVideoPlayer.vue](../clients/web/src/components/CustomVideoPlayer.vue) · [PlayerControls.vue](../clients/web/src/components/player/PlayerControls.vue) · [NextEpisodeScreen.vue](../clients/web/src/components/player/NextEpisodeScreen.vue) · [usePlayerPlayback.ts](../clients/web/src/composables/usePlayerPlayback.ts) · [Playback.kt](../clients/android/app/src/main/java/app/ferelix/Playback.kt) · [PlayerScreen.kt](../clients/android/app/src/main/java/app/ferelix/PlayerScreen.kt) · [NextEpisodeScreen.kt](../clients/android/app/src/main/java/app/ferelix/NextEpisodeScreen.kt) · [PlayerSeeking.kt](../clients/android/app/src/main/java/app/ferelix/PlayerSeeking.kt) · [PlaybackRecovery.kt](../clients/android/app/src/main/java/app/ferelix/PlaybackRecovery.kt) · [CustomVideoPlayer.spec.ts](../clients/web/tests/unit/components/CustomVideoPlayer.spec.ts) · [PlaybackTest.kt](../clients/android/app/src/test/java/app/ferelix/PlaybackTest.kt) · [PlayerSeekingTest.kt](../clients/android/app/src/test/java/app/ferelix/PlayerSeekingTest.kt) · [PlayerControlsTest.kt](../clients/android/app/src/androidTest/java/app/ferelix/PlayerControlsTest.kt) · [playback.md](../specs/playback.md)
+
+[Web desktop](../design/references/desktop/player.png) · [Web mobile](../design/references/mobile/player.png) · [Android touch](../design/references/phone/player.png) · [Android TV](../design/references/tv/player.png)
+
+### Audio, subtitles, quality and preload
+
+[playback_preferences.py](../server/app/services/playback_preferences.py) · [media.py](../server/app/routers/v1/media.py) · [PlaybackTrackOptions.vue](../clients/web/src/components/PlaybackTrackOptions.vue) · [playerPlayback.ts](../clients/web/src/services/playerPlayback.ts) · [usePlaybackPreload.ts](../clients/web/src/composables/usePlaybackPreload.ts) · [Capabilities.kt](../clients/android/app/src/main/java/app/ferelix/Capabilities.kt) · [Playback.kt](../clients/android/app/src/main/java/app/ferelix/Playback.kt) · [PlaybackPreload.kt](../clients/android/app/src/main/java/app/ferelix/PlaybackPreload.kt) · [TrackLabels.kt](../clients/android/app/src/main/java/app/ferelix/TrackLabels.kt) · [AudioTrackLabels.spec.ts](../clients/web/tests/unit/components/AudioTrackLabels.spec.ts) · [SubtitleTrackLabels.spec.ts](../clients/web/tests/unit/components/SubtitleTrackLabels.spec.ts) · [TrackLabelsTest.kt](../clients/android/app/src/test/java/app/ferelix/TrackLabelsTest.kt) · [PlaybackPreloadTest.kt](../clients/android/app/src/test/java/app/ferelix/PlaybackPreloadTest.kt) · [tracks.json](../contracts/scenarios/tracks.json) · [contracts.spec.ts](../clients/web/tests/unit/contracts.spec.ts) · [ContractsTest.kt](../clients/android/app/src/test/java/app/ferelix/ContractsTest.kt) · [test_client_contracts.py](../server/tests/unit/test_client_contracts.py) · [playback.md](../specs/playback.md)
+
+### Skip intro, credits and undo
+
+[segments.py](../server/app/routers/v1/segments.py) · [PlayerSkip.vue](../clients/web/src/components/player/PlayerSkip.vue) · [SkipPreferencesPanel.vue](../clients/web/src/components/SkipPreferencesPanel.vue) · [Segments.kt](../clients/android/app/src/main/java/app/ferelix/Segments.kt) · [SegmentsTest.kt](../clients/android/app/src/test/java/app/ferelix/SegmentsTest.kt) · [PlayerControlsTest.kt](../clients/android/app/src/androidTest/java/app/ferelix/PlayerControlsTest.kt) · [playback.md](../specs/playback.md)
+
+### History, ratings and favourites
+
+- web — `profile`
+- android — `profile`, `favorites`
+
+[reader_activity.py](../server/app/services/reader_activity.py) · [ProfileView.vue](../clients/web/src/views/ProfileView.vue) · [TasteEditor.vue](../clients/web/src/components/TasteEditor.vue) · [ReaderProfile.kt](../clients/android/app/src/main/java/app/ferelix/ReaderProfile.kt) · [DetailActions.kt](../clients/android/app/src/main/java/app/ferelix/DetailActions.kt) · [ReaderProfile.spec.ts](../clients/web/tests/unit/components/ReaderProfile.spec.ts) · [CatalogueTest.kt](../clients/android/app/src/test/java/app/ferelix/CatalogueTest.kt) · [access.md](../specs/access.md)
+
+### Account and device settings
+
+- web — `settings`
+
+[users.py](../server/app/routers/v1/users.py) · [UserSettingsView.vue](../clients/web/src/views/UserSettingsView.vue) · [PlaybackPreferencesForm.vue](../clients/web/src/components/PlaybackPreferencesForm.vue) · [Settings.kt](../clients/android/app/src/main/java/app/ferelix/Settings.kt) · [ReaderProfile.kt](../clients/android/app/src/main/java/app/ferelix/ReaderProfile.kt) · [UserSettingsView.spec.ts](../clients/web/tests/unit/components/UserSettingsView.spec.ts) · [ViewingSettings.spec.ts](../clients/web/tests/unit/components/ViewingSettings.spec.ts) · [PlaybackTest.kt](../clients/android/app/src/test/java/app/ferelix/PlaybackTest.kt) · [access.md](../specs/access.md)
+
+### Issue reports and notices
+
+[community.py](../server/app/services/community.py) · [MediaIssues.vue](../clients/web/src/components/MediaIssues.vue) · [InboxPanel.vue](../clients/web/src/components/InboxPanel.vue) · [Notices.vue](../clients/web/src/components/Notices.vue) · [Community.kt](../clients/android/app/src/main/java/app/ferelix/Community.kt) · [Community.spec.ts](../clients/web/tests/unit/components/Community.spec.ts) · [CommunityTest.kt](../clients/android/app/src/test/java/app/ferelix/CommunityTest.kt) · [access.md](../specs/access.md)
+
+### Setup, dashboard and metadata editing
+
+- web — `setup`, `onboarding`, `dashboard`
+
+[dashboard.py](../server/app/routers/v1/dashboard.py) · [metadata.py](../server/app/routers/v1/metadata.py) · [SetupView.vue](../clients/web/src/views/SetupView.vue) · [OnboardingView.vue](../clients/web/src/views/OnboardingView.vue) · [DashboardView.vue](../clients/web/src/views/DashboardView.vue) · [MetadataEditor.vue](../clients/web/src/components/MetadataEditor.vue) · [ItemMetadataActions.vue](../clients/web/src/components/ItemMetadataActions.vue) · [MetadataEditor.spec.ts](../clients/web/tests/unit/components/MetadataEditor.spec.ts) · [DashboardDiagnostics.spec.ts](../clients/web/tests/unit/components/DashboardDiagnostics.spec.ts) · [access.md](../specs/access.md)

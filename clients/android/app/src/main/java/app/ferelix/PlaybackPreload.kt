@@ -83,15 +83,8 @@ internal fun PlaybackPreload(
             val body =
                 withContext(Dispatchers.Default) {
                     val prefs = Options(api.context)
-                    val a =
-                        if (audio == -2)
-                            source.int("default_audio_stream_index")
-                                ?: source.track("audio")?.index
-                                ?: -1
-                        else audio
-                    val sub =
-                        if (subtitle == -2) source.int("default_subtitle_stream_index") ?: -1
-                        else subtitle
+                    val a = source.resolveAudio(audio)
+                    val sub = source.resolveSubtitle(subtitle)
                     val key =
                         "failed:${api.server.hashCode()}:$id:$a:$sub:${source.str("updated_at")}"
                     val request =

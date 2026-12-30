@@ -1,11 +1,8 @@
 name: Android
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/android.yml'
-      - 'clients/android/**'
-      - '!clients/android/**/*.md'
+  workflow_call:
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-android-${{ github.event.pull_request.number || github.run_id }}

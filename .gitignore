@@ -77,3 +77,6 @@ transcode_cache/
 # Persistent editorial artwork (back up with the database)
 /server/metadata/
 /metadata/
+
+# Generated interface comparisons
+/.visual/

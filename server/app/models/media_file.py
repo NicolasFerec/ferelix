@@ -2,10 +2,11 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.services.card_progress import card_progress
 from app.services.languages import SubtitleInfo, audio_identity, subtitle_info
 from app.services.track_technologies import audio_technologies, video_technologies
 
@@ -95,6 +96,14 @@ class MediaCardSchema(BaseModel):
     created_at: datetime
     user_view: MediaViewSchema | None = None
     in_watchlist: bool = False
+
+    @computed_field
+    @property
+    def progress_percent(self) -> float:
+        view = self.user_view
+        if not view:
+            return 0
+        return card_progress(view.position_seconds, view.duration_seconds or self.duration, view.resume_active).percent
 
 
 class MediaFileSchema(MediaCardSchema):

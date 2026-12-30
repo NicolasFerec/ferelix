@@ -153,9 +153,8 @@ class Playback(
         get() = jumps.target ?: position
 
     private fun resolveTracks(f: Obj) {
-        if (audio == -2)
-            audio = f.int("default_audio_stream_index") ?: f.track("audio")?.index ?: -1
-        if (sub == -2) sub = f.int("default_subtitle_stream_index") ?: -1
+        audio = f.resolveAudio(audio)
+        sub = f.resolveSubtitle(sub)
     }
 
     private suspend fun openSession(f: Obj, hot: Boolean) {

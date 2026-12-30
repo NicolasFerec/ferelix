@@ -1,0 +1,5 @@
+[
+  {"language":"fr","mode":"always","audio":3,"subtitle":5},
+  {"language":"en","mode":"forced","audio":1,"subtitle":7},
+  {"language":"fr","mode":"off","audio":3,"subtitle":-1}
+]

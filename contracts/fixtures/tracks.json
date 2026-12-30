@@ -1,0 +1,10 @@
+{
+  "audio_tracks": [
+    {"stream_index":1,"language":"eng","codec":"aac","is_default":true},
+    {"stream_index":3,"language":"fra","codec":"aac","is_default":false}
+  ],
+  "subtitle_tracks": [
+    {"stream_index":5,"language":"fra","codec":"srt","is_forced":false,"is_default":false},
+    {"stream_index":7,"language":"eng","codec":"srt","is_forced":true,"is_default":false}
+  ]
+}

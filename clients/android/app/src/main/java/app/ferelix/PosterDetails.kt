@@ -70,7 +70,7 @@ private class CaptionPaints(density: androidx.compose.ui.unit.Density) {
     val heading =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            textSize = with(density) { 14.sp.toPx() }
+            textSize = with(density) { PosterTitleSize.toPx() }
             color = android.graphics.Color.WHITE
         }
     val meta =
@@ -236,11 +236,11 @@ internal fun PosterDetails(item: Obj, context: PosterContext, gridTitle: String?
 @Composable
 private fun GridCaption(title: String, details: String, score: String, resources: PosterResources) {
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val height = with(density) { 20.sp.toDp() + 16.sp.toDp() }
+    val height = with(density) { PosterTitleLine.toDp() + 16.sp.toDp() }
     val prefix = if (score.isNotEmpty() && details.isNotEmpty()) "$details · " else details
     Spacer(
         Modifier.fillMaxWidth()
-            .padding(top = 12.dp)
+            .padding(top = CaptionGap)
             .height(height)
             .semantics {
                 contentDescription =
@@ -254,7 +254,7 @@ private fun GridCaption(title: String, details: String, score: String, resources
                 val text =
                     TextUtils.ellipsize(title, heading, size.width, TextUtils.TruncateAt.END)
                         .toString()
-                val baseline = 10.sp.toPx() - (heading.ascent() + heading.descent()) / 2
+                val baseline = PosterTitleLine.toPx() / 2 - (heading.ascent() + heading.descent()) / 2
                 val center = size.height - 8.sp.toPx()
                 val y = center - (meta.ascent() + meta.descent()) / 2
                 val x = meta.measureText(prefix)

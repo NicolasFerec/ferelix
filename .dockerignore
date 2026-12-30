@@ -136,3 +136,7 @@ config/
 # Project specific# Specific
 app/static/
 transcode_cache/
+
+# Local interface reports and versioned visual baselines
+.visual/
+design/references/

@@ -33,11 +33,6 @@ import com.google.zxing.MultiFormatWriter
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
-val Blue = Color(0xff0761ee)
-val Night = Color(0xff0b0e14)
-val Panel = Color(0xff1a2231)
-val Muted = Color(0xffaeb9ca)
-internal val CornerRadiusDp = 6.dp
 val Corners = RoundedCornerShape(CornerRadiusDp)
 internal val FerelixShapes = Shapes(
     extraSmall = Corners,
@@ -58,20 +53,25 @@ class MainActivity : ComponentActivity() {
             enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         }
         setContent {
-            MaterialTheme(
-                shapes = FerelixShapes,
-                colorScheme =
-                    darkColorScheme(
-                        primary = Blue,
-                        background = Night,
-                        surface = Panel,
-                        onSurface = Color.White,
-                    )
-            ) {
-                Surface(Modifier.fillMaxSize(), color = Night, contentColor = Color.White) {
-                    Accounts(applicationContext)
-                }
-            }
+            FerelixTheme { Accounts(applicationContext) }
+        }
+    }
+}
+
+@Composable
+internal fun FerelixTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        shapes = FerelixShapes,
+        colorScheme =
+            darkColorScheme(
+                primary = Blue,
+                background = Night,
+                surface = Panel,
+                onSurface = Color.White,
+            )
+    ) {
+        Surface(Modifier.fillMaxSize(), color = Night, contentColor = Color.White) {
+            content()
         }
     }
 }
@@ -368,7 +368,16 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
 
 @Composable
 fun Catalogue(api: Api, switchAccount: () -> Unit, logout: () -> Unit) {
-    val nav = rememberNavController()
+    CatalogueHost(api, rememberNavController(), switchAccount, logout)
+}
+
+@Composable
+internal fun CatalogueHost(
+    api: Api,
+    nav: androidx.navigation.NavHostController,
+    switchAccount: () -> Unit,
+    logout: () -> Unit,
+) {
     val prefs = remember { Options(api.context) }
     val scope = rememberCoroutineScope()
     val user by

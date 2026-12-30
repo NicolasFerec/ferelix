@@ -9,10 +9,12 @@ import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import MediaIssues from "@/components/MediaIssues.vue";
 import PlaybackTrackOptions, { type TrackSelection } from "@/components/PlaybackTrackOptions.vue";
 import PosterOverlay from "@/components/PosterOverlay.vue";
+import PosterProgress from "@/components/PosterProgress.vue";
 import WatchedBadge from "@/components/WatchedBadge.vue";
 import WatchlistButton from "@/components/WatchlistButton.vue";
 import { useCatalogueRefresh } from "@/composables/useActivity";
 import { usePlaybackPreload } from "@/composables/usePlaybackPreload";
+import { fileProgress, fileResumePosition } from "@/services/cardState";
 import { formatRuntime, getMediaTitleInfo } from "@/services/mediaDisplay";
 import MenuBar from "../components/MenuBar.vue";
 
@@ -28,18 +30,10 @@ const displayInfo = computed(() =>
     ? getMediaTitleInfo(mediaFile.value.file_name)
     : { title: mediaFile.value?.id ? String(mediaFile.value.id) : "", year: null },
 );
-const resumePosition = computed(() => getResumePosition());
+const resumePosition = computed(() => fileResumePosition(mediaFile.value));
 const primaryPlayLabel = computed(() =>
   resumePosition.value > 0 ? t("mediaDetail.resume") : t("mediaDetail.play"),
 );
-const watchProgressPercent = computed(() => {
-  const view = mediaFile.value?.user_view;
-  const duration = view?.duration_seconds || mediaFile.value?.duration;
-  if (!view || !duration || duration <= 0) return 0;
-  if (view.watched) return 100;
-  return Math.min(Math.max((view.position_seconds / duration) * 100, 0), 100);
-});
-
 const revision = ref(0);
 const busy = ref(false);
 useCatalogueRefresh(() => { if (!error.value) revision.value++; }, busy);
@@ -72,16 +66,8 @@ const playbackLocation = computed(() => ({
   query: tracks.value,
 }));
 
-function getResumePosition(): number {
-  const view = mediaFile.value?.user_view;
-  const duration = view?.duration_seconds || mediaFile.value?.duration;
-  if (!view || view.resume_active === false || (view.resume_active === undefined && view.watched) || !duration || duration <= 0) return 0;
-  if (view.position_seconds < 10 || view.position_seconds >= duration - 10) return 0;
-  return view.position_seconds;
-}
-
 usePlaybackPreload(() => mediaFile.value?.id ? {
-  file: mediaFile.value, id: mediaFile.value.id, position: getResumePosition(), tracks: tracks.value,
+  file: mediaFile.value, id: mediaFile.value.id, position: fileResumePosition(mediaFile.value), tracks: tracks.value,
 } : undefined);
 function getMediaTitle(): string {
   return displayInfo.value.title;
@@ -161,12 +147,10 @@ function thumbnailUrl(): string | null {
                   d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"
                 />
               </svg>
-              <PosterOverlay full-poster :to="playbackLocation" :label="t('mediaDetail.play')" />
+              <PosterOverlay full-poster :to="playbackLocation" :label="primaryPlayLabel" />
               <AnalysisBadge :file-id="mediaFile.id" :item-id="mediaFile.item_id" />
               <WatchedBadge v-if="mediaFile.watched ?? mediaFile.user_view?.watched" class="right-2" />
-              <div v-if="watchProgressPercent > 0" class="pointer-events-none absolute bottom-0 left-0 right-0 h-1.5 bg-black/60">
-                <div class="h-full bg-primary-500" :style="{ width: `${watchProgressPercent}%` }"></div>
-              </div>
+              <PosterProgress :percent="fileProgress(mediaFile)" />
             </div>
           </div>
 

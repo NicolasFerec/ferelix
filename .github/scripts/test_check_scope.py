@@ -1,6 +1,6 @@
 import unittest
 
-from check_scope import checks
+from check_scope import checks, product_checks
 
 
 class CheckScopeTests(unittest.TestCase):
@@ -17,3 +17,16 @@ class CheckScopeTests(unittest.TestCase):
     def test_shared_or_unknown_files_keep_full_coverage(self):
         for path in ["server/app/main.py", ".github/workflows/ci.yml", "new/file"]:
             self.assertEqual(checks(["docs/help.md", path]), (True, True))
+
+    def test_product_checks_follow_all_clients_and_their_api(self):
+        for path in [
+            "clients/android/a.kt",
+            "clients/web/a.vue",
+            "clients/future/a.swift",
+            "server/app/services/viewing.py",
+            "contracts/scenarios/test.json",
+            "design/foundations/tokens.json",
+            "specs/parity.json",
+        ]:
+            self.assertTrue(product_checks([path]), path)
+        self.assertFalse(product_checks(["server/tests/a.py", "docs/releases.md", "linux/build.sh"]))

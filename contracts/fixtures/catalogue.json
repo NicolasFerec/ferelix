@@ -1,0 +1,13 @@
+[
+  {"id":1,"title":"Night Crossing","year":2024,"tmdb_score":8.4,"position_seconds":2520,"remaining_seconds":3480,"progress_percent":42,"resume_active":true,"overview":"A night ferry sails into a silent harbour. Its radio operator hears the voice of a passenger who never boarded."},
+  {"id":2,"title":"Tidal Lines","kind":"series","year":2025,"episode_layout":"direct","watched_episode_count":1,"duration_seconds":null,"overview":"Two surveyors follow the retreating coastline and map a town that appears only at low tide."},
+  {"id":3,"title":"Sunrise Station","year":2023,"watched":true,"tmdb_score":7.8},
+  {"id":4,"title":"The Shape of Winter","year":2022,"tmdb_score":7.1},
+  {"id":5,"title":"Into the Valley","year":2026,"tmdb_score":8.2},
+  {"id":6,"title":"Moving Mountains","year":2020,"tmdb_score":6.9},
+  {"id":7,"title":"Midnight City","year":2025,"tmdb_score":7.6},
+  {"id":8,"title":"The Sound of Rain","year":2021},
+  {"id":9,"title":"Low Water","kind":"episode","parent_id":2,"series_id":2,"season_number":1,"episode_number":1,"watched":true,"duration_seconds":2850},
+  {"id":10,"title":"The Last Beacon","kind":"episode","parent_id":2,"series_id":2,"season_number":1,"episode_number":2,"duration_seconds":2700},
+  {"id":11,"title":"Spring Tide","kind":"episode","parent_id":2,"series_id":2,"season_number":1,"episode_number":3,"duration_seconds":2730}
+]

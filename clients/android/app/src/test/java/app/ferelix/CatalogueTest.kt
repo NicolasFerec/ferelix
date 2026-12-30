@@ -1,7 +1,6 @@
 package app.ferelix
 
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonArray
 import org.junit.Assert.*
 import org.junit.Test
@@ -23,8 +22,8 @@ class CatalogueTest {
     }
 
     @Test
-    fun materialControlsAndPostersShareSixDpCorners() {
-        assertEquals(RoundedCornerShape(6.dp), Corners)
+    fun materialControlsAndPostersShareTokenCorners() {
+        assertEquals(RoundedCornerShape(CornerRadiusDp), Corners)
         with(FerelixShapes) {
             for (shape in listOf(extraSmall, small, medium, large, extraLarge)) {
                 assertEquals(Corners, shape)

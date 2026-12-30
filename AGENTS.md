@@ -2,6 +2,16 @@
 
 Ferelix is a media server with FastAPI backend and Vue 3 frontend, featuring transcoding and HLS streaming.
 
+## Product consistency
+
+Treat Ferelix as one product across Web desktop, Web mobile, Android touch (phone/tablet) and Android TV. Apply these repository skills to the relevant work, including reviews.
+
+- For user-visible behavior and API projections, follow [ferelix-cross-platform](.agents/skills/ferelix-cross-platform/SKILL.md). Start from [the matrix](specs/coverage.md). Check each profile and its tests even when only one client was named. Respect an explicitly platform-specific scope.
+- For screens, components, navigation or styling, also follow [ferelix-design](.agents/skills/ferelix-design/SKILL.md). Keep [the design system](design/README.md), product specs and status matrix aligned. Never edit generated tokens or coverage by hand.
+- For visual or interaction changes follow [ferelix-visual-qa](.agents/skills/ferelix-visual-qa/SKILL.md). Include screenshots or the comparison report and focused input tests. Summarize changed, intentionally unchanged and unverified profiles with reasons in the handoff or PR. Do not claim a visual or device pass from a build or unit test.
+
+After `nvm use`, run `pnpm design:check` and the [relevant suites](design/verification.md). These instructions do not require modifying unrelated clients or releasing a build.
+
 ## Architecture Overview
 
 **Monorepo Structure**: `./server` (Python backend) + `./clients/web` (Vue 3 frontend)
