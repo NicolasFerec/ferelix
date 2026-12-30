@@ -4,10 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="${ANDROID_HOME:?}/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 case "${1:-}" in
-    phone) target=default; device=pixel_6; port=5582
+    phone) target=default; device=pixel_6; port=5582; skin=1080x2400
         test=MobileControlsTest#horizontalShelfDragLocksPageUntilFingerLifts
         count=3 ;;
-    tv) target=android-tv; device=tv_1080p; port=5584
+    tv) target=android-tv; device=tv_1080p; port=5584; skin=1920x1080
         test=RemoteTest#focusBorderEndsAboveWhitePosterCaption,app.ferelix.RemoteTest#openAndClosePreferencesFromAvatar
         count=4 ;;
     *) echo "Usage: $0 phone|tv" >&2; exit 2 ;;
@@ -31,13 +31,16 @@ serial="emulator-$port"
 if adb devices | grep -q "^$serial[[:space:]]"; then echo "$serial already in use"; exit 1; fi
 name="ferelix-${1}-$$"
 echo no | avdmanager create avd -n "$name" -k "system-images;android-36;$target;x86_64" -d "$device"
-emulator -avd "$name" -port "$port" -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -partition-size 2048 -camera-back none -camera-front none >"$out/emulator.log" 2>&1 &
+# A named SDK skin can add a camera cutout to the Pixel's system insets.
+emulator -avd "$name" -port "$port" -skin "$skin" -feature -DeviceSkinOverlay \
+    -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -partition-size 2048 \
+    -camera-back none -camera-front none >"$out/emulator.log" 2>&1 &
 emulator_pid=$!
 node clients/web/tests/visual/capture.mjs --api >"$ANDROID_AVD_HOME/port" &
 api_pid=$!
 function device_adb() { adb -s "$serial" "$@"; }
 for i in {1..300}; do
-    kill -0 "$emulator_pid" || { tail "$out/emulator.log"; exit 1; }
+    kill -0 "$emulator_pid" || { tail -40 "$out/emulator.log"; exit 1; }
     if [[ $(device_adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then break; fi
     sleep 1
 done

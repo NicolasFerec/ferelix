@@ -17,7 +17,7 @@ The [shared examples](../contracts/scenarios) link server decisions to client as
 
 ## Visual checks
 
-Install Chromium and the two emulator images once. The Web references use Liberation Sans on Linux (`fonts-liberation` on Ubuntu or `liberation-sans-fonts` on Fedora). The capture checks for this font before taking screenshots. Android uses API 36 (default revision 2 and Android TV revision 4).
+Install Chromium and the two emulator images once. The Web references use Liberation Sans on Linux (`fonts-liberation` on Ubuntu or `liberation-sans-fonts` on Fedora). The capture checks for this font before taking screenshots and loads the report flag from a test-only Adwaita Mono dependency. Android uses API 36 (default revision 2 and Android TV revision 4). The fixture uses plain 1080×2400 and 1920×1080 displays to keep system insets independent of installed device skins.
 
 ```bash
 nvm use

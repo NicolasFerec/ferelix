@@ -217,6 +217,9 @@ importers:
       '@biomejs/biome':
         specifier: ^2.6.11
         version: 2.6.11
+      '@fontsource/adwaita-mono':
+        specifier: 6.0.0
+        version: 6.0.0
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.3(jiti@2.7.0))
@@ -513,6 +516,9 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
+
+  '@fontsource/adwaita-mono@6.0.0':
+    resolution: {integrity: sha512-8RhOBGdMt2xK9L0zbOmk9IpfZjmrq5GsOfD3NNlKDLYiMjd9Wej5lF2PwQrSr/O23fNq8cCdvZH6FLhxYnH7kw==}
 
   '@intlify/core-base@11.5.0':
     resolution: {integrity: sha512-c1Z4BVkS1Hd8rmm0TQxpzJ5gn/h4ast1OUD4Va2VRFxsZuqbmoTWu4wpDPO9lTlu0FB2HZj8S3jLiBFXJdbSfw==}
@@ -2439,6 +2445,8 @@ snapshots:
     optional: true
 
   '@exodus/bytes@1.16.0': {}
+
+  '@fontsource/adwaita-mono@6.0.0': {}
 
   '@intlify/core-base@11.5.0':
     dependencies:

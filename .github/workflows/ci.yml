@@ -122,22 +122,29 @@ jobs:
         run: |
           pnpm --dir clients/web exec playwright install --with-deps chromium --only-shell
           pnpm visual:web
-      - name: Prepare disposable Android emulators
-        id: emulator
+      - name: Install Android emulator and system images
+        id: images
         if: '!cancelled()'
         run: |
-          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'emulator' 'system-images;android-36;default;x86_64' 'system-images;android-36;android-tv;x86_64'
-          cd clients/android
-          ./gradlew --build-cache --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Build app and instrumentation APKs
+        id: apk
+        if: "!cancelled() && steps.images.outcome == 'success'"
+        working-directory: clients/android
+        run: ./gradlew --build-cache --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      # The hosted runner can reset /dev/kvm permissions when the first emulator exits.
       - name: Phone and touch navigation
         id: phone
-        if: "!cancelled() && steps.emulator.outcome == 'success'"
-        run: bash dev/capture-android.sh phone
+        if: "!cancelled() && steps.apk.outcome == 'success'"
+        run: |
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          bash dev/capture-android.sh phone
       - name: TV and D-pad navigation
         id: tv
-        if: "!cancelled() && steps.emulator.outcome == 'success'"
-        run: bash dev/capture-android.sh tv
+        if: "!cancelled() && steps.apk.outcome == 'success'"
+        run: |
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          bash dev/capture-android.sh tv
       - name: Compare with checked-in references and PR base
         if: '!cancelled()'
         run: |

@@ -72,8 +72,16 @@ async function capture() {
                     assert.ok(available, "Install Liberation Sans to reproduce the Web references");
                 }
                 await page.addStyleTag({
-                    content:
-                        "html {font-family: 'Liberation Sans',sans-serif} * {animation:none!important;transition:none!important;caret-color:transparent}",
+                    // Liberation Sans lacks the report flag. Pin its fallback to the reference glyph.
+                    content: `
+                        @font-face {
+                            font-family: FixtureSymbols;
+                            src: url("/node_modules/@fontsource/adwaita-mono/files/adwaita-mono-extra-400-normal.woff2");
+                            unicode-range: U+2691;
+                        }
+                        html {font-family: 'Liberation Sans', FixtureSymbols, sans-serif}
+                        * {animation:none!important;transition:none!important;caret-color:transparent}
+                    `,
                 });
                 try {
                     await page.locator(selector).first().waitFor({ timeout: 15000 });
@@ -84,6 +92,7 @@ async function capture() {
                     if (name === "settings")
                         await page.locator("#preferred-audio").evaluate((el) => el.closest("form").scrollIntoView());
                     await page.evaluate(async () => {
+                        await document.fonts.load("14px FixtureSymbols", "⚑");
                         await document.fonts.ready;
                         await Promise.all(
                             [...document.images].map((img) => {
