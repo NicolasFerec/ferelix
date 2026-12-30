@@ -270,6 +270,7 @@ class Api(
         val req =
             Request.Builder()
                 .url("$server/api/v1/$path")
+                .header("Accept-Language", language)
                 .header("User-Agent", "Ferelix ${context.platformName}/${android.os.Build.VERSION.RELEASE}")
                 .method(method, body?.toString()?.toRequestBody("application/json".toMediaType()))
         if (token.isNotEmpty()) req.header("Authorization", "Bearer $token")

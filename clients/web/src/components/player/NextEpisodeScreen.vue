@@ -52,7 +52,7 @@ const details = computed(() => [
         </p>
       </div>
     </div>
-    <button type="button" class="absolute top-3 right-3 grid size-11 place-items-center rounded-full bg-black/50 hover:bg-black/80" :aria-label="t('player.close')" @click="$emit('close')">
+    <button type="button" class="absolute top-3 right-3 grid size-11 place-items-center rounded-sm bg-black/50 hover:bg-black/80" :aria-label="t('player.close')" @click="$emit('close')">
       <svg aria-hidden="true" class="size-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></svg>
     </button>
   </section>

@@ -7,13 +7,17 @@ from pathlib import Path
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.responses import Response
 
 from app.database import async_session_maker, enable_sqlite_wal, engine
 from app.dependencies import set_scheduler
+from app.i18n import french_error, language, validation_message
 from app.routers.v1 import (
     activity,
     auth,
@@ -122,13 +126,30 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Ferelix Server", version="0.1.0", lifespan=lifespan)
 
 
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request: Request, error: StarletteHTTPException) -> Response:
+    locale = language(request)
+    if locale == "fr" and isinstance(error.detail, str):
+        error = StarletteHTTPException(error.status_code, french_error(error.detail, error.status_code), error.headers)
+    response = await http_exception_handler(request, error)
+    response.headers["Content-Language"] = locale
+    response.headers.add_vary_header("Accept-Language")
+    return response
+
+
 @app.exception_handler(RequestValidationError)
-def request_validation_error(_request: Request, error: RequestValidationError) -> JSONResponse:
+def request_validation_error(request: Request, error: RequestValidationError) -> JSONResponse:
     """Report validation failures without echoing non-JSON numbers or credentials."""
     # Pydantic's error input can contain NaN/Infinity, which JSONResponse rejects.
     # Preserve FastAPI's documented error fields and avoid serializing raw input.
-    detail = [{key: item[key] for key in ("loc", "msg", "type")} for item in error.errors()]
-    return JSONResponse(status_code=422, content={"detail": detail})
+    locale = language(request)
+    detail = [
+        {"loc": item["loc"], "msg": validation_message(item) if locale == "fr" else item["msg"], "type": item["type"]}
+        for item in error.errors()
+    ]
+    return JSONResponse(
+        status_code=422, content={"detail": detail}, headers={"Content-Language": locale, "Vary": "Accept-Language"}
+    )
 
 
 app.add_middleware(

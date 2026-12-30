@@ -17,6 +17,7 @@ it("updates playback state on a stream event and keeps conversions visible with 
     const session = {
         id: "test",
         username: "Alex",
+        item_id: 41,
         last_heartbeat_at: "2026-12-29T21:41:22",
         series_title: "Happy!",
         title: "Pilot",
@@ -28,12 +29,14 @@ it("updates playback state on a stream event and keeps conversions visible with 
     vi.mocked(streams.getActiveStreams)
         .mockResolvedValueOnce([session] as never)
         .mockResolvedValueOnce([{ ...session, is_buffering: false, is_paused: true }] as never);
-    const view = mount(StreamsPanel);
+    const view = mount(StreamsPanel, {
+        global: { components: { RouterLink: { props: ["to"], template: '<a :href="to"><slot /></a>' } } },
+    });
     try {
         await flushPromises();
         const card = view.get("article");
         expect(card.text()).toMatch(/buffering/i);
-        expect(card.text()).toContain("Happy!");
+        expect(card.get('a[href="/items/41"]').text()).toContain("Happy!");
         expect(card.get("img").attributes("src")).toBe("/happy.webp");
         expect(card.get("details").attributes("open")).toBeUndefined();
         expect(card.get("details").text()).not.toContain("21:41:22");

@@ -192,18 +192,25 @@ onBeforeUnmount(() => {
                         >
                             <span class="size-1.5 shrink-0 rounded-full bg-current" />{{ streamState(stream) }}
                         </div>
-                        <h3
-                            class="mt-1 line-clamp-2 text-base font-semibold leading-tight tracking-tight [overflow-wrap:anywhere]"
-                            :title="stream.media_file_name ?? undefined"
+                        <component
+                            :is="stream.item_id ? 'RouterLink' : 'div'"
+                            :to="stream.item_id ? `/items/${stream.item_id}` : undefined"
+                            class="block min-w-0 rounded-sm"
+                            :class="stream.item_id && 'hover:underline focus-visible:outline-2 focus-visible:outline-primary-400'"
                         >
-                            {{ stream.series_title || stream.title || stream.media_file_name || stream.id }}
-                        </h3>
-                        <p v-if="stream.series_title" class="mt-1 truncate text-muted">
-                            S{{ stream.season_number }} · E{{ stream.episode_number }} · {{ stream.title }}
-                        </p>
-                        <p v-else-if="stream.year" class="mt-1 text-muted">
-                            {{ t("admin.movie") }} · {{ stream.year }}
-                        </p>
+                            <h3
+                                class="mt-1 line-clamp-2 text-base font-semibold leading-tight tracking-tight [overflow-wrap:anywhere]"
+                                :title="stream.media_file_name ?? undefined"
+                            >
+                                {{ stream.series_title || stream.title || stream.media_file_name || stream.id }}
+                            </h3>
+                            <p v-if="stream.series_title" class="mt-1 truncate text-muted">
+                                S{{ stream.season_number }} · E{{ stream.episode_number }} · {{ stream.title }}
+                            </p>
+                            <p v-else-if="stream.year" class="mt-1 text-muted">
+                                {{ t("admin.movie") }} · {{ stream.year }}
+                            </p>
+                        </component>
                     </div>
                     <div class="flex items-center gap-2">
                         <span
@@ -216,7 +223,7 @@ onBeforeUnmount(() => {
                         </div>
                     </div>
                     <div>
-                        <div class="h-1.5 overflow-hidden rounded-full bg-white/15">
+                        <div class="h-1.5 overflow-hidden rounded-sm bg-white/15">
                             <div class="h-full bg-primary-400" :style="{ width: progressWidth(stream) }" />
                         </div>
                         <div class="mt-1.5 flex flex-wrap justify-between gap-1 text-xs text-muted tabular-nums">

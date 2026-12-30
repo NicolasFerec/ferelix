@@ -65,21 +65,23 @@ def test_only_store_protected_credentials_on_success(monkeypatch, tmp_path):
     assert api.WNetAddConnection2.call_args.args[1:] == ("secret", "user", 4)
 
 
-def test_windows_amf_requires_working_encoder(monkeypatch):
+def test_windows_amf_keeps_decode_only_device(monkeypatch):
     hw = HardwareAcceleration("ffmpeg.exe")
     monkeypatch.setattr("subprocess.run", lambda *a, **kw: SimpleNamespace(stdout="Intel UHD Graphics\nAMD Radeon"))
     monkeypatch.setattr(hw, "_test_encoder", lambda name: name == "h264_amf")
     monkeypatch.setattr(hw, "_test_gpu_decoder", lambda codec, *a, **kw: codec == "h264")
     devices = [HardwareDevice(id="qsv:auto", type="qsv", name="Intel")]
     hw._windows_devices(devices, "hevc_amf", "d3d11va")
-    assert len(devices) == 1 and devices[0].integrated
+    assert devices[0].integrated
+    decode_only = devices.pop()
+    assert not decode_only.available and decode_only.decoders == {"h264"}
     hw._windows_devices(devices, "h264_amf hevc_amf", "d3d11va")
     amd = devices[1]
     assert amd.encoders == {"h264": "h264_amf"}
     builder = HlsCommandBuilder("ffmpeg.exe", hw)
     options = HlsCommandOptions("in", "out", "pattern", source_video_codec="h264")
     assert builder._should_hardware_decode(amd, options, "h264_amf")
-    assert "d3d11va" in builder._hardware_decode_args(amd, True)
+    assert "d3d11va" in builder.hardware_decode_args(amd, True)
     options.source_video_codec = "hevc"
     assert not builder._should_hardware_decode(amd, options, "h264_amf")
 

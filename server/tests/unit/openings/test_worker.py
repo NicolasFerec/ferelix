@@ -9,9 +9,9 @@ import numpy as np
 import pytest
 
 from app.models import MediaFile
-from app.models.segments import AnalysisConfig
-from app.services.segments import engine, queue, vulkan
-from app.services.transcoding.hardware import HardwareDevice
+from app.services.segments import engine, vulkan
+from app.services.transcoding.hardware import HardwareAcceleration, HardwareDevice
+from app.services.transcoding.scheduling import Scheduler
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="requires FFmpeg")
@@ -73,22 +73,17 @@ def test_headless_icd_is_private_and_respects_user_overrides(tmp_path, monkeypat
     load.assert_not_called()
     monkeypatch.delenv("VK_ICD_FILENAMES")
     vulkan.configure_headless()
-    copied = Path(os.environ.pop("VK_DRIVER_FILES"))
+    copied = Path(os.environ.pop("VK_ADD_DRIVER_FILES"))
     assert json.loads(copied.read_text())["ICD"] == {"library_path": "libEGL_nvidia.so.0", "api_version": "1.3.0"}
     assert manifest.read_text() == original
 
 
-def test_intros_respect_device_policy_and_reservations(monkeypatch):
+def test_intros_respect_device_policy_and_reservations():
     intel = HardwareDevice("qsv:0", "qsv", "Intel")
     nvidia = HardwareDevice("nvidia:0", "nvidia", "NVIDIA")
-    scheduler = Mock(jobs=[], failed={}, readings={})
-    scheduler.hardware.devices = [intel, nvidia]
-    scheduler.hardware.selected_device = "auto"
-    scheduler.policy.devices = {}
-    monkeypatch.setattr(queue, "get_transcoder", lambda: Mock(scheduler=scheduler))
-    assert queue.gpu(AnalysisConfig()) == intel
+    scheduler = Scheduler(HardwareAcceleration())
+    scheduler.inventory.cards = [intel, nvidia]
+    assert scheduler.reserve_background("intro") == intel
     scheduler.hardware.selected_device = nvidia.id
-    assert queue.gpu(AnalysisConfig()) == nvidia
-    assert queue.gpu(AnalysisConfig(acceleration="cpu")) is None
-    monkeypatch.setattr(queue, "reserved", {nvidia.physical_id})
-    assert queue.gpu(AnalysisConfig()) is None
+    assert scheduler.reserve_background("credits") == nvidia
+    assert scheduler.reserve_background("intro") is None

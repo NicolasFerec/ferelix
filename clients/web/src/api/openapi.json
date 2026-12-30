@@ -13964,6 +13964,17 @@
             "type": "integer",
             "title": "Media File Id"
           },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
           "media_file_name": {
             "anyOf": [
               {
@@ -14398,6 +14409,14 @@
             "title": "Manual Revision",
             "default": 0
           },
+          "streams": {
+            "items": {
+              "$ref": "#/components/schemas/PlaybackTarget"
+            },
+            "type": "array",
+            "title": "Streams",
+            "default": []
+          },
           "stream_count": {
             "type": "integer",
             "title": "Stream Count",
@@ -14685,6 +14704,28 @@
           "file_id": {
             "type": "integer",
             "title": "File Id"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "season_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Id"
           },
           "title": {
             "type": "string",
@@ -21709,6 +21750,91 @@
         ],
         "title": "PlaybackSessionStatus",
         "description": "Lifecycle state for a user playback session."
+      },
+      "PlaybackTarget": {
+        "properties": {
+          "file_id": {
+            "type": "integer",
+            "title": "File Id"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "season_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "season": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season"
+          },
+          "episodes": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Episodes",
+            "default": []
+          },
+          "episode_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Episode Title"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "is_paused": {
+            "type": "boolean",
+            "title": "Is Paused"
+          },
+          "is_buffering": {
+            "type": "boolean",
+            "title": "Is Buffering"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_id",
+          "title",
+          "id",
+          "is_paused",
+          "is_buffering"
+        ],
+        "title": "PlaybackTarget"
       },
       "Poll": {
         "properties": {

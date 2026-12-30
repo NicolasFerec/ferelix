@@ -1,10 +1,22 @@
 package app.ferelix
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonArray
 import org.junit.Assert.*
 import org.junit.Test
 
 class CatalogueTest {
+    @Test
+    fun materialControlsAndPostersShareSixDpCorners() {
+        assertEquals(RoundedCornerShape(6.dp), Corners)
+        with(FerelixShapes) {
+            for (shape in listOf(extraSmall, small, medium, large, extraLarge)) {
+                assertEquals(Corners, shape)
+            }
+        }
+    }
+
     @Test
     fun offerExtraUnseenActionOnlyForUnfinishedTitles() {
         assertTrue(json("kind" to "movie", "resume_active" to true, "watched" to false).canResetProgress())

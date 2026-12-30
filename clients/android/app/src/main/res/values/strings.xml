@@ -70,8 +70,38 @@
     <string name="info_bit_depth">Bit Depth:</string>
     <string name="info_bit_depth_value">%1$d-bit</string>
     <string name="info_channels">Channels:</string>
-    <string name="info_channels_value">%1$d channels</string>
+    <plurals name="info_channels_value">
+        <item quantity="one">%1$d channel</item>
+        <item quantity="other">%1$d channels</item>
+    </plurals>
     <string name="info_sample_rate">Sample Rate:</string>
+    <string name="reason_container_not_supported">Unsupported container format</string>
+    <string name="reason_video_codec_not_supported">Unsupported video codec</string>
+    <string name="reason_audio_codec_not_supported">Unsupported audio codec</string>
+    <string name="reason_subtitle_codec_not_supported">Unsupported subtitle format</string>
+    <string name="reason_video_profile_not_supported">Unsupported video profile</string>
+    <string name="reason_video_level_not_supported">Unsupported video codec level</string>
+    <string name="reason_video_resolution_not_supported">Unsupported video resolution</string>
+    <string name="reason_video_bit_depth_not_supported">Unsupported color depth</string>
+    <string name="reason_video_framerate_not_supported">Unsupported frame rate</string>
+    <string name="reason_video_bitrate_not_supported">Unsupported video bitrate</string>
+    <string name="reason_video_range_not_supported">Unsupported video dynamic range</string>
+    <string name="reason_audio_channels_not_supported">Unsupported audio channel count</string>
+    <string name="reason_audio_sample_rate_not_supported">Unsupported audio sample rate</string>
+    <string name="reason_audio_bitrate_not_supported">Unsupported audio bitrate</string>
+    <string name="reason_video_disabled">Video disabled</string>
+    <string name="reason_audio_transcode_required">Audio transcoding required</string>
+    <string name="reason_direct_play_error">Direct playback failed</string>
+    <string name="reason_unknown_video_stream_info">Video stream information unavailable</string>
+    <string name="reason_unknown_audio_stream_info">Audio stream information unavailable</string>
+    <string name="reason_requested_resolution">Playback resolution changed</string>
+    <string name="info_direct_play">Direct play</string>
+    <string name="info_direct_stream">Direct stream (remux)</string>
+    <string name="info_audio_transcode">Audio transcoding</string>
+    <string name="info_video_transcode">Video transcoding</string>
+    <string name="info_full_transcode">Full transcoding</string>
+    <string name="info_stereo">Stereo</string>
+    <string name="info_surround">Surround</string>
     <string name="info_transcode_reasons">Transcode Reasons</string>
     <string name="info_transcoding_job">Transcoding Job</string>
     <string name="info_job_id">Job ID:</string>
@@ -154,7 +184,10 @@
         <item quantity="one">%1$d collection</item>
         <item quantity="other">%1$d collections</item>
     </plurals>
-    <string name="age_years">%1$d years</string>
+    <plurals name="age_years">
+        <item quantity="one">%1$d year</item>
+        <item quantity="other">%1$d years</item>
+    </plurals>
     <string name="source_only">Transcoding does not preserve these formats.</string>
     <string name="track_technology">Audio / video technology</string>
     <string name="actor">Actor</string>

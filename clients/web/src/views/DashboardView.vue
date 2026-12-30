@@ -148,7 +148,7 @@ watch(
     color: white;
 }
 .dashboard :deep(.surface-panel) {
-    border-radius: 0.8rem;
+    border-radius: var(--ui-radius);
 }
 .dashboard :deep(select:not([multiple])) {
     appearance: none;

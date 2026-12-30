@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from app.models.settings import GpuPolicy, GpuRule
 from app.services.transcoding import telemetry
+from app.services.transcoding.balancing import Inventory, Pressure
 from app.services.transcoding.commands import HlsCommandBuilder, HlsCommandOptions
 from app.services.transcoding.hardware import HardwareAcceleration, HardwareDevice, normalize_video_codec
 from app.services.transcoding.hdr import HDR_TRANSFERS
@@ -124,16 +125,102 @@ class Scheduler:
         self.rejected: dict[tuple[str, str], float] = {}
         self.profiles: dict[tuple[str, str, str, int], str] = {}
         self.verified: dict[str, deque[str]] = {}
+        self.inventory = Inventory()
+        self.pressure = Pressure()
+        self.background: dict[str, str] = {}
+        self.used: dict[str, float] = {}
         self.sampled = -1e9
         self.lock = asyncio.Lock()
 
-    async def sample(self) -> None:
+    async def sample(self, *, background=False) -> None:
         async with self.lock:
+            await self.pressure.sample(warm=background)
             if monotonic() - self.sampled < 4:
                 return
             devices = [(d.physical_id, d.id, d.path) for d in self.hardware.devices]
             self.readings = await asyncio.to_thread(telemetry.sample, devices)
             self.sampled = monotonic()
+
+    def integrated(self, device: HardwareDevice) -> bool:
+        return device.integrated or any(
+            d.physical_id == device.physical_id and d.integrated for d in self.inventory.cards
+        )
+
+    def eligible(self, d: HardwareDevice, capability: str) -> bool:
+        key = d.physical_id
+        now = monotonic()
+        return (
+            self.hardware.selected_device in ("auto", d.id)
+            and self.policy.devices.get(key, GpuRule()).enabled
+            and not self.readings.get(key, telemetry.Reading()).offline
+            and self.failed.get(d.id, 0) <= now
+            and self.rejected.get((d.id, capability), 0) <= now
+        )
+
+    def reject_capability(self, device: HardwareDevice, capability: str) -> None:
+        now = monotonic()
+        self.rejected = {k: t for k, t in self.rejected.items() if t > now}
+        self.rejected[device.id, capability] = now + 300
+
+    def load(self, device: HardwareDevice) -> float:
+        key = device.physical_id
+        reading = self.readings.get(key)
+        busy = reading.busy if reading else None
+        return max((busy / 100 if busy is not None else 0.15), 0.45 if key in self.background else 0)
+
+    def candidates(self, capability: str) -> list[HardwareDevice]:
+        if self.jobs or self.pressure.critical or (self.pressure.high and self.background):
+            return []
+        codec = capability.split(":")[1] if capability.startswith("thumbnail:") else None
+        devices = self.hardware.devices if codec else self.inventory.cards
+        ranked = []
+        for d in devices:
+            key = d.physical_id
+            if key in self.background or not self.eligible(d, capability):
+                continue
+            if codec and (codec not in d.decoders or d.type not in ("nvidia", "vaapi", "qsv", "amf")):
+                continue
+            if self.pressure.high and self.integrated(d):
+                continue
+            r = self.readings.get(key, telemetry.Reading())
+            load = self.load(d)
+            if r.sessions or load > 0.65 or (not d.integrated and r.free_mb is not None and r.free_mb < 256):
+                continue
+            rule = self.policy.devices.get(key, GpuRule())
+            order = self.policy.order
+            rank = order.index(key) if key in order else len(order)
+            score = load * 100 - rule.priority * 6
+            if self.integrated(d):
+                score += -10 if self.policy.strategy == "energy" else 20
+            if r.sleeping and self.policy.strategy != "performance":
+                score += 15
+            ranked.append(((score, rank, self.used.get(key, 0)), d))
+        return [d for _, d in sorted(ranked, key=lambda pair: pair[0])]
+
+    def reserve_background(self, capability: str) -> HardwareDevice | None:
+        if not (cards := self.candidates(capability)):
+            return None
+        device = cards[0]
+        self.background[device.physical_id] = capability
+        self.used[device.physical_id] = monotonic()
+        return device
+
+    def release_background(self, device: HardwareDevice | None):
+        if device:
+            self.background.pop(device.physical_id, None)
+
+    async def analysis_capacity(self, limit: int, cpu: bool) -> int:
+        if not cpu and self.hardware.selected_device != "software":
+            await self.inventory.refresh(self)
+        await self.sample(background=True)
+        if self.pressure.critical or self.jobs:
+            return 0
+        if cpu or not self.inventory.cards or self.hardware.selected_device == "software":
+            return min(limit, 1) if self.pressure.high else limit
+        free = {d.physical_id for kind in ("intro", "credits") for d in self.candidates(kind)}
+        if self.pressure.high:
+            return min(limit, int(bool(free or self.background)))
+        return min(limit, max(1, len(free) + len(self.background)))
 
     def snapshot(self) -> GpuSnapshot:
         verified = {k: list(v) for k, v in self.verified.items()}
@@ -194,11 +281,19 @@ class Scheduler:
             self.session_limits[c.key] = (used, now + 60)
             self.record(job, c, "capacity")
             return
-        if c.level > 1:
-            self.rejected = {k: t for k, t in self.rejected.items() if t > now}
-            self.rejected[c.id, stream] = now + 300
-        elif c.device:
-            self.failed[c.id] = now + 60
+        if c.device:
+            if any(m in error.lower() for m in ("device lost", "device removed", "device unavailable")):
+                for board in self.hardware.devices:
+                    if board.physical_id == c.key:
+                        self.failed[board.id] = now + 60
+            elif any(
+                m in error.lower() for m in ("invalid data found", "no such file", "permission denied", "corrupt input")
+            ):
+                self.reject_capability(c.device, "input:" + self.jobs[job].options.input_path)
+            elif c.level > 1:
+                self.reject_capability(c.device, stream)
+            else:
+                self.reject_capability(c.device, "encode:" + normalize_video_codec(self.jobs[job].options.video_codec))
         self.record(job, c, "failure")
 
     def confirm(self, job: str) -> None:
@@ -286,7 +381,10 @@ class Scheduler:
                 continue
             rule = self.policy.devices.get(key, GpuRule())
             r = self.readings.get(key, telemetry.Reading())
-            if not rule.enabled or r.offline or self.failed.get(d.id, 0) > now:
+            if (
+                not self.eligible(d, "encode:" + normalize_video_codec(o.video_codec))
+                or self.rejected.get((d.id, "input:" + o.input_path), 0) > now
+            ):
                 reason = "unavailable"
                 continue
             active = [
@@ -309,7 +407,7 @@ class Scheduler:
             load = sum(work(l.options) for l in active) / 10
             load = max(
                 load,
-                (r.busy or 0) / 100,
+                self.load(d),
                 max((1 / max(0.1, l.speed) for l in active if l.speed is not None and l.choice.key == key), default=0),
             )
             scarce = sum(
@@ -357,7 +455,7 @@ class Scheduler:
             return Choice(reason=reason)
         # Do not keep piling up work on a saturated specialized device
         # while an alternate hardware encoder has spare capacity.
-        viable = [c for c in candidates if c.load < 1]
+        viable = self._viable(candidates)
         best = min(
             viable or candidates, key=lambda c: (-c.level, c.score, c.watts, c.device.energy_order if c.device else ())
         )
@@ -370,6 +468,12 @@ class Scheduler:
         if mode == "auto":
             self._explain(best, candidates)
         return best
+
+    def _viable(self, candidates: list[Choice]) -> list[Choice]:
+        viable = [c for c in candidates if c.load < 1]
+        if self.pressure.high:
+            viable = [c for c in viable if c.device and not self.integrated(c.device)] or viable
+        return [c for c in viable if c.load < 0.9] or viable
 
     def _preferred(self, candidates: list[Choice], best: Choice, demand: float) -> Choice:
         for key in self.policy.order:

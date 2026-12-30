@@ -15,7 +15,8 @@ from app.models import MediaFile
 from app.models.segments import MediaSegment
 from app.services import background_process
 from app.services.scan_workers import BACKGROUND_PREFIX
-from app.services.transcoding.hardware import HardwareDevice
+from app.services.transcoder import get_transcoder
+from app.services.transcoding.hardware import HardwareDevice, normalize_video_codec
 
 from .extract import ffmpeg
 from .skipper14.engine import Result
@@ -37,15 +38,24 @@ async def _worker(
     with tempfile.TemporaryDirectory() as tmp:
         env = dict(os.environ, OPENBLAS_NUM_THREADS="1", TMPDIR=tmp, TEMP=tmp, TMP=tmp)
         env["FERELIX_INTRO_CUDA"] = "1" if device and device.type == "nvidia" else "0"
+        fallback = Path(tmp) / "gpu-fallback"
+        env.pop("FERELIX_GPU_FALLBACK", None)
+        if device:
+            env["FERELIX_GPU_FALLBACK"] = str(fallback)
+        env.pop("FERELIX_ANALYSIS_ADAPTER", None)
         env.pop("FERELIX_ANALYSIS_VENDOR", None)
         env.pop("FERELIX_ANALYSIS_RENDER_NODE", None)
         if device:
+            env["FERELIX_ANALYSIS_ADAPTER"] = json.dumps(device.adapter)
             vendors = {"nvidia": "nvidia", "amf": "amd", "qsv": "intel"}
-            env["FERELIX_ANALYSIS_VENDOR"] = vendors.get(device.type, "gpu")
+            if device.adapter:
+                env["FERELIX_ANALYSIS_VENDOR"] = vendors.get(device.type, "gpu")
             if device.type == "vaapi" and device.path:
                 env["FERELIX_ANALYSIS_RENDER_NODE"] = device.path
         if device and device.type == "nvidia" and device.index is not None:
-            env["CUDA_VISIBLE_DEVICES"] = str(device.index)
+            env["CUDA_VISIBLE_DEVICES"] = (
+                device.id.removeprefix("nvidia:") if device.id.startswith("nvidia:GPU-") else str(device.index)
+            )
         proc = await background_process.spawn(
             *BACKGROUND_PREFIX,
             sys.executable,
@@ -73,7 +83,18 @@ async def _worker(
                 await proc.communicate()
         if proc.returncode:
             raise RuntimeError("Segment analysis failed")
-        return json.loads(output)
+        result = json.loads(output)
+        if device and fallback.exists():
+            get_transcoder().scheduler.reject_capability(device, "intro" if module == "openings" else "credits")
+        return result
+
+
+def _credits_backend(file, device):
+    if not device:
+        return "cpu"
+    if device.type == "nvidia" and normalize_video_codec(file.codec) not in device.decoders:
+        return "compute" if device.adapter else "cpu"
+    return device.type
 
 
 async def _ending(file: MediaFile, film: bool, device: HardwareDevice | None) -> Result:
@@ -86,7 +107,7 @@ async def _ending(file: MediaFile, film: bool, device: HardwareDevice | None) ->
         str(await asyncio.to_thread(Path(file.file_path).resolve)),
         str(duration),
         "film" if film else "episode",
-        device.type if device else "cpu",
+        _credits_backend(file, device),
     )
     segments = []
     previous = 0
@@ -107,7 +128,7 @@ def _manifest(files, season, numbers, device=None):
             "duration": f.duration,
             "season": season,
             "episode": n,
-            "cuda_decode": not decoders or not f.codec or f.codec.lower() in decoders,
+            "cuda_decode": normalize_video_codec(f.codec) in decoders,
         }
         for f, n in zip(files, numbers, strict=True)
     ]).encode()
@@ -138,6 +159,8 @@ async def _openings(files, season, device, episodes):
                         raise ValueError("Invalid opening interval")
                     segments.append(MediaSegment(kind="intro", start_ms=a, end_ms=b, automatic=True))
                 results[file.id] = Result(segments)
+            if device and target is None:
+                get_transcoder().scheduler.reject_capability(device, "intro")
             return results
         except (ValueError, RuntimeError, OSError, TimeoutError, OverflowError, TypeError) as exc:
             logging.getLogger(__name__).warning(
@@ -201,7 +224,7 @@ def _recovery_manifest(files, device):
             "duration": file.duration,
             "premiere": premiere,
             "marker": marker,
-            "cuda_decode": not decoders or not file.codec or file.codec.lower() in decoders,
+            "cuda_decode": normalize_video_codec(file.codec) in decoders,
         }
         for file, premiere, marker in files
     ]

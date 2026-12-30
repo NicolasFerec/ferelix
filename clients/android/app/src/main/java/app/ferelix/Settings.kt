@@ -222,7 +222,7 @@ internal fun Preference(
         if (enabled != null)
             Box(
                 Modifier.size(32.dp, 18.dp)
-                    .background(if (enabled) Blue else Muted.copy(.3f), CircleShape)
+                    .background(if (enabled) Blue else Muted.copy(.3f), Corners)
                     .padding(2.dp)
             ) {
                 Box(

@@ -31,6 +31,28 @@ describe("authentication retries", () => {
         vi.unstubAllGlobals();
     });
 
+    it("uses the current interface language for API errors and fallbacks", async () => {
+        const languages: (string | null)[] = [];
+        let offline = false;
+        vi.stubGlobal("fetch", async (request: Request) => {
+            if (offline) throw new TypeError("fetch failed");
+            languages.push(request.headers.get("Accept-Language"));
+            return Response.json({}, { status: 503 });
+        });
+        const { default: i18n } = await import("@/i18n");
+        const { auth, publicClient } = await import("@/api/client");
+        i18n.global.locale.value = "fr";
+        await publicClient.GET("/api/v1/users/me");
+        await expect(auth.getCurrentUser()).rejects.toThrow("Impossible de récupérer le compte actuel");
+        i18n.global.locale.value = "en";
+        await expect(auth.getCurrentUser()).rejects.toThrow("Failed to get current user");
+        expect(languages).toEqual(["fr", "fr", "en"]);
+        offline = true;
+        i18n.global.locale.value = "fr";
+        await expect(auth.getCurrentUser()).rejects.toThrow("Impossible de joindre le serveur");
+        i18n.global.locale.value = "en";
+    });
+
     it("replays a consumed PATCH body after refreshing the token", async () => {
         const bodies: string[] = [];
         vi.stubGlobal(

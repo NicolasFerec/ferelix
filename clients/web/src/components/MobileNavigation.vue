@@ -20,7 +20,7 @@ const tabs = [
       <span class="relative">
         <svg class="size-6" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path :d="tab.icon" /></svg>
         <span v-if="tab.name === 'watchlist' && arrivals" role="status" :aria-label="$t('watchlist.arrivals', arrivals)"
-          class="absolute -top-1 left-4 min-w-4 rounded-full bg-primary-600 px-1 text-center text-[10px] leading-4 text-white">{{ arrivals }}</span>
+          class="absolute -top-1 left-4 min-w-4 rounded-sm bg-primary-600 px-1 text-center text-[10px] leading-4 text-white">{{ arrivals }}</span>
       </span>
       {{ $t(tab.label) }}
     </RouterLink>

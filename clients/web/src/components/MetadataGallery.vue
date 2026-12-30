@@ -108,7 +108,7 @@ function upload(event: Event) {
 .tile {
   position: relative;
   overflow: hidden;
-  border-radius: 0.5rem;
+  border-radius: var(--ui-radius);
   background: black;
   cursor: pointer;
 }
@@ -126,7 +126,7 @@ function upload(event: Event) {
   right: 0.5rem;
   width: 1.75rem;
   line-height: 1.75rem;
-  border-radius: 50%;
+  border-radius: var(--ui-radius);
   background: var(--color-primary-600);
   color: white;
 }

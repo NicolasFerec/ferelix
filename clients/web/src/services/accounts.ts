@@ -1,4 +1,5 @@
 import type { components } from "@/api/types";
+import i18n from "@/i18n";
 
 export type Grant = components["schemas"]["TokenResponse"];
 export const MAX_ACCOUNTS = 5;
@@ -75,7 +76,7 @@ export function storeGrant(grant: Grant, activate = true, previousPosition?: num
     const id = String(grant.user.id);
     const entries = accounts();
     const previous = account(id);
-    if (!previous && entries.length >= MAX_ACCOUNTS) throw new Error("Account limit reached");
+    if (!previous && entries.length >= MAX_ACCOUNTS) throw new Error(i18n.global.t("errors.accountLimitReached"));
     const position =
         previous?.position ?? previousPosition ?? Math.max(-1, ...entries.map((entry) => entry.position ?? -1)) + 1;
     localStorage.setItem(prefix + id, JSON.stringify({ ...grant, position }));

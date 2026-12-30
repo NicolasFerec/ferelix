@@ -210,7 +210,7 @@ fun Action(
                             (size.width - 8.dp.toPx()).coerceAtLeast(0f),
                             2.dp.toPx(),
                         ),
-                        androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()),
+                        androidx.compose.ui.geometry.CornerRadius(CornerRadiusDp.toPx()),
                     )
             }
             .padding(horizontal = 8.dp, vertical = 5.dp),

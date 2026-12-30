@@ -1,27 +1,73 @@
 """Authenticated activity stream and HTTP fallback for non-upgrading proxies."""
 
 import asyncio
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
-from sqlalchemy import func, select
+from sqlalchemy import case, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.database import async_session_maker, get_session
 from app.dependencies import authenticate_activity_socket, get_current_active_user
 from app.models import MediaFile, MediaItem, MediaItemFile, PlaybackSession, User
-from app.services.activity import ActivitySnapshot, snapshot
+from app.services.activity import ActivitySnapshot, PlaybackTarget, snapshot
 from app.services.catalogue import visible_media_filter
 from app.services.item_catalogue import visible_item_filter
 
 router = APIRouter(prefix="/api/v1/activity", tags=["activity"])
 
 
+async def _playback_targets(session: AsyncSession) -> tuple[PlaybackTarget, ...]:
+    # Fetch only the labels needed by the menu, without loading tracks or user details.
+    series = aliased(MediaItem)
+    rows = await session.execute(
+        select(
+            PlaybackSession.id,
+            PlaybackSession.media_file_id,
+            PlaybackSession.is_paused,
+            PlaybackSession.is_buffering,
+            MediaFile.file_name,
+            case((visible_item_filter(), MediaItem.id)).label("item_id"),
+            MediaItem.title,
+            MediaItem.original_title,
+            MediaItem.season_number,
+            MediaItem.episode_number,
+            series.title.label("show_title"),
+            series.original_title.label("original_show"),
+        )
+        .select_from(PlaybackSession)
+        .join(MediaFile, MediaFile.id == PlaybackSession.media_file_id)
+        .outerjoin(MediaItem, MediaItem.id == PlaybackSession.item_id)
+        .outerjoin(series, series.id == MediaItem.series_id)
+        .where(PlaybackSession.active_filter())
+        .order_by(PlaybackSession.started_at.desc(), PlaybackSession.id)
+    )
+    streams = []
+    for row in rows:
+        show = row.show_title or row.original_show
+        title = row.title or row.original_title
+        streams.append(
+            PlaybackTarget(
+                id=row.id,
+                file_id=row.media_file_id,
+                item_id=row.item_id,
+                title=show or title or Path(row.file_name).stem,
+                season=row.season_number,
+                episodes=(row.episode_number,) if row.episode_number is not None else (),
+                episode_title=title if show else None,
+                is_paused=row.is_paused,
+                is_buffering=row.is_buffering,
+            )
+        )
+    return tuple(streams)
+
+
 async def _visible(data: ActivitySnapshot, session: AsyncSession, admin: bool) -> ActivitySnapshot:
     if admin:
-        data.stream_count = (
-            await session.scalar(select(func.count(PlaybackSession.id)).where(PlaybackSession.active_filter())) or 0
-        )
+        data.streams = await _playback_targets(session)
+        data.stream_count = len(data.streams)
     if data.file_ids:
         data.file_ids = list(
             await session.scalars(select(MediaFile.id).where(MediaFile.id.in_(data.file_ids), visible_media_filter()))

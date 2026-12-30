@@ -296,3 +296,121 @@ def test_short_buffer_never_triggers_discretionary_move(pool):
     pool.policy.devices["B"].enabled = True
     assert pool.plan("1").reason == "scarcity"
     assert pool.plan("1", rescue_only=True) is None
+
+
+def test_shared_reservations_aliases_and_external_pressure(pool):
+    nv, qsv, _va = pool.hardware.devices
+    pool.inventory.cards = [nv, qsv]
+    pool.readings["A"] = Reading(busy=82)
+    assert pool.reserve_background("intro") is qsv
+    assert pool.reserve_background("thumbnail:h264:8") is None
+    pool.readings["A"] = Reading(busy=12)
+    assert pool.reserve_background("credits") is nv
+    pool.release_background(qsv)
+    assert pool.reserve("viewer", HD).choice.key == "B"
+    assert pool.reserve_background("intro") is None
+    pool.release_background(nv)
+    pool.jobs.clear()
+    pool.policy.devices["B"].enabled = False
+    nv.encoders.clear()
+    assert pool.reserve_background("thumbnail:h264:8") is nv
+    assert not pool.pick(HD).device
+
+
+def test_pressure_includes_container_and_has_hysteresis(pool):
+    pool.inventory.cards = pool.hardware.devices[:2]
+    p = pool.pressure
+    p.update([(0, 0), (0, 0)])
+    p.update([(10, 100), (81, 100)])
+    assert p.high and not p.critical
+    assert pool.pick(HD).key == "A"
+    assert pool.candidates("intro") == [pool.hardware.devices[0]]
+    p.update([(20, 200), (150, 200)])
+    assert p.high
+    p.update([(115, 300), (160, 300)])
+    assert p.critical and not pool.candidates("credits")
+    p.update([(140, 400), (165, 400)])
+    assert not p.high and not p.critical
+
+
+def test_backoff_is_specific_and_reversible(pool, monkeypatch):
+    nv = pool.hardware.devices[0]
+    pool.inventory.cards = [nv]
+    pool.reject_capability(nv, "intro")
+    assert not pool.candidates("intro")
+    assert pool.candidates("credits") == [nv]
+    assert pool.pick(AV1).device is nv
+    monkeypatch.setattr("app.services.transcoding.scheduling.monotonic", lambda: monotonic() + 310)
+    assert pool.candidates("intro") == [nv]
+
+
+async def test_thumbnail_only_learns_after_successful_cpu_retry(pool, monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+
+    from app.models import MediaFile
+    from app.services import thumbnails
+
+    pool.hardware.selected_device = "nv"
+    monkeypatch.setattr(thumbnails, "get_transcoder", lambda: Mock(scheduler=pool))
+    monkeypatch.setattr(pool, "sample", AsyncMock())
+    capture = AsyncMock(side_effect=[None, None, None, "ok"])
+    monkeypatch.setattr(thumbnails.video_budget, "run", capture)
+    file = MediaFile(file_path="test", codec="hevc")
+    assert not await thumbnails._capture(file, False, 10)
+    assert not pool.rejected and not pool.background
+    assert await thumbnails._capture(file, False, 10) == "ok"
+    assert not pool.background
+    assert not pool.candidates("thumbnail:hevc:10")
+    assert pool.candidates("thumbnail:hevc:8")
+    assert pool.pick(HD).device
+
+
+def test_duplicate_models_get_independent_vulkan_slots(pool, monkeypatch):
+    from app.services.segments import vulkan
+    from app.services.transcoding.balancing import bind
+
+    nv = pool.hardware.devices[0]
+    other = replace(nv, id="nv2", pci="C")
+    slots = [{"vendor": 0x10DE, "model": 42, "name": "NVIDIA", "integrated": False, "ordinal": i} for i in range(2)]
+    a, b = bind([nv, other], slots)
+    assert a.adapter != b.adapter
+    monkeypatch.setattr(vulkan, "adapters", lambda: enumerate(slots))
+    monkeypatch.setenv("FERELIX_ANALYSIS_ADAPTER", "[4318,42,1]")
+    assert vulkan.select("nvidia") == 1
+    monkeypatch.setattr(vulkan, "adapters", lambda: enumerate(slots[:1]))
+    with pytest.raises(RuntimeError):
+        vulkan.select("nvidia")
+
+
+def test_bad_file_does_not_disable_other_transcodes(pool):
+    pool.hardware.selected_device = "nv"
+    c = pool.reserve("bad", HD).choice
+    pool.reject("bad", c, "Invalid data found when processing input")
+    assert not pool.pick(HD, ignore="bad").device
+    assert pool.pick(replace(HD, input_path="unrelated"), ignore="bad").level == 4
+
+
+def test_device_loss_excludes_both_driver_interfaces(pool):
+    c = pool.reserve("lost", HD).choice
+    assert c.key == "B"
+    pool.reject("lost", c, "device lost")
+    assert pool.pick(HD, ignore="lost").key == "A"
+    assert {"intel", "va"} <= pool.failed.keys()
+
+
+async def test_worker_reports_successful_software_fallback(pool, monkeypatch):
+    from pathlib import Path
+    from unittest.mock import AsyncMock, Mock
+
+    from app.services.segments import engine
+
+    async def spawn(*args, env, **kwargs):
+        await asyncio.to_thread(Path(env["FERELIX_GPU_FALLBACK"]).touch)
+        return Mock(returncode=0, communicate=AsyncMock(return_value=(b"[]", None)))
+
+    monkeypatch.setattr(engine.background_process, "spawn", spawn)
+    monkeypatch.setattr(engine, "get_transcoder", lambda: Mock(scheduler=pool))
+    nv = pool.hardware.devices[0]
+    assert await engine._worker("openings", nv) == []
+    assert not pool.eligible(nv, "intro")
+    assert pool.eligible(nv, "credits")

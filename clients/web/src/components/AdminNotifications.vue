@@ -60,11 +60,11 @@ onUnmounted(() => window.clearInterval(timer));
 </script>
 
 <template>
-  <button type="button" class="menu-tool relative grid size-9 shrink-0 place-items-center rounded-full text-muted hover:text-white" :aria-label="$t('recovery.inbox')" :title="$t('recovery.inbox')" @click="open = true; refresh()">
+  <button type="button" class="menu-tool relative grid size-9 shrink-0 place-items-center rounded-sm text-muted hover:text-white" :aria-label="$t('recovery.inbox')" :title="$t('recovery.inbox')" @click="open = true; refresh()">
     <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
       <path d="M5 10a7 7 0 1 1 14 0c0 4 2 5 2 7H3c0-2 2-3 2-7ZM10 20q2 3 4 0" />
     </svg>
-    <span v-if="inbox?.requests.length" class="absolute -right-1 -top-1 min-w-5 rounded-full bg-primary-600 px-1 text-xs leading-5 text-white">{{ inbox.requests.length }}</span>
+    <span v-if="inbox?.requests.length" class="absolute -right-1 -top-1 min-w-5 rounded-sm bg-primary-600 px-1 text-xs leading-5 text-white">{{ inbox.requests.length }}</span>
   </button>
   <ModalDialog v-if="open" :label="$t('recovery.inbox')" :busy="busy" width="sm" @close="close">
     <div v-if="selected" class="space-y-4">

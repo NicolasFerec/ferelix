@@ -155,7 +155,7 @@ function onProgressHover(event: MouseEvent) {
     <div class="progress-container pointer-events-auto px-4 mb-2">
       <div
         ref="progressBar"
-        class="progress-bar h-1 bg-gray-600 rounded-full cursor-pointer relative"
+        class="progress-bar h-1 bg-gray-600 rounded-sm cursor-pointer relative"
       >
         <input type="range" min="0" :max="fractional ? 1 : duration || 1" :step="fractional ? 0.001 : 1"
           :value="fractional ? timelinePercent / 100 : timelineTime" :disabled="!allowEarlySeek && duration <= 0"
@@ -166,7 +166,7 @@ function onProgressHover(event: MouseEvent) {
         <div
           v-for="(range, index) in bufferedPercentages"
           :key="index"
-          class="buffered-fill absolute h-full bg-gray-400 rounded-full pointer-events-none"
+          class="buffered-fill absolute h-full bg-gray-400 rounded-sm pointer-events-none"
           :style="{
             left: `${range.start}%`,
             width: `${range.width}%`
@@ -174,7 +174,7 @@ function onProgressHover(event: MouseEvent) {
         />
 
         <div
-          class="progress-fill h-full bg-primary-600 rounded-full transition-all relative z-10"
+          class="progress-fill h-full bg-primary-600 rounded-sm transition-all relative z-10"
           :style="{ width: `${timelinePercent}%` }"
         />
 

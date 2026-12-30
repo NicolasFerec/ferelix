@@ -37,7 +37,15 @@ val Blue = Color(0xff0761ee)
 val Night = Color(0xff0b0e14)
 val Panel = Color(0xff1a2231)
 val Muted = Color(0xffaeb9ca)
-val Corners = RoundedCornerShape(6.dp)
+internal val CornerRadiusDp = 6.dp
+val Corners = RoundedCornerShape(CornerRadiusDp)
+internal val FerelixShapes = Shapes(
+    extraSmall = Corners,
+    small = Corners,
+    medium = Corners,
+    large = Corners,
+    extraLarge = Corners,
+)
 
 @Composable fun tr(id: Int) = stringResource(id)
 
@@ -51,6 +59,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             MaterialTheme(
+                shapes = FerelixShapes,
                 colorScheme =
                     darkColorScheme(
                         primary = Blue,

@@ -15,7 +15,7 @@ const devices = computed(() => {
     }
     return Array.from(groups, ([id, group]) => {
         const available = group.filter(device => device.available);
-        return { id, name: gpuName(group, t("settings.gpu.generic")), available: available.length > 0, ...gpuCapabilities(available) };
+        return { id, name: gpuName(group, t("settings.gpu.generic")), available: available.length > 0, ...gpuCapabilities(group) };
     });
 });
 onMounted(async () => {
@@ -35,8 +35,8 @@ onMounted(async () => {
         <p v-else-if="!devices.length" class="text-sm text-muted">{{ t("onboarding.cpu") }}</p>
         <div v-for="device in devices" :key="device.id" class="flex flex-wrap items-center justify-between gap-2">
             <strong class="font-medium">{{ device.name }}</strong>
-            <span class="rounded-full px-3 py-1 text-xs" :class="device.available ? 'bg-emerald-400/10 text-emerald-300' : 'bg-amber-400/10 text-amber-200'">
-                {{ t(device.available ? "onboarding.ready" : "onboarding.offline") }}
+            <span class="rounded-sm px-3 py-1 text-xs" :class="device.available ? 'bg-emerald-400/10 text-emerald-300' : 'bg-amber-400/10 text-amber-200'">
+                {{ t(device.available ? "onboarding.ready" : device.decode.length ? "settings.gpu.decodeOnly" : "onboarding.offline") }}
             </span>
             <div class="flex w-full flex-wrap gap-x-6 text-sm text-muted">
                 <template v-for="kind in (['decode', 'encode'] as const)" :key="kind">

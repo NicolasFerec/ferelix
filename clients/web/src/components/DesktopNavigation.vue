@@ -19,7 +19,7 @@ const route = useRoute();
     </RouterLink>
     <RouterLink to="/watchlist" :aria-current="route.name === 'watchlist' ? 'page' : undefined" class="relative">
       <AdminIcon name="bookmark" /> <span>{{ $t('watchlist.title') }}</span>
-      <span v-if="arrivals" role="status" class="absolute top-0 left-7 min-w-4 rounded-full bg-primary-600 px-1 text-center text-[10px] leading-4 text-white"
+      <span v-if="arrivals" role="status" class="absolute top-0 left-7 min-w-4 rounded-sm bg-primary-600 px-1 text-center text-[10px] leading-4 text-white"
         :title="$t('watchlist.arrivals', arrivals)" :aria-label="$t('watchlist.arrivals', arrivals)">{{ arrivals }}</span>
     </RouterLink>
     <hr v-if="libraries.length" class="my-3 border-outline" />
@@ -46,7 +46,7 @@ nav a {
     align-items: center;
     height: 2.75rem;
     margin-bottom: .25rem;
-    border-radius: .55rem;
+    border-radius: var(--ui-radius);
     white-space: nowrap;
     color: var(--color-muted);
     outline-offset: -2px;

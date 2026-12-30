@@ -1,4 +1,4 @@
-# Video transcoding across local GPUs
+# Shared GPU scheduling and video transcoding
 
 ## Setup and controls
 
@@ -23,9 +23,17 @@ A settings change applies at the next assignment. Automatic mode can also move a
 
 1. Ferelix discovers NVENC/NVDEC, Quick Sync and VAAPI. It binds Intel probes to individual render nodes. PCI addresses combine multiple interfaces into a single reservation budget. If the PCI address is unavailable, the render node or device ID is used. Check the displayed IDs after hardware changes or container remapping.
 2. FFmpeg tests encoders and decoders, then checks HDR graphs by input codec and transfer. The SDR matrix uses actual FFmpeg samples and ffprobe metadata to exercise 3840x2160 H.264, HEVC, AV1 and VP9 inputs through hardware scaling to 1080p H.264 when the required encoders and decoders exist. A passing sample establishes that particular path. Advertised profiles and small samples do not establish maximum resolution, quality or throughput. Successful real streams supplement the matrix.
-3. Only a video re-encode reserves a slot. The scheduler accounts for the complete pipeline, including subtitle burn-in and HDR filters. It prefers a full hardware path with spare capacity. Among candidates it reserves scarce decoders and tone mapping capabilities for future requests. For example, it can leave an AV1 decoder free when another board can handle H.264.
-4. Selection and reservation run without yielding on the owning event loop. Estimates use input and output pixels, frame rate, depth, HDR work, measured media seconds per elapsed second and reservations since the last sample. Driver session errors can impose a temporary ceiling. Unsupported paths are retried with a different device, software decoding plus hardware encoding or software. A failed decode graph is avoided for five minutes for that format. An encoder failure temporarily excludes that interface for one minute.
+3. Only a video re-encode reserves an encoder session. The scheduler accounts for the complete pipeline, including subtitle burn-in and HDR filters. It prefers a full hardware path with spare capacity. Among candidates it reserves scarce decoders and tone mapping capabilities for future requests. For example, it can leave an AV1 decoder free when another board can handle H.264.
+4. Selection and reservation run without yielding on the owning event loop. Estimates use input and output pixels, frame rate, depth, HDR work, measured media seconds per elapsed second and reservations since the last sample. Driver session errors can impose a temporary ceiling. Unsupported paths are retried with a different device, software decoding plus hardware encoding or software. A failed decode graph is avoided for five minutes for that format. An encoder failure excludes the affected output codec on that interface for five minutes. A lost device excludes its interfaces for one minute.
 5. Periodic reassessment runs every four seconds while video jobs are active. New requests can also trigger a buffered move before reserving the last free slot. Slowdown must persist for ten seconds. Moves and aborted attempts have a 90-second cooldown.
+
+## Analysis and thumbnails
+
+One scheduler owns device selection, live measurements, reservations and failure history for playback, intro detection, credits detection and thumbnail extraction. Playback takes priority. A board can serve at most one background job at a time, even when it exposes both VAAPI and Quick Sync. A new encode can still use that board. The analysis queue yields to playback and can refill a free slot while a season is still running. Set both the analysis concurrency and the server worker budget to at least two to allow two simultaneous analyses.
+
+The scheduler checks external load when the driver exposes it. It avoids background work on boards above 65% utilization, boards with active encoding sessions and discrete GPUs reporting less than 256 MiB free. Missing utilization gets a conservative estimate. Linux CPU sampling includes the host and the container's cgroup v2 quota when available. Windows uses system CPU times. At 75% CPU load background concurrency drops and integrated GPUs are avoided. At 92% new analysis and bulk thumbnail batches wait. Recovery thresholds are 60% and 80% respectively. Interactive thumbnail requests can still fall back to software.
+
+Vulkan inference and hardware video decoding are independent capabilities. Vulkan adapters are matched by vendor and model when known, then enumeration order for identical models. The worker refuses a missing target. A GPU without an encoder can still provide inference or decode thumbnails. Thumbnail extraction uses the selected hardware decoder and keeps final resizing and WebP compression on the CPU. A successful CPU retry after hardware failure triggers a five-minute cooldown for the affected operation. Thumbnail cooldowns also distinguish codec and bit depth. These temporary exclusions are in memory.
 
 ## Live handoff
 

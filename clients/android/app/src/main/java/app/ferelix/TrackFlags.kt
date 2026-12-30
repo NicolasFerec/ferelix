@@ -5,7 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,12 +73,11 @@ class FlagSheet(private val sheet: ImageBitmap, private val regions: List<String
     fun Flag(region: String, endPadding: androidx.compose.ui.unit.Dp = 8.dp) {
         val index = regions.binarySearch(region)
         if (index < 0) return
-        val shape = RoundedCornerShape(2.dp)
         Canvas(
             Modifier.padding(end = endPadding)
                 .size(16.dp, 12.dp)
-                .clip(shape)
-                .border(0.5.dp, Color.White.copy(.15f), shape)
+                .clip(Corners)
+                .border(0.5.dp, Color.White.copy(.15f), Corners)
         ) {
             drawImage(
                 sheet,

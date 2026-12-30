@@ -33,7 +33,7 @@ onMounted(measure);
       <strong v-if="usage" class="whitespace-nowrap tabular-nums text-white">{{ size(total) }}</strong>
     </div>
     <template v-if="usage">
-      <div v-if="total" class="my-4 h-2 overflow-hidden rounded-full bg-sky-400" aria-hidden="true">
+      <div v-if="total" class="my-4 h-2 overflow-hidden rounded-sm bg-sky-400" aria-hidden="true">
         <div class="h-full bg-violet-400" :style="{ width: usage.artwork_bytes / total * 100 + '%' }" />
       </div>
       <dl class="my-3 flex flex-wrap gap-x-6 gap-y-2 text-sm text-gray-300">

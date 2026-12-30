@@ -1,5 +1,6 @@
 import { type MediaAccess, media } from "@/api/client";
 import type { components } from "@/api/types";
+import i18n from "@/i18n";
 
 export type TranscodingJob = components["schemas"]["TranscodingJobSchema"];
 
@@ -68,7 +69,10 @@ export async function playbackMutation<T>(
     maxWait = 30000,
 ): Promise<T> {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(new Error("Playback request timed out")), maxWait);
+    const timeout = setTimeout(
+        () => controller.abort(new Error(i18n.global.t("errors.playbackRequestTimedOut"))),
+        maxWait,
+    );
     try {
         return await request(controller.signal);
     } catch (error) {
@@ -156,7 +160,10 @@ export async function waitForHlsReady(
     const abort = () => controller.abort(signal?.reason);
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) abort();
-    const timeout = setTimeout(() => controller.abort(new Error("Timeout waiting for transcode")), maxWait);
+    const timeout = setTimeout(
+        () => controller.abort(new Error(i18n.global.t("errors.timeoutWaitingForTranscode"))),
+        maxWait,
+    );
     const waitSignal = controller.signal;
 
     try {
@@ -167,10 +174,10 @@ export async function waitForHlsReady(
             onStatus?.(status);
 
             if (status.status === "failed") {
-                throw new Error(status.error_message || "Transcoding failed");
+                throw new Error(i18n.global.t("errors.transcodingFailed"), { cause: status.error_message });
             }
             if (["cancelled", "stopping"].includes(status.status)) {
-                throw new Error("Transcoding was cancelled");
+                throw new Error(i18n.global.t("errors.transcodingWasCancelled"));
             }
             if (status.status === "running" || status.status === "completed") {
                 try {

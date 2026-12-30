@@ -118,7 +118,7 @@ if (full)
     >
       <AdminIcon name="issues" class="size-5" /><span
         v-if="inbox?.unread"
-        class="absolute -right-1 -top-1 rounded-full bg-red-500 px-1 text-xs font-bold text-white"
+        class="absolute -right-1 -top-1 rounded-sm bg-red-500 px-1 text-xs font-bold text-white"
         >{{ inbox.unread }}</span
       >
     </button>

@@ -92,7 +92,7 @@ class HlsCommandBuilder:
         pipeline = active_device.hdr.get((source, hdr_transfer)) if active_device and hdr_transfer else None
         hardware_decode = pipeline is not None or self._should_hardware_decode(active_device, options, encoder)
         input_args = (
-            list(pipeline.input_args) if pipeline else self._hardware_decode_args(active_device, hardware_decode)
+            list(pipeline.input_args) if pipeline else self.hardware_decode_args(active_device, hardware_decode)
         )
         seek = (options.start_time or 0) + min(0, options.audio_offset)
         self._append_seek_and_input(cmd, options.input_path, seek, input_args=input_args)
@@ -322,7 +322,8 @@ class HlsCommandBuilder:
     def _needs_tonemap(options: HlsCommandOptions) -> bool:
         return options.video_codec != "copy" and options.source_color_transfer in HDR_TRANSFERS
 
-    def _hardware_decode_args(self, active_device: HardwareDevice | None, hardware_decode: bool) -> list[str]:
+    @staticmethod
+    def hardware_decode_args(active_device: HardwareDevice | None, hardware_decode: bool) -> list[str]:
         if not active_device:
             return []
         args: list[str] = []

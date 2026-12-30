@@ -335,7 +335,7 @@ onMounted(async () => {
           </td>
           <td class="px-4 py-4">
             <span
-              class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold"
+              class="inline-flex rounded-sm px-2.5 py-1 text-xs font-semibold"
               :class="user.is_admin ? 'bg-primary-500/20 text-primary-200' : 'bg-surface-raised text-gray-200'"
             >
               {{ roleLabel(user.role ?? (user.is_admin ? "admin" : "reader")) }}
@@ -343,7 +343,7 @@ onMounted(async () => {
           </td>
           <td class="px-4 py-4">
             <span
-              class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold"
+              class="inline-flex rounded-sm px-2.5 py-1 text-xs font-semibold"
               :class="user.is_active ? 'bg-green-500/15 text-green-200' : 'bg-red-500/15 text-red-200'"
             >
               {{ statusLabel(user) }}

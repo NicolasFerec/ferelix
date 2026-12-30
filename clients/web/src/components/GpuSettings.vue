@@ -168,7 +168,7 @@ function numberInput(event: Event) {
               }}</span>
             </span>
           </label>
-          <span v-if="offline" class="text-xs text-muted">{{ t("settings.gpu.offline") }}</span>
+          <span v-if="offline" class="text-xs text-muted">{{ t(capabilities.decode.length ? "settings.gpu.decodeOnly" : "settings.gpu.offline") }}</span>
         </header>
         <dl class="space-y-2 min-w-0 flex-1">
           <template v-for="(codecs, mode) in capabilities" :key="mode">

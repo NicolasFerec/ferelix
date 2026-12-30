@@ -2,7 +2,9 @@
 import { useI18n } from "vue-i18n";
 import type { ServerActivity } from "@/api/client";
 import { runningTasks } from "@/composables/useActivity";
+import ActivityMedia from "./ActivityMedia.vue";
 
+const emit = defineEmits<{ navigate: [] }>();
 type Task = ServerActivity["tasks"][number];
 const { t, te, n } = useI18n();
 function name(task: Task) {
@@ -35,10 +37,10 @@ function percent(processed: number, total: number) {
                     :aria-valuemin="0"
                     :aria-valuenow="task.processed"
                     :aria-valuemax="task.total"
-                    class="h-1 overflow-hidden rounded-full bg-white/10"
+                    class="h-1 overflow-hidden rounded-sm bg-white/10"
                 >
                     <div
-                        class="h-full rounded-full bg-primary-400 motion-safe:transition-[width]"
+                        class="h-full rounded-sm bg-primary-400 motion-safe:transition-[width]"
                         :style="{ width: `${(task.processed / task.total) * 100}%` }"
                     />
                 </div>
@@ -47,18 +49,13 @@ function percent(processed: number, total: number) {
                 v-else-if="!task.targets?.length"
                 role="progressbar"
                 :aria-label="name(task)"
-                class="mt-3 h-1 overflow-hidden rounded-full bg-white/10"
+                class="mt-3 h-1 overflow-hidden rounded-sm bg-white/10"
             >
-                <div class="activity-pulse h-full w-1/3 rounded-full bg-primary-400" />
+                <div class="activity-pulse h-full w-1/3 rounded-sm bg-primary-400" />
             </div>
             <ul v-if="task.targets?.length" class="mt-3 space-y-1.5 text-sm">
-                <li v-for="target in task.targets" :key="target.file_id" class="[overflow-wrap:anywhere]">
-                    <span class="font-medium text-white">{{ target.title }}</span>
-                    <span v-if="target.season != null" class="text-muted"> · {{ t("activity.season", { number: target.season }) }}</span>
-                    <template v-if="task.id === 'segment_credits' && target.episodes.length">
-                        <span class="text-muted"> · {{ t("activity.episode", { number: target.episodes[0] }) }}</span>
-                        <span v-if="target.episode_title" class="text-muted"> · {{ target.episode_title }}</span>
-                    </template>
+                <li v-for="target in task.targets" :key="target.file_id">
+                    <ActivityMedia :target="target" :season-only="task.id === 'segment_intro'" @navigate="emit('navigate')" />
                 </li>
             </ul>
         </li>

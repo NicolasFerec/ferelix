@@ -86,16 +86,22 @@ class PlaybackTest {
     }
 
     @Test
-    fun playbackInfoMatchesWebLabels() {
+    fun playbackInfoUsesLocalizedLabels() {
         for ((type, label) in
-            listOf("audio-only" to "audio", "video-only" to "video", "full" to "full")) {
+            listOf(
+                "audio-only" to R.string.info_audio_transcode,
+                "video-only" to R.string.info_video_transcode,
+                "full" to R.string.info_full_transcode,
+            )) {
             assertEquals(
-                "Transcode ($label)",
+                label,
                 json("PlayMethod" to "Transcode", "TranscodingType" to type).displayMethod(),
             )
         }
-        assertEquals("DirectStream (remux)", json("PlayMethod" to "DirectStream").displayMethod())
-        assertEquals("DirectPlay", json("PlayMethod" to "DirectPlay").displayMethod())
+        assertEquals(R.string.info_direct_stream, json("PlayMethod" to "DirectStream").displayMethod())
+        assertEquals(R.string.info_direct_play, json("PlayMethod" to "DirectPlay").displayMethod())
+        assertEquals(R.string.reason_direct_play_error, transcodeReasonLabel("DirectPlayError"))
+        assertEquals(null, transcodeReasonLabel("FutureReason"))
         assertEquals("26.0 Mbps", formatBitrate(26000000.0))
         assertEquals("768 Kbps", formatBitrate(768000.0))
         assertEquals("1:40:50", clock(6050000))

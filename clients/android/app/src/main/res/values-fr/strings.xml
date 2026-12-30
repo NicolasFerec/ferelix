@@ -70,8 +70,39 @@
     <string name="info_bit_depth">Profondeur :</string>
     <string name="info_bit_depth_value">%1$d bits</string>
     <string name="info_channels">Canaux :</string>
-    <string name="info_channels_value">%1$d canaux</string>
+    <plurals name="info_channels_value">
+        <item quantity="one">%1$d canal</item>
+        <item quantity="many">%1$d canaux</item>
+        <item quantity="other">%1$d canaux</item>
+    </plurals>
     <string name="info_sample_rate">Échantillonnage :</string>
+    <string name="reason_container_not_supported">Format de conteneur non pris en charge</string>
+    <string name="reason_video_codec_not_supported">Codec vidéo non pris en charge</string>
+    <string name="reason_audio_codec_not_supported">Codec audio non pris en charge</string>
+    <string name="reason_subtitle_codec_not_supported">Format de sous-titres non pris en charge</string>
+    <string name="reason_video_profile_not_supported">Profil vidéo non pris en charge</string>
+    <string name="reason_video_level_not_supported">Niveau de codec vidéo non pris en charge</string>
+    <string name="reason_video_resolution_not_supported">Résolution vidéo non prise en charge</string>
+    <string name="reason_video_bit_depth_not_supported">Profondeur de couleur non prise en charge</string>
+    <string name="reason_video_framerate_not_supported">Fréquence d’images non prise en charge</string>
+    <string name="reason_video_bitrate_not_supported">Débit vidéo non pris en charge</string>
+    <string name="reason_video_range_not_supported">Plage dynamique vidéo non prise en charge</string>
+    <string name="reason_audio_channels_not_supported">Nombre de canaux audio non pris en charge</string>
+    <string name="reason_audio_sample_rate_not_supported">Fréquence d’échantillonnage audio non prise en charge</string>
+    <string name="reason_audio_bitrate_not_supported">Débit audio non pris en charge</string>
+    <string name="reason_video_disabled">Vidéo désactivée</string>
+    <string name="reason_audio_transcode_required">Transcodage audio nécessaire</string>
+    <string name="reason_direct_play_error">Échec de la lecture directe</string>
+    <string name="reason_unknown_video_stream_info">Informations sur le flux vidéo indisponibles</string>
+    <string name="reason_unknown_audio_stream_info">Informations sur le flux audio indisponibles</string>
+    <string name="reason_requested_resolution">Résolution de lecture modifiée</string>
+    <string name="info_direct_play">Lecture directe</string>
+    <string name="info_direct_stream">Flux direct (remultiplexage)</string>
+    <string name="info_audio_transcode">Transcodage audio</string>
+    <string name="info_video_transcode">Transcodage vidéo</string>
+    <string name="info_full_transcode">Transcodage complet</string>
+    <string name="info_stereo">Stéréo</string>
+    <string name="info_surround">Son enveloppant</string>
     <string name="info_transcode_reasons">Raisons du transcodage</string>
     <string name="info_transcoding_job">Tâche de transcodage</string>
     <string name="info_job_id">ID de tâche :</string>
@@ -90,6 +121,7 @@
     <string name="mark_unseen">Marquer comme non vu</string>
     <plurals name="confirm_change">
         <item quantity="one">Confirmer pour %1$d titre</item>
+        <item quantity="many">Confirmer pour %1$d titres</item>
         <item quantity="other">Confirmer pour %1$d titres</item>
     </plurals>
     <string name="cast">Distribution</string>
@@ -105,6 +137,7 @@
     <string name="empty_list">Votre liste est vide</string>
     <plurals name="minutes_left">
         <item quantity="one">%1$d min restante</item>
+        <item quantity="many">%1$d min restantes</item>
         <item quantity="other">%1$d min restantes</item>
     </plurals>
     <string name="minutes">%1$d min</string>
@@ -148,13 +181,19 @@
     <string name="watched">Vus</string>
     <plurals name="title_count">
         <item quantity="one">%1$d titre</item>
+        <item quantity="many">%1$d titres</item>
         <item quantity="other">%1$d titres</item>
     </plurals>
     <plurals name="collection_count">
         <item quantity="one">%1$d collection</item>
+        <item quantity="many">%1$d collections</item>
         <item quantity="other">%1$d collections</item>
     </plurals>
-    <string name="age_years">%1$d ans</string>
+    <plurals name="age_years">
+        <item quantity="one">%1$d an</item>
+        <item quantity="many">%1$d ans</item>
+        <item quantity="other">%1$d ans</item>
+    </plurals>
     <string name="source_only">Le transcodage ne conserve pas ces formats.</string>
     <string name="track_technology">Technologie audio / vidéo</string>
     <string name="actor">Acteur</string>

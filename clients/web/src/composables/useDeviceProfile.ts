@@ -4,6 +4,7 @@
  * Provides reactive access to device capabilities and profile generation
  */
 import { type ComputedRef, computed, getCurrentInstance, onMounted, type Ref, ref } from "vue";
+import i18n from "@/i18n";
 import {
     buildDeviceProfile,
     type DeviceProfile,
@@ -83,7 +84,8 @@ export function useDeviceProfile(): DeviceProfileReturn {
 
             return deviceProfile;
         } catch (err) {
-            const errorMessage = err instanceof Error ? err.message : "Failed to build device profile";
+            const errorMessage =
+                err instanceof Error ? err.message : i18n.global.t("errors.failedToBuildDeviceProfile");
             error.value = errorMessage;
             console.error("Failed to build device profile:", err);
             throw err;

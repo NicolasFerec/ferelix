@@ -3410,6 +3410,8 @@ export interface components {
             username: string;
             /** Media File Id */
             media_file_id: number;
+            /** Item Id */
+            item_id?: number | null;
             /** Media File Name */
             media_file_name?: string | null;
             /** Media File Path */
@@ -3505,6 +3507,11 @@ export interface components {
              * @default 0
              */
             manual_revision: number;
+            /**
+             * Streams
+             * @default []
+             */
+            streams: components["schemas"]["PlaybackTarget"][];
             /**
              * Stream Count
              * @default 0
@@ -3638,6 +3645,10 @@ export interface components {
         AnalysisTarget: {
             /** File Id */
             file_id: number;
+            /** Item Id */
+            item_id?: number | null;
+            /** Season Id */
+            season_id?: number | null;
             /** Title */
             title: string;
             /** Season */
@@ -6024,6 +6035,32 @@ export interface components {
          * @enum {string}
          */
         PlaybackSessionStatus: "active" | "ended" | "stopped_by_admin";
+        /** PlaybackTarget */
+        PlaybackTarget: {
+            /** File Id */
+            file_id: number;
+            /** Item Id */
+            item_id?: number | null;
+            /** Season Id */
+            season_id?: number | null;
+            /** Title */
+            title: string;
+            /** Season */
+            season?: number | null;
+            /**
+             * Episodes
+             * @default []
+             */
+            episodes: number[];
+            /** Episode Title */
+            episode_title?: string | null;
+            /** Id */
+            id: string;
+            /** Is Paused */
+            is_paused: boolean;
+            /** Is Buffering */
+            is_buffering: boolean;
+        };
         /** Poll */
         Poll: {
             /** Code */

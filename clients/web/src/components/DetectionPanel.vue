@@ -81,6 +81,7 @@ async function submit() {
                             <input class="field-input w-24" type="number" required v-model.number="draft.workers" min="1" max="4" />
                         </label>
                     </div>
+                    <p v-if="draft.acceleration === 'auto'" class="text-sm text-muted">{{ t("segments.gpuScheduling") }}</p>
                     <label class="flex items-center gap-2">
                         <input type="checkbox" data-window v-model="limited" /> {{ t("segments.limitWindow") }}
                     </label>

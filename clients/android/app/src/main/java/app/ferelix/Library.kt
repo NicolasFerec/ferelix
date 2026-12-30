@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -122,7 +121,7 @@ fun Library(
                 Box(
                     Modifier.align(Alignment.TopEnd).fillMaxWidth(1f - LibraryContentFraction)
                         .padding(top = 10.dp, end = 20.dp).wrapContentWidth(Alignment.End)
-                        .background(Night.copy(alpha = .84f), RoundedCornerShape(12.dp))
+                        .background(Night.copy(alpha = .84f), Corners)
                         .padding(horizontal = 12.dp)
                 ) { sections() }
             }

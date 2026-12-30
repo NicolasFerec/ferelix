@@ -38,7 +38,6 @@ def notify(*kinds: str) -> None:
     wake.set()
 
 
-reserved: set[str] = set()
 audio_unavailable = False
 active: dict[tuple[int, str], str] = {}
 log = logging.getLogger(__name__)
@@ -291,23 +290,9 @@ async def discover(db: AsyncSession, settings: DetectionSettings, cfg: AnalysisC
     await db.commit()
 
 
-def gpu(cfg: AnalysisConfig):
-    scheduler = get_transcoder().scheduler
-    if cfg.acceleration == "cpu" or scheduler.jobs:
-        return None
-    hw = scheduler.hardware
-    for d in hw.devices:
-        rule = scheduler.policy.devices.get(d.physical_id)
-        reading = scheduler.readings.get(d.physical_id)
-        if d.physical_id in reserved or scheduler.failed.get(d.id, 0) > monotonic():
-            continue
-        if hw.selected_device not in ("auto", d.id) or (rule and not rule.enabled):
-            continue
-        if reading and (reading.offline or reading.sessions or (reading.busy or 0) > 65):
-            continue
-        if d.type in ("vaapi", "nvidia", "qsv", "amf"):
-            return d
-    return None
+async def capacity(cfg):
+    limit = min(video_budget.limit, cfg.workers)
+    return await get_transcoder().scheduler.analysis_capacity(limit, cfg.acceleration == "cpu")
 
 
 async def group(db: AsyncSession, row: Analysis, cfg: AnalysisConfig | None = None):
@@ -483,6 +468,9 @@ async def analysis_target(db, row, file, rows):
             MediaItem.episode_number,
             series.title,
             series.original_title,
+            MediaItem.id,
+            series.id,
+            MediaItem.parent_id,
         )
         .select_from(MediaItemFile)
         .join(MediaItem, MediaItem.id == MediaItemFile.item_id)
@@ -495,14 +483,16 @@ async def analysis_target(db, row, file, rows):
     fallback = Path(file.file_name).stem
     if not item:
         return activity.AnalysisTarget(file_id=row.file_id, title=fallback)
-    title, original, season, episode, show, original_show = item
+    title, original, season, episode, show, original_show, item_id, series_id, parent_id = item
     if episode is None:
-        return activity.AnalysisTarget(file_id=row.file_id, title=title or original or fallback)
+        return activity.AnalysisTarget(file_id=row.file_id, item_id=item_id, title=title or original or fallback)
     episodes = (episode,)
     if row.kind == "intro":
         episodes = tuple(sorted({job.episode for job, _ in rows}))
     return activity.AnalysisTarget(
         file_id=row.file_id,
+        item_id=series_id if row.kind == "intro" and series_id else item_id,
+        season_id=parent_id if row.kind == "intro" and series_id else None,
         title=show or original_show or title or original or fallback,
         season=season,
         episodes=episodes,
@@ -538,9 +528,8 @@ async def process_group(batch_rows, row, cfg, generation):
             for j, f in rows
         ]
 
-    device = gpu(cfg) if cfg.acceleration != "cpu" else None
-    if device:
-        reserved.add(device.physical_id)
+    scheduler = get_transcoder().scheduler
+    device = scheduler.reserve_background(row.kind) if cfg.acceleration != "cpu" else None
     active[key] = device.name if device else "CPU"
     start = monotonic()
     try:
@@ -580,8 +569,7 @@ async def process_group(batch_rows, row, cfg, generation):
             activity.advance_segments(row.kind, sum(job.state == "pending" for job, _ in batch_rows))
             return next((job.error for job, _ in current if job.error), None)
     finally:
-        if device:
-            reserved.discard(device.physical_id)
+        scheduler.release_background(device)
         active.pop(key, None)
 
 
@@ -633,25 +621,73 @@ async def next_jobs(db: AsyncSession, cfg: AnalysisConfig, first: str = "intro",
     return [(row, file) for _, row, file in candidates[:limit]]
 
 
-async def batch(jobs, cfg, generation):
-    tasks = {asyncio.create_task(process(row, file, cfg, generation)): row.kind for row, file in jobs}
-    video_budget.active += len(tasks)
+def can_dispatch():
+    return not (video_budget.playing or wake.is_set() or get_transcoder().scheduler.jobs)
+
+
+def group_key(row):
+    return row.kind, row.season if row.kind == "intro" and row.season else row.file_id
+
+
+async def refill(pending, cfg):
+    # A short credits job should not leave a GPU idle until a whole season finishes.
+    # Never overlap two scans of one season, even when their first file differs.
+    slots = await capacity(cfg) - video_budget.active
+    if slots <= 0 or not can_dispatch():
+        return []
+    busy = {group_key(row) for row in pending}
+    first = "credits" if any(row.kind == "intro" for row in pending) else "intro"
+    async with async_session_maker() as db:
+        rows = await next_jobs(db, cfg, first)
+    return [(row, file) for row, file in rows if group_key(row) not in busy][:slots]
+
+
+async def batch(jobs, cfg, generation, runs=None):
+    tasks = {}
+    pending = set()
+    started = monotonic()
+
+    def launch(rows):
+        if runs is not None:
+            start_runs(rows, runs)
+        for row, file in rows:
+            task = asyncio.create_task(process(row, file, cfg, generation))
+            tasks[task] = row
+            pending.add(task)
+            video_budget.active += 1
+
     try:
-        pending = set(tasks)
+        launch(jobs)
         while pending and not (video_budget.playing or get_transcoder().scheduler.jobs):
             for task in pending:
-                if tasks[task] in interrupt and not task.cancelling():
+                if tasks[task].kind in interrupt and not task.cancelling():
                     task.cancel()
-            _, pending = await asyncio.wait(pending, timeout=0.5)
+            done, pending = await asyncio.wait(pending, timeout=0.5, return_when=asyncio.FIRST_COMPLETED)
+            video_budget.active -= len(done)
+            if done:
+                video_budget.changed.set()
+            # Bound refills to let discovery, progress and settings refresh regularly.
+            if (
+                runs is not None
+                and pending
+                and done
+                and can_dispatch()
+                and monotonic() - started < 60
+                and len(tasks) < 64
+            ):
+                rows = await refill([tasks[t] for t in pending], cfg)
+                if can_dispatch():
+                    launch(rows)
     finally:
         for task in tasks:
             if not task.done() and not task.cancelling():
                 task.cancel()
         results = await asyncio.gather(*tasks, return_exceptions=True)
-        video_budget.active -= len(tasks)
+        video_budget.active -= len(pending)
         video_budget.changed.set()
     errors = {}
-    for kind, result in zip(tasks.values(), results, strict=True):
+    for row, result in zip(tasks.values(), results, strict=True):
+        kind = row.kind
         if isinstance(result, Exception):
             log.error("Analysis batch failed for %s", kind, exc_info=result)
             errors[kind] = type(result).__name__
@@ -662,14 +698,18 @@ async def batch(jobs, cfg, generation):
     return errors
 
 
-async def run_batch(jobs, cfg, generation, runs):
-    first = "credits" if jobs[0][0].kind == "intro" else "intro"
+def start_runs(jobs, runs):
     for kind in {row.kind for row, _ in jobs}:
         key = "segment_intro" if kind == "intro" else "segment_credits"
         if kind not in runs:
             label = "Intro detection" if kind == "intro" else "Credits detection"
             runs[kind] = start_background_run(key, f"activity.{key}", label)
-    errors = await batch(jobs, cfg, generation)
+
+
+async def run_batch(jobs, cfg, generation, runs):
+    first = "credits" if jobs[0][0].kind == "intro" else "intro"
+    start_runs(jobs, runs)
+    errors = await batch(jobs, cfg, generation, runs)
     for kind, error in errors.items():
         runs[kind].error = error
     return first
@@ -716,7 +756,8 @@ async def monitor_segments():
             for kind in runs.keys() - ready:
                 stopped = not cfg.enabled or video_budget.playing or bool(get_transcoder().scheduler.jobs)
                 finish_background_run(runs.pop(kind), interrupted=stopped)
-            if jobs and not video_budget.active and not video_budget.playing:
+            jobs = jobs[: await capacity(cfg)] if jobs else []
+            if jobs and not video_budget.active and can_dispatch():
                 first = await run_batch(jobs, cfg, settings.generation, runs)
                 continue
         except asyncio.CancelledError:

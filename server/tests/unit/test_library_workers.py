@@ -478,7 +478,7 @@ async def test_thumbnail_progress_includes_waiting_files(db_session, tmp_path, m
     monkeypatch.setattr(thumbnails, "video_budget", SimpleNamespace(limit=1, playing=False))
     seen = []
 
-    def capture(file, portrait):
+    def capture(file, portrait, depth):
         task = next(t for t in activity.snapshot(True).tasks if t.id == "thumbnail")
         seen.append((task.processed, task.total, task.count))
         assert not activity.snapshot(False).tasks

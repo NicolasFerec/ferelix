@@ -68,7 +68,7 @@ watch(() => route.fullPath, () => closeMenus());
         </RouterLink>
         <nav class="ferelix-hide-scrollbar hidden min-w-0 items-center gap-1 overflow-x-auto md:flex" :aria-label="$t('common.menu')">
           <RouterLink to="/" class="shrink-0 rounded-lg px-3 py-2 text-sm transition-colors" :class="route.name === 'home' ? 'bg-white/8 text-white' : 'text-muted hover:text-white'">{{ $t('common.homepage') }}</RouterLink>
-          <RouterLink to="/watchlist" class="shrink-0 rounded-lg px-3 py-2 text-sm transition-colors" :class="route.name === 'watchlist' ? 'bg-white/8 text-white' : 'text-muted hover:text-white'">{{ $t('watchlist.title') }}<span v-if="arrivals" role="status" class="ml-1.5 inline-flex min-w-5 justify-center rounded-full bg-primary-600 px-1 text-xs font-semibold leading-5 text-white" :title="$t('watchlist.arrivals', arrivals)" :aria-label="$t('watchlist.arrivals', arrivals)">{{ arrivals }}</span></RouterLink>
+          <RouterLink to="/watchlist" class="shrink-0 rounded-lg px-3 py-2 text-sm transition-colors" :class="route.name === 'watchlist' ? 'bg-white/8 text-white' : 'text-muted hover:text-white'">{{ $t('watchlist.title') }}<span v-if="arrivals" role="status" class="ml-1.5 inline-flex min-w-5 justify-center rounded-sm bg-primary-600 px-1 text-xs font-semibold leading-5 text-white" :title="$t('watchlist.arrivals', arrivals)" :aria-label="$t('watchlist.arrivals', arrivals)">{{ arrivals }}</span></RouterLink>
           <RouterLink v-for="library in libraries" :key="library.id" :to="`/library/${library.id}`" class="max-w-48 shrink-0 truncate rounded-lg px-3 py-2 text-sm transition-colors" :class="activeLibrary === library.id ? 'bg-white/8 text-white' : 'text-muted hover:text-white'">{{ library.name }}</RouterLink>
         </nav>
       </template>
@@ -78,7 +78,7 @@ watch(() => route.fullPath, () => closeMenus());
         <InboxPanel v-if="isAdmin" badge />
         <ActivityIndicator v-if="isAdmin" />
         <RouterLink v-if="isAdmin" to="/dashboard" :aria-label="$t('common.dashboard')" :title="$t('common.dashboard')"
-          class="menu-tool grid size-9 shrink-0 place-items-center rounded-full text-muted hover:text-white focus-visible:outline-2">
+          class="menu-tool grid size-9 shrink-0 place-items-center rounded-sm text-muted hover:text-white focus-visible:outline-2">
           <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <path stroke-linejoin="round" d="M10 2h4l.5 2.5 2 1.15 2.4-.8 2 3.46-1.9 1.7v3.98l1.9 1.7-2 3.46-2.4-.8-2 1.15L14 22h-4l-.5-2.5-2-1.15-2.4.8-2-3.46 1.9-1.7v-3.98l-1.9-1.7 2-3.46 2.4.8 2-1.15Z" />
             <circle cx="12" cy="12" r="3.5" />
@@ -136,12 +136,22 @@ html:has(.desktop-menu) {
     width: var(--rail);
     background: var(--color-surface);
     border-right: 1px solid var(--color-outline);
-    transition: width 210ms ease, box-shadow 210ms ease;
+    --rail-transition: 210ms ease;
+    transition: width var(--rail-transition);
+}
+.desktop-menu::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 100%;
+    width: 100vw;
+    pointer-events: none;
+    background: rgb(0 0 0 / 36%);
+    opacity: var(--rail-expanded);
+    transition: opacity var(--rail-transition);
 }
 .desktop-menu:is(:hover, :has(:focus-visible, details[open], input:focus)) {
     width: 16rem;
     --rail-expanded: 1;
-    box-shadow: 0 0 0 100vmax rgb(0 0 0 / 36%);
 }
 .desktop-content {
     display: flex;
@@ -165,7 +175,7 @@ html:has(.desktop-menu) {
     width: 100%;
     height: 2.5rem;
     gap: 0;
-    border-radius: .5rem;
+    border-radius: var(--ui-radius);
 }
 .desktop-tools .menu-tool > svg {
     width: 1.25rem;
@@ -209,6 +219,6 @@ html:has(.desktop-menu) {
     .desktop-tools .menu-tool { height: 2rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .desktop-menu { transition: none; }
+    .desktop-menu { --rail-transition: 0s; }
 }
 </style>

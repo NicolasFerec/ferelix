@@ -35,7 +35,12 @@ function setup() {
             template:
                 '<ActivityIndicator/><AnalysisBadge :item-id="4"/><AnalysisBadge :file-id="9"/><AnalysisBadge :item-id="9"/>',
         }),
-        { global: { stubs: { teleport: true } } },
+        {
+            global: {
+                components: { RouterLink: { props: ["to"], template: '<a :href="to" @click.prevent><slot /></a>' } },
+                stubs: { teleport: true },
+            },
+        },
     );
     async function send(data: unknown) {
         socket.onmessage?.(new MessageEvent("message", { data: JSON.stringify(data) }));
@@ -93,7 +98,7 @@ it("moves the dash along the same ring and switches to measured progress", async
 
 it("weights analysis queues by files and lists active titles per worker", async () => {
     const { wrapper, send } = setup();
-    const series = { file_id: 5, title: "Outlander", season: 8, episodes: [1, 2, 3, 7] };
+    const series = { file_id: 5, item_id: 42, season_id: 51, title: "Outlander", season: 8, episodes: [1, 2, 3, 7] };
     const intro = {
         ...scan.tasks[1],
         id: "segment_intro",
@@ -111,7 +116,7 @@ it("weights analysis queues by files and lists active titles per worker", async 
         total: 34210,
         count: 2,
         targets: [
-            { ...series, episodes: [7], episode_title: "The Proof" },
+            { ...series, item_id: 78, episodes: [7], episode_title: "The Proof" },
             { file_id: 8, title: "Coraline", episodes: [] },
         ],
     };
@@ -125,7 +130,9 @@ it("weights analysis queues by files and lists active titles per worker", async 
     expect(wrapper.get("header").text()).toContain("29.3 %");
     expect(wrapper.text()).not.toContain("Episodes");
     expect(wrapper.text()).toContain("Season 8 · Episode 7");
-    expect(wrapper.text()).toContain("The Proof");
+    expect(wrapper.get('a[href="/items/42?season=51"]').text()).toContain("Season 8");
+    expect(wrapper.get('a[href="/items/78"]').text()).toBe("Outlander · Season 8 · Episode 7");
+    expect(wrapper.text()).not.toContain("The Proof");
     expect(wrapper.text()).toContain("Coraline");
     expect(wrapper.findAll('[role="progressbar"]')).toHaveLength(2);
     await send({ ...scan, tasks: [intro] });
@@ -190,5 +197,37 @@ it("keeps the session count visible during background work and clears it after p
     expect(wrapper.get("button").text()).toBe("2");
     await send({ ...scan, revision: 2, stream_count: 0 });
     expect(wrapper.get("button").text()).toBe("");
+    wrapper.unmount();
+});
+
+it("links each active session to the movie or episode and closes the panel on navigation", async () => {
+    const { wrapper, send } = setup();
+    await send({
+        ...scan,
+        tasks: [],
+        stream_count: 3,
+        streams: [
+            { id: "a", file_id: 9, item_id: 12, title: "Coraline", episodes: [] },
+            {
+                id: "b",
+                file_id: 10,
+                item_id: 34,
+                title: "Outlander",
+                season: 8,
+                episodes: [7],
+                episode_title: "The Proof",
+            },
+            { id: "c", file_id: 11, title: "Trailer", episodes: [] },
+        ],
+    });
+    await wrapper.get("button").trigger("click");
+    expect(wrapper.get('a[href="/dashboard"]').exists()).toBe(true);
+    expect(wrapper.get('a[href="/items/12"]').text()).toBe("Coraline");
+    const link = wrapper.get('a[href="/items/34"]');
+    expect(link.text()).toBe("Outlander · Season 8 · Episode 7");
+    expect(wrapper.get("section").text()).toContain("Trailer");
+    expect(wrapper.findAll('a[href^="/items/"]')).toHaveLength(2);
+    await link.trigger("click");
+    expect(wrapper.find("section").exists()).toBe(false);
     wrapper.unmount();
 });

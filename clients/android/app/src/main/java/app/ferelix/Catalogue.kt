@@ -137,7 +137,7 @@ internal fun Poster(
                                 size.width - 2 * inset,
                                 size.height - 2 * inset,
                             ),
-                            CornerRadius(5.dp.toPx()),
+                            CornerRadius(CornerRadiusDp.toPx() - inset),
                             style = Stroke(2 * inset),
                         )
                     }

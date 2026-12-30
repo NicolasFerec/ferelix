@@ -136,6 +136,7 @@ class HardwareDevice:
     pci: str | None = None
     power_limit: float | None = None
     integrated: bool = False
+    adapter: tuple[int, int, int] | None = None  # Worker-local Vulkan vendor, model and ordinal
 
     @property
     def energy_order(self) -> tuple[bool, float, str]:
@@ -397,13 +398,12 @@ class HardwareAcceleration:
         for codec, encoder in HARDWARE_ENCODERS["amf"].items():
             if self._has_ffmpeg_component(encoders, encoder) and self._test_encoder(encoder):
                 device.encoders[codec] = encoder
-        if not device.available:
-            return
-        if "d3d11va" in accelerators:
+        if "d3d11va" in accelerators and (amd or device.available):
             for codec in GPU_DECODE_SAMPLE_ENCODERS:
                 if self._test_gpu_decoder(codec, codec, encoders, backend="d3d11va"):
                     device.decoders.add(codec)
-        devices.append(device)
+        if device.available or device.decoders:
+            devices.append(device)
 
     def _detect_qsv_devices(
         self,
@@ -452,7 +452,7 @@ class HardwareAcceleration:
             ):
                 device.encoders[codec] = encoder
 
-        if not device.available:
+        if not device.available and index is None:
             return
 
         for codec, decoder in HARDWARE_DECODERS["nvidia"].items():
@@ -886,25 +886,37 @@ class HardwareAcceleration:
                 [
                     self.ffmpeg_path,
                     "-hide_banner",
+                    "-loglevel",
+                    "error",
                     "-vaapi_device",
                     device,
                     "-f",
                     "lavfi",
                     "-i",
-                    "color=black:s=256x256:d=0.1",
+                    "color=black:s=1280x720:d=0.2",
                     "-vf",
                     "format=nv12,hwupload",
                     "-c:v",
                     encoder,
                     "-f",
-                    "null",
-                    "-",
+                    {"h264_vaapi": "h264", "hevc_vaapi": "hevc", "av1_vaapi": "obu"}[encoder],
+                    "-frames:v",
+                    "2",
+                    "pipe:1",
                 ],
                 capture_output=True,
                 timeout=10,
                 check=False,
             )
-            return result.returncode == 0
+            if result.returncode == 0 and result.stdout:
+                return True
+            logger.warning(
+                "VAAPI probe %s on %s failed: %s",
+                encoder,
+                device,
+                result.stderr[-500:].decode(errors="replace") or "no encoded data",
+            )
+            return False
         except Exception:
             logger.debug("Hardware probe _test_vaapi_encoder failed", exc_info=True)
             return False

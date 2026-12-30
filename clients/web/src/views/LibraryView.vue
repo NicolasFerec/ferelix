@@ -281,7 +281,7 @@ watch([libraryId, activeTab, revision, ready, live], async (next, previous, onCl
         max-width: var(--tabs-width);
         margin: 0 0 0 auto;
         padding-inline: .75rem;
-        border-radius: .75rem;
+        border-radius: var(--ui-radius);
         background: color-mix(in srgb, var(--color-background) 86%, transparent);
     }
     .library-tabs h1 {
