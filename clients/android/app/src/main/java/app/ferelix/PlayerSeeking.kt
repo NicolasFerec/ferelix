@@ -19,12 +19,16 @@ internal const val REWIND_MS = 30_000
 internal fun localHlsRewind(target: Long, position: Long, offset: Long): Boolean =
     target >= offset && target <= position && position - target <= REWIND_MS
 
-internal fun playbackBuffer(context: Context): DefaultLoadControl {
+// Media3 snapshots the back buffer when the player is built. Keep history in RAM
+// only if it fits in a third of the allocator, leaving room for VBR and loading ahead.
+internal fun ramRewindMs(budget: Int, bitrate: Double): Int =
+    if (bitrate > 0 && bitrate * (REWIND_MS / 1000.0) / 8 <= budget / 3) REWIND_MS else 0
+
+internal fun playbackBuffer(context: Context, bitrate: Double): Pair<DefaultLoadControl, Boolean> {
     val lowRam = context.getSystemService(ActivityManager::class.java).isLowRamDevice
     val budget = bufferBudgetBytes(Runtime.getRuntime().maxMemory(), lowRam)
-    // Keep the preceding sync frame so an exact 30s rewind can decode locally.
-    // Media3 discards history under byte pressure before starving forward playback.
-    // The byte target wins on high-bitrate sources. Keep startup thresholds unchanged.
+    val history = ramRewindMs(budget, bitrate)
+    // Keep the byte ceiling even on 4K. Prioritizing a 120s duration can exhaust the heap.
     return DefaultLoadControl.Builder()
         .setBufferDurationsMsForStreaming(
             120_000,
@@ -34,8 +38,8 @@ internal fun playbackBuffer(context: Context): DefaultLoadControl {
         )
         .setTargetBufferBytes(budget)
         .setPrioritizeTimeOverSizeThresholdsForStreaming(false)
-        .setBackBuffer(REWIND_MS, true)
-        .build()
+        .setBackBuffer(history, history > 0)
+        .build() to (history == 0)
 }
 
 // Keep the preview independent of the player's clock and session heartbeats.

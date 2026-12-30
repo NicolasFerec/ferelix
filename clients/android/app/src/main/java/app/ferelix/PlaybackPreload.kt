@@ -110,7 +110,8 @@ internal fun PlaybackPreload(
                             audio,
                             subtitle,
                             0,
-                            true,
+                            preparing = true,
+                            bitrate = file.num("bitrate"),
                         )
                     warm = WarmPlayback(playback, audio, subtitle)
                     playback.prime(file, grant)

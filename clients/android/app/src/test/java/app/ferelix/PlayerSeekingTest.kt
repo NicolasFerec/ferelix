@@ -72,4 +72,21 @@ class PlayerSeekingTest {
         assertEquals(64 * mib, bufferBudgetBytes(192L * mib, false))
         assertEquals(192 * mib, bufferBudgetBytes(1024L * mib, false))
     }
+
+    @Test
+    fun highBitrateHistoryCannotConsumeTheMiBoxForwardBudget() {
+        val budget = bufferBudgetBytes(160L * 1024 * 1024, false)
+        assertEquals(0, ramRewindMs(budget, 32e6))
+        assertEquals(0, ramRewindMs(budget, 0.0))
+        assertEquals(30_000, ramRewindMs(budget, 4e6))
+        assertEquals(0, ramRewindMs(bufferBudgetBytes(128L * 1024 * 1024, true), 4e6))
+    }
+
+    @Test
+    fun diskHistoryLeavesFreeSpaceOnSmallDevices() {
+        val mib = 1024L * 1024
+        assertEquals(0L, rewindCapacity(300 * mib))
+        assertEquals(100 * mib, rewindCapacity(500 * mib))
+        assertEquals(384 * mib, rewindCapacity(8000 * mib))
+    }
 }

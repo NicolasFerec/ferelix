@@ -47,6 +47,7 @@ class Playback(
     val from: Int,
     private val loads: PlaybackLoadPolicy,
     private val control: StartupControl,
+    private val rewind: java.io.Closeable? = null,
 ) : Player.Listener {
     var decoder by mutableStateOf("")
     var output by mutableStateOf("")
@@ -196,6 +197,7 @@ class Playback(
     internal fun discard() {
         scope.cancel()
         player.release()
+        rewind?.close()
     }
 
     private suspend fun prepareSource(
@@ -657,6 +659,7 @@ class Playback(
             position = offset + player.currentPosition
         scope.cancel()
         player.release()
+        rewind?.close()
         api.playbackClosing = CoroutineScope(Dispatchers.Main).launch {
             gate.withLock {
                 if (session.isNotEmpty()) {
