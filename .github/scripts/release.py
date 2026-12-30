@@ -88,11 +88,13 @@ def resolve_version(product, request):
     return version
 
 
-def plan(product, version, *, docker=True, linux=True, windows=True):
+def plan(product, version, *, channel, docker=True, linux=True, windows=True):
     name, paths = PRODUCTS[product]
     key = version_key(version)
+    if channel not in {"stable", "preview"}:
+        raise ValueError("Expected stable or preview")
     if product == "server" and not docker:
-        if key[3] == 3:
+        if channel == "stable":
             raise ValueError("Stable server releases require Docker for latest")
         if not (linux or windows):
             raise ValueError("Select at least one server distribution")
@@ -128,7 +130,7 @@ def plan(product, version, *, docker=True, linux=True, windows=True):
     return {
         "tag": prefix + version,
         "title": f"{name} v{version}",
-        "prerelease": "true" if key[3] != 3 else "false",
+        "prerelease": "true" if channel == "preview" else "false",
         "code": android_code(key) if product == "android" else "",
     }, changes or "No product code changes since the previous release."
 
@@ -139,6 +141,7 @@ if __name__ == "__main__":
     outputs, notes = plan(
         product,
         version,
+        channel=os.environ["CHANNEL"],
         docker=os.environ["DOCKER"] == "true",
         linux=os.environ["LINUX_PACKAGES"] == "true",
         windows=os.environ["WINDOWS"] == "true",

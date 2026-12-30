@@ -3,15 +3,15 @@
 set -euo pipefail
 version=${1:?version}
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[1-9][0-9]*)?$ ]] || exit 2
-channel=stable
-if [[ $version == *-* ]]; then channel=preview; fi
+channel=${2:?channel}
+[[ $channel == stable || $channel == preview ]] || exit 2
 branch=refs/heads/linux-repository
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 export GIT_INDEX_FILE="$temp/index"
 parent=()
 manifest="indexes/$channel.json"
-jq -e --arg v "$version" '.server == $v and .stamp > .previous' "$manifest" >/dev/null
+jq -e --arg v "$version" --arg c "$channel" '.channel == $c and .server == $v and .stamp > .previous' "$manifest" >/dev/null
 remote=$(git ls-remote --heads origin "$branch")
 if [[ -n $remote ]]; then
     git fetch --no-tags origin "$branch"

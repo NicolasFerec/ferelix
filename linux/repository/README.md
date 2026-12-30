@@ -8,6 +8,12 @@ Run **Publish release** from `main` for the server with Linux enabled. First dep
 
 Only after publishing the GitHub release does `linux-repository` push metadata for the selected channel. The first run creates the metadata branch. A failed metadata push can be retried by rerunning that job while its seven-day artifact is available. Older releases cannot replace a newer index. Cached metadata may take several minutes to refresh. Never replace published binaries in place.
 
+## Promote an existing preview
+
+Use **Add stable Linux installers to Latest** from `main` for a public `vVERSION` tag sharing its commit with `server/vVERSION`. For example, enter `0.1.0-alpha.15`. Leave **publish** unchecked to test the install and signed indexes. Check it to publish the stable repository, verify the live metadata and package URLs, then attach the desktop DEB, RPM, headless script and their signatures to Latest. No Android, Windows or Docker release is triggered.
+
+The planner pins the most recent preview repository commit for that specific version. Both native runners download the original packages by hash. The stable installers register the stable update source on fresh installations. Existing preview installations stay on preview. The original standalone server packages still embed preview, so use the stable installers for this release. Maintenance checks the original package and updates only the selected repository. Promotion rejects dependency downgrades and never overwrites existing assets. Retry the publish job with the same signed artifacts after a transient repository failure.
+
 ## Component maintenance
 
 The **Update Linux components** workflow polls upstream GitHub releases daily (03:17 UTC preview, 05:17 UTC stable) or on manual dispatch from main. Each channel starts after its first split server release. A channel with no release or no changes skips builds, signing and publication. Release and maintenance jobs share a concurrency group.

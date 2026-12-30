@@ -26,7 +26,12 @@ runs:
     - name: Restore package metadata for unchanged components
       shell: bash
       run: |
-        if jq -e '.previous > 0' packages/plan.json >/dev/null; then
+        if jq -e .promotion packages/plan.json >/dev/null; then
+          snapshot=$(jq -er '.promotion | select(test("^[a-f0-9]{40}$"))' packages/plan.json)
+          git fetch --no-tags --depth=1 origin "$snapshot"
+          mkdir previous
+          git archive FETCH_HEAD -- parts/preview preview.json | tar -xf - -C previous
+        elif jq -e '.previous > 0' packages/plan.json >/dev/null; then
           git fetch --no-tags --depth=1 origin refs/heads/linux-repository
           mkdir previous
           git archive FETCH_HEAD -- parts ':(glob)*.json' | tar -xf - -C previous

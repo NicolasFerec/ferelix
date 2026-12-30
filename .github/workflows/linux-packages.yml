@@ -6,6 +6,15 @@ on:
         type: string
         required: true
         default: '0.1.0-alpha.1'
+      channel:
+        type: choice
+        options: [preview, stable]
+        default: preview
+        required: true
+      promote:
+        description: Test stable installers against an existing preview, without publishing
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       version:
@@ -13,7 +22,10 @@ on:
         default: ''
       channel:
         type: string
-        default: ''
+        required: true
+      promote:
+        type: boolean
+        default: false
     outputs:
       version:
         value: ${{ jobs.plan.outputs.version }}
@@ -40,6 +52,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
           CHANNEL: ${{ inputs.channel }}
+          PROMOTE: ${{ inputs.promote }}
         run: python3 linux/plan.py "$VERSION" "$CHANNEL"
       - uses: actions/upload-artifact@v6
         if: steps.plan.outputs.version != ''
@@ -71,11 +84,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-deps
-        if: inputs.channel == ''
+        if: inputs.version != '' && !inputs.promote
         with:
           component: web
       - run: pnpm --dir clients/web build
-        if: inputs.channel == ''
+        if: inputs.version != '' && !inputs.promote
       - uses: astral-sh/setup-uv@v10.3.3
         if: needs.plan.outputs.runtime == 'true'
         with:
@@ -103,10 +116,16 @@ jobs:
         run: |
           deb_arch=amd64
           if [[ "$ARCH" == arm64 ]]; then deb_arch=arm64; fi
-          for pkg in *.deb; do test "$(dpkg-deb -f "$pkg" Architecture)" = "$deb_arch"; done
-          for sums in *.sha256; do sha256sum --check "$sums"; done
+          if jq -e .promotion ../cache/plan.json >/dev/null; then
+            # Promotion reuses all six published packages on this architecture.
+            (cd ../cache/published && sha256sum --check ../../out/*.sha256)
+            for pkg in ../cache/baseline/*.deb; do test "$(dpkg-deb -f "$pkg" Architecture)" = "$deb_arch"; done
+          else
+            for pkg in *.deb; do test "$(dpkg-deb -f "$pkg" Architecture)" = "$deb_arch"; done
+            for sums in *.sha256; do sha256sum --check "$sums"; done
+          fi
       - name: Build both universal desktop installers for server releases
-        if: inputs.channel == ''
+        if: inputs.version != ''
         run: |
           cd linux
           bash installer/build.sh "$VERSION"

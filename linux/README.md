@@ -8,7 +8,7 @@ The Linux release has three native packages. `ferelix-server` contains the serve
 
 ### Desktop
 
-Download **ferelix-installer-stable.deb** for Debian or Ubuntu, or **ferelix-installer-stable.rpm** for Fedora from the [server release](https://github.com/NicolasFerec/ferelix/releases). For an alpha, beta or release candidate, use the corresponding **preview** installer. Each format works on both x86-64 and ARM64.
+Download **ferelix-installer-stable.deb** for Debian or Ubuntu, or **ferelix-installer-stable.rpm** for Fedora from the [server release](https://github.com/NicolasFerec/ferelix/releases). Use the **preview** installer only when opting into preview updates. The channel in the installer filename determines the update stream, even for an alpha published as Latest. Each format works on both x86-64 and ARM64.
 
 1. Open the downloaded file with the system software center, select **Install** and authenticate. A desktop supporting local DEB/RPM installation is required.
 2. Keep the computer online. The software center installs the small setup package first. A systemd job downloads about 150 MB from the selected signed repository and installs the latest server, runtime and FFmpeg.
@@ -52,7 +52,7 @@ APT and DNF compare native package versions. Preview versions use a tilde so tha
 
 An upgrade restarts a previously running service and preserves a stopped service. Review any configuration merge prompts. State lives under `/var/lib/ferelix`, separately from the program in `/opt/ferelix`. The launcher backs up an existing versioned SQLite database to `pre-migration.db` before applying schema changes. Keep your own backup of the full state and configuration before upgrading. There is no automatic rollback.
 
-New release packages install a repository for their own architecture. Alpha, beta and release candidates subscribe to **preview**. Final releases subscribe to **stable**. Keep one channel per host. The bootstrap script is intended for first installation only.
+New release packages install a repository for their own architecture. The release workflow explicitly selects **preview** or **stable**. When an existing preview is promoted, the stable installer registers the stable repository after installing the original signed packages. Keep one channel per host. The bootstrap script is intended for first installation only.
 
 Use `sudo apt update && sudo apt upgrade` or `sudo dnf upgrade`. DNF may prompt to trust the signing key. Verify its fingerprint against [the public key](repository/ferelix.asc) before accepting.
 
@@ -76,7 +76,7 @@ uv python install "$(cat .python-version)"
 pnpm --dir clients/web install --frozen-lockfile
 pnpm --dir clients/web build
 export GITHUB_REPOSITORY=NicolasFerec/ferelix
-GITHUB_OUTPUT=/dev/null python3 linux/plan.py 0.1.0-alpha.3 ''
+GITHUB_OUTPUT=/dev/null python3 linux/plan.py 0.1.0-alpha.3 preview
 linux/build.sh 0.1.0-alpha.3
 (cd linux && bash installer/build.sh 0.1.0-alpha.3)
 linux/test.sh deb 0.1.0-alpha.3

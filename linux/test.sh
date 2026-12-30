@@ -63,7 +63,7 @@ for name in runtime ffmpeg server; do
     if [[ $name != server ]]; then revision=$(jq -er ".$name.revision" cache/plan.json); fi
     candidate="out/ferelix-$name-$revision-$arch.$1"
     if [[ $name == server ]]; then
-        if jq -e .maintenance cache/plan.json >/dev/null; then continue; fi
+        if jq -e '(.maintenance or .promotion)' cache/plan.json >/dev/null; then continue; fi
     elif [[ $revision != "$(jq -er .stamp cache/plan.json)" ]]; then
         continue
     fi
@@ -87,8 +87,9 @@ for name in runtime ffmpeg server; do
 done
 play end
 inside grep 'keep me' /etc/ferelix.conf
-channel=stable
-if [[ $2 == *-* ]]; then channel=preview; fi
+channel=$(jq -er '.channel | select(. == "preview" or . == "stable")' cache/plan.json)
+# Maintenance tests install the original server package directly, bypassing setup.
+if [[ $desktop == false ]]; then channel=$(jq -er .server_channel cache/plan.json); fi
 if [[ $1 == deb ]]; then
     source_path=/etc/apt/sources.list.d/ferelix.sources
     key_path=/usr/share/keyrings/ferelix.asc

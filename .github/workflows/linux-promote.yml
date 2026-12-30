@@ -1,0 +1,80 @@
+name: Add stable Linux installers to Latest
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing public version without v (e.g. 0.1.0-alpha.15)
+        type: string
+        required: true
+      publish:
+        description: Publish signed stable indexes and attach installers to Latest
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ferelix-product-releases
+  queue: max
+
+jobs:
+  target:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: linux/repository/check-latest.sh "$VERSION"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+
+  build:
+    needs: target
+    uses: ./.github/workflows/linux-packages.yml
+    with:
+      version: ${{ inputs.version }}
+      channel: stable
+      promote: true
+
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: linux-release
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/sign-linux
+        with:
+          version: ${{ inputs.version }}
+          signing_key: ${{ secrets.LINUX_SIGNING_KEY }}
+
+  publish:
+    needs: sign
+    if: inputs.publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: linux-signed
+          path: packages
+      - uses: actions/download-artifact@v7
+        with:
+          name: linux-indexes
+          path: indexes
+      - name: Verify the stable repository before exposing the installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          linux/repository/check-latest.sh "$VERSION"
+          linux/repository/publish.sh "$VERSION" stable
+          linux/repository/verify-live.sh "$VERSION" stable
+          linux/repository/check-latest.sh "$VERSION"
+          gh release upload "v$VERSION" packages/ferelix-installer-stable.{deb,rpm}{,.asc} packages/ferelix-install-stable.sh{,.asc}
