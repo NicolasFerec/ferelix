@@ -80,8 +80,12 @@ internal fun createPlayback(
     sub: Int,
     from: Int,
     preparing: Boolean = false,
+    bitrate: Double = 0.0,
 ): Playback {
-    val control = StartupControl(playbackBuffer(api.context), preparing)
+    val (buffer, diskRewind) = playbackBuffer(api.context, bitrate)
+    val control = StartupControl(buffer, preparing)
+    val upstream = OkHttpDataSource.Factory(api.http.forPlayback())
+    val rewind = if (diskRewind) RewindCache(api.context, upstream) else null
     val ass = AssHandler(AssRenderType.CUES)
     val loads = PlaybackLoadPolicy()
     val context = api.context
@@ -89,7 +93,7 @@ internal fun createPlayback(
         val subtitles = AssSubtitleParserFactory(ass)
         val sources =
             DefaultMediaSourceFactory(
-                    OkHttpDataSource.Factory(api.http.forPlayback()),
+                    rewind ?: upstream,
                     DefaultExtractorsFactory().withAssMkvSupport(subtitles, ass),
                 )
                 .setSubtitleParserFactory(subtitles)
@@ -107,7 +111,7 @@ internal fun createPlayback(
             .build()
             .also { ass.init(it) }
     }
-    return Playback(api, player, ass, prefs, item, file, at, audio, sub, from, loads, control)
+    return Playback(api, player, ass, prefs, item, file, at, audio, sub, from, loads, control, rewind)
 }
 
 @Composable
@@ -236,7 +240,12 @@ fun PlayerScreen(
                 }
             }
         }
-    if (preloadWindow(session.position, session.duration, session.segments.firstOrNull { !it.intro }?.start)) {
+    val preloadNext by remember(session) {
+        derivedStateOf {
+            preloadWindow(session.position, session.duration, session.segments.firstOrNull { !it.intro }?.start)
+        }
+    }
+    if (preloadNext) {
         PlaybackPreload(api, preview)
     }
     var advancing by remember { mutableStateOf(false) }
