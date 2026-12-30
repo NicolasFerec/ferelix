@@ -54,20 +54,20 @@ async function detectPlatform() {
   return null;
 }
 
-let recommendation;
-function showRecommendation() {
+function showRecommendation(recommendation, version) {
   const link = $("#recommended");
   const label = $("#download-label");
   if (!recommendation) {
     label.textContent = text("Télécharger", "Download");
     return;
   }
-  const { file } = recommendation;
+  const { file, docker } = recommendation;
   const suffix = { x64: "x64", arm64: "ARM64", deb: "DEB", rpm: "RPM", apk: "APK" };
   const android = file === "apk";
-  const version = downloads.get(android ? "android" : "server").version;
-  const target = recommendation.label + (file ? " " + suffix[file] : "");
-  label.textContent = android
+  const target = docker ? "Linux · Docker" : recommendation.label + (file ? " " + suffix[file] : "");
+  label.textContent = docker
+    ? text("Installer le serveur", "Install the server")
+    : android
     ? text("Télécharger l’application Android", "Download the Android app")
     : text("Télécharger le serveur", "Download the server");
   const detail = $("#download-target");
@@ -118,56 +118,44 @@ all(".platform").forEach((platform) => {
   };
 });
 
-// Keep the selected alpha available even when GitHub's API is rate-limited.
-// Only stable releases may replace it automatically, one product at a time.
-const featured = "0.1.0-alpha.15";
-const base = "https://github.com/NicolasFerec/ferelix/releases/download/";
-const downloads = new Map();
+// GitHub owns the Latest designation. Never infer it from a version or release date.
+const repository = "NicolasFerec/ferelix";
+const patterns = {
+  x64: /^Ferelix-Server-.+-win-x64\.exe$/,
+  arm64: /^Ferelix-Server-.+-win-arm64\.exe$/,
+  deb: /^ferelix-installer-stable\.deb$/,
+  rpm: /^ferelix-installer-stable\.rpm$/,
+  apk: /^ferelix-android-.+\.apk$/,
+};
 
-function files(product, version) {
-  if (product === "android") return { apk: `ferelix-android-${version}.apk` };
-  const channel = version.includes("-") ? "preview" : "stable";
-  return {
-    x64: `Ferelix-Server-${version}-win-x64.exe`,
-    arm64: `Ferelix-Server-${version}-win-arm64.exe`,
-    deb: `ferelix-installer-${channel}.deb`,
-    rpm: `ferelix-installer-${channel}.rpm`,
-  };
-}
-
-function showDownloads() {
-  for (const [product, { version, sizes }] of downloads) {
-    $("#" + product + "-version").textContent = version;
-    if (product === "server")
-      all(".image-version").forEach((el) => { el.textContent = version; });
-    for (const [id, file] of Object.entries(files(product, version))) {
-      const url = `${base}${product}/v${version}/${file}`;
-      const mb = sizes[id] && (sizes[id] / 1048576).toFixed(1);
-      const size = mb ? " · " + text(mb.replace(".", ",") + " Mo", mb + " MB") : "";
-      if (id === "apk") {
-        all(".apk").forEach((link) => {
-          link.href = url;
-          link.hidden = false;
-          link.title = "Android · " + version + size;
-          link.setAttribute("aria-label", text("Télécharger l’APK Android", "Download Android APK") + " " + version);
-        });
-      } else {
-        const link = $("#" + id);
-        link.href = url;
-        const linux = id === "deb" || id === "rpm";
-        link.querySelector("small").textContent = linux
-          ? "x64 / ARM64 · " + text("Installation en ligne", "Online setup") +
-            (version.includes("-") ? text(" · Canal de préversion", " · Preview channel") : "")
-          : version + size;
-      }
+function releaseFiles(release) {
+  const files = {};
+  const root = `https://github.com/${repository}/releases/download/`;
+  for (const asset of release.assets) {
+    if (asset.state !== "uploaded" || !(asset.size > 0) || !/^[\w.+-]+$/.test(asset.name)) continue;
+    if (![release.tag_name, encodeURIComponent(release.tag_name)].some(
+      (tag) => asset.browser_download_url === root + tag + "/" + asset.name,
+    )) continue;
+    for (const [id, pattern] of Object.entries(patterns)) {
+      if (pattern.test(asset.name)) files[id] = asset;
     }
   }
-  showRecommendation();
+  return files;
 }
 
-detectPlatform().then((result) => {
-  recommendation = result;
-  if (result?.platform) {
+function prepareRecommendation(result, files) {
+  if (!result || (result.file === "apk" && !files.apk)) return null;
+  if (result.platform === "linux" && $("#linux").hidden && !$('[data-dialog="docker"]').hidden) {
+    const button = $('[data-dialog="docker"]');
+    $("#recommended").onclick = (event) => {
+      event.preventDefault();
+      button.click();
+    };
+    return { docker: true };
+  }
+  if (result.platform && $("#" + result.platform).hidden) return null;
+  if (result.file && !files[result.file]) result.file = null;
+  if (result.platform) {
     const platform = $("#" + result.platform);
     platform.parentElement.prepend(platform);
     if (result.file) {
@@ -185,49 +173,68 @@ detectPlatform().then((result) => {
       };
     }
   }
-  showRecommendation();
-});
-
-for (const product of ["server", "android"])
-  downloads.set(product, { version: featured, sizes: {} });
-showDownloads();
-document.addEventListener("ferelix:language", showDownloads);
+  return result;
+}
 
 async function releases() {
-  try {
-    let next = "https://api.github.com/repos/NicolasFerec/ferelix/releases?per_page=100";
-    const stable = new Set();
-    while (next && stable.size < 2) {
-      const response = await fetch(next, { signal: AbortSignal.timeout(4500) });
-      if (!response.ok) return;
-      const list = await response.json();
-      for (const release of list.sort(
-        (a, b) => Date.parse(b.published_at) - Date.parse(a.published_at),
-      )) {
-        if (release.draft || !release.published_at) continue;
-        const match = /^(server|android)\/v(\d+\.\d+\.\d+(?:-alpha\.\d+)?)$/.exec(release.tag_name);
-        if (!match) continue;
-        const [, product, version] = match;
-        if (stable.has(product)) continue;
-        if (version !== featured && (release.prerelease || version.includes("-"))) continue;
-        const sizes = {};
-        const expected = Object.entries(files(product, version));
-        for (const [id, name] of expected) {
-          const asset = release.assets.find((a) => a.name === name && a.state === "uploaded" && a.size > 0);
-          if (asset) sizes[id] = asset.size;
-        }
-        if (Object.keys(sizes).length !== expected.length) continue;
-        downloads.set(product, { version, sizes });
-        if (version !== featured) stable.add(product);
-      }
-      showDownloads();
-      next = response.headers.get("link")?.match(/<([^>]+)>; rel="next"/)?.[1];
-    }
-  } catch {
-    // Keep the pinned links if the release API is unavailable.
+  const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`, {
+    cache: "no-store", signal: AbortSignal.timeout(4500),
+  });
+  if (!response.ok) return;
+  const release = await response.json();
+  if (release.draft !== false || release.prerelease !== false || !release.published_at) return;
+  const version = release.tag_name.replace(/^(?:(?:server|android)\/)?v(?=\d)/, "");
+  const files = releaseFiles(release);
+  const image = release.body?.match(/docker pull ghcr\.io\/nicolasferec\/ferelix-server:([\w.-]+)(?=`|\s|$)/)?.[1];
+  const docker = image && !["latest", "dev", "preview", "rolling"].includes(image);
+  const server = Boolean(docker || files.x64 || files.arm64 || files.deb || files.rpm);
+  if (!server && !files.apk) return;
+
+  $("#windows").hidden = !files.x64 && !files.arm64;
+  $("#linux").hidden = !files.deb && !files.rpm;
+  if (docker) {
+    all(".image-version").forEach((el) => { el.textContent = image; });
+    $('[data-dialog="docker"]').hidden = false;
+    $('[data-dialog="unraid"]').hidden = false;
   }
+  const recommendation = prepareRecommendation(await detectPlatform(), files);
+  function render() {
+    for (const [id, asset] of Object.entries(files)) {
+      const mb = (asset.size / 1048576).toFixed(1);
+      const size = text(mb.replace(".", ",") + " Mo", mb + " MB");
+      if (id === "apk") {
+        all(".apk").forEach((link) => {
+          link.href = asset.browser_download_url;
+          link.hidden = false;
+          link.title = "Android · " + version + " · " + size;
+          link.setAttribute("aria-label", text("Télécharger l’APK Android", "Download Android APK") + " " + version);
+        });
+      } else {
+        const link = $("#" + id);
+        link.href = asset.browser_download_url;
+        link.hidden = false;
+        link.querySelector("small").textContent = id === "deb" || id === "rpm"
+          ? "x64 / ARM64 · " + text("Installation en ligne", "Online setup")
+          : version + " · " + size;
+      }
+    }
+    $("#client-description").textContent = [
+      server && text("Le lecteur web est inclus avec le serveur.", "The web player is included with the server."),
+      files.apk && text("Installez l’application Android sur téléphone, tablette ou TV.", "Install the Android app on your phone, tablet or TV."),
+    ].filter(Boolean).join(" ");
+    showRecommendation(recommendation, version);
+  }
+  render();
+  document.addEventListener("ferelix:language", render);
+  $("#server-downloads").hidden = !server;
+  $("#client-downloads").hidden = false;
+  $('[data-dialog="browser"]').hidden = !server;
+  all(".products .version").forEach((el) => { el.textContent = version; });
+  all('#downloads, header a[href="#downloads"], #recommended').forEach((el) => { el.hidden = false; });
 }
-releases();
+releases().catch(() => {
+  // Leave downloads hidden when GitHub cannot confirm Latest.
+});
 all("[data-dialog]").forEach((button) => {
   const modal = document.getElementById(button.dataset.dialog);
   button.setAttribute("aria-haspopup", "dialog");

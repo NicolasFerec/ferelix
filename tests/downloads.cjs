@@ -17,14 +17,14 @@ async function check(browser, width, response) {
     assert.equal(await page.locator("#server-version").textContent(), alpha);
     assert.ok(await page.locator(".products .apk").isVisible());
     for (const link of await page.locator(".apk").all()) {
-      assert.equal(await link.getAttribute("href"), base + `android/v${alpha}/ferelix-android-${alpha}.apk`);
+      assert.equal(await link.getAttribute("href"), base + `v${alpha}/ferelix-android-${alpha}.apk`);
     }
     for (const id of ["cmd", "template"]) {
       assert.ok((await page.textContent("#" + id)).includes("ferelix-server:" + alpha));
     }
     for (const [platform, files] of Object.entries({
       windows: { x64: `Ferelix-Server-${alpha}-win-x64.exe`, arm64: `Ferelix-Server-${alpha}-win-arm64.exe` },
-      linux: { deb: "ferelix-installer-preview.deb", rpm: "ferelix-installer-preview.rpm" },
+      linux: { deb: "ferelix-installer-stable.deb", rpm: "ferelix-installer-stable.rpm" },
     })) {
       const button = page.locator(`#${platform} button`);
       await button.click();
@@ -33,7 +33,7 @@ async function check(browser, width, response) {
       for (const [id, file] of Object.entries(files)) {
         const link = page.locator("#" + id);
         assert.ok(await link.isVisible());
-        assert.equal(await link.getAttribute("href"), base + `server/v${alpha}/${file}`);
+        assert.equal(await link.getAttribute("href"), base + `v${alpha}/${file}`);
       }
       await page.keyboard.press("Escape");
       assert.equal(await button.getAttribute("aria-expanded"), "false");
@@ -43,10 +43,19 @@ async function check(browser, width, response) {
   await page.close();
 }
 
-function android(version, prerelease) {
+const endpoint = "https://api.github.com/repos/NicolasFerec/ferelix/releases/latest";
+function latest(tag = "v" + alpha) {
   return {
-    tag_name: "android/v" + version, prerelease, published_at: "2026-12-30",
-    assets: [{ name: `ferelix-android-${version}.apk`, state: "uploaded", size: 8388608 }],
+    tag_name: tag, draft: false, prerelease: false, published_at: "2026-12-30",
+    body: "docker pull ghcr.io/nicolasferec/ferelix-server:" + alpha,
+    assets: [
+      `ferelix-android-${alpha}.apk`,
+      `Ferelix-Server-${alpha}-win-x64.exe`,
+      `Ferelix-Server-${alpha}-win-arm64.exe`,
+      "ferelix-installer-stable.deb", "ferelix-installer-stable.rpm",
+    ].map(name => ({
+      name, state: "uploaded", size: 8388608, browser_download_url: base + tag + "/" + name,
+    })),
   };
 }
 
@@ -64,8 +73,9 @@ async function recommendation(browser, os, ua, hints, file, platform) {
       },
     });
   }, { os, hints });
-  await page.route("https://api.github.com/**", (route) => route.fulfill({ json: [] }));
+  await page.route(endpoint, (route) => route.fulfill({ json: latest() }));
   await page.goto(site);
+  await page.waitForSelector("#recommended");
   const primary = page.locator("#recommended");
   const all = page.locator("#all-downloads");
   if (platform) {
@@ -111,20 +121,32 @@ async function recommendation(browser, os, ua, hints, file, platform) {
       ["Linux", "Linux; Android 15", null, "apk"],
       ["MacIntel", "Macintosh"],
     ]) await recommendation(browser, ...scenario);
-    await check(browser, 320, { status: 403, body: "" });
-    await check(browser, 1440, { json: [
-      android("0.1.0-alpha.16", true),
-      { ...android("0.2.0", false), draft: true },
-      android(alpha, true),
-    ] });
-    const page = await browser.newPage();
-    await page.route("https://api.github.com/**", (route) =>
-      route.fulfill({ json: [android("0.1.0", false)] }));
-    await page.goto(site, { waitUntil: "networkidle" });
-    assert.equal(await page.textContent("#android-version"), "0.1.0");
-    assert.equal(await page.textContent("#server-version"), alpha);
-    assert.equal(await page.locator(".apk").first().getAttribute("href"),
-      base + "android/v0.1.0/ferelix-android-0.1.0.apk");
+    for (const width of [320, 1440]) await check(browser, width, { json: latest() });
+    for (const response of [
+      { status: 403, body: "" },
+      { status: 404, body: "" },
+      { json: { ...latest(), draft: true } },
+      { json: { ...latest(), prerelease: true } },
+      { json: { ...latest(), body: "", assets: [] } },
+    ]) {
+      const page = await browser.newPage();
+      await page.route(endpoint, route => route.fulfill(response));
+      await page.goto(site, { waitUntil: "networkidle" });
+      assert.ok(await page.locator("#downloads").isHidden());
+      assert.ok(await page.locator("#recommended").isHidden());
+      await page.close();
+    }
+    const page = await browser.newPage({ userAgent: "Ubuntu Linux" });
+    const release = latest("any-public-name");
+    release.assets = release.assets.filter(a => !a.name.includes("installer"));
+    await page.route(endpoint, route => route.fulfill({ json: release }));
+    await page.goto(site);
+    await page.waitForSelector("#recommended");
+    assert.equal(await page.textContent("#android-version"), "any-public-name");
+    assert.ok(await page.locator("#linux").isHidden());
+    await page.click("#recommended");
+    assert.ok(await page.locator("#docker").isVisible());
+    assert.match(await page.textContent("#cmd"), /ferelix-server:0.1.0-alpha.15/);
   } finally {
     await browser.close();
   }
