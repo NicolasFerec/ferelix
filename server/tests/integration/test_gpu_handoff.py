@@ -201,3 +201,68 @@ async def test_handoff(encoder_db, monkeypatch, tmp_path, case, video):
         for task in list(t._background_tasks):
             task.cancel()
         await asyncio.gather(*t._background_tasks, return_exceptions=True)
+
+
+async def test_speculative_encoder_pauses_and_transfers_to_real_session(encoder_db, monkeypatch, tmp_path, video):
+    from sqlalchemy import select
+
+    from app.models import Settings
+    from app.models.playback import PlayMethod, StreamInfo
+    from app.services.playback_preload import preparations
+    from app.services.playback_session import PlaybackSessionService, hls_options
+
+    db = encoder_db
+    file = MediaFile(
+        file_path=str(video),
+        file_name="movie",
+        file_size=video.stat().st_size,
+        file_extension=".mp4",
+        codec="h264",
+        duration=96,
+        video_tracks=[],
+        subtitle_tracks=[],
+        audio_tracks=[],
+    )
+    db.add_all([file, Settings(playback_preload="transcode", hardware_transcoding_device="software")])
+    await db.commit()
+    monkeypatch.setattr(
+        "app.services.transcoder.async_session_maker", async_sessionmaker(db.bind, expire_on_commit=False)
+    )
+    encoder = FFmpegTranscoder(str(tmp_path / "out"), "ffmpeg")
+    monkeypatch.setattr("app.services.playback_session.get_transcoder", lambda: encoder)
+    command = encoder.scheduler.command
+
+    def paced(c, o):
+        cmd = command(c, o)
+        cmd[1:1] = ["-readrate", "8"]
+        return cmd
+
+    monkeypatch.setattr(encoder.scheduler, "command", paced)
+    service = PlaybackSessionService(db)
+    info = StreamInfo.model_construct(Id=str(file.id), PlayMethod=PlayMethod.TRANSCODE)
+    try:
+        await preparations.prepare(service, (1, "device"), "token", file, info, 0)
+        assert preparations.pending
+        job_id = preparations.pending.job
+        await wait_for(lambda: encoder._playback_buffers[job_id].paused)
+        process = encoder._active_jobs[job_id]
+        assert await db.scalar(select(PlaybackSession.id)) is None
+        row = await db.get(TranscodingJob, job_id)
+        assert row and row.session_id is None
+        playback = PlaybackSession(user_id=1, device_session_id="device", media_file_id=file.id)
+        db.add(playback)
+        await db.commit()
+        await preparations.leave((1, "device"), "token")
+        adopted = await service.start_hls_job(file.id, hls_options(info, playback.id, 1, None))
+        assert adopted.id == job_id and adopted.session_id == playback.id and adopted.playback_generation == 1
+        assert encoder._active_jobs[job_id] is process
+        assert not encoder._playback_buffers[job_id].paused
+        assert preparations.pending is None
+    finally:
+        if preparations.pending:
+            await preparations.discard(preparations.pending.job)
+        for job in list(encoder._active_jobs):
+            await encoder.stop_job(job)
+        for task in list(encoder._background_tasks):
+            task.cancel()
+        await asyncio.gather(*encoder._background_tasks, return_exceptions=True)

@@ -158,7 +158,7 @@ onUnmounted(() => { cancelContinuation(); window.removeEventListener("keydown", 
 
 <template>
   <div class="player-view fixed inset-0 z-50 bg-black">
-    <CustomVideoPlayer v-if="mediaFile" :showing-next="!!readyNext" :key="`${mediaFile.id}/${item?.id}/${playerVersion}`" :restore-state="restoredState" :media-file="mediaFile"
+    <CustomVideoPlayer v-if="mediaFile" :showing-next="!!readyNext" :next-file="preview?.media_file_id ?? undefined" :next-position="preview?.position_seconds ?? 0" :key="`${mediaFile.id}/${item?.id}/${playerVersion}`" :restore-state="restoredState" :media-file="mediaFile"
       :item-id="item?.id" :initial-position-seconds="numberQueryValue(route.query.position)" :continuation-from-item-id="positiveQuery(route.query.continuationFrom)"
       :initial-video-stream-index="numberQueryValue(route.query.video)" :initial-audio-stream-index="numberQueryValue(route.query.audio)"
       :initial-subtitle-stream-index="numberQueryValue(route.query.subtitle)" @close="handleClose" @ended="handleEnded" @activity="cancelContinuation" @restore="restorePlayer">

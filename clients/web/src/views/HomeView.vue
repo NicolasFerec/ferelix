@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, type Ref, ref, shallowRef } from "vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { type FollowedCard, type HomepageRow, type ItemCard, items, libraries as libraryApi, type MediaCardInfo, watchlist } from "@/api/client";
+import type { HomepageRow } from "@/api/client";
 import ActivityTasks from "@/components/ActivityTasks.vue";
 import FollowedTitleCard from "@/components/FollowedTitleCard.vue";
 import HorizontalRow from "@/components/HorizontalRow.vue";
 import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import MediaList from "@/components/MediaList.vue";
-import { runningTasks, useCatalogueRefresh } from "@/composables/useActivity";
-import { newSeed, rowDestination } from "@/composables/useCatalogueFilters";
+import { runningTasks } from "@/composables/useActivity";
+import { rowDestination } from "@/composables/useCatalogueFilters";
+import { useHomeRows } from "@/composables/useHomeRows";
 import { provideSeriesStatuses } from "@/composables/useSeriesStatuses";
 import { useUser } from "@/composables/useUser";
 import MediaRow from "../components/MediaRow.vue";
@@ -19,18 +20,7 @@ const { t } = useI18n();
 
 const { isAdmin } = useUser();
 const scanning = computed(() => runningTasks.value?.some(task => task.id.startsWith("scan_library_")));
-const recommendationSeed = newSeed();
-const rows = shallowRef<HomepageRow[]>([]);
-const followed = shallowRef<FollowedCard[]>([]);
-const watchlistItems = shallowRef<MediaCardInfo[]>([]);
-const continueWatchingItems=shallowRef<ItemCard[]>([]);
-
-const requestBusy = ref(false);
-const loading: Ref<boolean> = ref(true);
-const error: Ref<string> = ref("");
-let request:AbortController|undefined;
-let loaded=false;
-onUnmounted(()=>request?.abort());
+const { rows, followed, watchlistItems, continueWatchingItems, loading, error, loadRows } = useHomeRows();
 
 function getDisplayName(row: HomepageRow): string {
   if (row.name === "Recently Released in %LIBRARY_NAME%") {
@@ -50,50 +40,6 @@ function getDisplayName(row: HomepageRow): string {
   return row.display_name;
 }
 
-async function loadRows(background=false): Promise<void> {
-  request?.abort();
-  const controller=new AbortController();request=controller;
-  requestBusy.value = true;
-  loading.value = !loaded;
-  error.value = "";
-
-  try {
-    const [homepageRows, continueItems, savedItems,nextItems,tracked] = await Promise.all([
-      libraryApi.getHomepageRows(controller.signal, recommendationSeed),
-      items.resume(24, controller.signal).then(result => {
-        // The first row can paint without waiting for recommendations. Keep
-        // subsequent background refreshes atomic to avoid moving existing rows.
-        if (loading.value && !controller.signal.aborted) continueWatchingItems.value = result;
-        return result;
-      }),
-      watchlist.list(0, 12,controller.signal).catch(() => []),
-      items.nextUp(24, controller.signal, true),
-      watchlist.followed(0, 12, controller.signal, { availableOnly: true }).catch(() => null),
-    ]);
-    controller.signal.throwIfAborted();
-    loaded=true;
-    rows.value = homepageRows.filter(row => row.items.length > 0);
-    // A playback may start between the two requests. Prefer its resume card.
-    const activeSeries = new Set(continueItems.flatMap(item => item.series_id ? [item.series_id] : []));
-    continueWatchingItems.value = [
-      ...continueItems,
-      ...nextItems.filter(item => item.kind === "episode" && !(item.series_id && activeSeries.has(item.series_id))),
-    ];
-    watchlistItems.value = savedItems;
-    followed.value = tracked?.titles.filter(title => title.item?.availability === "available") ?? [];
-  } catch (err) {
-    if(controller.signal.aborted || background)return;
-    console.error("Failed to load homepage rows:", err);
-    error.value = t("home.loadFailed");
-  } finally {
-    if (!controller.signal.aborted) { loading.value = false; requestBusy.value = false; }
-  }
-}
-
-useCatalogueRefresh(() => { if (loaded) void loadRows(true); }, requestBusy);
-onMounted(async () => {
-  await loadRows();
-});
 </script>
 
 <template>

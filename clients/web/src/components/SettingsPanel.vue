@@ -62,6 +62,7 @@ const formData = ref({
     cleanup_grace_period_days: 30,
     hardware_transcoding_device: "auto",
     watched_threshold_percent: 90,
+    playback_preload: "read" as Settings["playback_preload"],
     next_up_retention_days: 90,
 });
 
@@ -69,6 +70,7 @@ const hasChanges = computed(() => {
     if (!originalSettings.value) return false;
 
     return (
+        formData.value.playback_preload !== (originalSettings.value.playback_preload ?? "read") ||
         policyChanged.value ||
         formData.value.library_watch_enabled !== (originalSettings.value.library_watch_enabled ?? true) ||
         formData.value.scan_workers !== (originalSettings.value.scan_workers ?? 0) ||
@@ -132,6 +134,7 @@ async function loadSettings() {
             cleanup_grace_period_days: settings.cleanup_grace_period_days,
             hardware_transcoding_device: settings.hardware_transcoding_device,
             watched_threshold_percent: settings.watched_threshold_percent,
+            playback_preload: settings.playback_preload ?? "read",
             next_up_retention_days: settings.next_up_retention_days,
         };
     } catch (err) {
@@ -162,6 +165,8 @@ async function saveSettings() {
 
     try {
         const updateData: SettingsUpdate = {};
+        if (formData.value.playback_preload !== (originalSettings.value.playback_preload ?? "read"))
+            updateData.playback_preload = formData.value.playback_preload;
         if (formData.value.library_watch_enabled !== (originalSettings.value.library_watch_enabled ?? true)) {
             updateData.library_watch_enabled = formData.value.library_watch_enabled;
         }
@@ -404,6 +409,13 @@ onMounted(() => {
                         :disabled="saving"
                     />
                     <p class="text-xs leading-5 text-muted">{{ $t("items.watchedThresholdHelp") }}</p>
+                </div>
+                <div class="setting-line">
+                    <label for="preload" class="field-label">{{ $t("items.preload") }}</label>
+                    <select id="preload" v-model="formData.playback_preload" class="field-input" :disabled="saving">
+                        <option v-for="mode in ['off','read','transcode']" :key="mode" :value="mode">{{ $t('items.preload_' + mode) }}</option>
+                    </select>
+                    <p class="text-xs leading-5 text-muted">{{ $t("items.preloadHelp") }}</p>
                 </div>
                 <div class="setting-line">
                     <label for="next-up-retention" class="field-label">{{ $t("items.retention") }}</label

@@ -25,6 +25,9 @@ class GpuPolicy(BaseModel):
     devices: dict[str, GpuRule] = Field(default_factory=dict, max_length=128)
 
 
+PreloadMode = Literal["off", "read", "transcode"]
+
+
 class Settings(Base):
     """Application settings (singleton pattern - only one record)."""
 
@@ -44,6 +47,7 @@ class Settings(Base):
     gpu_policy: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, server_default="{}")
     hardware_transcoding_device: Mapped[str] = mapped_column(String, default="auto")
     watched_threshold_percent: Mapped[int] = mapped_column(Integer, default=90, server_default="90")
+    playback_preload: Mapped[str] = mapped_column(String, default="read", server_default="read")
     next_up_retention_days: Mapped[int] = mapped_column(Integer, default=90, server_default="90")
 
 
@@ -63,6 +67,7 @@ class SettingsSchema(BaseModel):
     gpu_policy: GpuPolicy = Field(default_factory=GpuPolicy)
     hardware_transcoding_device: str
     watched_threshold_percent: int = 90
+    playback_preload: PreloadMode = "read"
     next_up_retention_days: int = 90
 
 
@@ -78,4 +83,5 @@ class SettingsUpdate(BaseModel):
     gpu_policy: GpuPolicy | None = None
     hardware_transcoding_device: str | None = None
     watched_threshold_percent: int | None = Field(default=None, ge=1, le=100)
+    playback_preload: PreloadMode | None = None
     next_up_retention_days: int | None = Field(default=None, ge=0, le=36500)

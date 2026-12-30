@@ -178,7 +178,8 @@ class FFmpegTranscoder:
         try:
             if video_codec != "copy":
                 await self.scheduler.sample()
-                await self._make_room(options)
+                if session_id:
+                    await self._make_room(options)
                 lease = self.scheduler.reserve(job_id, options)
             cmd = self.scheduler.command(lease.choice, options) if lease else self.commands.build_transcode(options)
             await self._mark_job_running(
@@ -343,6 +344,7 @@ class FFmpegTranscoder:
                 process = self._active_jobs.get(job)
                 if (
                     not buffer
+                    or not buffer.session_id
                     or not lease
                     or not process
                     or process.returncode is not None
@@ -987,7 +989,18 @@ class FFmpegTranscoder:
     async def _register_playback_buffer(self, job_id: str) -> None:
         async with async_session_maker() as session:
             job = await session.get(TranscodingJob, job_id)
-            if job is None or not job.session_id:
+            if job is None:
+                return
+            if not job.session_id:
+                if job.id.startswith("prepare-"):
+                    self._playback_buffers[job_id] = PlaybackBuffer(
+                        session_id="",
+                        start_time=job.start_time or 0,
+                        position=job.start_time or 0,
+                        high_water=10,
+                        low_water=0,
+                        ready=False,
+                    )
                 return
             playback = await session.get(PlaybackSession, job.session_id)
             if playback is None:
@@ -1002,6 +1015,22 @@ class FFmpegTranscoder:
                 low_water=high_water / 2,
                 ready=False,
             )
+
+    def adopt_preparation(self, job_id: str, session_id: str, generation: int) -> None:
+        buffer = self._playback_buffers.get(job_id)
+        if buffer is None:
+            return
+        buffer.session_id = session_id
+        buffer.generation = generation
+        buffer.high_water = max(30.0, _float_from_env("FERELIX_TRANSCODE_AHEAD_SECONDS", 120.0))
+        buffer.low_water = buffer.high_water / 2
+        if buffer.paused and (process := self._active_jobs.get(job_id)):
+            resume_before_stop(process)
+            buffer.paused = False
+
+    @property
+    def busy(self) -> bool:
+        return bool(self._active_jobs)
 
     def update_playback_position(self, session_id: str, position: float, generation: int) -> None:
         for job_id, buffer in getattr(self, "_playback_buffers", {}).items():

@@ -139,7 +139,9 @@ def _title_metric(sort: LibrarySort):
         episode = aliased(MediaItem)
         latest_episode = (
             select(func.max(episode.first_available_at))
-            .where(episode.series_id == MediaItem.id, episode.kind == "episode")
+            # Probe one series per title. Otherwise SQLite can walk the entire
+            # episode kind index for every series before ANALYZE has run.
+            .where(episode.series_id == MediaItem.id, func.likely(episode.kind == "episode"))
             .scalar_subquery()
         )
         added = case((MediaItem.kind == "series", func.coalesce(latest_episode, added)), else_=added)
@@ -235,27 +237,28 @@ def catalogue_order(query, sort: LibrarySort, library_id: int | None, user_id: i
 def watched_filter(user_id: int):
     # Like item_cards, a series is watched when all aired episodes are watched.
     episode = aliased(MediaItem)
-    progress = (
-        select(episode.series_id.label("series"), func.min(func.coalesce(UserItemState.watched, False)).label("seen"))
-        .outerjoin(UserItemState, and_(UserItemState.item_id == episode.id, UserItemState.user_id == user_id))
+    # Probe only this series. Stop at the first unwatched episode, before
+    # expanding any provider JSON. A series with no aired episodes falls back
+    # to its own state, unless it has a released remote gap.
+    aired = (
+        select(episode.id)
         .where(
-            episode.kind == "episode",
-            episode.series_id.is_not(None),
+            episode.series_id == MediaItem.id,
+            func.likely(episode.kind == "episode"),
             or_(episode.release_date.is_(None), episode.release_date <= datetime.now(UTC).date()),
         )
-        .group_by(episode.series_id)
-        .subquery()
+        .correlate(MediaItem)
     )
-    gaps = released_references()
-    incomplete = select(gaps.c.series_id).where(gaps.c.kind == "season", gaps.c.series_id.is_not(None))
     direct = select(UserItemState.item_id).where(UserItemState.user_id == user_id, UserItemState.watched.is_(True))
+    gaps = released_references()
+    incomplete = select(gaps.c.parent_id).where(gaps.c.kind == "season", gaps.c.series_id == MediaItem.id).exists()
+    seen = MediaItem.id.in_(direct)
     return case(
-        (and_(MediaItem.kind == "series", MediaItem.id.in_(incomplete)), False),
-        (
-            and_(MediaItem.kind == "series", MediaItem.id.in_(select(progress.c.series))),
-            MediaItem.id.in_(select(progress.c.series).where(progress.c.seen == 1)),
-        ),
-        else_=MediaItem.id.in_(direct),
+        (MediaItem.kind != "series", seen),
+        (aired.where(episode.id.not_in(direct)).exists(), False),
+        (incomplete, False),
+        (aired.exists(), True),
+        else_=seen,
     )
 
 

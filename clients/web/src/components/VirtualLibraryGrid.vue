@@ -181,10 +181,10 @@ watch([revision, () => props.queryKey], async ([, key], _, cleanup) => {
     controller.signal.throwIfAborted();
     measure();
     const size = blockSize.value;
-    const prefetch = switching.value && !props.restore;
+    const initialBlock = Math.floor((props.restore?.index ?? 0) / size);
     const [result, initial] = await Promise.all([
       api.alphabet(props.libraryId, props.kind, controller.signal, browseFilters.value),
-      prefetch ? fetchBlock(0, size, controller.signal) : undefined,
+      switching.value ? fetchBlock(initialBlock, size, controller.signal) : undefined,
     ]);
     controller.signal.throwIfAborted();
     const changed = switching.value;
@@ -192,7 +192,7 @@ watch([revision, () => props.queryKey], async ([, key], _, cleanup) => {
       displayedKey.value = key;
       selectionIndex.value = undefined;
       firstRow.value = 0;
-      blocks.value = initial && size === blockSize.value ? new Map([[0, initial]]) : new Map();
+      blocks.value = initial && size === blockSize.value ? new Map([[initialBlock, initial]]) : new Map();
       loadedGeneration = generation.value + 1;
     }
     counts.value = result;

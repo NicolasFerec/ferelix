@@ -479,6 +479,7 @@ fun Detail(
     val f = file
     val playback = d.playbackTarget(continuation, isFile)
     val pos = playback?.positionMs ?: 0L
+    if (f != null && playback?.fileId == f.int("id")) PlaybackPreload(api, playback, f, audio, sub)
     val container = d.isContainer && remoteKind == null
     val isCollection = d.str("kind") == "collection"
     val collection = d.list("collections").firstOrNull()

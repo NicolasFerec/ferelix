@@ -8,6 +8,21 @@ import org.junit.Test
 
 class CatalogueTest {
     @Test
+    fun libraryPreviewRespectsCatalogueChangesAndShuffleOrder() {
+        val shelf = ShelfData("row", "Films", listOf(json("id" to 1)))
+        val snapshot = LibrarySnapshot("1", 3, "fr", 42, 0L, listOf(shelf))
+        assertEquals(listOf(shelf), snapshot.restore("1", 3, "fr", 43, 1L))
+        assertNull(snapshot.restore("2", 3, "fr", 42, 1L))
+        assertNull(snapshot.restore("1", 4, "fr", 42, 1L))
+        assertNull(snapshot.restore("1", 3, "en", 42, 1L))
+        assertNull(snapshot.restore("1", 3, "fr", 42, 1_800_000L))
+        val random = shelf.copy(browse = json("seed" to "42"))
+        val shuffled = LibrarySnapshot("1", 3, "fr", 42, 0L, listOf(random))
+        assertNull(shuffled.restore("1", 3, "fr", 43, 1L))
+        assertEquals(listOf(random), shuffled.restore("1", 3, "fr", 42, 1L))
+    }
+
+    @Test
     fun materialControlsAndPostersShareSixDpCorners() {
         assertEquals(RoundedCornerShape(6.dp), Corners)
         with(FerelixShapes) {
@@ -167,6 +182,16 @@ class CatalogueTest {
             continueWatching(listOf(movie, current), listOf(episode(2, 5), movie, next)),
         )
         assertEquals(listOf(next), continueWatching(emptyList(), listOf(next)))
+    }
+
+    @Test
+    fun homePreviewFiltersRemoteAndDuplicateCardsWithoutDroppingOtherKinds() {
+        val movie = json("id" to 3, "kind" to "movie")
+        val episode = json("id" to 3, "kind" to "episode")
+        val remote = json("id" to 9, "remote" to true)
+        val shelf = ShelfData("resume", "Resume", listOf(movie, remote, movie, episode))
+        assertEquals(listOf(movie, episode), shelf.visibleCards().cards)
+        assertNull(HomeState().snapshot("en").homeState("en"))
     }
 
     @Test

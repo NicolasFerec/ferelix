@@ -1,5 +1,6 @@
 """Persisted playback preferences cross the API, negotiation and encoder-start boundary."""
 
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -220,3 +221,37 @@ async def test_title_forced_and_language_exposed_in_detail_and_playback(
     assert source["SubtitleDeliveryMethod"] == "External"
     stream = next(s for s in source["MediaStreams"] if s["Index"] == 4)
     assert stream["Language"] == "fr-CA" and stream["IsForced"]
+
+
+async def test_preload_respects_mode_visibility_and_history(
+    client, db_session, test_user, test_library, preference_media, monkeypatch
+):
+    from sqlalchemy import select
+
+    from app.models import Settings
+
+    login = await client.post(
+        "/api/v1/auth/login", json={"username": test_user.username, "password": "testpassword123"}
+    )
+    headers = {"Authorization": "Bearer " + login.json()["access_token"]}
+    url = f"/api/v1/prepare-playback/{preference_media.id}?token=test"
+    read = MagicMock()
+    monkeypatch.setattr("app.services.playback_preload.read_start", read)
+    settings = Settings(playback_preload="off")
+    db_session.add(settings)
+    await db_session.commit()
+
+    async def prepare():
+        return (await client.post(url, headers=headers, json=profile_request(StartTimeSeconds=37))).status_code
+
+    assert await prepare() == 204
+    read.assert_not_called()
+    settings.playback_preload = "read"
+    await db_session.commit()
+    assert await prepare() == 404
+    test_library.path = str(Path(preference_media.file_path).parent)
+    await db_session.commit()
+    assert await prepare() == 204
+    assert read.call_args.args[1] == 37
+    assert await db_session.scalar(select(PlaybackSession.id)) is None
+    assert await db_session.scalar(select(TranscodingJob.id)) is None

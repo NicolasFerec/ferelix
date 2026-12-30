@@ -42,6 +42,7 @@ from app.services.jobs import init_job_tracking
 from app.services.library_watch import monitor_libraries
 from app.services.logging_config import configure_logging, protect_access_logs
 from app.services.metadata_jobs import start_consumers
+from app.services.playback_preload import preparations
 from app.services.remote_access import RemoteAccess
 from app.services.segments.queue import monitor_segments
 from app.services.settings import cleanup_stalled_jobs_job, get_or_create_settings, initialize_scheduler_jobs
@@ -113,6 +114,8 @@ async def lifespan(app: FastAPI):
 
         # Run final cleanup of transcode files before shutdown
         try:
+            if preparations.pending:
+                await preparations.discard(preparations.pending.job)
             final_cleanup_count = await cleanup_stalled_jobs_job()
             if final_cleanup_count > 0:
                 logger.info(f"Final cleanup removed {final_cleanup_count} transcoding jobs on shutdown")

@@ -168,20 +168,46 @@ internal fun LibraryTab(
     }
 }
 
+// One bounded, in-memory preview per signed-in Api. A fresh request always follows.
+internal class LibrarySnapshot(
+    private val id: String,
+    private val revision: Int,
+    private val locale: String,
+    private val seed: Int,
+    private val timestamp: Long,
+    private val shelves: List<ShelfData>,
+) {
+    fun restore(library: String, version: Int, language: String, shuffle: Int, now: Long): List<ShelfData>? {
+        if (library != id || version != revision || language != locale ||
+            now - timestamp !in 0L until 30 * 60_000L) return null
+        if (seed != shuffle && shelves.any { !it.browse?.str("seed").isNullOrBlank() }) return null
+        return shelves
+    }
+}
+
 @Composable
 private fun Recommendations(api: Api, id: String, open: (Obj) -> Unit) {
-    var rows by remember { mutableStateOf<List<ShelfData>?>(null) }
+    val seed = rememberSaveable(id) { Random.nextInt(Int.MAX_VALUE) }
+    val revision = api.catalogueRevision
+    val locale = api.language
+    var rows by remember(api, id, locale) {
+        mutableStateOf(api.lastRecommendations?.restore(id, revision, locale, seed, android.os.SystemClock.elapsedRealtime()))
+    }
     var error by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
-    val seed = rememberSaveable { Random.nextInt(Int.MAX_VALUE) }
     var last by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(retry, api.catalogueRevision) {
+    LaunchedEffect(api, id, locale, retry, revision) {
         error = false
         try {
-            rows =
-                api.rows("libraries/$id/rows?seed=$seed")
-                    .map { it.shelf(api, inLibrary = true) }
-                    .filter { it.cards.isNotEmpty() }
+            val result = api.rows("libraries/$id/rows?seed=$seed")
+            val fresh = withContext(Dispatchers.Default) {
+                result.map { it.shelf(api, inLibrary = true) }.filter { it.cards.isNotEmpty() }
+            }
+            rows = fresh
+            api.lastRecommendations =
+                if (fresh.isNotEmpty() && fresh.sumOf { it.cards.size } <= 300)
+                    LibrarySnapshot(id, revision, locale, seed, android.os.SystemClock.elapsedRealtime(), fresh)
+                else null
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

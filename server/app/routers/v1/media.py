@@ -21,7 +21,9 @@ from app.models import (
     MediaView,
     MediaViewSchema,
     MediaViewUpdate,
+    PlaybackSession,
     RecommendationRow,
+    Settings,
     User,
     WatchlistState,
 )
@@ -46,6 +48,7 @@ from app.services.item_catalogue import add_home_file_previews, enrich_file_card
 from app.services.library_paths import library_file_filter
 from app.services.media_access import require_owned_playback_session
 from app.services.playback_preferences import resolve_playback_tracks
+from app.services.playback_preload import preparations
 from app.services.playback_session import ClientContext, PlaybackSessionService
 from app.services.probe_queue import ensure_probed
 from app.services.segments.queue import read_segments
@@ -124,6 +127,54 @@ async def get_playback_info(
         SkipPreferences=await preferences(session, _user),
         ErrorCode="NoCompatiblePlaybackMethod" if stream_info.PlayMethod == PlayMethod.NONE else None,
     )
+
+
+@router.post("/prepare-playback/{media_id}", status_code=204)
+async def prepare_playback(
+    media_id: int,
+    token: Annotated[str, Query(min_length=1, max_length=64)],
+    body: PlaybackInfoRequest,
+    user: Annotated[User, Depends(get_current_active_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> None:
+    sid = session.info.get("sid")
+    settings = await session.get(Settings, 1)
+    mode = settings.playback_preload if settings else "read"
+    if not sid or mode == "off":
+        return
+    # Leave other viewers' playback and buffering alone. A playing device can
+    # still prepare its own successor.
+    if await session.scalar(
+        select(PlaybackSession.id)
+        .where(
+            PlaybackSession.active_filter(),
+            or_(PlaybackSession.device_session_id.is_distinct_from(sid), PlaybackSession.is_buffering.is_(True)),
+        )
+        .limit(1)
+    ):
+        return
+    file = await session.scalar(select(MediaFile).where(MediaFile.id == media_id, visible_media_filter()))
+    if file is None:
+        raise HTTPException(404, "Media file not found")
+    info = None
+    if mode == "transcode":
+        response = await get_playback_info(media_id, body, user, session)
+        info = response.MediaSources[0]
+    await session.commit()
+    await preparations.prepare(
+        PlaybackSessionService(session), (user.id, sid), token, file, info, body.StartTimeSeconds or 0
+    )
+
+
+@router.delete("/prepare-playback", status_code=204)
+async def cancel_preparation(
+    token: Annotated[str, Query(min_length=1, max_length=64)],
+    user: Annotated[User, Depends(get_current_active_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> None:
+    if sid := session.info.get("sid"):
+        await session.commit()
+        await preparations.leave((user.id, sid), token)
 
 
 class HomepageRow(BaseModel):

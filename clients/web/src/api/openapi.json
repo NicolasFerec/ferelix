@@ -1511,6 +1511,141 @@
         }
       }
     },
+    "/api/v1/prepare-playback/{media_id}": {
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Prepare Playback",
+        "operationId": "prepare_playback_api_v1_prepare_playback__media_id__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Media Id"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Token"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybackInfoRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/prepare-playback": {
+      "delete": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Cancel Preparation",
+        "operationId": "cancel_preparation_api_v1_prepare_playback_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Token"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/libraries": {
       "get": {
         "tags": [
@@ -23255,6 +23390,16 @@
             "title": "Watched Threshold Percent",
             "default": 90
           },
+          "playback_preload": {
+            "type": "string",
+            "enum": [
+              "off",
+              "read",
+              "transcode"
+            ],
+            "title": "Playback Preload",
+            "default": "read"
+          },
           "next_up_retention_days": {
             "type": "integer",
             "title": "Next Up Retention Days",
@@ -23376,6 +23521,22 @@
               }
             ],
             "title": "Watched Threshold Percent"
+          },
+          "playback_preload": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "read",
+                  "transcode"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playback Preload"
           },
           "next_up_retention_days": {
             "anyOf": [

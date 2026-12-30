@@ -55,6 +55,9 @@ internal fun Obj.shelf(api: Api, inLibrary: Boolean = false): ShelfData {
     )
 }
 
+internal fun ShelfData.visibleCards() =
+    copy(cards = cards.filter { it.str("remote") != "true" }.distinctBy { it.str("kind") + it.str("id") })
+
 class HomeModel : ViewModel() {
     private val current = MutableStateFlow(HomeState())
     val state = current.asStateFlow()
@@ -68,8 +71,15 @@ class HomeModel : ViewModel() {
             headerLoad?.takeIf { it.isActive }
                 ?: viewModelScope
                     .async {
-                        if (!current.value.loaded) api.homeCache.read()?.let { current.value = it }
-                        val libraries = api.rows("libraries")
+                        val request = async { api.rows("libraries") }
+                        if (!current.value.loaded) {
+                            val snapshot = api.homeCache.read()
+                            if (snapshot != null) {
+                                api.ensureAccess()
+                                if (!current.value.loaded) current.value = snapshot
+                            }
+                        }
+                        val libraries = request.await()
                         current.value = current.value.copy(libraries = libraries)
                     }
                     .also { headerLoad = it }
@@ -79,34 +89,33 @@ class HomeModel : ViewModel() {
     suspend fun refresh(api: Api) {
         current.value = current.value.copy(error = false)
         try {
-            api.ensureAccess()
+            // Api.call coalesces token renewal. Read the session snapshot at
+            // the same time and keep the focused shelf stable on refresh.
             val shelves = coroutineScope {
                 val header = async { refreshHeader(api) }
                 val resume = async { api.rows("items/resume") }
                 val next = async { api.rows("items/next-up?episodes_only=true") }
-                val rows = api.rows("homepage/rows?seed=$seed")
-                header.await()
-                withContext(Dispatchers.Default) {
-                    buildList {
-                        add(
-                            ShelfData(
-                                "resume",
-                                api.context.getString(R.string.resume),
-                                continueWatching(resume.await(), next.await()),
-                            )
-                        )
-                        for (row in rows) add(row.shelf(api))
+                val rows = async {
+                    val response = api.rows("homepage/rows?seed=$seed")
+                    val shelves = withContext(Dispatchers.Default) {
+                        response.map { it.shelf(api).visibleCards() }.filter { it.cards.isNotEmpty() }
                     }
-                        .map { row ->
-                            row.copy(
-                                cards =
-                                    row.cards
-                                        .filter { it.str("remote") != "true" }
-                                        .distinctBy { it.str("kind") + it.str("id") }
-                            )
-                        }
-                        .filter { it.cards.isNotEmpty() }
+                    if (!current.value.loaded && shelves.isNotEmpty())
+                        current.value = current.value.copy(shelves = shelves, loaded = true)
+                    shelves
                 }
+                val label = api.context.getString(R.string.resume)
+                val active = resume.await()
+                val first = ShelfData("resume", label, active).visibleCards()
+                if (!current.value.loaded && first.cards.isNotEmpty())
+                    current.value = current.value.copy(shelves = listOf(first), loaded = true)
+                val continued =
+                    ShelfData("resume", label, continueWatching(active, next.await())).visibleCards()
+                if (!current.value.loaded && continued.cards.isNotEmpty())
+                    current.value = current.value.copy(shelves = listOf(continued), loaded = true)
+                val updated = (listOf(continued) + rows.await()).filter { it.cards.isNotEmpty() }
+                header.await()
+                updated
             }
                 .ifEmpty {
                     val recent = api.rows("items?available_titles=true&sort=added&limit=18")

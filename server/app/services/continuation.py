@@ -9,13 +9,13 @@ from typing import Literal
 
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased, load_only
+from sqlalchemy.orm import load_only
 
 from app.models import MediaFile, MediaView, Settings
 from app.models.metadata import CollectionMember, ItemCardSchema, MediaItem, MediaItemFile, UserItemState
 from app.services.catalogue import visible_media_filter
 from app.services.collections import member_filter
-from app.services.item_catalogue import require_item, visible_item_filter
+from app.services.item_catalogue import require_item, shared_file_filter, visible_item_filter
 from app.services.remote_members import OrderEntry, missing_slots
 from app.services.titles import sort_title_sql
 
@@ -349,24 +349,20 @@ async def resolve_continuation(
         manual = await _collection_start(session, user_id, source, check_files=check_files)
         if manual is not None:
             return manual
-    if mode == "next":
-        shared_files = (
-            select(MediaItemFile.media_file_id).group_by(MediaItemFile.media_file_id).having(func.count() > 1)
-        )
-        if (
-            await session.scalar(
-                select(MediaItemFile.media_file_id)
-                .where(
-                    MediaItemFile.item_id == source.id,
-                    MediaItemFile.media_file_id.in_(shared_files),
-                )
-                .limit(1)
+    if mode == "next" and (
+        await session.scalar(
+            select(MediaItemFile.media_file_id)
+            .where(
+                MediaItemFile.item_id == source.id,
+                shared_file_filter(),
             )
-            is not None
-        ):
-            # The player currently emits ended for the physical file, not for an
-            # episode segment. Advancing from E1 after E1+E2 ended would replay E2.
-            return ContinuationChoice("unknown_order")
+            .limit(1)
+        )
+        is not None
+    ):
+        # The player currently emits ended for the physical file, not for an
+        # episode segment. Advancing from E1 after E1+E2 ended would replay E2.
+        return ContinuationChoice("unknown_order")
     root, items = await _hierarchy(session, source)
     watched = set(
         await session.scalars(
@@ -385,15 +381,7 @@ async def resolve_continuation(
 def _resume_query(user_id: int):
     # Resolve ambiguous files in SQL, before pagination. A file may also
     # link to hidden titles, so count siblings independently of visibility.
-    other = aliased(MediaItemFile)
-    sibling = (
-        select(other.item_id)
-        .where(
-            other.media_file_id == MediaItemFile.media_file_id,
-            other.item_id != MediaItemFile.item_id,
-        )
-        .exists()
-    )
+    sibling = shared_file_filter()
     start, end = MediaItemFile.start_seconds, MediaItemFile.end_seconds
     bounded = and_(start.is_not(None), end.is_not(None), start >= 0, end > start)
     position = MediaView.position_seconds
@@ -463,7 +451,7 @@ async def next_up_choices(
         if len(recent) < len(activity):
             for series, collection in await session.execute(
                 select(MediaItem.series_id, MediaItem.collection_id)
-                .where(MediaItem.id.in_(select(MediaItem.id).where(MediaItem.first_available_at >= cutoff)))
+                .where(MediaItem.first_available_at >= cutoff)
                 .distinct()
             ):
                 recent.update(key for key in (series, collection) if key is not None)

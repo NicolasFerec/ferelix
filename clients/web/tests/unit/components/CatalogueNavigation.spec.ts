@@ -320,7 +320,7 @@ it("jumps directly to a distant letter and restores that window after a detail v
     vi.mocked(items.list).mockClear();
     await openLibrary("/library/1?tab=library");
     expect(window.scrollY).toBe(position);
-    expect(vi.mocked(items.list).mock.calls.map(([args]) => args.skip)).toEqual([2560, 2600]);
+    expect(vi.mocked(items.list).mock.calls.map(([args]) => args.skip)).toEqual([2600, 2560]);
     await chooseSort("library.sortTitle");
     expect(letters()[0].text()).toBe("Z");
 });
@@ -970,4 +970,15 @@ it("starts a filtered page without waiting for alphabet counts", async () => {
     finish();
     await flushPromises();
     expect(items.list).toHaveBeenCalledTimes(1);
+});
+
+it("starts recommendations while the shared menu directory is still loading", async () => {
+    const directory = Promise.withResolvers<Awaited<ReturnType<typeof libraries.getLibraries>>>();
+    vi.mocked(libraries.getLibraries).mockReturnValueOnce(directory.promise);
+    await openLibrary("/library/1?tab=recommended");
+    expect(libraries.getLibraryRows).toHaveBeenCalledOnce();
+    directory.resolve([{ id: 1, name: "Films", library_type: "movie" }] as never);
+    await flushPromises();
+    expect(libraries.getLibraries).toHaveBeenCalledOnce();
+    expect(wrapper!.getComponent({ name: "MenuBar" }).props("menuLibraries")).toMatchObject([{ id: 1 }]);
 });

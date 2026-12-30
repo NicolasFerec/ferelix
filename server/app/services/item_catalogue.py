@@ -24,6 +24,7 @@ from app.models.metadata import (
     TrailerSchema,
 )
 from app.models.watchlist import FollowedTitle
+from app.services import shelf_cache
 from app.services.catalogue import visible_media_filter, watchlist_membership
 from app.services.catalogue_filters import edition_order, tmdb_score
 from app.services.collections import manual_leaves, memberships
@@ -190,7 +191,7 @@ def _container_children(ids: Sequence[int] | None, *, include_upcoming: bool = F
                 MediaItem.id.in_(ids) if ids is not None else MediaItem.kind == "collection"
             ),
             select(MediaItem.series_id, MediaItem.id).where(
-                MediaItem.kind == "season", MediaItem.series_id.in_(ids) if ids is not None else false()
+                func.likely(MediaItem.kind == "season"), MediaItem.series_id.in_(ids) if ids is not None else false()
             ),
             select(CollectionMember.collection_id, MediaItem.id)
             .join(
@@ -230,18 +231,39 @@ def collection_metric(sort: CollectionSort, user_id: int):
 
 async def _container_states(session: AsyncSession, user_id: int, ids: Sequence[int]) -> dict[int, tuple[int, int, int]]:
     """Aggregate seen state in SQL without loading every episode's metadata."""
-    children = _container_children(ids)
-    rows = await session.execute(
+    # Only the membership changes with catalogue writes and the UTC release
+    # date. Read each viewer's watched flags and revisions live, even on hits.
+    generation = shelf_cache.revision(session.sync_session)
+    key = (session.get_bind(), datetime.now(UTC).date(), tuple(sorted(ids)))
+    cached = shelf_cache.members.get(key) if generation is not None else None
+    if cached is None:
+        children = _container_children(ids)
+        container, child = children.c.container_id, children.c.child_id
+        source = children
+    else:
+        groups = func.json_each(cached).table_valued("key", "value")
+        entries = func.json_each(groups.c.value).table_valued("value")
+        container, child = groups.c.key, entries.c.value
+        source = groups.join(entries, true())
+    query = (
         select(
-            children.c.container_id,
+            container,
             func.count(),
             func.sum(case((UserItemState.watched.is_(True), 1), else_=0)),
             func.coalesce(func.max(UserItemState.state_revision), 0),
         )
-        .outerjoin(UserItemState, and_(UserItemState.item_id == children.c.child_id, UserItemState.user_id == user_id))
-        .group_by(children.c.container_id)
+        .select_from(source)
+        .outerjoin(UserItemState, and_(UserItemState.item_id == child, UserItemState.user_id == user_id))
+        .group_by(container)
     )
-    return {row[0]: (row[1], row[2], row[3]) for row in rows}
+    if cached is None:
+        # Keep null slots for released episodes missing from the library.
+        query = query.add_columns(func.json_group_array(child))
+    rows = (await session.execute(query)).all()
+    if cached is None and generation is not None and sum(len(row[4]) for row in rows) <= 65536:
+        payload = "{" + ",".join(f'"{row[0]}":{row[4]}' for row in rows) + "}"
+        shelf_cache.members.put(key, payload, generation)
+    return {int(row[0]): (row[1], row[2], row[3]) for row in rows}
 
 
 async def add_home_file_previews(session: AsyncSession, cards: list[MediaCardSchema]) -> None:
@@ -526,27 +548,34 @@ def stored_series_status(status: dict | None, tmdb: str | None) -> SeriesStatus 
     return current_series_status(status.get("value"), status.get("air_dates", []))
 
 
+def shared_file_filter():
+    """Probe siblings of this link only, including hidden titles."""
+    other = aliased(MediaItemFile)
+    return (
+        select(other.item_id)
+        .where(
+            other.media_file_id == MediaItemFile.media_file_id,
+            other.item_id != MediaItemFile.item_id,
+        )
+        .exists()
+    )
+
+
 async def get_item_detail(session: AsyncSession, user_id: int, item_id: int) -> ItemDetailSchema:
     item = await require_item(session, item_id)
     prioritize_item(item.series_id or item.id)
     cards = await item_cards(session, user_id, [item_id])
     await add_series_previews(session, cards)
-    file_ids = list(
-        await session.scalars(
-            select(MediaItemFile.media_file_id)
+    links = (
+        await session.execute(
+            select(MediaItemFile.media_file_id, shared_file_filter())
             .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
             .where(MediaItemFile.item_id == item_id, visible_media_filter())
             .order_by(MediaItemFile.position, MediaFile.id)
         )
-    )
-    multi = bool(
-        file_ids
-        and await session.scalar(
-            select(MediaItemFile.item_id)
-            .where(MediaItemFile.media_file_id.in_(file_ids), MediaItemFile.item_id != item_id)
-            .limit(1)
-        )
-    )
+    ).all()
+    file_ids = [file_id for file_id, _ in links]
+    multi = any(shared for _, shared in links)
     backdrop = await session.scalar(
         select(Artwork)
         .where(Artwork.item_id.in_([item_id, item.series_id or item_id]), Artwork.role == "backdrop")
@@ -585,7 +614,7 @@ async def get_item_detail(session: AsyncSession, user_id: int, item_id: int) -> 
             await session.scalars(
                 select(direct)
                 .distinct()
-                .where(MediaItem.series_id == item.id, MediaItem.kind == "episode", visible_item_filter())
+                .where(MediaItem.series_id == item.id, func.likely(MediaItem.kind == "episode"), visible_item_filter())
             )
         )
         if True in kinds:

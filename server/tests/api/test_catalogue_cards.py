@@ -346,3 +346,143 @@ async def test_series_duration_counts_shared_file_once(client, auth_headers, db_
     await db_session.commit()
     response = await client.get("/api/v1/items?kind=series&sort=duration", headers=auth_headers)
     assert response.json()[0]["duration_seconds"] == 2000
+
+
+async def test_stable_shelves_share_only_ranking_and_expire_on_writes(
+    db_session, test_library, test_user, admin_user, monkeypatch
+):
+    from sqlalchemy import update
+
+    from app.models import UserItemState
+    from app.services import shelf_cache
+
+    (file,) = await seed_media(db_session, 1)
+    (item,) = await attach_file(db_session, file, [test_library])
+    row = RecommendationRow(
+        library_id=test_library.id, name="Added", visible_on_homepage=True, is_special=True, filter_criteria={}
+    )
+    db_session.add(row)
+    await db_session.commit()
+    now = 100
+    monkeypatch.setattr(shelf_cache, "monotonic", lambda: now)
+    ranks = []
+
+    def record(_connection, _cursor, statement, *_):
+        if " AS row_id" in statement:
+            ranks.append(statement)
+
+    async def cards(user):
+        rows = await get_homepage_rows(user, db_session, seed=now)
+        return rows[0].items
+
+    engine = db_session.get_bind()
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        assert not (await cards(test_user))[0].watched
+        assert len(ranks) == 1
+        db_session.add(UserItemState(user_id=test_user.id, item_id=item.id, watched=True))
+        await db_session.commit()
+        now += 1799
+        assert (await cards(test_user))[0].watched
+        assert not (await cards(admin_user))[0].watched
+        assert len(ranks) == 1
+        now += 1
+        await cards(admin_user)
+        assert len(ranks) == 2
+        await db_session.execute(update(MediaFile).where(MediaFile.id == file.id).values(deleted_at=datetime.now(UTC)))
+        await db_session.commit()
+        assert await cards(admin_user) == []
+        assert len(ranks) == 3
+        file.deleted_at = None
+        await db_session.commit()
+        assert (await cards(test_user))[0].id == item.id
+        assert len(ranks) == 4
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+
+async def test_recently_added_looks_up_episodes_by_series(db_session):
+    from sqlalchemy import select
+
+    from app.services.catalogue_filters import catalogue_order
+
+    query, _, order = catalogue_order(select(MediaItem.id), "added", 1, 1)
+    query = query.where(MediaItem.kind == "series").order_by(*order).limit(20)
+    connection = await db_session.connection()
+    sql = query.compile(dialect=connection.dialect, compile_kwargs={"literal_binds": True})
+    plan = (await connection.exec_driver_sql(f"EXPLAIN QUERY PLAN {sql}")).all()
+    assert any("series_id=?" in row[-1] for row in plan), plan
+
+
+async def test_browse_cache_shares_only_public_order_and_counts(db_session, test_library, test_user, admin_user):
+    from app.models import UserItemState
+    from app.routers.v1.items import AlphabetQuery, ItemQuery, library_alphabet, list_items
+
+    (file,) = await seed_media(db_session, 1)
+    (item,) = await attach_file(db_session, file, [test_library])
+    await db_session.commit()
+    filters = {"library_id": test_library.id, "kind": "movie", "available_titles": True}
+    alphabet = AlphabetQuery.model_validate(filters)
+    reads = []
+
+    def record(_connection, _cursor, statement, *_):
+        if "ferelix_search_key" in statement:
+            reads.append(statement)
+
+    engine = db_session.get_bind()
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        page = ItemQuery.model_validate({**filters, "sort": "title"})
+        assert not (await list_items(db_session, test_user, page))[0].watched
+        counts = await library_alphabet(db_session, test_user, alphabet)
+        assert sum(counts.values()) == 1
+        assert len(reads) == 2
+        db_session.add(UserItemState(user_id=test_user.id, item_id=item.id, watched=True))
+        await db_session.commit()
+        page.seed = 123
+        assert (await list_items(db_session, test_user, page))[0].watched
+        assert not (await list_items(db_session, admin_user, page))[0].watched
+        assert await library_alphabet(db_session, admin_user, alphabet) == counts
+        assert len(reads) == 2
+        personal = AlphabetQuery.model_validate({**filters, "watched": True})
+        assert await library_alphabet(db_session, test_user, personal) == counts
+        assert await library_alphabet(db_session, admin_user, personal) == {}
+        file.deleted_at = datetime.now(UTC)
+        await db_session.commit()
+        assert await list_items(db_session, test_user, page) == []
+        assert await library_alphabet(db_session, test_user, alphabet) == {}
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+
+async def test_cached_members_keep_remote_gaps_but_read_live_progress(db_session, test_library, test_user, admin_user):
+    from app.models import UserItemState
+    from app.services.item_catalogue import _container_states
+
+    series = MediaItem(kind="series", metadata_library_id=test_library.id)
+    db_session.add(series)
+    await db_session.flush()
+    season = MediaItem(
+        kind="season",
+        metadata_library_id=test_library.id,
+        series_id=series.id,
+        parent_id=series.id,
+        provider_data={"remote_members": [{"episode_number": 1}, {"episode_number": 2}]},
+    )
+    db_session.add(season)
+    await db_session.flush()
+    episode = MediaItem(
+        kind="episode", metadata_library_id=test_library.id, parent_id=season.id, series_id=series.id, episode_number=1
+    )
+    db_session.add(episode)
+    await db_session.commit()
+    ids = [series.id, season.id]
+    empty = dict.fromkeys(ids, (2, 0, 0))
+    assert await _container_states(db_session, admin_user.id, ids) == empty
+    db_session.add(UserItemState(user_id=test_user.id, item_id=episode.id, watched=True, state_revision=4))
+    await db_session.commit()
+    assert await _container_states(db_session, test_user.id, ids[::-1]) == dict.fromkeys(ids, (2, 1, 4))
+    assert await _container_states(db_session, admin_user.id, ids) == empty
+    season.provider_data = {}
+    await db_session.commit()
+    assert await _container_states(db_session, test_user.id, ids) == dict.fromkeys(ids, (1, 1, 4))
