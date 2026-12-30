@@ -23,10 +23,10 @@ it("primes only the settled selection and cancels its own token on departure", a
                 tracks: { audio: 2 },
             })),
         );
-        await vi.advanceTimersByTimeAsync(1200);
+        await vi.advanceTimersByTimeAsync(400);
         id.value = 4;
         await nextTick();
-        await vi.advanceTimersByTimeAsync(1400);
+        await vi.advanceTimersByTimeAsync(500);
         expect(media.prepare).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(100);
         expect(media.prepare).toHaveBeenCalledWith(
@@ -48,4 +48,24 @@ it("targets the minute before credits and the final minute", () => {
     expect(preloadWindow(30, 300, 90)).toBe(true);
     expect(preloadWindow(110, 300, 90)).toBe(false);
     expect(preloadWindow(240, 300)).toBe(true);
+});
+
+it("prepares a detail opened in a background tab when it becomes visible", async () => {
+    vi.useFakeTimers();
+    const scope = effectScope();
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    vi.mocked(media.prepare).mockClear();
+    try {
+        scope.run(() => usePlaybackPreload(() => ({ id: 8, file: { id: 8 } as MediaFile, position: 0 })));
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(media.prepare).not.toHaveBeenCalled();
+        hidden.mockReturnValue(false);
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(600);
+        expect(media.prepare).toHaveBeenCalledOnce();
+    } finally {
+        scope.stop();
+        hidden.mockRestore();
+        vi.useRealTimers();
+    }
 });

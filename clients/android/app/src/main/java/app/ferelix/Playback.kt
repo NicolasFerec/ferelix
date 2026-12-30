@@ -82,6 +82,7 @@ class Playback(
         }
     private val caps = Capabilities(api.context, prefs)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val gamma = PlayerGamma(player, prefs, scope)
     private val gate = Mutex()
     private var session = ""
     val reportSession
@@ -356,6 +357,7 @@ class Playback(
                     player.setMediaItem(media.build(), position - offset)
                     if ("original=true" in subtitle)
                         fonts?.forEach { (name, bytes) -> ass.addFont(name, bytes) }
+                    gamma.beforePrepare(gammaProfile(f.track("video"), info, caps.hdr().isNotEmpty()))
                     player.prepare()
                     player.playWhenReady = !paused
                     try {
@@ -518,6 +520,13 @@ class Playback(
     override fun onPlayerError(error: PlaybackException) {
         if (closed) return
         val code = error.errorCode
+        if (!gamma.failed && gamma.steps != 0 &&
+            (code == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED ||
+                code == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED)) {
+            gamma.disable()
+            player.prepare()
+            return
+        }
         if (code in 2000..2999) {
             val status = (error.cause as? IOException)?.httpStatus()
             if (!temporaryFailure(status) && !lostEncoder(status, jobId != null)) {

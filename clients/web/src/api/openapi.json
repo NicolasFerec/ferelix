@@ -24573,6 +24573,11 @@
           "status": {
             "$ref": "#/components/schemas/TranscodingJobStatus"
           },
+          "playlist_ready": {
+            "type": "boolean",
+            "title": "Playlist Ready",
+            "default": false
+          },
           "video_codec": {
             "anyOf": [
               {

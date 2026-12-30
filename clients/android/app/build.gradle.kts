@@ -47,7 +47,7 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
     implementation("com.google.zxing:core:3.5.3")
-    for (module in listOf("exoplayer", "exoplayer-hls", "session", "ui", "datasource-okhttp")) {
+    for (module in listOf("effect", "exoplayer", "exoplayer-hls", "session", "ui", "datasource-okhttp")) {
         implementation("androidx.media3:media3-$module:1.11.1")
     }
     implementation("io.github.peerless2012:ass-media:0.5.1")

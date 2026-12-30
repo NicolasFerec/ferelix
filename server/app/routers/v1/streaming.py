@@ -42,6 +42,7 @@ from app.services.streaming_io import (
     SEGMENT_HEADERS,
     VIDEO_CONTENT_TYPES,
     append_media_token_to_playlist,
+    is_playlist_ready,
     parse_range_header,
     range_reader,
     touch_job,
@@ -121,7 +122,12 @@ async def start_hls_job_response(
     try:
         service = PlaybackSessionService(session)
         job = await service.start_hls_job(media_id, options, client_context_from_request(request))
-        return TranscodingJobSchema.model_validate(job)
+        response = TranscodingJobSchema.model_validate(job)
+        # An adopted encoder can already have a playable segment. Avoid two
+        # extra client round trips (status + HEAD) without guessing readiness.
+        if job.playlist_path and job.status in {TranscodingJobStatus.RUNNING, TranscodingJobStatus.COMPLETED}:
+            response.playlist_ready = await is_playlist_ready(Path(job.playlist_path))
+        return response
     except HTTPException:
         raise
     except Exception as exc:

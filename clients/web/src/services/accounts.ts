@@ -53,6 +53,7 @@ export function installation() {
 }
 
 export function selectAccount(id: string) {
+    if (selected() !== id) sessionStorage.removeItem("ferelix.home.v1");
     sessionStorage.setItem(active, id);
     localStorage.setItem(last, id);
 }
@@ -86,7 +87,10 @@ export function storeGrant(grant: Grant, activate = true, previousPosition?: num
 
 export function forget(id: string) {
     localStorage.removeItem(prefix + id);
-    if (selected() === id) sessionStorage.removeItem(active);
+    if (selected() === id) {
+        sessionStorage.removeItem("ferelix.home.v1");
+        sessionStorage.removeItem(active);
+    }
     if (localStorage.getItem(last) === id) localStorage.removeItem(last);
     channel?.postMessage(id);
 }

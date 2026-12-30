@@ -25,6 +25,25 @@ class PlayerControlsTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
+    fun gammaRespondsToRemoteTouchAndReset() {
+        var steps by mutableIntStateOf(0)
+        rule.setContent {
+            Column(Modifier.width(276.dp)) {
+                GammaControls(GammaProfile.SDR, steps) { steps = it }
+            }
+        }
+        val slider = rule.onNodeWithContentDescription(context.getString(R.string.gamma))
+        slider.assertIsFocused().performKeyInput { pressKey(Key.DirectionLeft) }
+        rule.runOnIdle { assertEquals(-1, steps) }
+        slider.performKeyInput { pressKey(Key.DirectionRight) }
+        rule.runOnIdle { assertEquals(0, steps) }
+        slider.performTouchInput { swipe(center, percentOffset(0.99f, 0.5f), 400) }
+        rule.runOnIdle { assertEquals(30, steps) }
+        rule.onNodeWithText(context.getString(R.string.gamma_reset)).performClick()
+        rule.runOnIdle { assertEquals(0, steps) }
+    }
+
+    @Test
     fun confirmPrioritizesSkipAndUndoWithoutTogglingPlayback() {
         var jumps by mutableIntStateOf(0)
         var toggles = 0

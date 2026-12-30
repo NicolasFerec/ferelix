@@ -12,6 +12,12 @@ const valueLabel = computed(() => props.gamma.toLocaleString(locale.value, {
   minimumFractionDigits: 2, maximumFractionDigits: 2,
 }));
 
+// SVG darkens with larger exponents. Mirror the slider around neutral
+// while keeping the displayed, stored and rendered exponent unchanged.
+function mirror(value: number) {
+  return Math.round((2 - value) * 100) / 100;
+}
+
 function closeOnEscape() {
   if (props.open) {
     emit("toggle");
@@ -39,12 +45,12 @@ function closeOnEscape() {
       </div>
       <p :id="`${id}-profile`" class="mt-1 text-xs text-gray-300">{{ t(`player.picture.${profile}`) }}</p>
       <input :id="`${id}-gamma`" type="range" :min="MIN_GAMMA" :max="MAX_GAMMA" step="0.01"
-        :value="gamma" :aria-valuetext="valueLabel" :aria-describedby="`${id}-profile`"
+        :value="mirror(gamma)" :aria-valuetext="valueLabel" :aria-describedby="`${id}-profile`"
         class="mt-3 block h-6 w-full cursor-pointer accent-primary-500"
-        @input="emit('change', ($event.target as HTMLInputElement).valueAsNumber)" />
+        @input="emit('change', mirror(($event.target as HTMLInputElement).valueAsNumber))" />
       <div class="mt-2 flex justify-between text-xs text-gray-300">
-        <span>{{ t("player.picture.lighter") }}</span>
         <span>{{ t("player.picture.darker") }}</span>
+        <span>{{ t("player.picture.lighter") }}</span>
       </div>
       <div class="mt-3 flex items-center justify-between border-t border-gray-700 pt-3 text-xs">
         <span class="text-gray-300">{{ t(gamma === 1 ? "player.picture.native" : "player.picture.custom") }}</span>

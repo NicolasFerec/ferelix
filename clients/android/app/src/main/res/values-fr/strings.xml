@@ -316,4 +316,13 @@
     <string name="documentary_genre">Documentaire</string>
     <string name="music_genre">Musique</string>
     <string name="reality_genre">Télé-réalité</string>
+    <string name="picture">Image</string>
+    <string name="gamma">Gamma</string>
+    <string name="gamma_sdr">Vidéo SDR</string>
+    <string name="gamma_hdr_sdr">Vidéo HDR sur écran SDR</string>
+    <string name="gamma_hdr_hdr">Vidéo HDR sur écran HDR</string>
+    <string name="gamma_darker">Plus sombre</string>
+    <string name="gamma_lighter">Plus clair</string>
+    <string name="gamma_reset">Réinitialiser</string>
+    <string name="gamma_failed">Correction gamma indisponible pour cette vidéo.</string>
 </resources>

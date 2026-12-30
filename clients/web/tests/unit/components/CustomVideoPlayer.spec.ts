@@ -156,6 +156,20 @@ async function openPlayer(
     return wrapper;
 }
 
+it("opens a prepared playlist without polling or showing transcode progress", async () => {
+    vi.mocked(media.startRemux).mockResolvedValueOnce({
+        id: "prepare-ready",
+        status: "running",
+        playlist_ready: true,
+        start_time: 0,
+    } as never);
+    await openPlayer();
+    expect(media.startRemux).toHaveBeenCalledOnce();
+    expect(media.getHlsStatus).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ method: "HEAD" }));
+    expect(hlsPlayers).toHaveLength(1);
+});
+
 it("removes burned subtitles by replacing the stream when subtitles are disabled", async () => {
     const player = await openPlayer();
     const controls = player.findComponent(PlayerControls);
@@ -1018,7 +1032,10 @@ describe("local picture settings", () => {
         expect(player.find("filter").exists()).toBe(false);
         await button.trigger("click");
         expect(player.text()).toContain("player.picture.hdrOnSdr");
+        expect(player.text()).toMatch(/player.picture.darker.*player.picture.lighter/);
         await player.get(slider).setValue("0.72");
+        expect(player.get("feFuncR").attributes("exponent")).toBe("1.28");
+        await player.get(slider).setValue("1.28");
         const filter = player.get("filter");
         expect(video.style.filter).toContain(`#${filter.attributes("id")}`);
         expect(filter.findAll("feComponentTransfer > *").map((c) => c.attributes("exponent"))).toEqual([
