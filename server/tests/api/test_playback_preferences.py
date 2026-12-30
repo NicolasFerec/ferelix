@@ -223,16 +223,25 @@ async def test_title_forced_and_language_exposed_in_detail_and_playback(
     assert stream["Language"] == "fr-CA" and stream["IsForced"]
 
 
+@pytest.mark.parametrize("device", ["web", "android", "android_tv"])
 async def test_preload_respects_mode_visibility_and_history(
-    client, db_session, test_user, test_library, preference_media, monkeypatch
+    device, client, db_session, test_user, test_library, preference_media, monkeypatch
 ):
     from sqlalchemy import select
 
     from app.models import Settings
 
     login = await client.post(
-        "/api/v1/auth/login", json={"username": test_user.username, "password": "testpassword123"}
+        "/api/v1/auth/login",
+        json={
+            "username": test_user.username,
+            "password": "testpassword123",
+            "device_type": device,
+            "device_id": "test-" + device,
+        },
     )
+    if device != "web":
+        assert login.json()["scope"] == "viewer"
     headers = {"Authorization": "Bearer " + login.json()["access_token"]}
     url = f"/api/v1/prepare-playback/{preference_media.id}?token=test"
     read = MagicMock()
@@ -253,5 +262,6 @@ async def test_preload_respects_mode_visibility_and_history(
     await db_session.commit()
     assert await prepare() == 204
     assert read.call_args.args[1] == 37
+    assert (await client.delete("/api/v1/prepare-playback?token=test", headers=headers)).status_code == 204
     assert await db_session.scalar(select(PlaybackSession.id)) is None
     assert await db_session.scalar(select(TranscodingJob.id)) is None

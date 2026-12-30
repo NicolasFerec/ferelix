@@ -10,7 +10,10 @@ from app.models.transcoding import TranscodingJobType
 from app.services.playback_session import HlsStartOptions, PlaybackSessionService
 
 
-async def test_legacy_wide_gamut_metadata_is_repaired_once(db_session, test_user, tmp_path, monkeypatch):
+@pytest.mark.parametrize("preload", [False, True])
+async def test_legacy_wide_gamut_metadata_is_repaired_once(db_session, test_user, tmp_path, monkeypatch, preload):
+    from app.services.playback_preload import Preparations
+
     path = tmp_path / "movie.mkv"
     path.write_bytes(b"video")
     media = MediaFile(file_path=str(path), file_name="movie.mkv", file_size=5, file_extension=".mkv")
@@ -28,6 +31,19 @@ async def test_legacy_wide_gamut_metadata_is_repaired_once(db_session, test_user
     probe = MagicMock(return_value={"video_tracks": [{"stream_index": 0, "color_transfer": "smpte2084"}]})
     monkeypatch.setattr("app.services.playback_session.extract_video_metadata", probe)
     service = PlaybackSessionService(db_session)
+    if preload:
+        transcoder.busy = False
+        media = await service.get_media_file(media.id)
+        preparations = Preparations()
+        info = StreamInfo(Id=str(media.id), PlayMethod=PlayMethod.TRANSCODE)
+        try:
+            await preparations.prepare(service, (test_user.id, "viewer"), "token", media, info, 0)
+            assert preparations.pending
+            assert media.video_tracks[0].color_transfer == "smpte2084"
+            assert transcoder.start_hls_transcode.await_count == 1
+        finally:
+            if preparations.pending:
+                await preparations.discard(preparations.pending.job)
     await service.start_hls_job(
         media.id,
         HlsStartOptions(

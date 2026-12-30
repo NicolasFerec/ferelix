@@ -137,9 +137,7 @@ class PlaybackSessionService:
             raise HTTPException(status_code=410, detail="Playback intent was superseded or session ended")
         return playback
 
-    async def _start_hls_job_locked(
-        self, media_id: int, media_file: MediaFile, options: HlsStartOptions, client: ClientContext
-    ) -> TranscodingJob:
+    async def repair_hdr(self, media_file: MediaFile, options: HlsStartOptions) -> None:
         # Older scans read the wrong ffprobe field for transfer characteristics.
         # Repair wide-gamut metadata before deciding how to convert HDR to SDR.
         if options.video_codec != "copy" and any(
@@ -148,13 +146,18 @@ class PlaybackSessionService:
             try:
                 metadata = await asyncio.to_thread(extract_video_metadata, Path(media_file.file_path))
             except MetadataExtractionError:
-                logger.warning("Could not refresh HDR metadata for media %s; keeping scanned tracks", media_id)
+                logger.warning("Could not refresh HDR metadata for media %s; keeping scanned tracks", media_file.id)
                 metadata = {}
             for track in media_file.video_tracks:
                 for scanned in metadata.get("video_tracks", []):
                     if scanned.get("stream_index") == track.stream_index:
                         track.color_transfer = scanned.get("color_transfer") or "unknown"
             await self.session.commit()
+
+    async def _start_hls_job_locked(
+        self, media_id: int, media_file: MediaFile, options: HlsStartOptions, client: ClientContext
+    ) -> TranscodingJob:
+        await self.repair_hdr(media_file, options)
         session_id = options.playback_session_id
         playback = await self.session.get(PlaybackSession, session_id, populate_existing=True)
         if playback is None or playback.media_file_id != media_id:

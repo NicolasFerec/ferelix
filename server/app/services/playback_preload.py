@@ -35,6 +35,7 @@ def signature(file: MediaFile, options: HlsStartOptions) -> tuple:
         file.file_size,
         file.file_modified_at,
         file.updated_at,
+        tuple(sorted((track.stream_index, track.color_space, track.color_transfer) for track in file.video_tracks)),
         replace(options, playback_session_id="", playback_generation=0, start_time=options.start_time or 0),
     )
 
@@ -113,6 +114,7 @@ class Preparations:
                 options.video_stream_index = video.stream_index if video else None
                 options.audio_stream_index = audio.stream_index if audio else None
                 if options.video_codec != "copy":
+                    await service.repair_hdr(file, options)
                     await service._sync_hardware_device()
                     await session.commit()
                     if encoder.hw_accel.selected_device != "software":
