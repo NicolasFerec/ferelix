@@ -45,7 +45,7 @@ Review and stage generated changes before retrying the commit. The web type chec
 # Package manager: uv (NOT pip)
 uv sync                              # Install dependencies
 uv run fastapi dev --port 8005       # Start dev server (hot reload)
-uv run --no-sync fastapi run         # Production server
+uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --workers 1  # Production server
 
 # Database migrations
 uv run alembic revision --autogenerate -m "description"
@@ -202,9 +202,11 @@ FERELIX_THUMBNAIL_DIR=/tmp/ferelix-thumbnails
 
 **Dockerfile** (`docker/Dockerfile`):
 - Multi-stage build: frontend → backend
-- Embeds `uv` package manager
+- Uses `uv` at build time only. Dependencies, application and migration bytecode are compiled before startup.
 - Installs FFmpeg for media processing
-- Entrypoint runs migrations automatically: `uv run --no-sync alembic upgrade head`
+- Entrypoint runs migrations automatically: `alembic upgrade head`
+
+Test the built image offline with `docker/test-runtime.sh IMAGE`.
 
 **Production installs**: `uv sync --locked --no-default-groups` (excludes dev dependencies)
 
