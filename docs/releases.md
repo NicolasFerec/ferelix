@@ -16,7 +16,9 @@ Docker users can pin a version or follow a channel.
 
 - `dev` follows relevant changes on main (automatic amd64 builds). Existing Unraid and Compose installations using `rolling` must switch to `dev` to keep receiving development builds.
 - `latest` follows stable server releases only. GitHub's repository-wide Latest marker is also reserved for stable server releases.
-- For an alpha, beta or release candidate, use its exact version tag, e.g. `0.1.0-alpha.1`.
+- `preview` follows published server pre-releases that include Docker (alpha, beta and release candidates). Native-only releases leave it unchanged. Pull the tag and recreate the container to update, or pin an exact version such as `0.1.0-alpha.8`.
+
+If updating `preview` fails after publication, check that no newer Docker pre-release exists. Retry with the digest from the published release notes using `docker buildx imagetools create -t ghcr.io/nicolasferec/ferelix-server:preview ghcr.io/nicolasferec/ferelix-server@sha256:DIGEST`.
 
 Android releases continue the version sequence from the historical `android-tv/v*` tags. The app ID and release signing key are unchanged.
 
