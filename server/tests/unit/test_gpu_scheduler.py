@@ -414,3 +414,13 @@ async def test_worker_reports_successful_software_fallback(pool, monkeypatch):
     assert await engine._worker("openings", nv) == []
     assert not pool.eligible(nv, "intro")
     assert pool.eligible(nv, "credits")
+
+
+def test_amf_download_does_not_outrank_a_resident_gpu_pipeline(pool):
+    amf = HardwareDevice("amd", "amf", "Radeon", encoders={"h264": "h264_amf"}, decoders={"h264"}, pci="C")
+    pool.hardware.devices.append(amf)
+    pool.policy.order = ["C"]
+    assert pool.pick(HD).key != "C"
+    choice = pool.pick(HD, only="C")
+    assert choice.level == 2
+    assert "hwdownload" in " ".join(pool.command(choice, HD))

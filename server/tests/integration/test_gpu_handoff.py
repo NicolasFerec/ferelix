@@ -188,7 +188,8 @@ async def test_handoff(encoder_db, monkeypatch, tmp_path, case, video):
         assert not t.scheduler.jobs
         data = await asyncio.to_thread(playlist.read_text)
         assert data.startswith(prefix + "#EXT-X-DISCONTINUITY") and "#EXT-X-ENDLIST" in data
-        assert [x for x in data.splitlines() if x.endswith(".ts")] == [f"segment_{i:03d}.ts" for i in range(16)]
+        assert "#EXT-X-TARGETDURATION:2" in data and data.count("#EXTINF:2.000000,") == 48
+        assert [x for x in data.splitlines() if x.endswith(".ts")] == [f"segment_{i:03d}.ts" for i in range(48)]
         await asyncio.to_thread(
             subprocess.run,
             ["ffmpeg", "-v", "error", "-xerror", "-i", str(playlist), "-f", "null", "-"],

@@ -85,11 +85,11 @@ async def test_cleanup_preserves_completed_job_still_in_use(db_session, monkeypa
     remove.assert_called_once_with("/stale")
 
 
-async def test_ffmpeg_finishing_immediately_with_success_is_not_a_startup_failure() -> None:
+async def test_ffmpeg_finishing_immediately_with_success_is_not_a_startup_failure(tmp_path) -> None:
     process = MagicMock()
     process.wait = AsyncMock(return_value=0)
     process.returncode = 0
     process.stderr.read = AsyncMock(return_value=b"Successful remux")
     transcoder = object.__new__(FFmpegTranscoder)
-    await transcoder._ensure_process_running("short-remux", process)
+    await transcoder._ensure_process_running("short-remux", process, tmp_path / "playlist.m3u8")
     process.stderr.read.assert_not_awaited()

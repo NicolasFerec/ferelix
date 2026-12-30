@@ -119,12 +119,15 @@ class StreamBuilder:
                 return stream_info
             stream_info.TranscodeReasons.extend(result.reasons)
 
-        if enable_transcoding and self._supports_h264_aac_output():
-            if allow_video_stream_copy:
-                video_ok, audio_ok = self._needs_audio_transcode(media_file, audio_track, video_track)
-                if video_ok and (not audio_ok or not allow_audio_stream_copy):
-                    self._apply_audio_transcode(stream_info, media_file, video_track)
-                    return stream_info
+        # A client can accept its original HEVC/AV1 video with AAC in HLS
+        # without advertising support for a full H.264 transcode.
+        full_output = enable_transcoding and self._supports_h264_aac_output()
+        if enable_transcoding and allow_video_stream_copy and (full_output or self._supports_aac_transcode()):
+            video_ok, audio_ok = self._needs_audio_transcode(media_file, audio_track, video_track)
+            if video_ok and (not audio_ok or not allow_audio_stream_copy):
+                self._apply_audio_transcode(stream_info, media_file, video_track)
+                return stream_info
+        if full_output:
             self._apply_full_transcode(stream_info, media_file)
             return stream_info
         return self._unavailable(stream_info)
@@ -158,6 +161,20 @@ class StreamBuilder:
             info.SubtitleDeliveryMethod = "Encode"
             return True
         return False
+
+    def _supports_aac_transcode(self) -> bool:
+        # Legacy profiles use their HLS codec pairs as the only constraint.
+        profiles = self.device_profile.TranscodingProfiles
+        return bool(self.hls_profiles) and (
+            not profiles
+            or any(
+                profile.Type == "Audio"
+                and profile.Protocol.lower() == "hls"
+                and "aac" in self._codec_list(profile.AudioCodec)
+                and bool({"mp4", "ts", "mpegts", "fmp4"} & set(self._codec_list(profile.Container)))
+                for profile in profiles
+            )
+        )
 
     def _supports_h264_aac_output(self) -> bool:
         if self.device_profile.HlsProfiles is not None and not self._supports_pair("mp4", "h264", "aac", hls=True):

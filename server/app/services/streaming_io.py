@@ -2,13 +2,13 @@
 
 import asyncio
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 
 import aiofiles
 from fastapi import HTTPException, status
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import TranscodingJob
@@ -85,10 +85,19 @@ async def range_reader(file_path: Path, start: int, end: int, chunk_size: int = 
 
 async def touch_job(session: AsyncSession, job: TranscodingJob) -> None:
     """Update a transcoding job heartbeat/access timestamp."""
+    now = datetime.now(UTC)
+    # A playlist refresh and several segment requests can arrive together.
+    # Check the live cleanup claim even when the last renewal is still fresh.
+    if job.last_accessed_at and now - timedelta(seconds=10) <= job.last_accessed_at.replace(tzinfo=UTC) <= now:
+        current = await session.scalar(select(TranscodingJob.status).where(TranscodingJob.id == job.id))
+        await session.commit()
+        if current is None or current == TranscodingJobStatus.STOPPING:
+            raise HTTPException(status_code=410, detail="Transcoding job is stopping")
+        return
     touched_id = await session.scalar(
         update(TranscodingJob)
         .where(TranscodingJob.id == job.id, TranscodingJob.status != TranscodingJobStatus.STOPPING)
-        .values(last_accessed_at=datetime.now(UTC))
+        .values(last_accessed_at=now)
         .returning(TranscodingJob.id)
     )
     await session.commit()
@@ -102,17 +111,25 @@ async def wait_for_playlist(job: TranscodingJob, session: AsyncSession, timeout_
         raise HTTPException(status_code=404, detail="Playlist path not set")
 
     playlist_path = Path(job.playlist_path)
-    deadline = asyncio.get_running_loop().time() + timeout_seconds
-
-    while asyncio.get_running_loop().time() < deadline:
-        await session.refresh(job)
-        raise_if_job_failed(job)
-        if await is_playlist_ready(playlist_path):
-            return playlist_path
-        if job.status == TranscodingJobStatus.COMPLETED:
-            raise HTTPException(status_code=404, detail="Completed job has no readable playlist")
-        await session.commit()  # Release the connection while waiting for FFmpeg.
-        await asyncio.sleep(0.25)
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout_seconds
+    next_status_check = 0.0
+    while loop.time() < deadline:
+        # Poll local files more frequently than the database. Always recheck
+        # cancellation before returning a playlist that appeared during a wait.
+        ready = await is_playlist_ready(playlist_path)
+        if ready or loop.time() >= next_status_check:
+            await session.refresh(job)
+            raise_if_job_failed(job)
+            if ready:
+                return playlist_path
+            if job.status == TranscodingJobStatus.COMPLETED:
+                if await is_playlist_ready(playlist_path):
+                    return playlist_path
+                raise HTTPException(status_code=404, detail="Completed job has no readable playlist")
+            await session.commit()
+            next_status_check = loop.time() + 0.25
+        await asyncio.sleep(0.04)
 
     raise HTTPException(status_code=404, detail="Playlist not ready yet")
 
