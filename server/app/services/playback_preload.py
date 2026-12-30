@@ -152,7 +152,7 @@ class Preparations:
                 file, options
             ):
                 settings = await session.get(Settings, 1, populate_existing=True)
-                if settings and settings.playback_preload == "transcode":
+                if settings is None or settings.playback_preload == "transcode":
                     adopted = await session.scalar(
                         update(TranscodingJob)
                         .where(

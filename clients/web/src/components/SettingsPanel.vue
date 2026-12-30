@@ -62,7 +62,7 @@ const formData = ref({
     cleanup_grace_period_days: 30,
     hardware_transcoding_device: "auto",
     watched_threshold_percent: 90,
-    playback_preload: "read" as Settings["playback_preload"],
+    playback_preload: "transcode" as Settings["playback_preload"],
     next_up_retention_days: 90,
 });
 
@@ -70,7 +70,7 @@ const hasChanges = computed(() => {
     if (!originalSettings.value) return false;
 
     return (
-        formData.value.playback_preload !== (originalSettings.value.playback_preload ?? "read") ||
+        formData.value.playback_preload !== (originalSettings.value.playback_preload ?? "transcode") ||
         policyChanged.value ||
         formData.value.library_watch_enabled !== (originalSettings.value.library_watch_enabled ?? true) ||
         formData.value.scan_workers !== (originalSettings.value.scan_workers ?? 0) ||
@@ -134,7 +134,7 @@ async function loadSettings() {
             cleanup_grace_period_days: settings.cleanup_grace_period_days,
             hardware_transcoding_device: settings.hardware_transcoding_device,
             watched_threshold_percent: settings.watched_threshold_percent,
-            playback_preload: settings.playback_preload ?? "read",
+            playback_preload: settings.playback_preload ?? "transcode",
             next_up_retention_days: settings.next_up_retention_days,
         };
     } catch (err) {
@@ -165,7 +165,7 @@ async function saveSettings() {
 
     try {
         const updateData: SettingsUpdate = {};
-        if (formData.value.playback_preload !== (originalSettings.value.playback_preload ?? "read"))
+        if (formData.value.playback_preload !== (originalSettings.value.playback_preload ?? "transcode"))
             updateData.playback_preload = formData.value.playback_preload;
         if (formData.value.library_watch_enabled !== (originalSettings.value.library_watch_enabled ?? true)) {
             updateData.library_watch_enabled = formData.value.library_watch_enabled;

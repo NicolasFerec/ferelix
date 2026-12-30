@@ -1005,3 +1005,13 @@ async def test_library_navigation_order(
     assert [lib["id"] for lib in admin.json()] == [*ids, new.id]
     menu = await client.get("/api/v1/libraries", headers=auth_headers)
     assert [lib["id"] for lib in menu.json()] == [ids[0], ids[2], new.id]
+
+
+async def test_playback_preload_defaults_to_transcode_and_can_be_disabled(client, admin_auth_headers):
+    url = "/api/v1/dashboard/settings"
+    defaults = await client.get(url, headers=admin_auth_headers)
+    assert defaults.json()["playback_preload"] == "transcode"
+    for mode in ("read", "off"):
+        saved = await client.patch(url, headers=admin_auth_headers, json={"playback_preload": mode})
+        assert saved.status_code == 200
+        assert (await client.get(url, headers=admin_auth_headers)).json()["playback_preload"] == mode

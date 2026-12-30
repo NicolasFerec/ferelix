@@ -58,7 +58,7 @@ Le [suivi des changements](https://developer.themoviedb.org/docs/tracking-conten
 
 ## Préparation de la lecture
 
-Après 1,5 seconde sur une fiche, les clients Web et Android proposent au serveur de préparer la cible du bouton Lecture. Ils font de même dans la minute précédant le générique ou la fin de l’épisode. Le réglage de lecture de l’administration permet de désactiver la préparation, de conserver la prélecture par défaut ou d’autoriser le transcodage anticipé.
+Après 1,5 seconde sur une fiche, les clients Web et Android proposent au serveur de préparer la cible du bouton Lecture. Ils font de même dans la minute précédant le générique ou la fin de l’épisode. Le réglage de lecture de l’administration permet de désactiver la préparation, de limiter la préparation à la prélecture du fichier ou de conserver le transcodage anticipé activé par défaut.
 
 La prélecture lit 512 Kio en tête puis jusqu’à 4 Mio autour de la reprise estimée dans le cache du système. La position reste approximative à débit variable. Cette lecture peut réveiller un disque. Aucun octet vidéo n’est envoyé au client avant la lecture.
 

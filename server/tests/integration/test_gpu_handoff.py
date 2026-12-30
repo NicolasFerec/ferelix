@@ -223,7 +223,7 @@ async def test_speculative_encoder_pauses_and_transfers_to_real_session(encoder_
         subtitle_tracks=[],
         audio_tracks=[],
     )
-    db.add_all([file, Settings(playback_preload="transcode", hardware_transcoding_device="software")])
+    db.add_all([file, Settings(hardware_transcoding_device="software")])
     await db.commit()
     monkeypatch.setattr(
         "app.services.transcoder.async_session_maker", async_sessionmaker(db.bind, expire_on_commit=False)

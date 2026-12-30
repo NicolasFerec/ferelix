@@ -139,7 +139,7 @@ async def prepare_playback(
 ) -> None:
     sid = session.info.get("sid")
     settings = await session.get(Settings, 1)
-    mode = settings.playback_preload if settings else "read"
+    mode = settings.playback_preload if settings else "transcode"
     if not sid or mode == "off":
         return
     # Leave other viewers' playback and buffering alone. A playing device can

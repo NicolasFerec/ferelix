@@ -6632,7 +6632,7 @@ export interface components {
             watched_threshold_percent: number;
             /**
              * Playback Preload
-             * @default read
+             * @default transcode
              * @enum {string}
              */
             playback_preload: "off" | "read" | "transcode";

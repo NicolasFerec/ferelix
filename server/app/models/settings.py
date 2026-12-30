@@ -47,7 +47,7 @@ class Settings(Base):
     gpu_policy: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, server_default="{}")
     hardware_transcoding_device: Mapped[str] = mapped_column(String, default="auto")
     watched_threshold_percent: Mapped[int] = mapped_column(Integer, default=90, server_default="90")
-    playback_preload: Mapped[str] = mapped_column(String, default="read", server_default="read")
+    playback_preload: Mapped[str] = mapped_column(String, default="transcode", server_default="transcode")
     next_up_retention_days: Mapped[int] = mapped_column(Integer, default=90, server_default="90")
 
 
@@ -67,7 +67,7 @@ class SettingsSchema(BaseModel):
     gpu_policy: GpuPolicy = Field(default_factory=GpuPolicy)
     hardware_transcoding_device: str
     watched_threshold_percent: int = 90
-    playback_preload: PreloadMode = "read"
+    playback_preload: PreloadMode = "transcode"
     next_up_retention_days: int = 90
 
 

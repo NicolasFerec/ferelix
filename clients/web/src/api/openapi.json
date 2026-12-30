@@ -23398,7 +23398,7 @@
               "transcode"
             ],
             "title": "Playback Preload",
-            "default": "read"
+            "default": "transcode"
           },
           "next_up_retention_days": {
             "type": "integer",

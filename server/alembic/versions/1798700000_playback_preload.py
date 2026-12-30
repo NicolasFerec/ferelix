@@ -9,7 +9,7 @@ down_revision = "verify_chapters"
 
 
 def upgrade() -> None:
-    op.add_column("settings", sa.Column("playback_preload", sa.String(), nullable=False, server_default="read"))
+    op.add_column("settings", sa.Column("playback_preload", sa.String(), nullable=False, server_default="transcode"))
 
 
 def downgrade() -> None:
