@@ -17,136 +17,122 @@ all(".screen").forEach(
       $("#light").scrollTop = 0;
     }),
 );
-function download(url, description) {
-  $("#apk-status").textContent = description;
-  all(".apk").forEach((a) => {
-    a.href = url;
-    a.setAttribute("download", "");
-    a.hidden = false;
-    a.title = description;
-    a.setAttribute("aria-label", text("Télécharger l’APK Android TV", "Download the Android TV APK"));
+all(".platform").forEach((platform) => {
+  const trigger = platform.querySelector("button");
+  const packages = platform.querySelector(".packages");
+  function showPackages(open) {
+    packages.hidden = !open;
+    if (open) {
+      const bounds = trigger.getBoundingClientRect();
+      const left = trigger.closest(".choices").getBoundingClientRect().left;
+      const minLeft = Math.min(left, window.innerWidth - packages.offsetWidth - 12);
+      packages.style.right = Math.min(0, bounds.right - packages.offsetWidth - minLeft) + "px";
+      packages.classList.toggle("below", bounds.top < packages.offsetHeight + 12);
+    }
+    trigger.setAttribute("aria-expanded", String(open));
+  }
+  window.addEventListener("resize", () => {
+    if (!packages.hidden) showPackages(true);
   });
-  $("#apk-status").hidden = false;
-}
-const linux = $("#linux");
-const trigger = $("#linux button");
-const packages = $("#packages");
-function showPackages(open) {
-  packages.hidden = !open;
-  if (open) {
-    const bounds = trigger.getBoundingClientRect();
-    const left = trigger.closest(".choices").getBoundingClientRect().left;
-    const minLeft = Math.min(left, window.innerWidth - packages.offsetWidth - 12);
-    packages.style.right = Math.min(0, bounds.right - packages.offsetWidth - minLeft) + "px";
-    packages.classList.toggle("below", bounds.top < packages.offsetHeight + 12);
-  }
-  trigger.setAttribute("aria-expanded", String(open));
-}
-window.addEventListener("resize", () => {
-  if (!packages.hidden) showPackages(true);
+  trigger.onclick = () => showPackages(packages.hidden);
+  platform.onkeydown = (event) => {
+    if (event.key === "Escape" && !packages.hidden) {
+      showPackages(false);
+      trigger.focus();
+    }
+  };
+  document.addEventListener("click", (event) => {
+    if (!platform.contains(event.target) || packages.contains(event.target))
+      showPackages(false);
+  });
+  platform.onfocusout = (event) => {
+    if (!platform.contains(event.relatedTarget)) showPackages(false);
+  };
 });
-trigger.onclick = () => showPackages(packages.hidden);
-linux.onkeydown = (event) => {
-  if (event.key === "Escape" && !packages.hidden) {
-    showPackages(false);
-    trigger.focus();
-  }
-};
-document.addEventListener("click", (event) => {
-  if (!linux.contains(event.target) || packages.contains(event.target))
-    showPackages(false);
-});
-linux.onfocusout = (event) => {
-  if (!linux.contains(event.relatedTarget)) showPackages(false);
-};
 
-const offers = new Map();
-function offer(release, version, format, name) {
-  const asset = release.assets.find(
-    (a) => a.name === name && a.state === "uploaded" && a.size > 0,
-  );
-  if (!asset) return;
-  const url = asset.browser_download_url;
-  const base = "https://github.com/NicolasFerec/ferelix/releases/download/";
-  if (![release.tag_name, encodeURIComponent(release.tag_name)].some(
-    (tag) => url === base + tag + "/" + name,
-  )) return;
+// Keep the selected alpha available even when GitHub's API is rate-limited.
+// Only stable releases may replace it automatically, one product at a time.
+const featured = "0.1.0-alpha.15";
+const base = "https://github.com/NicolasFerec/ferelix/releases/download/";
+const downloads = new Map();
 
-  offers.set(format, { url, version, bytes: asset.size });
-  showOffer(format);
+function files(product, version) {
+  if (product === "android") return { apk: `ferelix-android-${version}.apk` };
+  const channel = version.includes("-") ? "preview" : "stable";
+  return {
+    x64: `Ferelix-Server-${version}-win-x64.exe`,
+    arm64: `Ferelix-Server-${version}-win-arm64.exe`,
+    deb: `ferelix-installer-${channel}.deb`,
+    rpm: `ferelix-installer-${channel}.rpm`,
+  };
 }
 
-function showOffer(format) {
-  const { url, version, bytes } = offers.get(format);
-  const size = (bytes / 1048576).toFixed(1);
-  const info = version + " · " + text(size.replace(".", ",") + " Mo", size + " MB");
-  if (format === "apk") {
-    download(url, "Android TV · " + info);
-  } else {
-    const link = $("#" + format);
-    link.href = url;
-    link.hidden = false;
-    if (format === "windows") {
-      $("#windows-status").textContent = "Windows x64 · " + info;
-      $("#windows-status").hidden = false;
-    } else {
-      link.querySelector("small").textContent = "x86_64 · " + info;
-      linux.hidden = false;
+function showDownloads() {
+  for (const [product, { version, sizes }] of downloads) {
+    $("#" + product + "-version").textContent = version;
+    if (product === "server")
+      all(".image-version").forEach((el) => { el.textContent = version; });
+    for (const [id, file] of Object.entries(files(product, version))) {
+      const url = `${base}${product}/v${version}/${file}`;
+      const mb = sizes[id] && (sizes[id] / 1048576).toFixed(1);
+      const size = mb ? " · " + text(mb.replace(".", ",") + " Mo", mb + " MB") : "";
+      if (id === "apk") {
+        all(".apk").forEach((link) => {
+          link.href = url;
+          link.hidden = false;
+          link.title = "Android · " + version + size;
+          link.setAttribute("aria-label", text("Télécharger l’APK Android", "Download Android APK") + " " + version);
+        });
+      } else {
+        const link = $("#" + id);
+        link.href = url;
+        const linux = id === "deb" || id === "rpm";
+        link.querySelector("small").textContent = linux
+          ? "x64 / ARM64 · " + text("Installation en ligne", "Online setup") +
+            (version.includes("-") ? text(" · Canal de préversion", " · Preview channel") : "")
+          : version + size;
+      }
     }
   }
 }
 
-function describeClient() {
-  $("#client-description").textContent = text(
-    "Accédez à votre bibliothèque dans un navigateur. Le client web est inclus avec le serveur.",
-    "Access your library in a browser. The web player is included with the server.",
-  );
-}
-
-document.addEventListener("ferelix:language", () => {
-  if (!$("#server-downloads").hidden) describeClient();
-  for (const format of offers.keys()) showOffer(format);
-});
+for (const product of ["server", "android"])
+  downloads.set(product, { version: featured, sizes: {} });
+showDownloads();
+document.addEventListener("ferelix:language", showDownloads);
 
 async function releases() {
   try {
-    let next =
-      "https://api.github.com/repos/NicolasFerec/ferelix/releases?per_page=100";
-    while (next && offers.size < 4) {
+    let next = "https://api.github.com/repos/NicolasFerec/ferelix/releases?per_page=100";
+    const stable = new Set();
+    while (next && stable.size < 2) {
       const response = await fetch(next, { signal: AbortSignal.timeout(4500) });
       if (!response.ok) return;
       const list = await response.json();
       for (const release of list.sort(
         (a, b) => Date.parse(b.published_at) - Date.parse(a.published_at),
       )) {
-        if (release.draft || release.prerelease || !release.published_at) continue;
-        const match = /^(server|android-tv)\/v(\d+\.\d+\.\d+)$/.exec(release.tag_name);
+        if (release.draft || !release.published_at) continue;
+        const match = /^(server|android)\/v(\d+\.\d+\.\d+(?:-alpha\.\d+)?)$/.exec(release.tag_name);
         if (!match) continue;
         const [, product, version] = match;
-        if (product === "server") {
-          $("#server-downloads").hidden = false;
-          $('[data-dialog="browser"]').hidden = false;
-          describeClient();
+        if (stable.has(product)) continue;
+        if (version !== featured && (release.prerelease || version.includes("-"))) continue;
+        const sizes = {};
+        const expected = Object.entries(files(product, version));
+        for (const [id, name] of expected) {
+          const asset = release.assets.find((a) => a.name === name && a.state === "uploaded" && a.size > 0);
+          if (asset) sizes[id] = asset.size;
         }
-        const files = product === "android-tv"
-          ? { apk: `ferelix-android-tv-${version}.apk` }
-          : {
-              windows: `Ferelix-Server-${version}-win-x64.exe`,
-              deb: `ferelix-server-${version}-x86_64.deb`,
-              rpm: `ferelix-server-${version}-x86_64.rpm`,
-            };
-        for (const [format, name] of Object.entries(files)) {
-          if (!offers.has(format)) offer(release, version, format, name);
-        }
+        if (Object.keys(sizes).length !== expected.length) continue;
+        downloads.set(product, { version, sizes });
+        if (version !== featured) stable.add(product);
       }
+      showDownloads();
       next = response.headers.get("link")?.match(/<([^>]+)>; rel="next"/)?.[1];
     }
   } catch {
-    // Leave unavailable downloads hidden.
-  } finally {
-    if (!$("#server-downloads").hidden || offers.has("apk")) {
-      all('#downloads, a[href="#downloads"]').forEach((el) => { el.hidden = false; });
-    }
+    // Keep the pinned links if the release API is unavailable.
   }
 }
 releases();

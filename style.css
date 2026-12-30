@@ -283,28 +283,33 @@ p {
   display: none !important;
 }
 .choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.choices:has(#linux:not([hidden]), #windows:not([hidden])) {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(122px, 100%), 1fr));
-  max-width: 550px;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.choices:has(#linux:not([hidden]), #windows:not([hidden])) .btn {
+@media (min-width: 821px) and (max-width: 1369px) {
+  .products article:last-child .choices {
+    grid-template-columns: 1fr;
+  }
+}
+@media (min-width: 1370px) {
+  #server-downloads .choices {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.choices .btn {
   padding-inline: 8px;
   gap: 7px;
   width: 100%;
 }
-#linux {
+.platform {
   position: relative;
 }
-#linux button[aria-expanded="true"] svg:last-child {
+.platform button[aria-expanded="true"] svg:last-child {
   transform: rotate(180deg);
 }
-#packages {
+.packages {
   position: absolute;
   z-index: 3;
   bottom: calc(100% + 6px);
@@ -316,28 +321,23 @@ p {
   padding: 4px;
   border-radius: var(--radius);
 }
-#packages.below {
+.packages.below {
   top: calc(100% + 6px);
   bottom: auto;
 }
-#packages a {
+.packages a {
   display: block;
   padding: 10px 12px;
   font-size: 15px;
   border-radius: var(--radius);
 }
-#packages a:is(:hover, :focus-visible) {
+.packages a:is(:hover, :focus-visible) {
   background: #ffffff10;
 }
-#packages small {
+.packages small {
   display: block;
   color: #b7c3d6;
   margin-top: 3px;
-}
-#windows-status,
-#apk-status {
-  margin-top: 12px;
-  color: #a7b0c1;
 }
 dialog ol {
   padding-left: 20px;
@@ -356,11 +356,24 @@ dialog h3 {
     padding: 20px;
   }
   .products .choices .btn {
-    padding-inline: 13px;
+    padding-inline: 4px;
+    font-size: 13px;
+    gap: 5px;
   }
 }
-.actions:has(.apk[hidden]) {
-  display: flex;
+@media (max-width: 410px) {
+  .products article:last-child .choices {
+    grid-template-columns: 1fr;
+  }
+}
+.products .version {
+  background: #162a48;
+  color: #a7ccff;
+  padding: 2px 9px;
+  border-radius: var(--radius);
+  font-weight: 600;
+  align-self: flex-end;
+  position: absolute;
 }
 .actions {
   flex-wrap: wrap;
@@ -510,6 +523,7 @@ h2 {
   margin-top: 35px;
 }
 .products article {
+  position: relative;
   min-width: 0;
   background: #11161f;
   border: 1px solid var(--line);

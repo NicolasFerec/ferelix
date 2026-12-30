@@ -3,13 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta data-en-content="Host your movies and TV shows on your own server and watch on the web or Android TV with Ferelix, without a subscription."
+    <meta data-en-content="Host your movies and TV shows on your own server and watch on the web or Android with Ferelix, without a subscription."
       name="description"
-      content="Hébergez vos films et séries sur votre serveur et regardez-les sur le web et sur Android TV avec Ferelix, sans abonnement."
+      content="Hébergez vos films et séries sur votre serveur et regardez-les sur le web et sur Android avec Ferelix, sans abonnement."
     />
     <title data-en-text="Ferelix · Your home cinema">Ferelix · Votre cinéma, chez vous</title>
     <link rel="icon" href="assets/ferelix-icon.svg" />
-    <link rel="stylesheet" href="style.css?v=9" />
+    <link rel="stylesheet" href="style.css?v=10" />
     <link rel="stylesheet" href="language.css" />
     <script src="language.js"></script>
   </head>
@@ -54,8 +54,8 @@
               <path d="M9 18c-4.51 2-5-2-7-2" />
             </svg>
             GitHub</a
-          ><a class="btn primary" href="#downloads" hidden
-            ><span data-en-text="Download">Téléchargement</span>
+          ><a class="btn primary" href="#downloads"
+            ><span data-en-text="Download">Télécharger</span>
             <svg
               aria-hidden="true"
               class="lucide lucide-chevron-right"
@@ -177,12 +177,12 @@
         <div data-en-text="Open source media server" class="eyebrow">Serveur multimédia open source</div>
         <h1 class="translation" lang="fr">Votre cinéma,<br /><span>chez vous.</span></h1>
         <h1 class="translation" lang="en">Your cinema,<br /><span>at home.</span></h1>
-        <p data-en-text="Keep your movies and TV shows on your own server. Watch them on the web or on Android TV without a subscription.">
+        <p data-en-text="Keep your movies and TV shows on your own server. Watch them on the web or on Android without a subscription.">
           Rassemblez vos films et séries sur votre propre serveur. Profitez-en
-          sur le web et sur Android TV, sans abonnement.
+          sur le web et sur Android, sans abonnement.
         </p>
         <div class="row actions">
-          <a class="btn primary" href="#downloads" hidden
+          <a class="btn primary" href="#downloads"
             ><svg
               aria-hidden="true"
               class="lucide lucide-download"
@@ -200,12 +200,12 @@
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" x2="12" y1="15" y2="3" />
             </svg>
-            <span data-en-text="Download">Téléchargement</span></a
-          ><a class="btn apk" hidden
+            <span data-en-text="Download">Télécharger</span></a
+          ><a class="btn apk" download hidden
             ><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084-.1494-1.7526-3.021-2.0215-3.4864a1.1451 1.1451 0 0 0-.1406-.1914c-.3312-.364-.9054-.4859-1.379-.203-.475.282-.7136.9361-.3886 1.5019 1.9466 3.3696-.0966-.2158 1.9473 3.3593.0172.031-.4946.2642-1.3926 1.0177C2.8987 12.176.452 14.772 0 18.9902h24c-.119-1.1108-.3686-2.099-.7461-3.0683-.7438-1.9118-1.8435-3.2928-2.7402-4.1836a12.1048 12.1048 0 0 0-2.1309-1.6875c.6594-1.122 1.312-2.2559 1.9649-3.3848.2077-.3615.1886-.7956-.0079-1.1191a1.1001 1.1001 0 0 0-.8515-.5332c-.5225-.0536-.9392.3128-1.0488.5449zm-.0391 8.461c.3944.5926.324 1.3306-.1563 1.6503-.4799.3197-1.188.0985-1.582-.4941-.3944-.5927-.324-1.3307.1563-1.6504.4727-.315 1.1812-.1086 1.582.4941zM7.207 13.5273c.4803.3197.5506 1.0577.1563 1.6504-.394.5926-1.1038.8138-1.584.4941-.48-.3197-.5503-1.0577-.1563-1.6504.4008-.6021 1.1087-.8106 1.584-.4941z"/>
                 </svg>
-            <span data-en-text="Android TV APK">APK Android TV</span></a
+            <span data-en-text="Android APK">APK Android</span></a
           >
         </div>
       </div>
@@ -388,10 +388,10 @@
           </button>
         </section>
       </div>
-      <section class="wrap" id="downloads" hidden>
+      <section class="wrap" id="downloads">
         <h2 data-en-text="Downloads">Téléchargements</h2>
         <div class="products">
-          <article id="server-downloads" hidden>
+          <article id="server-downloads">
             <svg
               aria-hidden="true"
               class="lucide lucide-server"
@@ -411,6 +411,7 @@
               <line x1="6" x2="6.01" y1="18" y2="18" />
             </svg>
             <h3 data-en-text="Server">Serveur</h3>
+            <small class="version" id="server-version"></small>
             <p data-en-text="Install Ferelix on your computer or NAS, then add your movie and TV folders.">
               Installez Ferelix sur votre ordinateur ou votre NAS, puis ajoutez
               vos dossiers de films et de séries.
@@ -428,13 +429,22 @@
                 </svg>
                 Unraid
               </button>
-              <a class="btn primary" id="windows" download hidden aria-describedby="windows-status">
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M1 1h10v10H1zM13 1h10v10H13zM1 13h10v10H1zM13 13h10v10H13z"/>
-                </svg>
-                Windows
-              </a>
-              <div id="linux" hidden>
+              <div class="platform" id="windows">
+                <button class="btn primary" aria-expanded="false" aria-controls="installers">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M1 1h10v10H1zM13 1h10v10H13zM1 13h10v10H1zM13 13h10v10H13z"/>
+                  </svg>
+                  Windows
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="m6 9 6 6 6-6"/>
+                  </svg>
+                </button>
+                <div class="packages" id="installers" hidden>
+                  <a id="x64" download>Windows x64<small></small></a>
+                  <a id="arm64" download>Windows ARM64<small></small></a>
+                </div>
+              </div>
+              <div class="platform" id="linux">
                 <button class="btn primary" aria-expanded="false" aria-controls="packages">
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <rect x="2" y="3" width="20" height="18" rx="3"/>
@@ -445,13 +455,12 @@
                     <path d="m6 9 6 6 6-6"/>
                   </svg>
                 </button>
-                <div id="packages" hidden>
-                  <a id="deb" download hidden><span data-en-text="DEB · Debian and Ubuntu">DEB · Debian et Ubuntu</span><small></small></a>
-                  <a id="rpm" download hidden>RPM · Fedora<small></small></a>
+                <div class="packages" id="packages" hidden>
+                  <a id="deb" download><span data-en-text="DEB · Debian and Ubuntu">DEB · Debian et Ubuntu</span><small></small></a>
+                  <a id="rpm" download>RPM · Fedora<small></small></a>
                 </div>
               </div>
             </div>
-            <small id="windows-status" hidden></small>
           </article>
           <article>
             <svg
@@ -475,9 +484,10 @@
               <rect x="2" y="3" width="20" height="14" rx="2" />
             </svg>
             <h3>Clients</h3>
-            <p data-en-text="Access your library on Android TV." id="client-description">Retrouvez votre bibliothèque sur Android TV.</p>
+            <small class="version" id="android-version"></small>
+            <p data-en-text="Watch in your browser or install the Android app on your phone, tablet or TV.">Regardez vos vidéos dans un navigateur ou installez l’application Android sur téléphone, tablette ou TV.</p>
             <div class="choices">
-              <button class="btn" data-dialog="browser" hidden>
+              <button class="btn" data-dialog="browser">
                 <svg aria-hidden="true"
                   class="lucide lucide-globe"
                   xmlns="http://www.w3.org/2000/svg"
@@ -496,14 +506,13 @@
                 </svg>
                 <span data-en-text="Web browser">Navigateur web</span>
               </button>
-              <a class="btn apk" hidden
+              <a class="btn apk" download hidden
                 ><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084-.1494-1.7526-3.021-2.0215-3.4864a1.1451 1.1451 0 0 0-.1406-.1914c-.3312-.364-.9054-.4859-1.379-.203-.475.282-.7136.9361-.3886 1.5019 1.9466 3.3696-.0966-.2158 1.9473 3.3593.0172.031-.4946.2642-1.3926 1.0177C2.8987 12.176.452 14.772 0 18.9902h24c-.119-1.1108-.3686-2.099-.7461-3.0683-.7438-1.9118-1.8435-3.2928-2.7402-4.1836a12.1048 12.1048 0 0 0-2.1309-1.6875c.6594-1.122 1.312-2.2559 1.9649-3.3848.2077-.3615.1886-.7956-.0079-1.1191a1.1001 1.1001 0 0 0-.8515-.5332c-.5225-.0536-.9392.3128-1.0488.5449zm-.0391 8.461c.3944.5926.324 1.3306-.1563 1.6503-.4799.3197-1.188.0985-1.582-.4941-.3944-.5927-.324-1.3307.1563-1.6504.4727-.315 1.1812-.1086 1.582.4941zM7.207 13.5273c.4803.3197.5506 1.0577.1563 1.6504-.394.5926-1.1038.8138-1.584.4941-.48-.3197-.5503-1.0577-.1563-1.6504.4008-.6021 1.1087-.8106 1.584-.4941z"/>
                 </svg>
-                <span data-en-text="Android TV APK">APK Android TV</span></a
+                <span data-en-text="Android APK">APK Android</span></a
               >
             </div>
-            <small id="apk-status" hidden></small>
           </article>
         </div>
       </section>
@@ -570,7 +579,7 @@ docker run -d --name ferelix \
   -p 8659:8000 \
   -v ferelix-config:/config \
   -v <span data-en-text="/path/to/videos">/chemin/vers/videos</span>:/media:ro \
-  ghcr.io/nicolasferec/ferelix-server:latest</pre
+  ghcr.io/nicolasferec/ferelix-server:<span class="image-version"></span></pre
       >
       <button class="link" data-copy="cmd">
         <svg
@@ -627,7 +636,7 @@ docker run -d --name ferelix \
           <pre id="template">
 dir=/boot/config/plugins/dockerMan/templates-user
 mkdir -p "$dir" &amp;&amp; test ! -e "$dir/my-Ferelix.xml" &amp;&amp; curl -fL "https://raw.githubusercontent.com/NicolasFerec/ferelix/main/docker/unraid-template.xml" -o "$dir/my-Ferelix.xml" &amp;&amp;
-sed -i 's|ferelix-server:[a-z]*&lt;|ferelix-server:latest&lt;|' "$dir/my-Ferelix.xml"</pre
+sed -i 's|ferelix-server:[a-z0-9.-]*&lt;|ferelix-server:<span class="image-version"></span>&lt;|' "$dir/my-Ferelix.xml"</pre
           >
           <button class="link" data-copy="template">
             <svg
@@ -658,8 +667,8 @@ sed -i 's|ferelix-server:[a-z]*&lt;|ferelix-server:latest&lt;|' "$dir/my-Ferelix
         <li class="translation" lang="fr">Dans <strong>Media Directory</strong>, indiquez le dossier de vos
           vidéos. Gardez <code>/config</code> sur un stockage persistant.
           Vérifiez que le champ <strong>Repository</strong> contient
-          <code>ghcr.io/nicolasferec/ferelix-server:latest</code>.</li>
-        <li class="translation" lang="en">Set <strong>Media Directory</strong> to your video folder. Keep <code>/config</code> on persistent storage. Check that <strong>Repository</strong> is set to <code>ghcr.io/nicolasferec/ferelix-server:latest</code>.</li>
+          <code>ghcr.io/nicolasferec/ferelix-server:<span class="image-version"></span></code>.</li>
+        <li class="translation" lang="en">Set <strong>Media Directory</strong> to your video folder. Keep <code>/config</code> on persistent storage. Check that <strong>Repository</strong> is set to <code>ghcr.io/nicolasferec/ferelix-server:<span class="image-version"></span></code>.</li>
         <li class="translation" lang="fr">Cliquez sur <strong>Apply</strong>, puis sur l’icône Ferelix et
           <strong>WebUI</strong>. Ajoutez votre bibliothèque en sélectionnant
           <code>/media</code>.</li>
@@ -698,6 +707,6 @@ sed -i 's|ferelix-server:[a-z]*&lt;|ferelix-server:latest&lt;|' "$dir/my-Ferelix
         <strong>WebUI</strong>.</p>
       <p class="translation" lang="en">On Unraid, open the Ferelix container menu and select <strong>WebUI</strong>.</p>
     </dialog>
-    <script src="site.js?v=6"></script>
+    <script src="site.js?v=7"></script>
   </body>
 </html>
