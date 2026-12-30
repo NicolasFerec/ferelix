@@ -17,139 +17,224 @@ all(".screen").forEach(
       $("#light").scrollTop = 0;
     }),
 );
-function download(url, description) {
-  $("#apk-status").textContent = description;
-  all(".apk").forEach((a) => {
-    a.href = url;
-    a.setAttribute("download", "");
-    a.hidden = false;
-    a.title = description;
-    a.setAttribute("aria-label", text("Télécharger l’APK Android TV", "Download the Android TV APK"));
+// Use only browser-provided hints. A generic Linux UA cannot identify a distro.
+async function detectPlatform() {
+  const hints = navigator.userAgentData;
+  const ua = navigator.userAgent;
+  const os = hints?.platform || navigator.platform;
+  if (os === "Android" || /Android/i.test(ua))
+    return { file: "apk", label: "Android" };
+  if (/CrOS/i.test(ua) || os === "Chrome OS") return null;
+  if (/^Win/i.test(os) || /Windows NT/i.test(ua)) {
+    let file;
+    if (hints?.getHighEntropyValues) {
+      try {
+        const { architecture, bitness, wow64 } =
+          await hints.getHighEntropyValues(["architecture", "bitness", "wow64"]);
+        if (architecture === "arm" && bitness === "64") file = "arm64";
+        if (architecture === "x86" && (bitness === "64" || wow64)) file = "x64";
+      } catch {
+        // The user may block architecture hints.
+      }
+    } else if (/ARM64|aarch64/i.test(ua)) {
+      file = "arm64";
+    } else if (/Win64|WOW64|x86_64/i.test(ua) && !/Chrome\//.test(ua)) {
+      file = "x64";
+    }
+    return { platform: "windows", file, label: "Windows" };
+  }
+  if (/Linux/i.test(os) || /Linux/i.test(ua)) {
+    let file;
+    if (!/\b(i[3-6]86|armv7l)\b/i.test(ua)) {
+      if (/\b(Ubuntu|Debian|Linux Mint)\b/i.test(ua)) file = "deb";
+      if (/\bFedora\b/i.test(ua)) file = "rpm";
+    }
+    return { platform: "linux", file, label: "Linux" };
+  }
+  return null;
+}
+
+function showRecommendation(recommendation, version) {
+  const link = $("#recommended");
+  const label = $("#download-label");
+  if (!recommendation) {
+    label.textContent = text("Télécharger", "Download");
+    return;
+  }
+  const { file, docker } = recommendation;
+  const suffix = { x64: "x64", arm64: "ARM64", deb: "DEB", rpm: "RPM", apk: "APK" };
+  const android = file === "apk";
+  const target = docker ? "Linux · Docker" : recommendation.label + (file ? " " + suffix[file] : "");
+  label.textContent = docker
+    ? text("Installer le serveur", "Install the server")
+    : android
+    ? text("Télécharger l’application Android", "Download the Android app")
+    : text("Télécharger le serveur", "Download the server");
+  const detail = $("#download-target");
+  detail.hidden = false;
+  detail.textContent = (android ? "APK" : target) + " · " + version;
+  link.setAttribute("aria-label", android
+    ? label.textContent + " · " + detail.textContent
+    : label.textContent + text(" pour ", " for ") + detail.textContent);
+  $(".actions .apk").hidden = true;
+  $("#all-downloads").hidden = false;
+  if (file) {
+    link.href = $(file === "apk" ? ".products .apk" : "#" + file).href;
+    link.setAttribute("download", "");
+    link.title = link.getAttribute("aria-label");
+  }
+}
+
+all(".platform").forEach((platform) => {
+  const trigger = platform.querySelector("button");
+  const packages = platform.querySelector(".packages");
+  function showPackages(open) {
+    packages.hidden = !open;
+    if (open) {
+      const bounds = trigger.getBoundingClientRect();
+      const left = trigger.closest(".choices").getBoundingClientRect().left;
+      const minLeft = Math.min(left, window.innerWidth - packages.offsetWidth - 12);
+      packages.style.right = Math.min(0, bounds.right - packages.offsetWidth - minLeft) + "px";
+      packages.classList.toggle("below", bounds.top < packages.offsetHeight + 12);
+    }
+    trigger.setAttribute("aria-expanded", String(open));
+  }
+  window.addEventListener("resize", () => {
+    if (!packages.hidden) showPackages(true);
   });
-  $("#apk-status").hidden = false;
-}
-const linux = $("#linux");
-const trigger = $("#linux button");
-const packages = $("#packages");
-function showPackages(open) {
-  packages.hidden = !open;
-  if (open) {
-    const bounds = trigger.getBoundingClientRect();
-    const left = trigger.closest(".choices").getBoundingClientRect().left;
-    const minLeft = Math.min(left, window.innerWidth - packages.offsetWidth - 12);
-    packages.style.right = Math.min(0, bounds.right - packages.offsetWidth - minLeft) + "px";
-    packages.classList.toggle("below", bounds.top < packages.offsetHeight + 12);
-  }
-  trigger.setAttribute("aria-expanded", String(open));
-}
-window.addEventListener("resize", () => {
-  if (!packages.hidden) showPackages(true);
+  trigger.onclick = () => showPackages(packages.hidden);
+  platform.onkeydown = (event) => {
+    if (event.key === "Escape" && !packages.hidden) {
+      showPackages(false);
+      trigger.focus();
+    }
+  };
+  document.addEventListener("click", (event) => {
+    if (!platform.contains(event.target) || packages.contains(event.target))
+      showPackages(false);
+  });
+  platform.onfocusout = (event) => {
+    if (!platform.contains(event.relatedTarget)) showPackages(false);
+  };
 });
-trigger.onclick = () => showPackages(packages.hidden);
-linux.onkeydown = (event) => {
-  if (event.key === "Escape" && !packages.hidden) {
-    showPackages(false);
-    trigger.focus();
-  }
-};
-document.addEventListener("click", (event) => {
-  if (!linux.contains(event.target) || packages.contains(event.target))
-    showPackages(false);
-});
-linux.onfocusout = (event) => {
-  if (!linux.contains(event.relatedTarget)) showPackages(false);
+
+// GitHub owns the Latest designation. Never infer it from a version or release date.
+const repository = "NicolasFerec/ferelix";
+const patterns = {
+  x64: /^Ferelix-Server-.+-win-x64\.exe$/,
+  arm64: /^Ferelix-Server-.+-win-arm64\.exe$/,
+  deb: /^ferelix-installer-stable\.deb$/,
+  rpm: /^ferelix-installer-stable\.rpm$/,
+  apk: /^ferelix-android-.+\.apk$/,
 };
 
-const offers = new Map();
-function offer(release, version, format, name) {
-  const asset = release.assets.find(
-    (a) => a.name === name && a.state === "uploaded" && a.size > 0,
-  );
-  if (!asset) return;
-  const url = asset.browser_download_url;
-  const base = "https://github.com/NicolasFerec/ferelix/releases/download/";
-  if (![release.tag_name, encodeURIComponent(release.tag_name)].some(
-    (tag) => url === base + tag + "/" + name,
-  )) return;
-
-  offers.set(format, { url, version, bytes: asset.size });
-  showOffer(format);
-}
-
-function showOffer(format) {
-  const { url, version, bytes } = offers.get(format);
-  const size = (bytes / 1048576).toFixed(1);
-  const info = version + " · " + text(size.replace(".", ",") + " Mo", size + " MB");
-  if (format === "apk") {
-    download(url, "Android TV · " + info);
-  } else {
-    const link = $("#" + format);
-    link.href = url;
-    link.hidden = false;
-    if (format === "windows") {
-      $("#windows-status").textContent = "Windows x64 · " + info;
-      $("#windows-status").hidden = false;
-    } else {
-      link.querySelector("small").textContent = "x86_64 · " + info;
-      linux.hidden = false;
+function releaseFiles(release) {
+  const files = {};
+  const root = `https://github.com/${repository}/releases/download/`;
+  for (const asset of release.assets) {
+    if (asset.state !== "uploaded" || !(asset.size > 0) || !/^[\w.+-]+$/.test(asset.name)) continue;
+    if (![release.tag_name, encodeURIComponent(release.tag_name)].some(
+      (tag) => asset.browser_download_url === root + tag + "/" + asset.name,
+    )) continue;
+    for (const [id, pattern] of Object.entries(patterns)) {
+      if (pattern.test(asset.name)) files[id] = asset;
     }
   }
+  return files;
 }
 
-function describeClient() {
-  $("#client-description").textContent = text(
-    "Accédez à votre bibliothèque dans un navigateur. Le client web est inclus avec le serveur.",
-    "Access your library in a browser. The web player is included with the server.",
-  );
+function prepareRecommendation(result, files) {
+  if (!result || (result.file === "apk" && !files.apk)) return null;
+  if (result.platform === "linux" && $("#linux").hidden && !$('[data-dialog="docker"]').hidden) {
+    const button = $('[data-dialog="docker"]');
+    $("#recommended").onclick = (event) => {
+      event.preventDefault();
+      button.click();
+    };
+    return { docker: true };
+  }
+  if (result.platform && $("#" + result.platform).hidden) return null;
+  if (result.file && !files[result.file]) result.file = null;
+  if (result.platform) {
+    const platform = $("#" + result.platform);
+    platform.parentElement.prepend(platform);
+    if (result.file) {
+      platform.querySelector(".packages").prepend($("#" + result.file));
+    } else {
+      // Open the existing picker directly when only the OS is known.
+      $("#recommended").onclick = (event) => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const trigger = platform.querySelector("button");
+        trigger.scrollIntoView({ behavior: "instant", block: "center" });
+        trigger.focus({ preventScroll: true });
+        if (trigger.getAttribute("aria-expanded") !== "true") trigger.click();
+      };
+    }
+  }
+  return result;
 }
-
-document.addEventListener("ferelix:language", () => {
-  if (!$("#server-downloads").hidden) describeClient();
-  for (const format of offers.keys()) showOffer(format);
-});
 
 async function releases() {
-  try {
-    let next =
-      "https://api.github.com/repos/NicolasFerec/ferelix/releases?per_page=100";
-    while (next && offers.size < 4) {
-      const response = await fetch(next, { signal: AbortSignal.timeout(4500) });
-      if (!response.ok) return;
-      const list = await response.json();
-      for (const release of list.sort(
-        (a, b) => Date.parse(b.published_at) - Date.parse(a.published_at),
-      )) {
-        if (release.draft || release.prerelease || !release.published_at) continue;
-        const match = /^(server|android-tv)\/v(\d+\.\d+\.\d+)$/.exec(release.tag_name);
-        if (!match) continue;
-        const [, product, version] = match;
-        if (product === "server") {
-          $("#server-downloads").hidden = false;
-          $('[data-dialog="browser"]').hidden = false;
-          describeClient();
-        }
-        const files = product === "android-tv"
-          ? { apk: `ferelix-android-tv-${version}.apk` }
-          : {
-              windows: `Ferelix-Server-${version}-win-x64.exe`,
-              deb: `ferelix-server-${version}-x86_64.deb`,
-              rpm: `ferelix-server-${version}-x86_64.rpm`,
-            };
-        for (const [format, name] of Object.entries(files)) {
-          if (!offers.has(format)) offer(release, version, format, name);
-        }
-      }
-      next = response.headers.get("link")?.match(/<([^>]+)>; rel="next"/)?.[1];
-    }
-  } catch {
-    // Leave unavailable downloads hidden.
-  } finally {
-    if (!$("#server-downloads").hidden || offers.has("apk")) {
-      all('#downloads, a[href="#downloads"]').forEach((el) => { el.hidden = false; });
-    }
+  const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`, {
+    cache: "no-store", signal: AbortSignal.timeout(4500),
+  });
+  if (!response.ok) return;
+  const release = await response.json();
+  if (release.draft !== false || release.prerelease !== false || !release.published_at) return;
+  const version = release.tag_name.replace(/^(?:(?:server|android)\/)?v(?=\d)/, "");
+  const files = releaseFiles(release);
+  const image = release.body?.match(/docker pull ghcr\.io\/nicolasferec\/ferelix-server:([\w.-]+)(?=`|\s|$)/)?.[1];
+  const docker = image && !["latest", "dev", "preview", "rolling"].includes(image);
+  const server = Boolean(docker || files.x64 || files.arm64 || files.deb || files.rpm);
+  if (!server && !files.apk) return;
+
+  $("#windows").hidden = !files.x64 && !files.arm64;
+  $("#linux").hidden = !files.deb && !files.rpm;
+  if (docker) {
+    all(".image-version").forEach((el) => { el.textContent = image; });
+    $('[data-dialog="docker"]').hidden = false;
+    $('[data-dialog="unraid"]').hidden = false;
   }
+  const recommendation = prepareRecommendation(await detectPlatform(), files);
+  function render() {
+    for (const [id, asset] of Object.entries(files)) {
+      const mb = (asset.size / 1048576).toFixed(1);
+      const size = text(mb.replace(".", ",") + " Mo", mb + " MB");
+      if (id === "apk") {
+        all(".apk").forEach((link) => {
+          link.href = asset.browser_download_url;
+          link.hidden = false;
+          link.title = "Android · " + version + " · " + size;
+          link.setAttribute("aria-label", text("Télécharger l’APK Android", "Download Android APK") + " " + version);
+        });
+      } else {
+        const link = $("#" + id);
+        link.href = asset.browser_download_url;
+        link.hidden = false;
+        link.querySelector("small").textContent = id === "deb" || id === "rpm"
+          ? "x64 / ARM64 · " + text("Installation en ligne", "Online setup")
+          : version + " · " + size;
+      }
+    }
+    $("#client-description").textContent = [
+      server && text("Le lecteur web est inclus avec le serveur.", "The web player is included with the server."),
+      files.apk && text("Installez l’application Android sur téléphone, tablette ou TV.", "Install the Android app on your phone, tablet or TV."),
+    ].filter(Boolean).join(" ");
+    showRecommendation(recommendation, version);
+  }
+  render();
+  document.addEventListener("ferelix:language", render);
+  $("#server-downloads").hidden = !server;
+  $("#client-downloads").hidden = false;
+  $('[data-dialog="browser"]').hidden = !server;
+  all(".products .version").forEach((el) => { el.textContent = version; });
+  all('#downloads, header a[href="#downloads"], #recommended').forEach((el) => { el.hidden = false; });
 }
-releases();
+releases().catch(() => {
+  // Leave downloads hidden when GitHub cannot confirm Latest.
+});
 all("[data-dialog]").forEach((button) => {
   const modal = document.getElementById(button.dataset.dialog);
   button.setAttribute("aria-haspopup", "dialog");
