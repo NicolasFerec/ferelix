@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -40,6 +41,30 @@ class LinuxRepositoryTests(unittest.TestCase):
         )
         result = subprocess.run([PUBLISH, version, channel], cwd=self.root, capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode == 0, success, result.stderr)
+
+    def test_latest_guard_requires_matching_public_and_server_tags(self):
+        gh = self.root / "gh"
+        gh.write_text("""#!/bin/bash
+case "$2" in
+    */releases/latest) echo "$LATEST" ;;
+    */commits/server/*) echo "$SERVER" ;;
+    */commits/v*) echo "$PUBLIC" ;;
+    *) exit 1 ;;
+esac
+""")
+        gh.chmod(0o755)
+        release = {"tag_name": "v0.1.0-alpha.15", "draft": False, "prerelease": False}
+        for change, public, allowed in [
+            ({}, "a", True),
+            ({}, "b", False),
+            ({"tag_name": "v0.1.0-alpha.16"}, "a", False),
+            ({"prerelease": True}, "a", False),
+            ({"immutable": True}, "a", False),
+        ]:
+            env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}", GITHUB_REPOSITORY="test/repo",
+                       LATEST=json.dumps(release | change), SERVER="a" * 40, PUBLIC=public * 40)
+            result = subprocess.run([PUBLISH.with_name("check-latest.sh"), "0.1.0-alpha.15"], env=env)
+            self.assertEqual(result.returncode == 0, allowed)
 
     def test_same_alpha_can_be_published_on_both_channels(self):
         for channel in ("preview", "stable"):
