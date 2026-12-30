@@ -32,7 +32,13 @@ from app.models.transcoding import TranscodingJobStatus, TranscodingJobType
 from app.services.activity import playback_changed
 from app.services.catalogue import available_file_filter
 from app.services.continuation import resolve_continuation
-from app.services.media_access import get_playback_media_session, issue_media_token, require_owned_playback_session
+from app.services.media_access import (
+    get_playback_media_session,
+    issue_media_token,
+    owns_media_job,
+    require_owned_playback_session,
+)
+from app.services.playback_preload import preparations
 from app.services.playback_priority import refresh_playback_priority
 from app.services.playback_session import ClientContext, HlsStartOptions, PlaybackSessionService
 from app.services.probe_queue import ensure_probed
@@ -183,10 +189,14 @@ async def create_playback_session(
         client_ip=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent"),
     )
-    session.add(playback_session)
-    if media_file.trailer_for is None:
-        await record_playback_started(session, playback_session, payload.item_id)
-    await session.commit()
+    if payload.prepared_session_id:
+        await preparations.activate(session, playback_session, payload.prepared_session_id, payload.item_id)
+        token = None
+    else:
+        session.add(playback_session)
+        if media_file.trailer_for is None:
+            await record_playback_started(session, playback_session, payload.item_id)
+        await session.commit()
     video_budget.playback(True)
     playback_changed()
     await session.refresh(playback_session)
@@ -366,7 +376,7 @@ async def stream_video(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media file not found")
 
     signal = request.state.stream_signal if playback.device_session_id else None
-    if signal and signal.is_set():
+    if (signal and signal.is_set()) or playback.status != PlaybackSessionStatus.ACTIVE:
         raise HTTPException(401, "Session revoked")
     file_path = Path(media_file.file_path)
     content_type = VIDEO_CONTENT_TYPES.get(media_file.file_extension.lower(), "application/octet-stream")
@@ -390,7 +400,7 @@ async def stream_video(
 
     async def until_revoked():
         async for chunk in range_reader(file_path, start, end):
-            if signal and signal.is_set():
+            if (signal and signal.is_set()) or playback.status != PlaybackSessionStatus.ACTIVE:
                 return
             yield chunk
 
@@ -579,7 +589,7 @@ async def get_hls_playlist(
     """Get HLS playlist file for a transcoding job."""
 
     job = await session.get(TranscodingJob, job_id)
-    if job is None or job.session_id != playback.id:
+    if job is None or not owns_media_job(playback, job):
         raise HTTPException(status_code=404, detail="Transcoding job not found")
     await raise_if_playback_session_stopped(session, job.session_id)
     playlist_path = await wait_for_playlist(job, session)
@@ -619,7 +629,7 @@ async def get_hls_segment(
     """Get HLS segment file for a transcoding job."""
 
     job = await session.get(TranscodingJob, job_id)
-    if job is None or job.session_id != playback.id:
+    if job is None or not owns_media_job(playback, job):
         raise HTTPException(status_code=404, detail="Transcoding job not found")
     await raise_if_playback_session_stopped(session, job.session_id)
     segment_path = await wait_for_segment(job, segment_num, session)
@@ -641,7 +651,7 @@ async def get_hls_fmp4_init(
 ) -> FileResponse:
     """Get fMP4 HLS initialization segment."""
     job = await session.get(TranscodingJob, job_id)
-    if job is None or job.session_id != playback.id:
+    if job is None or not owns_media_job(playback, job):
         raise HTTPException(status_code=404, detail="Transcoding job not found")
     await raise_if_playback_session_stopped(session, job.session_id)
     asset_path = await wait_for_hls_asset(job, "init.mp4", session)
@@ -663,7 +673,7 @@ async def get_hls_fmp4_segment(
 ) -> FileResponse:
     """Get fMP4 HLS media segment."""
     job = await session.get(TranscodingJob, job_id)
-    if job is None or job.session_id != playback.id:
+    if job is None or not owns_media_job(playback, job):
         raise HTTPException(status_code=404, detail="Transcoding job not found")
     await raise_if_playback_session_stopped(session, job.session_id)
     asset_path = await wait_for_hls_asset(job, f"segment_{segment_num:03d}.m4s", session)

@@ -4,7 +4,7 @@ import NextEpisodeScreen from "@/components/player/NextEpisodeScreen.vue";
 
 const reporting=ref(false);
 
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { type ItemDetail, items, type MediaFile, media } from "@/api/client";
@@ -15,6 +15,9 @@ import { useUser } from "@/composables/useUser";
 import { safeReturnTo } from "@/services/authNavigation";
 import { backDestination, navigateBack } from "@/services/backNavigation";
 
+import {type BufferedVideo, takeBuffer} from "@/services/playbackBuffer";
+
+const prepared=shallowRef<BufferedVideo>();
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
@@ -92,9 +95,14 @@ watch(() => [route.params.id, route.query.item, reload.value], async (_, __, onC
   error.value = "";
   navigating.value = false;
   try {
-    const file = media.getMediaFile(Number(route.params.id), controller.signal);
     const itemId = positiveQuery(route.query.item);
-    const detail = itemId ? items.get(itemId, controller.signal) : file.then(result => {
+    const id=Number(route.params.id);
+    const hot=takeBuffer(id,itemId,numberQueryValue(route.query.position),{
+      audio:numberQueryValue(route.query.audio),video:numberQueryValue(route.query.video),subtitle:numberQueryValue(route.query.subtitle)
+    });
+    prepared.value=hot;
+    const file=hot ? Promise.resolve(hot.file) : media.getMediaFile(id,controller.signal);
+    const detail = hot ? hot.detail : itemId ? items.get(itemId, controller.signal) : file.then(result => {
       controller.signal.throwIfAborted();
       return result.item_id ? items.get(result.item_id, controller.signal) : items.forFile(result.id, controller.signal);
     });
@@ -161,7 +169,7 @@ onUnmounted(() => { cancelContinuation(); window.removeEventListener("keydown", 
 
 <template>
   <div class="player-view fixed inset-0 z-50 bg-black">
-    <CustomVideoPlayer v-if="mediaFile" :showing-next="!!readyNext" :next-file="preview?.media_file_id ?? undefined" :next-position="preview?.position_seconds ?? 0" :key="`${mediaFile.id}/${item?.id}/${playerVersion}`" :restore-state="restoredState" :media-file="mediaFile"
+    <CustomVideoPlayer v-if="mediaFile" :prepared="restoredState ? undefined : prepared" :showing-next="!!readyNext" :next-file="preview?.media_file_id ?? undefined" :next-position="preview?.position_seconds ?? 0" :key="`${mediaFile.id}/${item?.id}/${playerVersion}`" :restore-state="restoredState" :media-file="mediaFile"
       :item-id="item?.id" :initial-position-seconds="numberQueryValue(route.query.position)" :continuation-from-item-id="positiveQuery(route.query.continuationFrom)"
       :initial-video-stream-index="numberQueryValue(route.query.video)" :initial-audio-stream-index="numberQueryValue(route.query.audio)"
       :initial-subtitle-stream-index="numberQueryValue(route.query.subtitle)" @close="handleClose" @ended="handleEnded" @activity="cancelContinuation" @restore="restorePlayer">

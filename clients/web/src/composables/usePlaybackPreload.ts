@@ -1,9 +1,18 @@
 import { watch } from "vue";
-import { type MediaFile, media } from "@/api/client";
+import { type ItemDetail, items, type MediaFile, media } from "@/api/client";
 import type { TrackSelection } from "@/components/PlaybackTrackOptions.vue";
+import { account } from "@/services/accounts";
 import { buildPlaybackProfile } from "@/services/deviceProfile";
+import { bufferVideo, leaveBuffer } from "@/services/playbackBuffer";
 
-type Target = { id: number; file?: MediaFile; position: number; tracks?: TrackSelection };
+type Target = {
+    id: number;
+    itemId?: number;
+    detail?: ItemDetail | null;
+    file?: MediaFile;
+    position: number;
+    tracks?: TrackSelection;
+};
 
 export function preloadWindow(time: number, duration: number, credits?: number) {
     if (time <= 0 || !Number.isFinite(duration) || duration <= 0) return false;
@@ -19,7 +28,7 @@ export function usePlaybackPreload(target: () => Target | undefined) {
             const { signal } = controller;
             const token = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
             let sent = false;
-            async function prepare({ id, file, position, tracks }: Target) {
+            async function prepare({ id, file, position, tracks, itemId, detail: cached }: Target) {
                 const source = file ?? (await media.getMediaFile(id, signal));
                 const videos = source.video_tracks ?? [];
                 const defaultVideo = videos.find((track) => track.is_default) ?? videos[0];
@@ -29,7 +38,8 @@ export function usePlaybackPreload(target: () => Target | undefined) {
                 const { profile, allowVideoStreamCopy } = await buildPlaybackProfile(selected, source.bitrate);
                 if (signal.aborted || document.hidden) return;
                 sent = true;
-                await media.prepare(id, token, {
+                const owner = account()?.session_id;
+                const grant = await media.prepare(id, token, {
                     DeviceProfile: profile as unknown as Parameters<typeof media.getPlaybackInfo>[1],
                     EnableDirectStream: true,
                     EnableTranscoding: true,
@@ -47,6 +57,14 @@ export function usePlaybackPreload(target: () => Target | undefined) {
                     SubtitleStreamIndex: tracks?.subtitle,
                     StartTimeSeconds: position,
                 });
+                if (!grant || !owner || signal.aborted) return;
+                void import("@/views/PlayerView.vue").catch(() => {});
+                const item = itemId ?? source.item_id;
+                const detail = cached ?? (item ? await items.get(item, signal) : await items.forFile(id, signal));
+                await bufferVideo(
+                    { file: source, detail, tracks: { ...tracks }, token, owner, grant, position },
+                    signal,
+                );
             }
             let timer: ReturnType<typeof setTimeout>;
             let preparing = false;
@@ -62,7 +80,7 @@ export function usePlaybackPreload(target: () => Target | undefined) {
                     } finally {
                         preparing = false;
                     }
-                }, 600);
+                }, 200);
             };
             document.addEventListener("visibilitychange", schedule);
             schedule();
@@ -70,6 +88,7 @@ export function usePlaybackPreload(target: () => Target | undefined) {
                 document.removeEventListener("visibilitychange", schedule);
                 clearTimeout(timer);
                 controller.abort();
+                leaveBuffer(token);
                 if (sent) void media.cancelPreparation(token).catch(() => {});
             });
         },

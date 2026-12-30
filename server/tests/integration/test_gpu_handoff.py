@@ -204,11 +204,14 @@ async def test_handoff(encoder_db, monkeypatch, tmp_path, case, video):
         await asyncio.gather(*t._background_tasks, return_exceptions=True)
 
 
-async def test_speculative_encoder_pauses_and_transfers_to_real_session(encoder_db, monkeypatch, tmp_path, video):
+@pytest.mark.parametrize("buffered", [True, False])
+async def test_speculative_encoder_pauses_and_transfers_to_real_session(
+    encoder_db, monkeypatch, tmp_path, video, buffered
+):
     from fastapi import Request
     from sqlalchemy import select
 
-    from app.models import Settings
+    from app.models import Library, Settings
     from app.models.playback import PlayMethod, StreamInfo
     from app.routers.v1.streaming import start_hls_job_response
     from app.services.playback_preload import preparations
@@ -226,7 +229,7 @@ async def test_speculative_encoder_pauses_and_transfers_to_real_session(encoder_
         subtitle_tracks=[],
         audio_tracks=[],
     )
-    db.add_all([file, Settings(hardware_transcoding_device="software")])
+    db.add_all([file, Library(name="Movies", path=str(video.parent)), Settings(hardware_transcoding_device="software")])
     await db.commit()
     monkeypatch.setattr(
         "app.services.transcoder.async_session_maker", async_sessionmaker(db.bind, expire_on_commit=False)
@@ -244,7 +247,14 @@ async def test_speculative_encoder_pauses_and_transfers_to_real_session(encoder_
     service = PlaybackSessionService(db)
     info = StreamInfo.model_construct(Id=str(file.id), PlayMethod=PlayMethod.TRANSCODE)
     try:
-        await preparations.prepare(service, (1, "device"), "token", file, info, 0)
+        grant = (
+            PlaybackSession(
+                id="buffer", user_id=1, device_session_id="device", media_file_id=file.id, media_token_hash="test"
+            )
+            if buffered
+            else None
+        )
+        await preparations.prepare(service, (1, "device"), "token", file, info, 0, grant)
         assert preparations.pending
         job_id = preparations.pending.job
         await wait_for(lambda: encoder._playback_buffers[job_id].paused)
@@ -253,13 +263,17 @@ async def test_speculative_encoder_pauses_and_transfers_to_real_session(encoder_
         row = await db.get(TranscodingJob, job_id)
         assert row and row.session_id is None
         playback = PlaybackSession(user_id=1, device_session_id="device", media_file_id=file.id)
-        db.add(playback)
-        await db.commit()
         await preparations.leave((1, "device"), "token")
-        response = await start_hls_job_response(
-            file.id, Request({"type": "http", "headers": []}), db, hls_options(info, playback.id, 1, None), "start"
-        )
-        assert response.id == job_id and response.playlist_ready and response.playback_generation == 1
+        if buffered:
+            await preparations.activate(db, playback, "buffer", None)
+            assert playback.id == "buffer" and playback.transcoding_job_id == job_id
+        else:
+            db.add(playback)
+            await db.commit()
+            response = await start_hls_job_response(
+                file.id, Request({"type": "http", "headers": []}), db, hls_options(info, playback.id, 1, None), "start"
+            )
+            assert response.id == job_id and response.playlist_ready and response.playback_generation == 1
         await db.refresh(row)
         assert row.session_id == playback.id
         assert encoder._active_jobs[job_id] is process

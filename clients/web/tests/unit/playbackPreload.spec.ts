@@ -23,10 +23,10 @@ it("primes only the settled selection and cancels its own token on departure", a
                 tracks: { audio: 2 },
             })),
         );
-        await vi.advanceTimersByTimeAsync(400);
+        await vi.advanceTimersByTimeAsync(150);
         id.value = 4;
         await nextTick();
-        await vi.advanceTimersByTimeAsync(500);
+        await vi.advanceTimersByTimeAsync(100);
         expect(media.prepare).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(100);
         expect(media.prepare).toHaveBeenCalledWith(

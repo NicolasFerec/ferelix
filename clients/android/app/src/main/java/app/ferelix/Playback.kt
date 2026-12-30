@@ -46,6 +46,7 @@ class Playback(
     initialSub: Int,
     val from: Int,
     private val loads: PlaybackLoadPolicy,
+    private val control: StartupControl,
 ) : Player.Listener {
     var decoder by mutableStateOf("")
     var output by mutableStateOf("")
@@ -126,12 +127,14 @@ class Playback(
     var height by mutableIntStateOf(0)
     var segments by mutableStateOf(emptyList<SkipRange>())
         private set
+
     var position by mutableLongStateOf(at)
     var waiting by mutableStateOf(true)
     var failure by mutableStateOf("")
     var ended by mutableStateOf(false)
     var resolvingNext by mutableStateOf(false)
         private set
+
     var following by mutableStateOf<DetailPlayback?>(null)
     var paused by mutableStateOf(false)
     var dropped by mutableIntStateOf(0)
@@ -146,7 +149,131 @@ class Playback(
 
     private var action: Job? = null
     private val jumps = SeekBurst(scope) { seekTo(it, quick = true) }
-    val previewPosition get() = jumps.target ?: position
+    val previewPosition
+        get() = jumps.target ?: position
+
+    private fun resolveTracks(f: Obj) {
+        if (audio == -2)
+            audio = f.int("default_audio_stream_index") ?: f.track("audio")?.index ?: -1
+        if (sub == -2) sub = f.int("default_subtitle_stream_index") ?: -1
+    }
+
+    private suspend fun openSession(f: Obj, hot: Boolean) {
+        val result =
+            api.call(
+                    "playback-sessions",
+                    json(
+                        "media_file_id" to fileId,
+                        "continuation_from_item_id" to from.takeIf { it > 0 },
+                        "item_id" to itemId.takeIf { it > 0 },
+                        "duration_seconds" to f.num("duration"),
+                        "prepared_session_id" to session.takeIf { hot },
+                    ),
+                )
+                .jsonObject
+        session = result.str("id")
+        if (!hot) token = result.str("media_access_token")
+    }
+
+    internal suspend fun prime(f: Obj, grant: Obj) {
+        file = f
+        resolveTracks(f)
+        stage = prefs.choice(key)
+        session = grant.str("id")
+        token = grant.str("media_access_token")
+        generation = 1
+        startedAt = position
+        val response = requireNotNull(grant.obj("info"))
+        val job = grant.str("job_id")
+        val result =
+            json(
+                "url" to "/api/v1/stream/$fileId",
+                "job_id" to job,
+                "playlist_url" to "/api/v1/hls/$job/playlist.m3u8",
+            )
+        prepareSource(f, response, response.list("MediaSources").first(), result, true)
+    }
+
+    internal fun discard() {
+        scope.cancel()
+        player.release()
+    }
+
+    private suspend fun prepareSource(
+        f: Obj,
+        response: Obj,
+        info: Obj,
+        result: Obj,
+        priming: Boolean,
+    ) {
+        segments = skipRanges(response)
+        plan = info
+        jobId = result.str("job_id").ifBlank { null }
+        offset = if (direct) 0 else position
+        val url = scoped(result.str(if (direct) "url" else "playlist_url"))
+        if (!direct && !priming) ready(url)
+        val media = MediaItem.Builder().setUri(url).setMediaId(fileId.toString())
+        if (!direct) media.setMimeType(MimeTypes.APPLICATION_M3U8)
+        val subtitle = info.str("SubtitleUrl")
+        if (subtitle.isNotEmpty()) {
+            if ("original=true" in subtitle && fonts == null) {
+                fonts =
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                                val req =
+                                    Request.Builder()
+                                        .url(scoped("/api/v1/subtitle-fonts/$fileId"))
+                                        .build()
+                                api.http.newCall(req).execute().use { response ->
+                                    check(response.isSuccessful)
+                                    Json.parseToJsonElement(response.body!!.string())
+                                        .jsonObject
+                                        .mapValues {
+                                            Base64.decode(
+                                                it.value.jsonPrimitive.content,
+                                                Base64.DEFAULT,
+                                            )
+                                        }
+                                }
+                            }
+                            .getOrDefault(emptyMap())
+                    }
+            }
+            val delay = delays[prefs.choice("delay")]
+            val uri =
+                android.net.Uri.parse(scoped(subtitle))
+                    .buildUpon()
+                    .appendQueryParameter("offset_ms", (offset - delay).toString())
+                    .build()
+            media.setSubtitleConfigurations(
+                listOf(
+                    MediaItem.SubtitleConfiguration.Builder(uri)
+                        .setMimeType(
+                            if ("original=true" in subtitle) MimeTypes.TEXT_SSA
+                            else MimeTypes.TEXT_VTT
+                        )
+                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                        .setId("external")
+                        .build()
+                )
+            )
+        }
+        player.trackSelectionParameters =
+            player.trackSelectionParameters
+                .buildUpon()
+                .clearOverrides()
+                .setTrackTypeDisabled(
+                    C.TRACK_TYPE_TEXT,
+                    sub < 0 || info.str("SubtitleDeliveryMethod") == "Encode",
+                )
+                .build()
+        player.setMediaItem(media.build(), position - offset)
+        if ("original=true" in subtitle)
+            fonts?.forEach { (name, bytes) -> ass.addFont(name, bytes) }
+        gamma.beforePrepare(gammaProfile(f.track("video"), info, caps.hdr().isNotEmpty()))
+        player.prepare()
+        player.playWhenReady = !priming && !paused
+    }
 
     fun start() {
         player.addListener(this)
@@ -154,29 +281,35 @@ class Playback(
         audioManager.registerAudioDeviceCallback(routes, null)
         scope.launch {
             try {
-                val f = api.get("media/$fileId")
+                val f = file ?: api.get("media/$fileId")
                 file = f
-                if (audio == -2)
-                    audio = f.int("default_audio_stream_index") ?: f.track("audio")?.index ?: -1
-                if (sub == -2) sub = f.int("default_subtitle_stream_index") ?: -1
+                resolveTracks(f)
+                val hot = session.isNotEmpty()
+                if (hot) {
+                    control.preparing = false
+                    waiting = false
+                    onVideoSizeChanged(player.videoSize)
+                    player.playWhenReady = !paused
+                }
                 gate.withLock {
                     withContext(NonCancellable) {
-                        val sessionInfo =
-                            api.call(
-                                    "playback-sessions",
-                                    json(
-                                        "media_file_id" to fileId,
-                                        "continuation_from_item_id" to from.takeIf { it > 0 },
-                                        "item_id" to itemId.takeIf { it > 0 },
-                                        "duration_seconds" to f.num("duration"),
-                                    ),
-                                )
-                                .jsonObject
-                        session = sessionInfo.str("id")
-                        token = sessionInfo.str("media_access_token")
+                        try {
+                            openSession(f, hot)
+                        } catch (e: IOException) {
+                            if (!hot || e.httpStatus() != 409) throw e
+                            player.stop()
+                            player.clearMediaItems()
+                            plan = null
+                            jobId = null
+                            generation = 0
+                            session = ""
+                            waiting = true
+                            openSession(f, false)
+                        }
                     }
                 }
-                restart(position)
+                ensureActive()
+                if (generation == 0) restart(position) else onTracksChanged(player.currentTracks)
                 while (isActive) {
                     delay(5000)
                     gate.withLock {
@@ -185,7 +318,8 @@ class Playback(
                             try {
                                 beat()
                             } catch (e: IOException) {
-                                if (before != epoch || ended || closed || failure.isNotEmpty()) return@withLock
+                                if (before != epoch || ended || closed || failure.isNotEmpty())
+                                    return@withLock
                                 val status = e.httpStatus()
                                 // The session survives a reboot even if its FFmpeg job did not.
                                 if (lostEncoder(status, jobId != null)) {
@@ -211,7 +345,8 @@ class Playback(
                     position = offset + player.currentPosition
                 if (position >= startedAt + 10_000) networkRetries = 0
                 loads.bufferedHls =
-                    jobId != null && player.playbackState == Player.STATE_READY &&
+                    jobId != null &&
+                        player.playbackState == Player.STATE_READY &&
                         player.totalBufferedDuration > 2500
                 dropped = player.videoDecoderCounters?.droppedBufferCount ?: 0
             }
@@ -293,73 +428,7 @@ class Playback(
                     val result = api.call("start-stream/$fileId", payload).jsonObject
                     ensureActive()
                     if (current != epoch) return@withLock
-                    segments = skipRanges(response)
-                    plan = info
-                    jobId = result.str("job_id").ifBlank { null }
-                    offset = if (direct) 0 else position
-                    val url = scoped(result.str(if (direct) "url" else "playlist_url"))
-                    if (!direct) ready(url)
-                    val media = MediaItem.Builder().setUri(url).setMediaId(fileId.toString())
-                    if (!direct) media.setMimeType(MimeTypes.APPLICATION_M3U8)
-                    val subtitle = info.str("SubtitleUrl")
-                    if (subtitle.isNotEmpty()) {
-                        if ("original=true" in subtitle && fonts == null) {
-                            fonts =
-                                withContext(Dispatchers.IO) {
-                                    runCatching {
-                                            val req =
-                                                Request.Builder()
-                                                    .url(scoped("/api/v1/subtitle-fonts/$fileId"))
-                                                    .build()
-                                            api.http.newCall(req).execute().use { response ->
-                                                check(response.isSuccessful)
-                                                Json.parseToJsonElement(response.body!!.string())
-                                                    .jsonObject
-                                                    .mapValues {
-                                                        Base64.decode(
-                                                            it.value.jsonPrimitive.content,
-                                                            Base64.DEFAULT,
-                                                        )
-                                                    }
-                                            }
-                                        }
-                                        .getOrDefault(emptyMap())
-                                }
-                        }
-                        val delay = delays[prefs.choice("delay")]
-                        val uri =
-                            android.net.Uri.parse(scoped(subtitle))
-                                .buildUpon()
-                                .appendQueryParameter("offset_ms", (offset - delay).toString())
-                                .build()
-                        media.setSubtitleConfigurations(
-                            listOf(
-                                MediaItem.SubtitleConfiguration.Builder(uri)
-                                    .setMimeType(
-                                        if ("original=true" in subtitle) MimeTypes.TEXT_SSA
-                                        else MimeTypes.TEXT_VTT
-                                    )
-                                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                                    .setId("external")
-                                    .build()
-                            )
-                        )
-                    }
-                    player.trackSelectionParameters =
-                        player.trackSelectionParameters
-                            .buildUpon()
-                            .clearOverrides()
-                            .setTrackTypeDisabled(
-                                C.TRACK_TYPE_TEXT,
-                                sub < 0 || info.str("SubtitleDeliveryMethod") == "Encode",
-                            )
-                            .build()
-                    player.setMediaItem(media.build(), position - offset)
-                    if ("original=true" in subtitle)
-                        fonts?.forEach { (name, bytes) -> ass.addFont(name, bytes) }
-                    gamma.beforePrepare(gammaProfile(f.track("video"), info, caps.hdr().isNotEmpty()))
-                    player.prepare()
-                    player.playWhenReady = !paused
+                    prepareSource(f, response, info, result, false)
                     try {
                         beat()
                     } catch (e: IOException) {
@@ -398,15 +467,18 @@ class Playback(
             throw IllegalStateException("Playback session closed")
     }
 
-    fun jump(delta: Long, keyDown: Boolean): Long =
-        jumps.step(position, duration, delta, keyDown)
+    fun jump(delta: Long, keyDown: Boolean): Long = jumps.step(position, duration, delta, keyDown)
 
     fun releaseJump() = jumps.release()
 
     fun seekTo(target: Long, quick: Boolean = false) {
         jumps.cancel()
         val at = target.coerceIn(0, (duration - 500).coerceAtLeast(0))
-        if (!waiting && (direct || (player.isCurrentMediaItemSeekable && localHlsRewind(at, position, offset)))) {
+        if (
+            !waiting &&
+                (direct ||
+                    (player.isCurrentMediaItemSeekable && localHlsRewind(at, position, offset)))
+        ) {
             position = at
             // With no sync frame in range Media3 falls back to the earliest allowed time.
             // Keep the requested position as that lower bound. Slider and resume stay exact.
@@ -520,9 +592,12 @@ class Playback(
     override fun onPlayerError(error: PlaybackException) {
         if (closed) return
         val code = error.errorCode
-        if (!gamma.failed && gamma.steps != 0 &&
-            (code == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED ||
-                code == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED)) {
+        if (
+            !gamma.failed &&
+                gamma.steps != 0 &&
+                (code == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED ||
+                    code == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED)
+        ) {
             gamma.disable()
             player.prepare()
             return
@@ -539,7 +614,8 @@ class Playback(
             if (networkRetries++ < 2)
                 scope.launch {
                     delay(1000)
-                    if (epoch == failedEpoch && failure.isEmpty() && !ended) restart(position, stage)
+                    if (epoch == failedEpoch && failure.isEmpty() && !ended)
+                        restart(position, stage)
                 }
             else fail(error)
             return

@@ -3804,6 +3804,16 @@ export interface components {
              */
             image: string;
         };
+        /** BufferedPlayback */
+        BufferedPlayback: {
+            /** Id */
+            id: string;
+            /** Media Access Token */
+            media_access_token: string;
+            /** Job Id */
+            job_id: string | null;
+            info: components["schemas"]["PlaybackInfoResponse"];
+        };
         /** BulkWatchStateRequest */
         BulkWatchStateRequest: {
             /** Watched */
@@ -5932,6 +5942,8 @@ export interface components {
             item_id?: number | null;
             /** Continuation From Item Id */
             continuation_from_item_id?: number | null;
+            /** Prepared Session Id */
+            prepared_session_id?: string | null;
             /** Duration Seconds */
             duration_seconds?: number | null;
             /** Video Stream Index */
@@ -8419,6 +8431,7 @@ export interface operations {
         parameters: {
             query: {
                 token: string;
+                buffer?: boolean;
                 api_key?: string | null;
             };
             header?: never;
@@ -8434,6 +8447,15 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BufferedPlayback"];
+                };
+            };
+            /** @description No client buffer */
             204: {
                 headers: {
                     [name: string]: unknown;

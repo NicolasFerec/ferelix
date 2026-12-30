@@ -125,7 +125,7 @@ watch([playableFileId, tracksRetry], async ([id], _, onCleanup) => {
 });
 const position = computed(() => continuation.value?.status === "ready" ? continuation.value.position_seconds : playable.value?.position_seconds ?? 0);
 usePlaybackPreload(() => trackFile.value && playableFileId.value ? {
-  file: trackFile.value, id: playableFileId.value, position: position.value, tracks: tracks.value,
+  file: trackFile.value, itemId: playable.value?.id, detail: item.value?.id === playable.value?.id ? item.value : undefined, id: playableFileId.value, position: position.value, tracks: tracks.value,
 } : undefined);
 const canResume = computed(() => playable.value?.resume_active && position.value > 0);
 const playLabel = computed(() => {

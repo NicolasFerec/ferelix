@@ -1545,6 +1545,16 @@
             }
           },
           {
+            "name": "buffer",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Buffer"
+            }
+          },
+          {
             "name": "api_key",
             "in": "query",
             "required": false,
@@ -1572,8 +1582,18 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BufferedPlayback"
+                }
+              }
+            }
+          },
           "204": {
-            "description": "Successful Response"
+            "description": "No client buffer"
           },
           "422": {
             "description": "Validation Error",
@@ -15237,6 +15257,40 @@
         ],
         "title": "Body_upload_user_profile_image_api_v1_dashboard_users__user_id__profile_image_put"
       },
+      "BufferedPlayback": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "media_access_token": {
+            "type": "string",
+            "title": "Media Access Token"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "info": {
+            "$ref": "#/components/schemas/PlaybackInfoResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "media_access_token",
+          "job_id",
+          "info"
+        ],
+        "title": "BufferedPlayback"
+      },
       "BulkWatchStateRequest": {
         "properties": {
           "watched": {
@@ -21482,6 +21536,17 @@
               }
             ],
             "title": "Continuation From Item Id"
+          },
+          "prepared_session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prepared Session Id"
           },
           "duration_seconds": {
             "anyOf": [
