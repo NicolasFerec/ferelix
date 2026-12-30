@@ -2,8 +2,8 @@
 # Allow cached GitHub metadata to expire before failing publication.
 set -euo pipefail
 version=${1:?version}
-channel=stable
-if [[ $version == *-* ]]; then channel=preview; fi
+channel=${2:?channel}
+[[ $channel == stable || $channel == preview ]] || exit 2
 base=https://repo.ferelix.app
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT

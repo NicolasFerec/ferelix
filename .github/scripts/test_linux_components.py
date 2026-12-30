@@ -77,7 +77,7 @@ class ComponentTests(unittest.TestCase):
                 patch.object(plan.time, "time", side_effect=[100, 200, 300]),
             ):
                 for server, expected in (("1.0.0", 100), ("1.0.1", 100), ("1.0.2", 300)):
-                    with patch.object(plan.sys, "argv", ["plan.py", server, ""]):
+                    with patch.object(plan.sys, "argv", ["plan.py", server, "stable"]):
                         plan.main()
                     current = json.loads((cache / "plan.json").read_text())
                     self.assertEqual(current["ffmpeg"]["revision"], 100)

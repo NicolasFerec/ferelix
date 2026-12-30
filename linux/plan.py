@@ -154,17 +154,59 @@ def revision(old, new, stamp):
     return dict(new, revision=stamp)
 
 
+def promotion_plan(server, old):
+    """Pin the exact published packages, even if preview has since moved on."""
+    subprocess.run(
+        ["git", "fetch", "--no-tags", "--filter=blob:none", "origin", "refs/heads/linux-repository"],
+        check=True,
+    )
+    commits = subprocess.check_output(
+        ["git", "log", "--format=%H", "FETCH_HEAD", "--", "preview.json"], text=True
+    )
+    for commit in commits.splitlines():
+        source = json.loads(subprocess.check_output(["git", "show", f"{commit}:preview.json"]))
+        if source["server"] == server:
+            break
+    else:
+        raise ValueError(f"No published Linux preview for {server}")
+    for name in COMPONENTS:
+        if old and source[name]["revision"] < old[name]["revision"]:
+            raise ValueError(f"Promotion would downgrade {name}")
+    return {
+        **source,
+        "channel": "stable",
+        "promotion": commit,
+        "server_channel": "preview",
+        "maintenance": False,
+        "previous": old.get("stamp", 0),
+        "stamp": int(time.time()),
+    }
+
+
+def write_plan(plan):
+    (CACHE / "plan.json").write_text(json.dumps(plan, indent=2))
+    with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+        print(f"version={plan['server']}", file=out)
+        print(f"runtime={str(plan['runtime']['revision'] == plan['stamp']).lower()}", file=out)
+        if "baseline" in plan:
+            baseline = plan["baseline"]
+            print(f"baseline={baseline['runtime']}-{baseline['ffmpeg']}", file=out)
+
+
 def main():
     CACHE.mkdir(exist_ok=True)
     server, channel = sys.argv[1:]
-    maintenance = bool(channel)
-    if not channel:
-        channel = "preview" if "-" in server else "stable"
+    maintenance = not server
     if channel not in {"preview", "stable"}:
         raise ValueError(channel)
     if not maintenance and not re.fullmatch(r"\d+\.\d+\.\d+(-(alpha|beta|rc)\.[1-9]\d*)?", server):
         raise ValueError(server)
     old = published(channel)
+    if os.environ.get("PROMOTE") == "true":
+        if maintenance or channel != "stable":
+            raise ValueError("Promotion requires an explicit stable target and server version")
+        write_plan(promotion_plan(server, old))
+        return
     if maintenance and not old:
         print(f"No published {channel} channel yet")
         return
@@ -190,6 +232,8 @@ def main():
     policy = json.loads(Path("linux/components.json").read_text())
     stamp = int(time.time())
     plan = {"server": server, "stamp": stamp, "maintenance": maintenance, "previous": old.get("stamp", 0)}
+    plan["channel"] = channel
+    plan["server_channel"] = old.get("server_channel", channel) if maintenance else channel
     for name in COMPONENTS:
         item = upstream(name, policy[name], python)
         # A packaging fix can require a new revision even at the same upstream version.
@@ -206,12 +250,7 @@ def main():
     if old:
         plan["baseline"] = {name: old[name]["revision"] for name in COMPONENTS}
     plan["hashes"] = old.get("hashes", {})
-    (CACHE / "plan.json").write_text(json.dumps(plan, indent=2))
-    with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-        print(f"version={server}", file=out)
-        print(f"runtime={str(plan['runtime']['revision'] == stamp).lower()}", file=out)
-        if old:
-            print(f"baseline={old['runtime']['revision']}-{old['ffmpeg']['revision']}", file=out)
+    write_plan(plan)
 
 
 if __name__ == "__main__":

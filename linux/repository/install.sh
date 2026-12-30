@@ -39,3 +39,18 @@ else
     echo "APT or DNF required" >&2
     exit 1
 fi
+
+# A promoted binary still contains its original preview repository file.
+# Only adjust a fresh install (existing repositories are rejected above).
+if [[ $channel == stable ]]; then
+    if command -v apt-get >/dev/null; then
+        source_file=/etc/apt/sources.list.d/ferelix.sources
+        sed -i 's|^URIs: https://repo\.ferelix\.app/apt/preview/|URIs: https://repo.ferelix.app/apt/stable/|' "$source_file"
+        grep -Fq 'URIs: https://repo.ferelix.app/apt/stable/' "$source_file"
+    else
+        source_file=/etc/yum.repos.d/ferelix.repo
+        sed -i -e 's|^baseurl=https://repo\.ferelix\.app/rpm/preview/|baseurl=https://repo.ferelix.app/rpm/stable/|' \
+            -e 's/^name=Ferelix Server (preview)$/name=Ferelix Server (stable)/' "$source_file"
+        grep -Fq 'baseurl=https://repo.ferelix.app/rpm/stable/' "$source_file"
+    fi
+fi

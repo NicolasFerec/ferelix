@@ -3,8 +3,7 @@
 set -euo pipefail
 version=${1:?version}
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[1-9][0-9]*)?$ ]] || exit 2
-channel=stable
-if [[ $version == *-* ]]; then channel=preview; fi
+channel=$(jq -er '.channel | select(. == "preview" or . == "stable")' packages/plan.json)
 export GNUPGHOME
 GNUPGHOME=$(mktemp -d)
 trap 'gpgconf --kill gpg-agent; rm -rf "$GNUPGHOME"' EXIT
@@ -17,6 +16,11 @@ cp linux/repository/ferelix.asc indexes/keys/
 manifest="indexes/$channel.json"
 jq -e --arg v "$version" 'select(.server == $v) | .hashes = {}' packages/plan.json > "$manifest"
 stamp=$(jq -er .stamp "$manifest")
+source_channel=$channel
+if jq -e .promotion "$manifest" >/dev/null; then
+    source_channel=preview
+    test "$(jq -er .server previous/preview.json)" = "$version"
+fi
 for arch in x86_64 arm64; do
     deb=amd64 rpm_arch=x86_64
     if [[ $arch == arm64 ]]; then deb=arm64 rpm_arch=aarch64; fi
@@ -24,7 +28,9 @@ for arch in x86_64 arm64; do
     repo="indexes/rpm/$channel/$rpm_arch"
     mkdir -p "$dir" "$repo"
     sums="ferelix-server-$version-linux-$arch.sha256"
-    (cd packages && sha256sum --check "$sums")
+    if ! jq -e .promotion "$manifest" >/dev/null; then
+        (cd packages && sha256sum --check "$sums")
+    fi
     parts="indexes/parts/$channel/$arch"
     mkdir -p "$parts"
     for component in server runtime ffmpeg; do
@@ -32,7 +38,7 @@ for arch in x86_64 arm64; do
         part="$parts/$component"
         if [[ $component == server ]]; then
             revision=$version
-            reuse=$(jq -r .maintenance "$manifest")
+            reuse=$(jq -r '(.maintenance or .promotion)' "$manifest")
         else
             revision=$(jq -er ".$component.revision" "$manifest")
             reuse=false
@@ -42,10 +48,12 @@ for arch in x86_64 arm64; do
         if [[ $reuse == true ]]; then
             # The previous index contains only metadata. The native runners
             # verified and installed the corresponding signed dependencies.
-            test "$(jq -er .stamp "previous/$channel.json")" = "$(jq -er .previous "$manifest")"
-            cp -r "previous/parts/$channel/$arch/$component" "$part"
+            if [[ $source_channel == "$channel" ]]; then
+                test "$(jq -er .stamp "previous/$source_channel.json")" = "$(jq -er .previous "$manifest")"
+            fi
+            cp -r "previous/parts/$source_channel/$arch/$component" "$part"
             for file in "$name".{deb,rpm}; do
-                hash=$(jq -er --arg f "$file" '.hashes[$f]' "previous/$channel.json")
+                hash=$(jq -er --arg f "$file" '.hashes[$f]' "previous/$source_channel.json")
                 test "$hash" = "$(jq -er --arg f "$file" '.hashes[$f]' packages/plan.json)"
                 jq --arg file "$file" --arg hash "$hash" '.hashes[$file]=$hash' "$manifest" > "$manifest.tmp"
                 mv "$manifest.tmp" "$manifest"
@@ -62,7 +70,9 @@ for arch in x86_64 arm64; do
         (cd "$part" && apt-ftparchive packages . > Packages && createrepo_c --no-database .)
         rm "$part/$name.deb" "$part/$name.rpm"
     done
-    (cd packages && sha256sum ferelix-*-"$arch".{deb,rpm} > "$sums")
+    if ! jq -e .promotion "$manifest" >/dev/null; then
+        (cd packages && sha256sum ferelix-*-"$arch".{deb,rpm} > "$sums")
+    fi
     while read -r hash file; do
         jq --arg file "$file" --arg hash "$hash" '.hashes[$file]=$hash' "$manifest" > "$manifest.tmp"
         mv "$manifest.tmp" "$manifest"

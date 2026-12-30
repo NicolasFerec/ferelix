@@ -34,19 +34,25 @@ class LinuxRepositoryTests(unittest.TestCase):
         for arch in ("x86_64", "aarch64"):
             self.write(f"rpm/{channel}/{arch}/repodata/repomd.xml.asc")
 
-    def publish(self, version, success=True, previous=0, stamp=1):
-        channel = "preview" if "-" in version else "stable"
+    def publish(self, version, success=True, previous=0, stamp=1, channel="preview"):
         (self.indexes / f"{channel}.json").write_text(
-            json.dumps({"server": version, "previous": previous, "stamp": stamp})
+            json.dumps({"channel": channel, "server": version, "previous": previous, "stamp": stamp})
         )
-        result = subprocess.run([PUBLISH, version], cwd=self.root, capture_output=True, text=True, check=False)
+        result = subprocess.run([PUBLISH, version, channel], cwd=self.root, capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode == 0, success, result.stderr)
+
+    def test_same_alpha_can_be_published_on_both_channels(self):
+        for channel in ("preview", "stable"):
+            self.prepare(channel)
+            self.publish("0.1.0-alpha.15", channel=channel)
+        self.publish("0.1.0-alpha.16", previous=1, stamp=2)
+        self.assertEqual(self.git("show", "origin/linux-repository:stable.version"), "0.1.0-alpha.15")
 
     def test_channels_preserved_without_changing_checkout(self):
         self.prepare("preview")
         self.publish("0.1.0-alpha.3")
         self.prepare("stable")
-        self.publish("0.1.0")
+        self.publish("0.1.0", channel="stable")
         for channel, version in (("stable", "0.1.0"), ("preview", "0.1.0-alpha.3")):
             self.assertEqual(self.git("show", f"origin/linux-repository:{channel}.version"), version)
         self.assertEqual(self.git("branch", "--show-current"), "main")
@@ -54,7 +60,7 @@ class LinuxRepositoryTests(unittest.TestCase):
 
     def test_missing_signature_or_embedded_binary_blocks_push(self):
         self.prepare("preview")
-        self.publish("0.1.0", success=False)
+        self.publish("0.1.0", success=False, channel="stable")
         self.write("rpm/preview/aarch64/unexpected.rpm")
         self.publish("0.1.0-alpha.3", success=False)
         self.assertEqual(self.git("ls-remote", "--heads", "origin"), "")

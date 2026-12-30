@@ -8,7 +8,7 @@ case "$(uname -sm)" in
     *) echo "Unsupported platform" >&2; exit 1 ;;
 esac
 [[ ${1:-} =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[1-9][0-9]*)?$ ]] || { echo 'Expected a server version, e.g. 0.1.0-alpha.1' >&2; exit 1; }
-maintenance=$(jq -r .maintenance cache/plan.json)
+reuse_server=$(jq -r '(.maintenance or .promotion)' cache/plan.json)
 export VERSION="${1/-/\~}"
 mkdir -p cache out
 download() {
@@ -52,7 +52,7 @@ if [[ $RUNTIME == "$stamp" ]]; then
     uv pip install --target dist/packages --python "$python" --no-build --require-hashes --link-mode copy -r cache/runtime.txt
     rm -rf dist/packages/bin
 fi
-if [[ $maintenance == false ]]; then
+if [[ $reuse_server == false ]]; then
     test -f ../clients/web/dist/index.html
     git -C .. archive HEAD:server app alembic alembic.ini LICENSE | tar -C dist/server -xf -
     cp launch.py dist/server/
@@ -63,8 +63,7 @@ if [[ $maintenance == false ]]; then
 fi
 find dist -type d -name __pycache__ -prune -exec rm -rf {} +
 chmod -R a+rX dist
-channel=stable
-if [[ $1 == *-* ]]; then channel=preview; fi
+channel=$(jq -er '.channel | select(. == "preview" or . == "stable")' cache/plan.json)
 for file in ferelix.sources ferelix.repo; do
     sed -e 's/${CHANNEL}/'"$channel"'/g' -e 's/${PACKAGE_ARCH}/'"$PACKAGE_ARCH"'/g' "repository/$file" > "cache/$file"
 done
@@ -76,7 +75,7 @@ for name in runtime ffmpeg server; do
         config=nfpm.yml
         revision=$1
         tag=server/v$1
-        reuse=$maintenance
+        reuse=$reuse_server
     else
         revision=$(plan ".$name.revision")
         tag=linux/v$revision
@@ -93,7 +92,7 @@ for name in runtime ffmpeg server; do
             cp "cache/published/$pkg" "cache/baseline/$name.$type"
             continue
         fi
-        if [[ $maintenance == true ]]; then
+        if [[ $reuse_server == true ]]; then
             previous=$(plan ".baseline.$name")
             old="ferelix-$name-$previous-$arch.$type"
             download "published/$old" "$(plan ".hashes[\"$old\"]")" "https://github.com/NicolasFerec/ferelix/releases/download/linux/v$previous/$old"
@@ -105,4 +104,9 @@ for name in runtime ffmpeg server; do
         outputs+=("$pkg")
     done
 done
-(cd out && sha256sum "${outputs[@]}" >"ferelix-server-$1-linux-$arch.sha256")
+if (( ${#outputs[@]} )); then
+    (cd out && sha256sum "${outputs[@]}" >"ferelix-server-$1-linux-$arch.sha256")
+else
+    # Keep an artifact for each architecture even when all packages were reused.
+    touch "out/ferelix-server-$1-linux-$arch.sha256"
+fi

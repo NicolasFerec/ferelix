@@ -19,12 +19,24 @@ class ReleaseTests(unittest.TestCase):
     @patch("release.git", return_value="")
     def test_native_only_previews(self, _):
         for linux, windows in [(False, True), (True, False), (True, True)]:
-            result, _ = plan("server", "0.1.0-alpha.5", docker=False, linux=linux, windows=windows)
+            result, _ = plan("server", "0.1.0-alpha.5", channel="preview", docker=False, linux=linux, windows=windows)
             self.assertEqual(result["prerelease"], "true")
         with self.assertRaisesRegex(ValueError, "at least one"):
-            plan("server", "0.1.0-alpha.5", docker=False, linux=False, windows=False)
+            plan("server", "0.1.0-alpha.5", channel="preview", docker=False, linux=False, windows=False)
         with self.assertRaisesRegex(ValueError, "require Docker"):
-            plan("server", "0.1.0", docker=False)
+            plan("server", "0.1.0", channel="stable", docker=False)
+
+    @patch("release.git", return_value="")
+    def test_publication_channel_is_independent_of_suffix(self, _):
+        for product in ("server", "android"):
+            for version in ("0.1.0-alpha.15", "0.1.0"):
+                for channel, preview in (("stable", "false"), ("preview", "true")):
+                    result, _ = plan(product, version, channel=channel)
+                    self.assertEqual(result["prerelease"], preview)
+        with self.assertRaisesRegex(ValueError, "require Docker"):
+            plan("server", "0.1.0-alpha.15", channel="stable", docker=False)
+        with self.assertRaisesRegex(ValueError, "stable or preview"):
+            plan("server", "0.1.0-alpha.15", channel="other")
 
     def test_android_upgrade_order(self):
         versions = [
@@ -49,12 +61,12 @@ class ReleaseTests(unittest.TestCase):
     @patch("release.git", return_value="android-tv/v0.1.0-alpha.2")
     def test_android_keeps_tv_version_history(self, git):
         with self.assertRaisesRegex(ValueError, "newer"):
-            plan("android", "0.1.0-alpha.2")
+            plan("android", "0.1.0-alpha.2", channel="preview")
         git.assert_called_once_with("tag", "--list", "android/v*", "android-tv/v*")
 
     @patch("release.git", side_effect=["", "first"])
     def test_first_android_preview(self, git):
-        result, changes = plan("android", "0.1.0-alpha.1")
+        result, changes = plan("android", "0.1.0-alpha.1", channel="preview")
         self.assertEqual(result["prerelease"], "true")
         self.assertEqual(result["tag"], "android/v0.1.0-alpha.1")
         self.assertEqual(changes, "first")
@@ -64,13 +76,13 @@ class ReleaseTests(unittest.TestCase):
     def test_server_prereleases_are_not_stable(self, _):
         for suffix in ["alpha.1", "beta.2", "rc.3"]:
             with self.subTest(suffix=suffix):
-                result, _ = plan("server", "1.0.0-" + suffix)
+                result, _ = plan("server", "1.0.0-" + suffix, channel="preview")
                 self.assertEqual(result["prerelease"], "true")
 
     @patch("release.subprocess.run")
     @patch("release.git", side_effect=["server/v0.10.0\nserver/v0.9.0", "updates"])
     def test_server_uses_previous_server_tag_and_web(self, git, run):
-        result, _ = plan("server", "1.0.0")
+        result, _ = plan("server", "1.0.0", channel="stable")
         self.assertEqual(result["prerelease"], "false")
         self.assertEqual(result["tag"], "server/v1.0.0")
         self.assertEqual(git.call_args_list[0].args, ("tag", "--list", "server/v*"))
@@ -84,4 +96,4 @@ class ReleaseTests(unittest.TestCase):
     def test_rejects_reuse_and_downgrade(self, _):
         for version in ["1.0.0", "1.0.0-rc.1", "0.9.0"]:
             with self.assertRaises(ValueError):
-                plan("server", version)
+                plan("server", version, channel="preview")
