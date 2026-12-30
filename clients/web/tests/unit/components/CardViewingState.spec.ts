@@ -103,6 +103,7 @@ it("shows actual rewatch progress on physical recommendation cards", () => {
     expect(poster.props("to")).toMatchObject({ name: "item-detail", params: { id: "10" } });
     expect(play.props("to")).toMatchObject({ name: "player", params: { id: "1" } });
     expect(links[1].attributes("aria-label")).toBe("mediaDetail.resume · Film");
+    expect(links[1].classes()).toContain("rounded-full");
     expect(links[2].attributes("aria-label")).toBe("Film · mediaDetail.watched");
     expect(links[2].get("h3").text()).toBe("Film");
     expect(view.get('img[alt="TMDB"]').element.parentElement?.textContent).toContain("83%");
@@ -191,6 +192,7 @@ it.each(["ready", "unknown_order"])("resolves series playback on demand for %s",
         global: { ...global, mocks: { $router: { push } } },
     });
     expect(items.continuation).not.toHaveBeenCalled();
+    expect(view.get("button").classes()).toContain("rounded-full");
     await view.get("button").trigger("click");
     await flushPromises();
     expect(items.continuation).toHaveBeenCalledWith(12, "continue", expect.any(AbortSignal));

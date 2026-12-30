@@ -13,7 +13,7 @@ const emit = defineEmits<{ continue: [] }>();
       :class="fullPoster
         ? 'after:absolute after:inset-0 [@media(hover:hover)]:border-primary-600 [@media(hover:hover)]:bg-primary-600'
         : 'motion-safe:transition-colors hover:border-primary-600 hover:bg-primary-600'"
-      class="pointer-events-auto flex size-11 cursor-pointer items-center justify-center rounded-sm border-2 border-white bg-black/40 text-white shadow-lg focus-visible:border-primary-600 focus-visible:bg-primary-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-wait"
+      class="pointer-events-auto flex size-11 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-black/40 text-white shadow-lg focus-visible:border-primary-600 focus-visible:bg-primary-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-wait"
       @click="!to && emit('continue')">
       <svg aria-hidden="true" class="size-6" viewBox="0 0 24 24" fill="currentColor"><path d="M9 5v14l11-7z" /></svg>
     </component>
