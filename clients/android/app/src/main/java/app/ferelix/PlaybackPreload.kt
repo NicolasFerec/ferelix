@@ -74,7 +74,7 @@ internal fun PlaybackPreload(
     val id = target.fileId
     val itemId = if (isFile) 0 else target.item.int("id") ?: 0
     LaunchedEffect(api, id, itemId, target.positionMs, file, audio, subtitle) {
-        delay(600)
+        delay(200)
         var warm: WarmPlayback? = null
         val token = UUID.randomUUID().toString()
         var sent = false

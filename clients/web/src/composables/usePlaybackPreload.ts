@@ -80,7 +80,7 @@ export function usePlaybackPreload(target: () => Target | undefined) {
                     } finally {
                         preparing = false;
                     }
-                }, 600);
+                }, 200);
             };
             document.addEventListener("visibilitychange", schedule);
             schedule();
