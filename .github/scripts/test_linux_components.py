@@ -84,6 +84,65 @@ class ComponentTests(unittest.TestCase):
                     self.assertEqual(current["runtime"]["revision"], expected)
                     published.return_value = current
 
+    def test_promotion_pins_matching_snapshot_and_preserves_packages(self):
+        manifest = {
+            "server": "0.1.0-alpha.15", "stamp": 30, "maintenance": True,
+            "runtime": {"revision": 20}, "ffmpeg": {"revision": 10},
+            "hashes": {"server.deb": "abc"},
+        }
+        newer = dict(manifest, server="0.1.0-alpha.16")
+        with (
+            patch.object(plan.subprocess, "run"),
+            patch.object(plan.subprocess, "check_output", side_effect=[
+                "new\nold\n", json.dumps(newer), json.dumps(manifest),
+            ]),
+            patch.object(plan.time, "time", return_value=40),
+        ):
+            result = plan.promotion_plan(manifest["server"], {})
+        self.assertEqual(result["promotion"], "old")
+        self.assertEqual(result["channel"], "stable")
+        self.assertEqual(result["server_channel"], "preview")
+        self.assertFalse(result["maintenance"])
+        self.assertEqual(result["previous"], 0)
+        self.assertEqual(result["stamp"], 40)
+        for key in ("runtime", "ffmpeg", "hashes", "server"):
+            self.assertEqual(result[key], manifest[key])
+
+    def test_promotion_rejects_missing_version_or_component_downgrade(self):
+        with patch.object(plan.subprocess, "run"), patch.object(plan.subprocess, "check_output") as output:
+            output.return_value = ""
+            with self.assertRaisesRegex(ValueError, "No published"):
+                plan.promotion_plan("0.1.0-alpha.15", {})
+            source = {"server": "0.1.0-alpha.15", "runtime": {"revision": 5}}
+            output.side_effect = ["commit", json.dumps(source)]
+            with self.assertRaisesRegex(ValueError, "downgrade"):
+                plan.promotion_plan(source["server"], {"runtime": {"revision": 6}})
+
+    def test_stable_maintenance_keeps_promoted_server_on_stable_indexes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            old = {
+                "server": "0.1.0-alpha.15", "stamp": 30, "server_channel": "preview",
+                "runtime": {"revision": 20, "version": "1", "assets": {}},
+                "ffmpeg": {"revision": 10, "version": "1", "assets": {}},
+            }
+            with (
+                patch.object(plan, "CACHE", cache),
+                patch.dict(os.environ, GITHUB_OUTPUT=str(cache / "outputs"), PROMOTE="false"),
+                patch.object(plan.sys, "argv", ["plan.py", "", "stable"]),
+                patch.object(plan, "published", return_value=old) as published,
+                patch.object(plan.subprocess, "run"),
+                patch.object(plan, "upstream", side_effect=lambda *_: {"version": "2", "assets": {}}),
+                patch.object(plan, "requirements", return_value="lock"),
+            ):
+                plan.main()
+            published.assert_called_once_with("stable")
+            state = json.loads((cache / "plan.json").read_text())
+            self.assertEqual(state["channel"], "stable")
+            self.assertEqual(state["server_channel"], "preview")
+            self.assertTrue(state["maintenance"])
+            self.assertNotIn("promotion", state)
+
     def test_release_contains_only_changed_components(self):
         with tempfile.TemporaryDirectory() as tmp:
             packages = Path(tmp, "packages")

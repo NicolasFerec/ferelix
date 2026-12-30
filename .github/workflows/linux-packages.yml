@@ -118,6 +118,7 @@ jobs:
           if [[ "$ARCH" == arm64 ]]; then deb_arch=arm64; fi
           if jq -e .promotion ../cache/plan.json >/dev/null; then
             # Promotion reuses all six published packages on this architecture.
+            (cd ../cache/published && sha256sum --check ../../out/*.sha256)
             for pkg in ../cache/baseline/*.deb; do test "$(dpkg-deb -f "$pkg" Architecture)" = "$deb_arch"; done
           else
             for pkg in *.deb; do test "$(dpkg-deb -f "$pkg" Architecture)" = "$deb_arch"; done

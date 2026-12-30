@@ -69,6 +69,7 @@ for file in ferelix.sources ferelix.repo; do
 done
 # Test each upgrade independently, even on the first release of a channel.
 outputs=()
+reused=()
 for name in runtime ffmpeg server; do
     config=$name.yml
     if [[ $name == server ]]; then
@@ -89,6 +90,7 @@ for name in runtime ffmpeg server; do
         if [[ $reuse == true ]]; then
             # Reuse exactly the published files for integration tests only.
             download "published/$pkg" "$(plan ".hashes[\"$pkg\"]")" "https://github.com/NicolasFerec/ferelix/releases/download/$tag/$pkg"
+            reused+=("$pkg")
             cp "cache/published/$pkg" "cache/baseline/$name.$type"
             continue
         fi
@@ -107,6 +109,6 @@ done
 if (( ${#outputs[@]} )); then
     (cd out && sha256sum "${outputs[@]}" >"ferelix-server-$1-linux-$arch.sha256")
 else
-    # Keep an artifact for each architecture even when all packages were reused.
-    touch "out/ferelix-server-$1-linux-$arch.sha256"
+    # Promotion passes only verified hashes and the universal installers to signing.
+    (cd cache/published && sha256sum "${reused[@]}") >"out/ferelix-server-$1-linux-$arch.sha256"
 fi

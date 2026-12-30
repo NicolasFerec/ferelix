@@ -28,8 +28,11 @@ for arch in x86_64 arm64; do
     repo="indexes/rpm/$channel/$rpm_arch"
     mkdir -p "$dir" "$repo"
     sums="ferelix-server-$version-linux-$arch.sha256"
-    if ! jq -e .promotion "$manifest" >/dev/null; then
+    if [[ $source_channel == "$channel" ]]; then
         (cd packages && sha256sum --check "$sums")
+    else
+        jq -r --arg arch "$arch" '.hashes | to_entries[] | select(.key | contains("-" + $arch + ".")) | "\(.value)  \(.key)"' \
+            packages/plan.json | sort | diff -u - <(sort "packages/$sums")
     fi
     parts="indexes/parts/$channel/$arch"
     mkdir -p "$parts"
@@ -70,7 +73,7 @@ for arch in x86_64 arm64; do
         (cd "$part" && apt-ftparchive packages . > Packages && createrepo_c --no-database .)
         rm "$part/$name.deb" "$part/$name.rpm"
     done
-    if ! jq -e .promotion "$manifest" >/dev/null; then
+    if [[ $source_channel == "$channel" ]]; then
         (cd packages && sha256sum ferelix-*-"$arch".{deb,rpm} > "$sums")
     fi
     while read -r hash file; do
