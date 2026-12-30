@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n";
 import type { PlaybackInfoResponse } from "@/api/client";
 import { type MediaAccess, type MediaFile, media, mediaSessionUrl, playbackSessions } from "@/api/client";
 import { buildPlaybackProfile } from "@/services/deviceProfile";
-import type { BufferedVideo } from "@/services/playbackBuffer";
+import { type BufferedVideo, trackPlaybackClose } from "@/services/playbackBuffer";
 import {
     createPlaybackOperations,
     defaultAudioStreamIndex,
@@ -402,7 +402,7 @@ export function usePlayerPlayback(
             invalidateUnknownSession,
         );
         if (playbackAbort.signal.aborted) {
-            await playbackSessions.end(session.id);
+            await trackPlaybackClose(playbackSessions.end(session.id, AbortSignal.timeout(10000)));
             playbackAbort.signal.throwIfAborted();
         }
         playbackSessionId.value = session.id;
@@ -544,9 +544,9 @@ export function usePlayerPlayback(
         const sessionId = playbackSessionId.value;
         playbackSessionId.value = null;
         isEndingPlaybackSession.value = true;
-        playbackSessions
-            .end(sessionId, AbortSignal.timeout(10000))
-            .catch((error) => console.warn("Failed to end playback session:", error));
+        trackPlaybackClose(playbackSessions.end(sessionId, AbortSignal.timeout(10000))).catch((error) =>
+            console.warn("Failed to end playback session:", error),
+        );
     }
 
     function getResumePosition(): number {

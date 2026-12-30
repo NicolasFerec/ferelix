@@ -99,6 +99,8 @@ internal fun PlaybackPreload(
                             .request(source, a, sub, 0, prefs.choice(key))
                     JsonObject(request + json("StartTimeSeconds" to target.positionMs / 1000.0))
                 }
+            // A closing encoder is still busy until the session DELETE finishes.
+            api.playbackClosing?.join()
             sent = true
             // During an existing playback leave the only hardware decoder to it.
             val grant =

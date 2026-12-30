@@ -20,6 +20,20 @@ export type BufferedVideo = {
     expires: number;
 };
 
+// Closing a session may take seconds while FFmpeg exits. The server declines
+// speculative work during that interval. Only preloading waits, never Play.
+const closing = new Set<Promise<void>>();
+export function trackPlaybackClose(request: Promise<void>) {
+    closing.add(request);
+    const remove = () => closing.delete(request);
+    void request.then(remove, remove);
+    return request;
+}
+
+export async function waitForPlaybackClose() {
+    await Promise.allSettled([...closing]);
+}
+
 let pending: BufferedVideo | undefined;
 let expiry: ReturnType<typeof setTimeout>;
 
