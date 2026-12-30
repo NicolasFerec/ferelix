@@ -4,7 +4,7 @@ The [Android release workflow](../.github/workflows/release.yml) targets `app.fe
 
 ## First release
 
-1. Finish account verification in [Play Console](https://play.google.com/console/). Create Ferelix, configure its store listing and add internal testers. Complete the privacy, data safety and app access declarations, including a working review account on an isolated demo server. Check the [launch checklist](launch.md) for TV distribution.
+1. Finish account verification in [Play Console](https://play.google.com/console/). Create Ferelix, configure its store listing and add internal testers. Complete the privacy, data safety and app access declarations, including a working review account on an isolated demo server.
 2. **Preserve APK compatibility.** Before accepting [Play App Signing](https://developer.android.com/studio/publish/app-signing), choose to import the existing app signing key using Google's encrypted export procedure. Compare the app signing certificate SHA-256 with `apksigner verify --print-certs` on an existing GitHub APK. A Google-generated app signing key would prevent in-place updates between GitHub and Play. Keep both private keys and their passwords out of the repository. Never send the raw signing keystore to Google.
 3. Create a dedicated PKCS12 upload key with alias `upload` and one shared store/key password. Run the following in a private directory outside the checkout. Back up the key and password separately. Use the certificate when registering the **upload** key with Play.
 
