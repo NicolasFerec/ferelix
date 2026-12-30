@@ -76,7 +76,7 @@ export function validate({features, platforms}, views) {
         for (const path of evidence(row)) assert.ok(existsSync(path), path);
         if (row.scenario) assert.ok(JSON.parse(readFileSync(`contracts/scenarios/${row.scenario}.json`)).length);
     }
-    for (const screen of ["home", "movie", "series", "search", "player"]) {
+    for (const screen of ["home", "movie", "series", "search", "settings", "player"]) {
         assert.ok(captures.has(screen), `Missing capture for ${screen}`);
     }
     for (const view of views) assert.ok(features.some(row => row.web.includes("views/" + view)), `Unmapped view ${view}`);

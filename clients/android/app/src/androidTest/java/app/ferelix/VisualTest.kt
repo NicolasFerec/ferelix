@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -19,6 +20,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 
+@OptIn(ExperimentalTestApi::class)
 class VisualTest {
     @get:Rule val rule = createComposeRule()
 
@@ -51,6 +53,7 @@ class VisualTest {
         try {
             for ((name, title) in listOf(
                 "home" to "Tidal Lines",
+                "settings" to context.getString(R.string.preferred_audio),
                 "movie" to "Night Crossing",
                 "series" to "Tidal Lines",
                 "search" to "Midnight City",
@@ -63,6 +66,15 @@ class VisualTest {
                         "search" -> nav.navigate("search")
                         "player" -> player = true
                     }
+                }
+                if (name == "settings") {
+                    val badge = context.resources.getQuantityString(R.plurals.watchlist_arrivals, 1, 1)
+                    rule.onNodeWithContentDescription(badge).assertIsDisplayed()
+                    rule.onNodeWithContentDescription(context.getString(R.string.account_menu)).performClick()
+                    rule.onNodeWithText(context.getString(R.string.settings)).performClick()
+                    val preferences = rule.onNodeWithText(context.getString(R.string.playback_settings))
+                    if (profile == "tv") preferences.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+                    else preferences.performTouchInput { click() }
                 }
                 if (name == "search") {
                     rule.onNode(hasSetTextAction()).performTextInput("night")
@@ -77,7 +89,7 @@ class VisualTest {
                         .assertIsFocused()
                 }
                 // Wait for Coil decoding, focus transitions and the TV preview debounce.
-                val frame = rule.onNodeWithTag("frame")
+                val frame = if (name == "settings") rule.onNode(isDialog()) else rule.onNodeWithTag("frame")
                 var previous: Bitmap? = null
                 var stable = 0
                 rule.waitUntil(15000) {
@@ -89,6 +101,38 @@ class VisualTest {
                 }
                 File(context.cacheDir, "$name.png").outputStream().use {
                     check(previous!!.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+                if (name == "settings") {
+                    val audio = rule.onNodeWithText(context.getString(R.string.preferred_audio))
+                    val toggle = rule.onNodeWithText(context.getString(R.string.autoplay_next))
+                    val locale = context.resources.configuration.locales[0]
+                    val languages = playbackLanguages(locale, false, "fr")
+                    val next = languages[languages.indexOf("fr") + 1]
+                    val nextLanguage = rule.onNodeWithText(java.util.Locale.forLanguageTag(next).getDisplayName(locale))
+                    if (profile == "tv") {
+                        audio.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+                        rule.onNode(isSelected() and isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+                        nextLanguage.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+                    } else {
+                        audio.performTouchInput { click() }
+                        nextLanguage.performTouchInput { click() }
+                    }
+                    if (profile == "tv") {
+                        audio.assertIsFocused().performKeyInput { repeat(4) { pressKey(Key.DirectionDown) } }
+                        toggle.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+                    } else toggle.performTouchInput { click() }
+                    toggle.assertIsOff()
+                    rule.onNodeWithText(context.getString(R.string.save_changes)).performClick()
+                    rule.waitUntil(5000) { rule.onAllNodesWithText(context.getString(R.string.close_settings)).fetchSemanticsNodes().isNotEmpty() }
+                    val saved = runBlocking { api.playbackPreferences() }
+                    check(!saved.autoplay && saved.audio == next && saved.subtitles == "fr-ca")
+                    rule.onNodeWithText(context.getString(R.string.close_settings)).performClick()
+                    // Opening a followed card acknowledges the provider ID, never the local movie ID.
+                    val tile = rule.onAllNodes(hasText("Into the Valley") and hasClickAction()).onFirst()
+                    tile.performScrollTo().performClick()
+                    val badge = context.resources.getQuantityString(R.plurals.watchlist_arrivals, 1, 1)
+                    rule.waitUntil(5000) { rule.onAllNodesWithContentDescription(badge).fetchSemanticsNodes().isEmpty() }
+                    check(runBlocking { api.get("users/me/followed?limit=0") }.int("arrivals") == 0)
                 }
             }
         } finally {

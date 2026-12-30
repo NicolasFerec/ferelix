@@ -41,6 +41,7 @@ import io.github.peerless2012.ass.media.kt.withAssMkvSupport
 import io.github.peerless2012.ass.media.kt.withAssSupport
 import io.github.peerless2012.ass.media.parser.AssSubtitleParserFactory
 import io.github.peerless2012.ass.media.type.AssRenderType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 fun clock(ms: Long): String {
@@ -222,6 +223,19 @@ fun PlayerScreen(
             feedback = null
         } else indicate(if (distance > 0) Glyph.Forward else Glyph.Rewind, distance)
     }
+    var autoplay by remember(api, detailId) { mutableStateOf(api.autoplay) }
+    LaunchedEffect(api, detailId, detail?.str("kind")) {
+        if (detail?.str("kind") == "episode") {
+            try {
+                autoplay = api.playbackPreferences().autoplay
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Older servers still provide the preference at sign-in.
+                autoplay = api.autoplay
+            }
+        }
+    }
     val following = session.following
     // Keep the preview separate from the end-of-playback heartbeat and countdown.
     val preview by
@@ -247,8 +261,9 @@ fun PlayerScreen(
         next(id, target.fileId, target.positionMs, detailId)
     }
     val skip = rememberSkip(session, info || reporting || menuHeight > 0 || scrub != null)
-    LaunchedEffect(following) {
-        if (following != null && api.autoplay) {
+    LaunchedEffect(following, autoplay) {
+        if (following != null && autoplay) {
+            countdown = 10
             repeat(10) {
                 delay(1000)
                 countdown--
@@ -383,7 +398,7 @@ fun PlayerScreen(
                             detail?.str("backdrop_url").orEmpty()
                         }
                     ),
-                seconds = countdown.takeIf { api.autoplay },
+                seconds = countdown.takeIf { autoplay },
                 onPlay = { playNext(following) },
                 onBack = exit,
             )

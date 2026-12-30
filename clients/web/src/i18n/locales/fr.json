@@ -1286,7 +1286,7 @@
     },
     "preferences": {
         "title": "Préférences de lecture",
-        "description": "Appliquées automatiquement au lancement d’un film. Vous pouvez toujours choisir une autre piste dans le lecteur.",
+        "description": "Ces réglages s’appliquent à votre compte sur tous vos appareils. Vous pouvez toujours choisir une autre piste dans le lecteur.",
         "audioLanguage": "Langue audio",
         "subtitleLanguage": "Langue des sous-titres",
         "subtitleMode": "Sous-titres",
@@ -1400,9 +1400,7 @@
         "playbackOptions": "Options de lecture",
         "nextEpisode": "Épisode suivant",
         "nextCountdown": "Démarrage dans {seconds} s",
-        "playNext": "Lire maintenant",
-        "dismissContinuation": "Fermer ce panneau",
-        "openSeason": "Ouvrir la saison"
+        "playNext": "Lire maintenant"
     },
     "metadata": {
         "editTitle": "Modifier {title}",

@@ -17,13 +17,7 @@ it.each(["fr-ca", "zzz", "en-12"])("preserves an existing regional or unfamiliar
     expect((wrapper.get("#preferred-audio").element as HTMLSelectElement).value).toBe(language);
     await wrapper.get("form").trigger("submit");
     await flushPromises();
-    expect(auth.updateCurrentUser).toHaveBeenCalledWith({
-        autoplay_next_episode: true,
-        prefer_sdh: false,
-        preferred_audio_language: language,
-        preferred_subtitle_language: "ja",
-        subtitle_mode: "always",
-    });
+    expect(auth.updateCurrentUser).toHaveBeenCalledWith({});
     expect(wrapper.emitted("saved")).toEqual([[user]]);
     expect(wrapper.find('[role="status"]').exists()).toBe(true);
     wrapper.unmount();
@@ -45,10 +39,6 @@ it("keeps the subtitle language while turning automatic subtitles off", async ()
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(auth.updateCurrentUser).toHaveBeenCalledWith({
-        autoplay_next_episode: true,
-        prefer_sdh: false,
-        preferred_audio_language: null,
-        preferred_subtitle_language: "fr",
         subtitle_mode: "off",
     });
     expect(wrapper.emitted("saved")).toBeUndefined();
@@ -81,4 +71,24 @@ it("saves a regional subtitle language and accessibility preference together", a
         expect.objectContaining({ preferred_subtitle_language: "fr-ca", prefer_sdh: true }),
     );
     wrapper.unmount();
+});
+
+it("merges another device's changes after saving and never sends them back as edits", async () => {
+    const user = { id: 1, preferred_audio_language: "en", autoplay_next_episode: true };
+    const view = mount(PlaybackPreferencesForm, { props: { user: user as never } });
+    vi.mocked(auth.updateCurrentUser).mockResolvedValue({
+        ...user,
+        preferred_audio_language: "fr",
+        autoplay_next_episode: false,
+    } as never);
+    await view.get("#preferred-audio").setValue("fr");
+    await view.get("form").trigger("submit");
+    await flushPromises();
+    expect(auth.updateCurrentUser).toHaveBeenCalledWith({ preferred_audio_language: "fr" });
+    expect((view.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false);
+    await view.get("#preferred-audio").setValue("");
+    await view.get("form").trigger("submit");
+    await flushPromises();
+    expect(auth.updateCurrentUser).toHaveBeenLastCalledWith({ preferred_audio_language: null });
+    view.unmount();
 });

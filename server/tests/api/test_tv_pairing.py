@@ -56,7 +56,30 @@ async def test_tv_pairing(client, admin_auth_headers, monkeypatch):
     for endpoint in ("people/0", "discovery/movie/0", "discovery/series/0"):
         assert (await client.get("/api/v1/" + endpoint, headers=tv)).status_code == 404
     assert (await client.patch("/api/v1/users/me", headers=tv, json={"username": "denied"})).status_code == 403
-    assert (await client.get("/api/v1/users/me/followed", headers=tv)).status_code == 403
+    for path in ("watchlist?limit=12", "followed?available_only=true", "followed?limit=0"):
+        assert (await client.get("/api/v1/users/me/" + path, headers=tv)).status_code == 200
+    assert (await client.put("/api/v1/users/me/followed/movie/42/seen", headers=tv)).status_code == 200
+    playback = "/api/v1/users/me/playback"
+    settings = {
+        "preferred_audio_language": "fr",
+        "preferred_subtitle_language": "fr-ca",
+        "subtitle_mode": "always",
+        "prefer_sdh": True,
+        "autoplay_next_episode": False,
+    }
+    assert (await client.get(playback, headers=tv)).json() == {key: profile[key] for key in settings}
+    for key in ("username", "password", "is_admin", "language"):
+        assert (await client.patch(playback, headers=tv, json={key: "denied"})).status_code == 422
+    assert (await client.patch(playback, headers=tv, json=settings)).json() == settings
+    web = (await client.get("/api/v1/users/me", headers=admin_auth_headers)).json()
+    assert {key: web[key] for key in settings} == settings
+    change = {"preferred_audio_language": None, "preferred_subtitle_language": "EN_us"}
+    assert (await client.patch("/api/v1/users/me", headers=admin_auth_headers, json=change)).status_code == 200
+    assert (await client.get(playback, headers=tv)).json() == {
+        **settings,
+        "preferred_audio_language": None,
+        "preferred_subtitle_language": "en-us",
+    }
     devices = (await client.get(url + "/devices", headers=admin_auth_headers)).json()
     assert devices[0]["name"] == "Living room"
     assert (await client.delete(url + "/devices/" + devices[0]["id"], headers=admin_auth_headers)).status_code == 204

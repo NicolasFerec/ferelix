@@ -206,6 +206,7 @@ internal fun libraryRoute(library: Obj): String {
 internal fun CatalogueLayout(
     active: String,
     go: (String) -> Unit,
+    arrivals: Int = 0,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (!mobile()) {
@@ -230,7 +231,11 @@ internal fun CatalogueLayout(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 ) {
-                    Symbol(icon, color, 22.dp)
+                    Box(contentAlignment = Alignment.Center) {
+                        Symbol(icon, color, 22.dp)
+                        if (route == "watchlist")
+                            ArrivalBadge(arrivals, Modifier.align(Alignment.TopEnd).offset(11.dp, (-5).dp))
+                    }
                     Text(
                         tr(label),
                         fontSize = 11.sp,

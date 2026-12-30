@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_session
 from app.dependencies import get_current_active_user
 from app.models import User, UserSchema, UserUpdate
+from app.models.user import PlaybackPreferences, PlaybackPreferencesPatch
 from app.services.accounts import change_password, commit_account_changes, ensure_identity_available
 from app.services.profile_images import delete_profile_image, save_profile_image
 
@@ -27,6 +28,25 @@ class ViewerIdentity(BaseModel):
 async def get_viewer_identity(current_user: Annotated[User, Depends(get_current_active_user)]) -> ViewerIdentity:
     """Return only the name and avatar displayed in the viewer menu."""
     return ViewerIdentity(username=current_user.username, profile_image_url=current_user.profile_image_url)
+
+
+@router.get("/me/playback")
+async def get_playback_preferences(
+    current_user: Annotated[User, Depends(get_current_active_user)],
+) -> PlaybackPreferences:
+    return PlaybackPreferences.model_validate(current_user)
+
+
+@router.patch("/me/playback")
+async def update_playback_preferences(
+    patch: PlaybackPreferencesPatch,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> PlaybackPreferences:
+    patch.apply_playback(current_user)
+    await commit_account_changes(session)
+    await session.refresh(current_user)
+    return PlaybackPreferences.model_validate(current_user)
 
 
 @router.get("/me", response_model=UserSchema)
@@ -124,16 +144,7 @@ async def update_current_user(
     if user_update.language is not None:
         current_user.language = user_update.language
 
-    for field in ("preferred_audio_language", "preferred_subtitle_language"):
-        if field in user_update.model_fields_set:
-            setattr(current_user, field, getattr(user_update, field))
-    if user_update.prefer_sdh is not None:
-        current_user.prefer_sdh = user_update.prefer_sdh
-    if user_update.subtitle_mode is not None:
-        current_user.subtitle_mode = user_update.subtitle_mode
-    if user_update.autoplay_next_episode is not None:
-        current_user.autoplay_next_episode = user_update.autoplay_next_episode
-
+    user_update.apply_playback(current_user)
     await commit_account_changes(session)
     await session.refresh(current_user)
 

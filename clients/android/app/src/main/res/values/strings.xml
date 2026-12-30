@@ -16,6 +16,19 @@
     <string name="search">Search</string>
     <string name="account_menu">Account menu</string>
     <string name="close_settings">Close</string>
+    <string name="playback_settings">Playback preferences</string>
+    <string name="playback_shared">These defaults apply to your account on every device.</string>
+    <string name="preferred_audio">Audio language</string>
+    <string name="preferred_subtitles">Subtitle language</string>
+    <string name="default_track">Default track</string>
+    <string name="forced_only">Forced only</string>
+    <string name="always_available">Always when available</string>
+    <string name="prefer_sdh">Prefer subtitles for the deaf and hard of hearing (SDH)</string>
+    <string name="autoplay_next">Play the next episode automatically</string>
+    <plurals name="watchlist_arrivals">
+        <item quantity="one">%1$d newly available title</item>
+        <item quantity="other">%1$d newly available titles</item>
+    </plurals>
     <string name="settings">Settings</string>
     <string name="resume">Continue watching</string>
     <string name="next">Up next</string>

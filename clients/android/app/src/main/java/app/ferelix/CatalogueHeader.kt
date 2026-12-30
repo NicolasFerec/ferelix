@@ -162,6 +162,7 @@ data class AccountMenu(
     val profile: (() -> Unit)? = null,
     val switchAccount: (() -> Unit)? = null,
     val devices: (() -> Unit)? = null,
+    val arrivals: Int = 0,
 )
 
 @Composable

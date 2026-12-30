@@ -407,12 +407,18 @@ class RemoteTest {
         rule.onNodeWithText(context.getString(R.string.segment_settings)).assertIsDisplayed()
         rule.onNodeWithText(context.getString(R.string.this_device)).assertIsDisplayed()
         val mode = rule.onNodeWithText(context.getString(R.string.subtitle_mode))
+        rule.onNodeWithText(context.getString(R.string.playback_settings)).assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionDown)
+        }
         mode.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
         rule.onNodeWithText(context.getString(R.string.segment_failure)).assertIsFocused().performKeyInput {
             pressKey(Key.DirectionLeft)
         }
         mode.assertIsFocused().performKeyInput {
             repeat(3) { pressKey(Key.DirectionDown) }
+        }
+        rule.onNodeWithText(context.getString(R.string.privacy)).assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionDown)
         }
         rule.onNodeWithText(context.getString(R.string.auto_login)).assertIsFocused().performKeyInput {
             pressKey(Key.DirectionRight)

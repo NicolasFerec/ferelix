@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { PNG } from "pngjs";
 import library from "../../../../contracts/fixtures/catalogue.json" with { type: "json" };
 import tracks from "../../../../contracts/fixtures/tracks.json" with { type: "json" };
+import preferences from "../../../../contracts/scenarios/preferences.json" with { type: "json" };
 
 export const grant = {
     session_id: "offline",
@@ -68,13 +69,17 @@ function pattern(id, wide) {
     return result;
 }
 
-function response(path, query) {
+function response(path, query, state) {
     switch (path) {
         case "auth/refresh":
             return grant;
         case "users/me":
         case "users/me/identity":
             return grant.user;
+        case "users/me/playback":
+            return state.playback;
+        case "profile/skipping":
+            return { intro: "ask", credits: "ask" };
         case "libraries":
             return [{ id: 1, name: "Cinema", library_type: "movie" }];
         case "items/resume":
@@ -98,7 +103,23 @@ function response(path, query) {
         case "items/2/continuation":
             return { status: "ready", media_file_id: episode.id, item: episode, position_seconds: 0 };
         case "users/me/followed":
-            return { titles: [], arrivals: 0 };
+            return {
+                titles:
+                    query.get("limit") === "0"
+                        ? []
+                        : [
+                              {
+                                  kind: "movie",
+                                  title: cards[4].title,
+                                  tmdb_id: 501,
+                                  item_id: 5,
+                                  item: cards[4],
+                                  new_arrival: state.fresh,
+                              },
+                          ],
+                arrivals: Number(state.fresh),
+                has_more: false,
+            };
         case "discovery/search":
             return { results: [], has_more: false, offline: false };
         case "users/me/watchlist":
@@ -122,16 +143,24 @@ function response(path, query) {
     return [];
 }
 
-export function fixtureServer() {
-    return createServer((req, res) => {
+export const fixtureState = () => ({ fresh: true, playback: { ...preferences[0].initial } });
+
+export function fixtureServer(state = fixtureState()) {
+    return createServer(async (req, res) => {
         const { pathname, searchParams } = new URL(req.url, "http://localhost");
+        if (req.method === "PUT" && pathname === "/api/v1/users/me/followed/movie/501/seen") state.fresh = false;
+        if (req.method === "PATCH" && pathname === "/api/v1/users/me/playback") {
+            let body = "";
+            for await (const chunk of req) body += chunk;
+            Object.assign(state.playback, JSON.parse(body));
+        }
         const match = pathname.match(/^\/api\/v1\/items\/(\d+)\/images\/(poster|backdrop)$/);
         if (match) {
             res.setHeader("Content-Type", "image/png");
             res.end(pattern(Number(match[1]), match[2] === "backdrop" || Number(match[1]) >= 9));
         } else {
             res.setHeader("Content-Type", "application/json");
-            res.end(JSON.stringify(response(pathname.replace(/^\/api\/v1\//, ""), searchParams)));
+            res.end(JSON.stringify(response(pathname.replace(/^\/api\/v1\//, ""), searchParams, state)));
         }
     });
 }

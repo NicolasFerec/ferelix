@@ -1,11 +1,13 @@
+import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
 import { createServer } from "vite";
-import { fixtureServer, grant } from "./catalogue.mjs";
+import { fixtureServer, fixtureState, grant } from "./catalogue.mjs";
 
-const api = fixtureServer().listen(0, "127.0.0.1");
+const state = fixtureState();
+const api = fixtureServer(state).listen(0, "127.0.0.1");
 await once(api, "listening");
 const port = api.address().port;
 if (process.argv.includes("--api")) {
@@ -32,6 +34,7 @@ async function capture() {
             ["desktop", 1440, 900],
             ["mobile", 390, 844],
         ]) {
+            Object.assign(state, fixtureState());
             const dir = resolve("../../.visual", platform);
             await mkdir(dir, { recursive: true });
             const page = await browser.newPage({
@@ -51,6 +54,7 @@ async function capture() {
             await page.addInitScript((data) => localStorage.setItem("ferelix.account.1", JSON.stringify(data)), grant);
             for (const [name, path, selector] of [
                 ["home", "", "[aria-valuenow='42']"],
+                ["settings", "settings", "#preferred-audio"],
                 ["movie", "items/1", "#audio-stream"],
                 ["series", "items/2", ".item-card"],
                 ["search", "search?q=night", ".item-card"],
@@ -64,6 +68,12 @@ async function capture() {
                 });
                 try {
                     await page.locator(selector).first().waitFor({ timeout: 15000 });
+                    if (name === "home") {
+                        await page.locator('a[href="/watchlist"] [role="status"]:visible').first().waitFor();
+                        await page.locator('section[aria-label="Watchlist"] a[href^="/items/5"]').first().waitFor();
+                    }
+                    if (name === "settings")
+                        await page.locator("#preferred-audio").evaluate((el) => el.closest("form").scrollIntoView());
                     await page.evaluate(async () => {
                         await document.fonts.ready;
                         await Promise.all(
@@ -75,6 +85,22 @@ async function capture() {
                     });
                     if (errors.length) throw errors[0];
                     await page.screenshot({ path: resolve(dir, name + ".png"), animations: "disabled" });
+                    if (name === "settings") {
+                        const form = page.locator("form").filter({ has: page.locator("#preferred-audio") });
+                        await form.locator('input[type="checkbox"]:not(#prefer-sdh)').uncheck();
+                        await form.locator('button[type="submit"]').click();
+                        await form.locator('[role="status"]').waitFor({ timeout: 5000 });
+                        assert.equal(state.playback.autoplay_next_episode, false);
+                        await page.goto(origin);
+                        const shelf = page.locator('section[aria-label="Watchlist"]');
+                        await shelf.getByText("Into the Valley", { exact: true }).click();
+                        await page.waitForURL("**/items/5**");
+                        await page
+                            .locator('a[href="/watchlist"] [role="status"]')
+                            .first()
+                            .waitFor({ state: "detached" });
+                        assert.equal(state.fresh, false);
+                    }
                 } catch (error) {
                     console.error(errors, (await page.locator("body").innerText()).slice(0, 500));
                     throw error;

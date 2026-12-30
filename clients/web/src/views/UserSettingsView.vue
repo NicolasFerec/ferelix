@@ -41,7 +41,8 @@ async function load() {
   error.value = "";
   try {
     const value = await auth.getCurrentUser();
-    updateUser(value);
+    const playback = viewer() ? await auth.getPlaybackPreferences() : null;
+    updateUser({ ...value, ...playback });
     form.value = { username: value.username, language: value.language || "en" };
   } catch { error.value = t("settings.updateFailed"); }
   finally { loading.value = false; }
@@ -85,7 +86,7 @@ async function changePassword() {
     document.getElementById("current-password")?.focus();
   } finally { changingPassword.value = false; }
 }
-onMounted(()=>{if(viewer()) loading.value=false; else void load();});
+onMounted(load);
 </script>
 
 <template>
@@ -97,9 +98,16 @@ onMounted(()=>{if(viewer()) loading.value=false; else void load();});
         <AccountOptions />
         <RouterLink to="/devices" class="button-secondary">{{ $t("accounts.devices") }}</RouterLink>
       </div>
-      <SkipPreferencesPanel />
+      <SkipPreferencesPanel class="mb-6" />
       <p v-if="loading" role="status" class="sr-only">{{ $t('common.loading') }}</p>
-      <div v-if="!viewer()" class="grid gap-8 lg:grid-cols-2 lg:items-start" :inert="loading" :aria-busy="loading"
+      <template v-if="viewer()">
+        <div v-if="error" role="alert" class="space-y-3">
+          <p class="form-error">{{ error }}</p>
+          <button class="button-secondary" type="button" @click="load">{{ t('common.retry') }}</button>
+        </div>
+        <PlaybackPreferencesForm v-else-if="user && !loading" :user="user" paired @saved="updateUser" />
+      </template>
+      <div v-else class="grid gap-8 lg:grid-cols-2 lg:items-start" :inert="loading" :aria-busy="loading"
         :class="{ 'settings-pending motion-safe:animate-pulse': loading }">
         <form class="surface-panel space-y-6 p-6 sm:p-8" :aria-busy="submitting" @submit.prevent="saveProfile">
           <h2 class="text-xl font-semibold">{{ $t('settings.profile') }}</h2>

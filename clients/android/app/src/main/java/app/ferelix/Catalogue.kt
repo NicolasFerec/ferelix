@@ -29,7 +29,7 @@ import kotlinx.coroutines.*
 private val Obj.title
     get() = str("title").ifBlank { str("file_name") }
 private val Obj.identity
-    get() = destination()
+    get() = if ("file_name" in this) "file/${int("id")}" else destination()
 private val Obj.poster
     get() = str("poster_url").ifBlank { str("thumbnail_url") }
 
@@ -312,7 +312,7 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
     val state = rememberLazyListState()
     LaunchedEffect(retry, api.catalogueRevision) {
         model.refresh(api)
-        if (last.startsWith("row:") || last in setOf("resume", "recent")) {
+        if (last.startsWith("row:") || last in setOf("resume", "watchlist")) {
             if (model.state.value.shelves.none { it.key == last }) last = "home"
         }
     }
@@ -320,8 +320,9 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
     CatalogueFrame("home", libraries, account, navigate) {
         CatalogueHeader(libraries, account, "home", go = navigate)
         TvNotices(api)
+        if (error && shelves.isNotEmpty()) CatalogueButton(tr(R.string.retry)) { retry++ }
         when {
-            error && !loaded -> Failure { retry++ }
+            error && shelves.isEmpty() -> Failure { retry++ }
             !loaded -> CatalogueSkeleton()
             shelves.isEmpty() -> Text(tr(R.string.empty), Modifier.padding(36.dp), color = Muted)
             else ->
@@ -353,8 +354,11 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
                             if (row.key == "resume") PosterContext.Resume
                             else PosterContext.Catalogue,
                     ) {
-                        last = row.key
-                        open(it)
+                        if (it.str("kind") == "watchlist") go("watchlist")
+                        else {
+                            last = row.key
+                            open(it)
+                        }
                     }
                 }
         }

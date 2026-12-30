@@ -32,6 +32,14 @@ test("keeps the JSON fields read by Android compatible with the shared scenarios
             assert.ok(fields.remaining_seconds.anyOf.some(member => member.type === "number"));
         }
     }
+    const defaults = schemas.PlaybackPreferences.properties;
+    assert.equal(defaults.autoplay_next_episode.type, "boolean");
+    assert.equal(defaults.prefer_sdh.type, "boolean");
+    assert.deepEqual(schemas.SubtitleMode.enum, ["off", "forced", "always"]);
+    assert.equal(schemas.PlaybackPreferencesPatch.additionalProperties, false);
+    assert.deepEqual(Object.keys(schemas.PlaybackPreferencesPatch.properties).sort(), Object.keys(defaults).sort());
+    assert.equal(schemas.FollowedPage.properties.arrivals.type, "integer");
+    assert.equal(schemas.FollowedCard.properties.new_arrival.type, "boolean");
     const view = schemas.MediaViewSchema.properties;
     assert.equal(view.resume_active.type, "boolean");
     assert.equal(view.position_seconds.type, "number");

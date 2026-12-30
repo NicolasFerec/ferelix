@@ -17,14 +17,14 @@
       "web":["views/DevicesView.vue"],"android":["Accounts.kt"],"notes":"Check current-device sign-out separately from remote revocation."
     },
     {
-      "id":"home","name":"Home and continue watching","spec":"catalogue","status":{"desktop":"present","mobile":"present","phone":"partial","tv":"partial"},
+      "id":"home","name":"Home and continue watching","spec":"catalogue","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
       "routes":{"web": ["home"], "android": ["home"]},
       "server":["services/catalogue.py", "services/continuation.py"],
       "web":["views/HomeView.vue","composables/useHomeRows.ts","components/MediaRow.vue","components/HorizontalRow.vue"],
-      "android":["HomeModel.kt","HomeCache.kt","Catalogue.kt","CataloguePreview.kt","CatalogueRow.kt"],
+      "android":["HomeModel.kt","HomeCache.kt","Watchlist.kt","Catalogue.kt","CataloguePreview.kt","CatalogueRow.kt"],
       "tests":["web/HomeWatchlist","web/HorizontalRow","unit/Catalogue","device/Remote","device/MobileControls"],
       "scenario":"continue","capture":"home",
-      "notes":"Web adds a watchlist shelf. Android filters remote episodes and falls back to recent items. TV previews the focused title."
+      "notes":"Continue watching, available Watchlist titles, then configured rows. Hide empty rows. No fallback to recent titles. TV previews the focused title."
     },
     {
       "id":"poster","name":"Artwork, caption, status and progress","spec":"catalogue","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
@@ -53,10 +53,10 @@
     {
       "id":"watchlist","name":"Saved and followed titles","spec":"catalogue","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
       "routes":{"web": ["watchlist"], "android": ["watchlist"]},
-      "server":["services/watchlist.py", "services/watchlist_page.py"],
-      "web":["views/DiscoveryView.vue","components/FollowedTitleCard.vue","components/WatchlistButton.vue"],
-      "android":["Watchlist.kt","DetailActions.kt"],"tests":["web/WatchlistButton","web/DiscoveryView","unit/Catalogue"],
-      "notes":"Both page available and unavailable titles. Check arrival badges separately from list membership."
+      "server":["services/watchlist.py", "services/watchlist_page.py", "services/followed_titles.py", "dependencies.py"],
+      "web":["views/DiscoveryView.vue","composables/useWatchlistArrivals.ts","components/FollowedTitleCard.vue","components/WatchlistButton.vue"],
+      "android":["Watchlist.kt","DetailActions.kt","Mobile.kt","TvNavigation.kt","MainActivity.kt"],"tests":["web/WatchlistButton","web/WatchlistArrivals","web/DiscoveryView","unit/Catalogue"],
+      "notes":"Page available and unavailable titles. Opening a new arrival from Watchlist acknowledges it for the account on every device."
     },
     {
       "id":"movie","name":"Movies, episodes and physical files","spec":"details","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
@@ -94,8 +94,8 @@
       "server":["services/playback_session.py", "routers/v1/streaming.py", "services/stream_builder.py"],
       "web":["views/PlayerView.vue","components/CustomVideoPlayer.vue","components/player/PlayerControls.vue","components/player/NextEpisodeScreen.vue","composables/usePlayerPlayback.ts"],
       "android":["Playback.kt","PlayerScreen.kt","NextEpisodeScreen.kt","PlayerSeeking.kt","PlaybackRecovery.kt"],
-      "tests":["web/CustomVideoPlayer","unit/Playback","unit/PlayerSeeking","device/PlayerControls"],"capture":"player",
-      "notes":"Browser media and Media3 use different decoders. The capture freezes the real next-episode overlay at seven seconds."
+      "tests":["web/PlayerContinuation","web/CustomVideoPlayer","unit/Playback","unit/PlayerSeeking","device/PlayerControls"],"capture":"player",
+      "notes":"Play now and Back are the only actions for a ready next episode. Both players honor the account autoplay preference."
     },
     {
       "id":"tracks","name":"Audio, subtitles, quality and preload","spec":"playback","status":{"desktop":"native","mobile":"native","phone":"native","tv":"native"},
@@ -119,25 +119,26 @@
       "tests":["web/ReaderProfile","unit/Catalogue"],"notes":"User-specific history, rating and taste changes must survive a refresh."
     },
     {
-      "id":"settings","name":"Account and device settings","spec":"access","status":{"desktop":"present","mobile":"present","phone":"partial","tv":"partial"},
+      "id":"settings","name":"Playback preferences and device settings","spec":"access","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
       "routes":{"web": ["settings"], "android": []},
       "server":["routers/v1/users.py"],
-      "web":["views/UserSettingsView.vue","components/PlaybackPreferencesForm.vue"],"android":["Settings.kt","ReaderProfile.kt"],
-      "tests":["web/UserSettingsView","web/ViewingSettings","unit/Playback"],
-      "notes":"Android provides device settings and links to Web for account settings. Keep server preferences separate from local options."
+      "web":["views/UserSettingsView.vue","components/PlaybackPreferencesForm.vue"],"android":["Settings.kt","PlaybackPreferences.kt","ReaderProfile.kt"],
+      "tests":["web/UserSettingsView","web/ViewingSettings","web/PlaybackPreferencesForm","unit/Playback","device/Visual"],
+      "scenario":"preferences","capture":"settings",
+      "notes":"Edit playback defaults on every client, including paired devices. Rendering settings stay local. Manage account security on Web."
     },
     {
-      "id":"community","name":"Issue reports and notices","spec":"access","status":{"desktop":"present","mobile":"present","phone":"partial","tv":"partial"},
+      "id":"community","name":"Issue reports and notices","spec":"access","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
       "server":["services/community.py"],
       "web":["components/MediaIssues.vue","components/InboxPanel.vue","components/Notices.vue"],"android":["Community.kt"],
-      "tests":["web/Community","unit/Community"],"notes":"Android has issue reporting and notices. No equivalent of the full Web inbox identified."
+      "tests":["web/Community","unit/Community"],"notes":"Readers can report issues, review their own reports and receive notices. The admin inbox belongs to the Web dashboard."
     },
     {
       "id":"admin","name":"Setup, dashboard and metadata editing","spec":"access","status":{"desktop":"present","mobile":"present","phone":"outside","tv":"outside"},
       "routes":{"web": ["setup", "onboarding", "dashboard"], "android": []},
       "server":["routers/v1/dashboard.py", "routers/v1/metadata.py"],
       "web":["views/SetupView.vue","views/OnboardingView.vue","views/DashboardView.vue","components/MetadataEditor.vue","components/ItemMetadataActions.vue"],
-      "android":[],"tests":["web/MetadataEditor","web/DashboardDiagnostics"],"notes":"Current administration surface is Web. Preserve server authorization regardless of visibility."
+      "android":[],"tests":["web/MetadataEditor","web/DashboardDiagnostics"],"notes":"Only Web desktop and Web mobile administer the server, including the issue inbox. Enforce permissions on the server."
     }
   ]
 }

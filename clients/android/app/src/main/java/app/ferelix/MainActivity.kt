@@ -394,8 +394,11 @@ internal fun CatalogueHost(
     var signingOut by remember { mutableStateOf(false) }
     var devices by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
+    val entry by nav.currentBackStackEntryAsState()
+    val playing = entry?.destination?.route?.startsWith("play/") == true
     val account =
         AccountMenu(
+            arrivals = arrivalCount(api, playing),
             username = user?.str("username").orEmpty(),
             avatar = user?.let { api.image(it.str("profile_image_url")) },
             settings = { settingsOpen = true },
@@ -426,6 +429,19 @@ internal fun CatalogueHost(
         }
     if (settingsOpen) Settings(api, prefs) { settingsOpen = false }
     val open: (Obj) -> Unit = { card ->
+        card.arrivalReceipt()?.let { path ->
+            // The originating shelf leaves composition during navigation.
+            scope.launch {
+                try {
+                    api.call(path, json(), "PUT")
+                    api.watchlistRevision++
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Do not clear the badge without confirmation.
+                }
+            }
+        }
         val source = nav.currentBackStackEntry
         val origin =
             when (source?.destination?.route) {
@@ -498,8 +514,7 @@ internal fun CatalogueHost(
             body(state)
         }
     }
-    val entry by nav.currentBackStackEntryAsState()
-    val fullscreen = mobile() && entry?.destination?.route?.startsWith("play/") == true
+    val fullscreen = mobile() && playing
     if (fullscreen) ImmersivePlayback()
     NavHost(
         nav,

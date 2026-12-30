@@ -1,12 +1,14 @@
-import { mount } from "@vue/test-utils";
-import { expect, it } from "vitest";
-import type { ItemCard, MediaCardInfo } from "@/api/client";
+import { flushPromises, mount } from "@vue/test-utils";
+import { expect, it, vi } from "vitest";
+import { auth, type ItemCard, type MediaCardInfo } from "@/api/client";
 import DropdownSelect from "@/components/DropdownSelect.vue";
 import Poster from "@/components/ItemCard.vue";
+import PlaybackPreferencesForm from "@/components/PlaybackPreferencesForm.vue";
 import PlaybackTrackOptions from "@/components/PlaybackTrackOptions.vue";
 import { continueWatching, fileProgress, fileResumePosition, remainingMinutes } from "@/services/cardState";
 import tracks from "../../../../contracts/fixtures/tracks.json";
 import lists from "../../../../contracts/scenarios/continue.json";
+import settings from "../../../../contracts/scenarios/preferences.json";
 import preferences from "../../../../contracts/scenarios/tracks.json";
 import viewing from "../../../../contracts/scenarios/viewing.json";
 
@@ -59,4 +61,25 @@ it.each(preferences)("uses resolved $mode tracks", ({ audio, subtitle }) => {
         subtitle,
     ]);
     view.unmount();
+});
+
+it.each(settings)("paired playback defaults – $name", async ({ initial, changes, expected }) => {
+    const patch = vi.spyOn(auth, "updatePlaybackPreferences").mockResolvedValue(expected as never);
+    const form = mount(PlaybackPreferencesForm, { props: { user: initial as never, paired: true } });
+    try {
+        await form.get("#preferred-audio").setValue(expected.preferred_audio_language ?? "");
+        await form.get("#subtitle-mode").setValue(expected.subtitle_mode);
+        if (expected.subtitle_mode !== "off") {
+            await form.get("#preferred-subtitle").setValue(expected.preferred_subtitle_language);
+            await form.get("#prefer-sdh").setValue(expected.prefer_sdh);
+        }
+        await form.get('input[type="checkbox"]:not(#prefer-sdh)').setValue(expected.autoplay_next_episode);
+        await form.get("form").trigger("submit");
+        await flushPromises();
+        expect(patch).toHaveBeenCalledWith(changes);
+        expect(form.emitted("saved")).toEqual([[expected]]);
+    } finally {
+        patch.mockRestore();
+        form.unmount();
+    }
 });

@@ -3,11 +3,10 @@
 <body><main id="player"></main>
 <script type="module">
 import { createApp } from "vue";
-import { RouterLink } from "vue-router";
 import i18n from "@/i18n";
 import "@/style.css";
 import NextEpisodeScreen from "@/components/player/NextEpisodeScreen.vue";
 
 const episode = (await (await fetch("/api/v1/items/2/continuation")).json()).item;
-createApp(NextEpisodeScreen, { episode, series: episode.series_preview.title, season: null, seconds: 7, busy: false }).component("RouterLink", RouterLink).use(i18n).mount("#player");
+createApp(NextEpisodeScreen, { episode, series: episode.series_preview.title, seconds: 7, busy: false }).use(i18n).mount("#player");
 </script></body></html>

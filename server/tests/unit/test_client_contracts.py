@@ -55,3 +55,12 @@ def test_resolved_tracks(case):
     audio, subtitle = resolve_playback_tracks(media, user)
     assert audio == case["audio"]
     assert (subtitle if subtitle is not None else -1) == case["subtitle"]
+
+
+@pytest.mark.parametrize("case", json.loads((ROOT / "scenarios/preferences.json").read_text()), ids=lambda c: c["name"])
+def test_playback_preference_changes(case):
+    from app.models.user import PlaybackPreferences, PlaybackPreferencesPatch
+
+    user = User(**case["initial"])
+    PlaybackPreferencesPatch.model_validate(case["changes"]).apply_playback(user)
+    assert PlaybackPreferences.model_validate(user).model_dump(mode="json") == case["expected"]

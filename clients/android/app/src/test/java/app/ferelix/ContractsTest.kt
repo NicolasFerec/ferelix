@@ -59,4 +59,15 @@ class ContractsTest {
             assertEquals(1, file.resolveAudio(1))
         }
     }
+
+    @Test
+    fun playbackDefaults() {
+        for (case in cases("preferences")) {
+            val initial = case.obj("initial")!!.playbackPreferences()
+            val expected = case.obj("expected")!!.playbackPreferences()
+            assertEquals(case.str("name"), case.obj("changes"), expected.changes(initial))
+            assertTrue(expected.audio in playbackLanguages(java.util.Locale.US, false, initial.audio))
+            assertTrue(expected.subtitles in playbackLanguages(java.util.Locale.FRENCH, true, initial.subtitles))
+        }
+    }
 }

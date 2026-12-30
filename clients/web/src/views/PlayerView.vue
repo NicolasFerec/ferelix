@@ -7,7 +7,7 @@ const reporting=ref(false);
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
-import { type ItemDetail, items, type MediaFile, media } from "@/api/client";
+import { auth, type ItemDetail, items, type MediaFile, media } from "@/api/client";
 import CustomVideoPlayer from "@/components/CustomVideoPlayer.vue";
 import { usePlaybackCountdown } from "@/composables/usePlaybackCountdown";
 import type { PlaybackRestoreState } from "@/composables/usePlayerPlayback";
@@ -41,6 +41,7 @@ const countdown = usePlaybackCountdown(() => { void playNext(); });
 function playableNext(result: Continuation | null) {
   return result?.status === "ready" && result.item && result.media_file_id ? result : null;
 }
+const autoplay = shallowRef<boolean>();
 const readyNext = computed(() => playableNext(continuation.value));
 
 const episodeDetail = computed(() => {
@@ -53,13 +54,6 @@ const episodeDetail = computed(() => {
   ].filter(Boolean).join(" · ");
 });
 
-const seasonLocation = computed(() => {
-  const source = continuation.value?.item ?? item.value;
-  const seriesId = source?.series_id ?? item.value?.series_id;
-  const seasonId = source?.parent_id ?? item.value?.parent_id;
-  if (seriesId) return {name:"item-detail",params:{id:seriesId},query:seasonId ? {season:String(seasonId)} : {}};
-  return seasonId ? {name:"item-detail",params:{id:seasonId}} : null;
-});
 function numberQueryValue(value: unknown): number | undefined {
   const rawValue = Array.isArray(value) ? value[0] : value;
   if (typeof rawValue !== "string") return undefined;
@@ -112,6 +106,13 @@ watch(() => [route.params.id, route.query.item, reload.value], async (_, __, onC
     mediaFile.value = result;
     // The toolbar preview never starts autoplay. Refresh availability at the actual end.
     if (resolved?.kind === "episode") {
+      autoplay.value = undefined;
+      // Refresh per episode so a preference changed on another device applies here too.
+      void auth.getPlaybackPreferences(controller.signal).then(prefs => {
+        if (controller.signal.aborted) return;
+        autoplay.value = prefs.autoplay_next_episode;
+        if (!autoplay.value) countdown.cancel();
+      }).catch(() => { /* An older server can still supply the sign-in preference. */ });
       previewRequest = new AbortController();
       const { signal } = previewRequest;
       void items.continuation(resolved.id, "next", signal).then(result => {
@@ -138,7 +139,7 @@ async function handleEnded() {
     controller.signal.throwIfAborted();
     continuation.value = result;
     preview.value = playableNext(result);
-    if (result.status === "ready" && result.item && result.media_file_id && user.value?.autoplay_next_episode === true) countdown.start();
+    if (result.status === "ready" && result.item && result.media_file_id && (autoplay.value ?? user.value?.autoplay_next_episode) === true) countdown.start();
   } catch {
     if (!controller.signal.aborted) continuationError.value = t("items.continuationFailed");
   } finally {
@@ -188,9 +189,9 @@ onUnmounted(() => { cancelContinuation(); window.removeEventListener("keydown", 
       <template #overlay>
         <NextEpisodeScreen v-if="readyNext?.item"
           :episode="readyNext.item" :series="item?.series_preview?.title"
-          :backdrop="item?.backdrop_url" :season="seasonLocation" :busy="navigating"
+          :backdrop="item?.backdrop_url" :busy="navigating"
           :seconds="countdown.active.value ? countdown.remaining.value : null"
-          @play="playNext()" @cancel="cancelContinuation" @close="handleClose" />
+          @play="playNext()" @close="handleClose" />
         <div v-else-if="continuationLoading" role="status" class="pointer-events-none absolute inset-0 z-50 grid place-items-center">
           <span class="sr-only">{{ t("common.loading") }}</span>
           <span class="size-9 animate-spin rounded-full border-3 border-white/25 border-t-blue-400" />
@@ -202,9 +203,8 @@ onUnmounted(() => { cancelContinuation(); window.removeEventListener("keydown", 
           </p>
           <div class="mt-4 flex gap-3">
             <button v-if="continuationError" type="button" class="button-secondary" @click="handleEnded">{{ t('common.retry') }}</button>
-            <button type="button" class="button-secondary" @click="cancelContinuation">{{ t('items.dismissContinuation') }}</button>
+            <button type="button" class="button-secondary" @click="handleClose">{{ t('common.back') }}</button>
           </div>
-          <RouterLink v-if="seasonLocation" :to="seasonLocation" class="mt-5 inline-flex text-sm text-primary-300">{{ $t('items.openSeason') }} →</RouterLink>
         </section>
       </template>
     </CustomVideoPlayer>

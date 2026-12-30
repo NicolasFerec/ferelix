@@ -403,4 +403,27 @@ class CatalogueTest {
         )
         assertTrue(filmography.groups.all { it.single().destination() == "item/42" })
     }
+
+    @Test
+    fun homeShowsOnlyNonemptyConfiguredAndPersonalRows() {
+        val empty = ShelfData("resume", "Continue watching", emptyList())
+        val movie = json("id" to 4, "kind" to "movie", "availability" to "available")
+        val resume = empty.copy(cards = listOf(movie))
+        val row = resume.copy(key = "configured")
+        val saved = json("id" to 4, "file_name" to "saved.mkv")
+        val title = json("item" to movie, "tmdb_id" to 933, "new_arrival" to true)
+        val missing = json("tmdb_id" to 934, "new_arrival" to false)
+        val followed = listOf(title, missing)
+        val shelves = homeShelves(resume, "Watchlist", listOf(saved), followed, listOf(empty, row))
+        assertEquals(listOf("resume", "watchlist", "configured"), shelves.map { it.key })
+        val cards = shelves[1].cards
+        assertEquals(listOf("item/4", "file/4"), cards.map { it.destination() })
+        assertEquals("users/me/followed/movie/933/seen", cards.first().arrivalReceipt())
+        assertNull(cards.last().arrivalReceipt())
+        assertNull(movie.arrivalReceipt())
+        assertNull(missing.watchlistCard().arrivalReceipt())
+        assertTrue(homeShelves(empty, "", emptyList(), listOf(missing), listOf(empty)).isEmpty())
+        val stale = HomeState(shelves = listOf(row.copy(key = "recent")))
+        assertNull(stale.snapshot("en").homeState("en"))
+    }
 }
