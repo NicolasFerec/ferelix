@@ -64,7 +64,10 @@ def test_fingerprint_changes_with_gpu_driver_binary_and_tests(tmp_path, monkeypa
     original = probe_cache.Path.read_bytes
     monkeypatch.setattr(probe_cache.Path, "read_bytes", lambda p: b"new" if p.name == "hdr.py" else original(p))
     keys.append(probe_cache.fingerprint(ffmpeg))
-    assert len(set(keys)) == 5
+    for key in ("MESA_D3D12_DEFAULT_ADAPTER_NAME", "GALLIUM_DRIVER"):
+        monkeypatch.setenv(key, "test-adapter")
+        keys.append(probe_cache.fingerprint(ffmpeg))
+    assert len(set(keys)) == 7
 
 
 async def test_probe_is_shared_cancel_safe_and_refresh_keeps_last_snapshot(tmp_path, monkeypatch):

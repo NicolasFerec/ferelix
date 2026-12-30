@@ -41,17 +41,23 @@ ENV PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_NO_CACHE=1
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Stable Mesa 25.0 crashes on WSL D3D12. Follow signed Trixie backports
+# for Mesa only (individual revisions rotate out of the archive).
+RUN set -eu; \
+    printf '%s\n' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] http://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/ferelix-mesa.list; \
+    apt-get update --error-on=any; \
+    apt-get install -y --no-install-recommends \
     vainfo \
-    mesa-va-drivers \
-    libvulkan1 mesa-vulkan-drivers \
+    mesa-va-drivers/trixie-backports mesa-libgallium/trixie-backports \
+    libvulkan1 mesa-vulkan-drivers/trixie-backports \
     pciutils \
     curl \
     ca-certificates \
     openssl \
-    gosu \
-    && rm -rf /var/lib/apt/lists/*
+    gosu; \
+    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' mesa-va-drivers)" ge 26.1.6; \
+    rm /etc/apt/sources.list.d/ferelix-mesa.list; \
+    rm -rf /var/lib/apt/lists/*
 
 # Use the matching Jellyfin ffmpeg and ffprobe, including their private libraries.
 # Pin both release artifacts so an upstream change cannot silently alter playback.

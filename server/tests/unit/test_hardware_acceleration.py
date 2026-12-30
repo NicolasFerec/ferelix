@@ -1,7 +1,7 @@
 """Tests for hardware transcoding detection and selection."""
 
 from pathlib import Path
-from subprocess import CompletedProcess
+from subprocess import CompletedProcess, TimeoutExpired
 
 import pytest
 
@@ -146,7 +146,7 @@ def test_unavailable_nvidia_vaapi_render_device_is_hidden(monkeypatch, tmp_path)
     hw_accel = HardwareAcceleration()
     monkeypatch.setattr("app.services.transcoding.hardware.Path.glob", lambda self, pattern: [render_device])
     monkeypatch.setattr(hw_accel, "_test_vaapi_encoder", lambda *args, **kwargs: False)
-    monkeypatch.setattr(hw_accel, "_vainfo_decoders", lambda render_device: set())
+    monkeypatch.setattr(hw_accel, "_vainfo", lambda render_device: (set(), None))
     monkeypatch.setattr(hw_accel, "_ffmpeg_vaapi_decoders", lambda *args, **kwargs: set())
     monkeypatch.setattr(hw_accel, "_vaapi_vendor_id", lambda render_device: "0x10de")
 
@@ -303,9 +303,9 @@ def test_quick_sync_does_not_claim_unusable_decoders(monkeypatch):
 def test_vaapi_driver_claim_does_not_override_failed_decode(monkeypatch, tmp_path):
     hardware = HardwareAcceleration()
     monkeypatch.setattr(Path, "glob", lambda *_: [tmp_path / "renderD128"])
-    monkeypatch.setattr(hardware, "_vaapi_device_name", lambda _: "GPU")
+    monkeypatch.setattr(hardware, "_vaapi_device_name", lambda *_: "GPU")
     monkeypatch.setattr(hardware, "_test_vaapi_encoder", lambda *_: True)
-    monkeypatch.setattr(hardware, "_vainfo_decoders", lambda _: {"h264", "hevc", "av1"})
+    monkeypatch.setattr(hardware, "_vainfo", lambda _: ({"h264", "hevc", "av1"}, None))
     monkeypatch.setattr(hardware, "_ffmpeg_vaapi_decoders", lambda *_: {"h264"})
     (device,) = hardware._detect_vaapi_devices("h264_vaapi libx264 libx265", "vaapi")
     assert device.decoders == {"h264", "av1"}
@@ -332,3 +332,65 @@ def test_hdr_detection_keeps_codec_and_transfer_results_separate(monkeypatch):
     monkeypatch.setattr("app.services.transcoding.hdr.subprocess.run", fake_run)
     hardware._probe_hdr_paths(device, "libsvtav1 libvpx-vp9 libx265")
     assert {key: graph.name for key, graph in device.hdr.items()} == {("av1", "arib-std-b67"): "vaapi-vulkan"}
+
+
+def test_vaapi_virtual_node_uses_vainfo_adapter(monkeypatch):
+    hardware = HardwareAcceleration()
+    node = Path("/dev/dri/renderD128")
+    output = (
+        "vainfo: Driver version: Mesa Gallium driver 26.1.6 for D3D12 (AMD Radeon RX 5700 XT)\n"
+        "VAProfileHEVCMain : VAEntrypointVLD\n"
+    )
+    monkeypatch.setattr(
+        "app.services.transcoding.hardware.subprocess.run", lambda cmd, **_: CompletedProcess(cmd, 0, output, "")
+    )
+    monkeypatch.setattr(Path, "resolve", lambda _: Path("/devices/platform/vgem.0"))
+    decoders, adapter = hardware._vainfo(node)
+    assert decoders == {"hevc"}
+    assert hardware._vaapi_device_name(node, adapter) == "VAAPI - AMD Radeon RX 5700 XT (D3D12)"
+
+
+@pytest.mark.parametrize(
+    ("status", "data", "error", "count", "warning"),
+    [
+        (0, b"stream", b"", b"48\n", ""),
+        (0, b"stream", b"", b"2\n", "expected 48"),
+        (0, b"", b"", None, "no encoded data"),
+        (-11, b"", b"", None, "exit -11"),
+        (0, b"partial", b"vaEndPicture failed", None, "vaEndPicture"),
+        (1, b"partial", b"vaEndPicture failed", None, "vaEndPicture"),
+    ],
+)
+def test_vaapi_requires_complete_animated_sequence(monkeypatch, caplog, status, data, error, count, warning):
+    def run(cmd, **kwargs):
+        if "-count_frames" in cmd:
+            assert count is not None
+            assert kwargs["input"] == data
+            return CompletedProcess(cmd, 0, count, b"")
+        assert "testsrc2=s=1280x720:r=24:d=2" in cmd
+        assert cmd[cmd.index("-frames:v") + 1] == "48"
+        assert "-xerror" in cmd
+        return CompletedProcess(cmd, status, data, error)
+
+    monkeypatch.setattr("app.services.transcoding.hardware.subprocess.run", run)
+    assert HardwareAcceleration()._test_vaapi_encoder("renderD128", "hevc_vaapi") is (not warning)
+    assert warning in caplog.text
+
+
+def test_vaapi_timeout_excludes_only_broken_encoder(monkeypatch, caplog):
+    def run(cmd, **kwargs):
+        if "hevc_vaapi" in cmd:
+            raise TimeoutExpired(cmd, kwargs["timeout"], output=b"partial")
+        return CompletedProcess(cmd, 0, b"48" if "-count_frames" in cmd else b"stream", b"")
+
+    hardware = HardwareAcceleration()
+    monkeypatch.setattr(
+        Path, "glob", lambda self, pattern: [Path("/dev/dri/renderD128")] if pattern == "renderD*" else []
+    )
+    monkeypatch.setattr(hardware, "_vaapi_pci_slot", lambda _: None)
+    monkeypatch.setattr(hardware, "_vainfo", lambda _: (set(), None))
+    monkeypatch.setattr("app.services.transcoding.hardware.subprocess.run", run)
+    (device,) = hardware._detect_vaapi_devices("h264_vaapi hevc_vaapi", "vaapi")
+    assert device.encoders == {"h264": "h264_vaapi"}
+    assert device.name == "VAAPI renderD128"
+    assert "hevc_vaapi on /dev/dri/renderD128 timed out during encode" in caplog.text

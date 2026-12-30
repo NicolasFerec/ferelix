@@ -74,7 +74,14 @@ def fingerprint(ffmpeg: str) -> str:
         with path.open("rb") as stream:
             digest.update(hashlib.file_digest(stream, "sha256").digest())
 
-    for key in ("CUDA_VISIBLE_DEVICES", "NVIDIA_VISIBLE_DEVICES", "NVIDIA_DRIVER_CAPABILITIES", "LIBVA_DRIVER_NAME"):
+    for key in (
+        "CUDA_VISIBLE_DEVICES",
+        "NVIDIA_VISIBLE_DEVICES",
+        "NVIDIA_DRIVER_CAPABILITIES",
+        "LIBVA_DRIVER_NAME",
+        "GALLIUM_DRIVER",
+        "MESA_D3D12_DEFAULT_ADAPTER_NAME",
+    ):
         digest.update(repr((key, os.getenv(key))).encode())
     if shutil.which("nvidia-smi") or Path("/dev/nvidiactl").exists():
         digest.update(_query("nvidia-smi", "--query-gpu=index,uuid,pci.bus_id,driver_version", "--format=csv,noheader"))

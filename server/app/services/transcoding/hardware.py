@@ -470,10 +470,11 @@ class HardwareAcceleration:
 
         devices: list[HardwareDevice] = []
         for render_device in sorted(Path("/dev/dri").glob("renderD*")):
+            advertised, adapter = self._vainfo(render_device)
             device = HardwareDevice(
                 id=f"vaapi:{render_device}",
                 type="vaapi",
-                name=self._vaapi_device_name(render_device),
+                name=self._vaapi_device_name(render_device, adapter),
                 path=str(render_device),
             )
             for codec, encoder in HARDWARE_ENCODERS["vaapi"].items():
@@ -484,7 +485,6 @@ class HardwareAcceleration:
                     device.encoders[codec] = encoder
 
             # A failed FFmpeg probe takes precedence over a driver's advertised profile.
-            advertised = self._vainfo_decoders(render_device)
             tested = {codec for codec, (enc, _, _) in VAAPI_DECODE_SAMPLE_ENCODERS.items() if enc in encoders_output}
             device.decoders.update(advertised - tested)
             device.decoders.update(self._ffmpeg_vaapi_decoders(render_device, encoders_output, hwaccels_output))
@@ -554,12 +554,15 @@ class HardwareAcceleration:
     def _nvidia_device_name(self, name: str) -> str:
         return f"NVENC/NVDEC - {name.removeprefix('NVIDIA ').strip()}"
 
-    def _vaapi_device_name(self, render_device: Path) -> str:
+    def _vaapi_device_name(self, render_device: Path, adapter: str | None = None) -> str:
         pci_slot = self._vaapi_pci_slot(render_device)
         if pci_slot:
             pci_name = self._lspci_device_name(pci_slot)
             if pci_name:
                 return f"VAAPI - {pci_name}"
+
+        elif adapter:
+            return f"VAAPI - {adapter} (D3D12)"
 
         for by_path in sorted(Path("/dev/dri/by-path").glob("*-render")):
             try:
@@ -582,7 +585,7 @@ class HardwareAcceleration:
             pci_slot = sys_device.resolve().name
         except OSError:
             return None
-        return pci_slot if ":" in pci_slot and "." in pci_slot else None
+        return pci_slot if re.fullmatch(r"[a-fA-F0-9]{4}:[a-fA-F0-9]{2}:[a-fA-F0-9]{2}\.[0-7]", pci_slot) else None
 
     def _lspci_device_name(self, pci_slot: str) -> str | None:
         try:
@@ -625,7 +628,7 @@ class HardwareAcceleration:
 
         return cleaned
 
-    def _vainfo_decoders(self, render_device: Path) -> set[str]:
+    def _vainfo(self, render_device: Path) -> tuple[set[str], str | None]:
         try:
             result = subprocess.run(
                 ["vainfo", "--display", "drm", "--device", str(render_device)],
@@ -635,11 +638,11 @@ class HardwareAcceleration:
                 check=False,
             )
         except Exception:
-            logger.debug("Hardware probe _vainfo_decoders failed", exc_info=True)
-            return set()
+            logger.debug("Hardware probe _vainfo failed", exc_info=True)
+            return set(), None
 
         if result.returncode != 0:
-            return set()
+            return set(), None
 
         output = f"{result.stdout}\n{result.stderr}"
         decoders: set[str] = set()
@@ -654,7 +657,9 @@ class HardwareAcceleration:
                 for profile in profiles
             ):
                 decoders.add(codec)
-        return decoders
+        # Under WSL the DRM node is virtual. Mesa reports the selected adapter.
+        match = re.search(r"Driver version:.*?D3D12 \((.+)\)", output, re.IGNORECASE)
+        return decoders, match.group(1).strip() if match else None
 
     def _ffmpeg_vaapi_decoders(
         self,
@@ -881,6 +886,9 @@ class HardwareAcceleration:
             return False
 
     def _test_vaapi_encoder(self, device: str, encoder: str) -> bool:
+        frames = 48
+        muxer = {"h264_vaapi": "h264", "hevc_vaapi": "hevc", "av1_vaapi": "obu"}[encoder]
+        stage = "encode"
         try:
             result = subprocess.run(
                 [
@@ -888,38 +896,70 @@ class HardwareAcceleration:
                     "-hide_banner",
                     "-loglevel",
                     "error",
+                    "-xerror",
                     "-vaapi_device",
                     device,
                     "-f",
                     "lavfi",
                     "-i",
-                    "color=black:s=1280x720:d=0.2",
+                    "testsrc2=s=1280x720:r=24:d=2",
                     "-vf",
                     "format=nv12,hwupload",
                     "-c:v",
                     encoder,
                     "-f",
-                    {"h264_vaapi": "h264", "hevc_vaapi": "hevc", "av1_vaapi": "obu"}[encoder],
+                    muxer,
                     "-frames:v",
-                    "2",
+                    str(frames),
                     "pipe:1",
                 ],
                 capture_output=True,
                 timeout=10,
                 check=False,
             )
-            if result.returncode == 0 and result.stdout:
-                return True
+            # WSL HEVC can emit headers and a few frames before vaEndPicture fails.
+            if result.returncode == 0 and result.stdout and not result.stderr:
+                stage = "decode"
+                probe = Path(self.ffmpeg_path).with_name("ffprobe")
+                result = subprocess.run(
+                    [
+                        str(probe) if probe.exists() else "ffprobe",
+                        "-v",
+                        "error",
+                        "-f",
+                        muxer,
+                        "-count_frames",
+                        "-show_entries",
+                        "stream=nb_read_frames",
+                        "-of",
+                        "csv=p=0",
+                        "pipe:0",
+                    ],
+                    input=result.stdout,
+                    capture_output=True,
+                    timeout=5,
+                    check=False,
+                )
+                if result.returncode == 0 and not result.stderr and result.stdout.strip() == str(frames).encode():
+                    return True
             logger.warning(
-                "VAAPI probe %s on %s failed: %s",
+                "VAAPI probe %s on %s failed during %s (exit %d): %s",
                 encoder,
                 device,
-                result.stderr[-500:].decode(errors="replace") or "no encoded data",
+                stage,
+                result.returncode,
+                result.stderr[-500:].decode(errors="replace")
+                or (
+                    "no encoded data"
+                    if stage == "encode"
+                    else f"expected {frames} frames, got {result.stdout.strip()!r}"
+                ),
             )
-            return False
-        except Exception:
-            logger.debug("Hardware probe _test_vaapi_encoder failed", exc_info=True)
-            return False
+        except subprocess.TimeoutExpired as exc:
+            logger.warning("VAAPI probe %s on %s timed out during %s after %ss", encoder, device, stage, exc.timeout)
+        except OSError as exc:
+            logger.warning("VAAPI probe %s on %s failed during %s: %s", encoder, device, stage, exc)
+        return False
 
 
 def normalize_video_codec(codec: str | None) -> str:
