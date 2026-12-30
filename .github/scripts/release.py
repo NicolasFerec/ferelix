@@ -44,6 +44,50 @@ def android_code(key):
     return code
 
 
+def resolve_version(product, request):
+    """Allocate from published tags while the workflow holds the release lock."""
+    automatic = request.endswith(("-alpha", "-beta", "-rc"))
+    candidate = request + ".1" if automatic else request
+    key = version_key(candidate)
+    series = candidate.rsplit(".", 1)[0] if key[3] != 3 else None
+    tags = git("tag", "--list", "server/v*", "android/v*", "android-tv/v*").splitlines()
+
+    def tag_key(tag):
+        return version_key(tag.split("/v")[1])
+
+    latest = max(tags, key=tag_key, default=None)
+    # Never backfill the old independent sequences, even on the alpha.14 commit.
+    floor = version_key("0.1.0-alpha.14")
+    last_key = max(floor, tag_key(latest)) if latest else floor
+    if key[:4] < last_key[:4]:
+        raise ValueError(f"Release series precedes {latest}")
+    if latest:
+        subprocess.run(["git", "merge-base", "--is-ancestor", latest, "HEAD"], check=True)
+
+    previous = latest.split("/v")[1] if latest else None
+    same_series = key[:4] == last_key[:4]
+    if (
+        same_series
+        and last_key > floor
+        and f"{product}/v{previous}" not in tags
+        and git("rev-parse", latest + "^{commit}") == git("rev-parse", "HEAD")
+    ):
+        version = previous
+    elif series:
+        number = last_key[4] + 1 if same_series else 1
+        version = f"{series}.{number}"
+    elif same_series:
+        raise ValueError(f"Stable version already assigned to {latest}")
+    else:
+        version = candidate
+
+    if not automatic and request != version:
+        raise ValueError(f"Expected shared version {version}, got {request}")
+    # Every allocated version must also be usable by Android.
+    android_code(version_key(version))
+    return version
+
+
 def plan(product, version, *, docker=True, linux=True, windows=True):
     name, paths = PRODUCTS[product]
     key = version_key(version)
@@ -90,14 +134,17 @@ def plan(product, version, *, docker=True, linux=True, windows=True):
 
 
 if __name__ == "__main__":
+    product = os.environ["PRODUCT"]
+    version = resolve_version(product, os.environ["VERSION"])
     outputs, notes = plan(
-        os.environ["PRODUCT"],
-        os.environ["VERSION"],
+        product,
+        version,
         docker=os.environ["DOCKER"] == "true",
         linux=os.environ["LINUX_PACKAGES"] == "true",
         windows=os.environ["WINDOWS"] == "true",
     )
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+        print(f"version={version}", file=out)
         for field, value in outputs.items():
             print(f"{field}={value}", file=out)
     Path(os.environ["RUNNER_TEMP"], "changes.md").write_text(

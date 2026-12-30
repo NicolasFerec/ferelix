@@ -17,7 +17,7 @@ base64 -w0 upload.p12 | gh secret set PLAY_UPLOAD_KEYSTORE_BASE64 -R NicolasFere
 gh secret set PLAY_UPLOAD_PASSWORD -R NicolasFerec/ferelix
 ```
 
-4. Run **Publish release** on `main`, product `android`, with a new version and `google_play=bundle`. This creates a public GitHub release containing the signed APK and AAB with checksums. Download the AAB and verify it against the checksum. For the [initial upload](https://developers.google.com/android-publisher/edits), create the first internal release manually in Play Console. Confirm the signing and upload certificates, complete the declarations and start the internal test before using API publication. Install on phone and TV, verify sign-in, playback and upgrade from the GitHub APK.
+4. Run **Publish release** on `main`, product `android`, with the [shared release series](releases.md#publishing) and `google_play=bundle`. This creates a public GitHub release containing the signed APK and AAB with checksums. Download the AAB and verify it against the checksum. For the [initial upload](https://developers.google.com/android-publisher/edits), create the first internal release manually in Play Console. Confirm the signing and upload certificates, complete the declarations and start the internal test before using API publication. Install on phone and TV, verify sign-in, playback and upgrade from the GitHub APK.
 
 ## One-time CI access
 

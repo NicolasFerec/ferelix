@@ -27,7 +27,8 @@ on:
         type: boolean
         default: true
       version:
-        description: Version without v (e.g. 0.1.0-alpha.1 or 0.1.0)
+        description: Series for automatic numbering (e.g. 0.1.0-alpha) or stable version (e.g. 0.1.0)
+        default: 0.1.0-alpha
         type: string
         required: true
 
@@ -35,16 +36,37 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.product }}
-  cancel-in-progress: false
+  group: ferelix-product-releases
+  queue: max
 
 jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve shared version
+        id: plan
+        env:
+          PRODUCT: ${{ inputs.product }}
+          VERSION: ${{ inputs.version }}
+          DOCKER: ${{ inputs.docker }}
+          LINUX_PACKAGES: ${{ inputs.linux }}
+          WINDOWS: ${{ inputs.windows }}
+        run: python3 .github/scripts/release.py
+      - run: echo "## ${{ steps.plan.outputs.title }}" >> "$GITHUB_STEP_SUMMARY"
+
   checks:
     if: github.ref == 'refs/heads/main' && inputs.product == 'server'
     uses: ./.github/workflows/ci.yml
 
   windows:
-    needs: checks
+    needs: [version, checks]
     if: github.ref == 'refs/heads/main' && inputs.product == 'server' && inputs.windows
     strategy:
       fail-fast: false
@@ -59,7 +81,7 @@ jobs:
     timeout-minutes: 25
     env:
       WINDOWS_ARCH: ${{ matrix.arch }}
-      VERSION: ${{ inputs.version }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - name: Check update signing configuration
         env:
@@ -84,13 +106,13 @@ jobs:
           if-no-files-found: error
           retention-days: 1
   linux:
-    needs: checks
+    needs: [version, checks]
     if: github.ref == 'refs/heads/main' && inputs.product == 'server' && inputs.linux
     uses: ./.github/workflows/linux-packages.yml
     with:
-      version: ${{ inputs.version }}
+      version: ${{ needs.version.outputs.version }}
   linux-sign:
-    needs: linux
+    needs: [version, linux]
     if: github.ref == 'refs/heads/main' && inputs.product == 'server' && inputs.linux
     runs-on: ubuntu-24.04
     environment: linux-release
@@ -105,11 +127,11 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/sign-linux
         with:
-          version: ${{ inputs.version }}
+          version: ${{ needs.version.outputs.version }}
           signing_key: ${{ secrets.LINUX_SIGNING_KEY }}
 
   docker:
-    needs: checks
+    needs: [version, checks]
     if: github.ref == 'refs/heads/main' && inputs.product == 'server' && inputs.docker
     strategy:
       fail-fast: false
@@ -143,13 +165,13 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           build-args: |
             FERELIX_REVISION=${{ github.sha }}
-            FERELIX_REF=refs/tags/server/v${{ inputs.version }}
+            FERELIX_REF=refs/tags/server/v${{ needs.version.outputs.version }}
             FERELIX_REPOSITORY=${{ github.repository }}
           labels: |
             org.opencontainers.image.licenses=AGPL-3.0-only AND GPL-3.0-only
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ inputs.version }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           # Reuse dev layers on amd64. Keep arm64 independent of the dev cache.
           cache-from: type=gha,scope=${{ matrix.arch == 'amd64' && 'buildkit' || 'server-arm64' }}
@@ -166,9 +188,10 @@ jobs:
           retention-days: 1
 
   publish:
-    needs: [checks, windows, linux-sign, docker]
+    needs: [version, checks, windows, linux-sign, docker]
     if: >-
       always() && !cancelled() && github.ref == 'refs/heads/main' &&
+      needs.version.result == 'success' &&
       (inputs.product == 'android' || (needs.checks.result == 'success' &&
       (!inputs.docker || needs.docker.result == 'success') &&
       (!inputs.windows || needs.windows.result == 'success') &&
@@ -179,7 +202,7 @@ jobs:
       packages: write
     env:
       PRODUCT: ${{ inputs.product }}
-      VERSION: ${{ inputs.version }}
+      VERSION: ${{ needs.version.outputs.version }}
       GOOGLE_PLAY: ${{ inputs.google_play }}
     steps:
       - uses: actions/checkout@v6
@@ -187,7 +210,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Check version and collect product changes
+      - name: Revalidate resolved version and collect product changes
         id: plan
         env:
           DOCKER: ${{ inputs.docker }}
@@ -347,19 +370,19 @@ jobs:
           bash .github/scripts/publish.sh "${args[@]}"
 
   play:
-    needs: publish
+    needs: [version, publish]
     if: always() && !cancelled() && needs.publish.result == 'success' && inputs.product == 'android' && inputs.google_play == 'internal'
     permissions:
       contents: read
       id-token: write
     uses: ./.github/workflows/google-play.yml
     with:
-      version: ${{ inputs.version }}
+      version: ${{ needs.version.outputs.version }}
       track: internal
       publish: true
 
   linux-repository:
-    needs: publish
+    needs: [version, publish]
     if: always() && !cancelled() && needs.publish.result == 'success' && inputs.product == 'server' && inputs.linux
     runs-on: ubuntu-24.04
     permissions:
@@ -372,7 +395,7 @@ jobs:
           path: indexes
       - name: Update the published channel after the GitHub release is public
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           linux/repository/publish.sh "$VERSION"
           linux/repository/verify-live.sh "$VERSION"
