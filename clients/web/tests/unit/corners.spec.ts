@@ -1,9 +1,12 @@
 import { globSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
-it("keeps all Tailwind corner sizes on the shared 6px radius", () => {
+import tokens from "../../../../design/foundations/tokens.json";
+
+it("keeps all Tailwind corner sizes on the shared radius", () => {
     const theme = readFileSync("src/style.css", "utf8");
-    expect(theme).toContain("--ui-radius: 6px;");
+    expect(theme).toContain('@import "./tokens.css"');
+    expect(readFileSync("src/tokens.css", "utf8")).toContain(`--ui-radius: ${tokens.radius}px;`);
     for (const size of ["", "-xs", "-sm", "-md", "-lg", "-xl", "-2xl", "-3xl", "-4xl"]) {
         expect(theme).toContain(`--radius${size}: var(--ui-radius);`);
     }

@@ -72,6 +72,11 @@ jobs:
     if: github.ref == 'refs/heads/main' && inputs.product == 'server'
     uses: ./.github/workflows/ci.yml
 
+  # Both products and both channels must pass before any release is published.
+  visuals:
+    needs: version
+    uses: ./.github/workflows/visuals.yml
+
   windows:
     needs: [version, checks]
     if: github.ref == 'refs/heads/main' && inputs.product == 'server' && inputs.windows
@@ -196,10 +201,10 @@ jobs:
           retention-days: 1
 
   publish:
-    needs: [version, checks, windows, linux-sign, docker]
+    needs: [version, checks, visuals, windows, linux-sign, docker]
     if: >-
       always() && !cancelled() && github.ref == 'refs/heads/main' &&
-      needs.version.result == 'success' &&
+      needs.version.result == 'success' && needs.visuals.result == 'success' &&
       (inputs.product == 'android' || (needs.checks.result == 'success' &&
       (!inputs.docker || needs.docker.result == 'success') &&
       (!inputs.windows || needs.windows.result == 'success') &&

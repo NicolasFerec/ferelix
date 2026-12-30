@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, type Ref, ref, shallowRef }
 import { useI18n } from "vue-i18n";
 import type { PlaybackInfoResponse } from "@/api/client";
 import { type MediaAccess, type MediaFile, media, mediaSessionUrl, playbackSessions } from "@/api/client";
+import { fileResumePosition } from "@/services/cardState";
 import { buildPlaybackProfile } from "@/services/deviceProfile";
 import { type BufferedVideo, trackPlaybackClose } from "@/services/playbackBuffer";
 import {
@@ -557,18 +558,7 @@ export function usePlayerPlayback(
             props.initialPositionSeconds >= 0
         )
             return props.initialPositionSeconds;
-        const view = props.mediaFile?.user_view;
-        const mediaDuration = view?.duration_seconds || props.mediaFile?.duration;
-        if (
-            !view ||
-            view.resume_active === false ||
-            (view.resume_active === undefined && view.watched) ||
-            !mediaDuration ||
-            mediaDuration <= 0
-        )
-            return 0;
-        if (view.position_seconds < 10 || view.position_seconds >= mediaDuration - 10) return 0;
-        return view.position_seconds;
+        return fileResumePosition(props.mediaFile);
     }
 
     function sourceWithBurnedSubtitle(source: StreamSource): StreamSource {

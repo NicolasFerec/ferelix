@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body><main id="player"></main>
+<script type="module">
+import { createApp } from "vue";
+import i18n from "@/i18n";
+import "@/style.css";
+import NextEpisodeScreen from "@/components/player/NextEpisodeScreen.vue";
+
+const episode = (await (await fetch("/api/v1/items/2/continuation")).json()).item;
+createApp(NextEpisodeScreen, { episode, series: episode.series_preview.title, seconds: 7, busy: false }).use(i18n).mount("#player");
+</script></body></html>

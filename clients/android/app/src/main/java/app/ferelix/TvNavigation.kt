@@ -73,7 +73,7 @@ internal fun CatalogueFrame(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (mobile()) {
-        CatalogueLayout(active, go, content)
+        CatalogueLayout(active, go, account.arrivals, content)
         return
     }
     val entries = listOf(
@@ -142,6 +142,8 @@ internal fun CatalogueFrame(
                             if (progress == 0f) contentDescription = entry.name
                         }, contentAlignment = Alignment.Center) {
                             Symbol(entry.icon, tint, 22.dp)
+                            if (entry.route == "watchlist")
+                                ArrivalBadge(account.arrivals, Modifier.align(Alignment.TopEnd))
                         }
                         if (progress > 0f) Text(
                             entry.name,

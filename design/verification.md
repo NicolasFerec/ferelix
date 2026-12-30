@@ -1,0 +1,45 @@
+# Cross-platform verification
+
+Use the repository root, pinned tools, `nvm use` in each shell and the Android environment in [AGENTS.md](../AGENTS.md). Install project dependencies with `pnpm bootstrap`. Use JDK 21, Linux x86_64 with KVM and an Android SDK with platform 36, platform tools, emulator and command-line tools for instrumented tests.
+
+## Fast checks
+
+| Command | What it checks |
+| --- | --- |
+| `pnpm design:generate` | Regenerates both themes and the Markdown feature matrix from JSON |
+| `pnpm design:check` | Rejects stale output, missing source/test/spec links, unlisted Web views or literal Vue and Compose routes, missing profile references and incomplete status assignments |
+| `pnpm test:dev` | Tooling tests including the matrix validator and selected OpenAPI field types |
+| `pnpm test:contracts` | Pytest, Vitest and JUnit examples for viewing, shelf order and resolved tracks |
+| `pnpm test` | Design checks, development tests, server and Web suites |
+| `cd clients/android && ./gradlew :app:testDebugUnitTest :app:lintDebug` | Android unit tests and lint including translation parity |
+
+The [shared examples](../contracts/scenarios) link server decisions to client assertions. Viewing inputs include persisted state and optional segment bounds. Server tests produce the expected eligibility and percentage. Client tests consume those projected fields, render or adapt them and check the outcome. Tracks use the same language preferences and source file. The server resolves absolute indexes and both clients test their selection from the response. Continue watching is a client merge tested in Vitest and JUnit. The preferences cases test partial edits, clearing languages and retaining hidden values in all three suites. Extend the scenario and each relevant consumer together. For API changes run `pnpm sync:api` and inspect generated diffs.
+
+## Visual checks
+
+Install Chromium and the two emulator images once. The Web references use Liberation Sans on Linux (`fonts-liberation` on Ubuntu or `liberation-sans-fonts` on Fedora). The capture checks for this font before taking screenshots and loads the report flag from a test-only Adwaita Mono dependency. Android uses API 36 (default revision 2 and Android TV revision 4). The fixture uses plain 1080×2400 and 1920×1080 displays to keep system insets independent of installed device skins.
+
+```bash
+nvm use
+pnpm --dir clients/web exec playwright install chromium --only-shell
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'system-images;android-36;default;x86_64' 'system-images;android-36;android-tv;x86_64'
+pnpm visual
+```
+
+- `pnpm visual:web` starts a loopback Vite test server and isolates browser accounts. Chromium runs at 1440×900 and 390×844 with a touch profile on mobile.
+- `pnpm visual:android` builds debug and test APKs and starts temporary headless, silent Pixel 6 and 1080p TV emulators. The runner checks the generated AVD name, targets only its serial and uses an ADB reverse tunnel to the same loopback fixture API. Ports 5582 and 5584 must be free. After building, `bash dev/capture-android.sh tv` or `phone` repeats one profile. The tests cover the navigation host, search, the next-episode screen and selected touch or remote interactions.
+- [Fixture data](../contracts/fixtures) and [the offline API](../clients/web/tests/visual/catalogue.mjs) provide deterministic titles, order, tracks and geometric images. No account, external artwork or media library is needed. The settings example shows playback preferences for an associated device. On Android the runner also saves an autoplay change and opens a new arrival. The player example is a frozen next-episode component with seven seconds remaining. It does not open a streaming session.
+- `pnpm visual:report` compares the latest local files in `.visual/` with [references](references) and writes a standalone `.visual/index.html`. Run the full capture for current evidence. A partial rerun leaves other profiles untouched. The comparison fails for missing images, dimension changes or more than 0.1% differing pixels after pixelmatch's 0.1 color threshold and anti-alias filtering. A small change can fall below that threshold. Use semantic tests for critical states.
+- Open the gallery. Compare each screen horizontally within the profile, then check identity, content and actions across profiles. Verify translations and uncovered states separately. After reviewing an intended change, copy just the affected image, for example `cp .visual/phone/movie.png design/references/phone/movie.png`. Rerun and inspect the diff. Never refresh all images merely to clear CI.
+
+## Pull requests
+
+Client, server application and shared specification changes run Web tests, design checks, Android unit tests and lint. Server tests and the API projection check also run for server or shared changes. See [check_scope.py](../.github/scripts/check_scope.py). The review job reports suite outcomes and direct matches from the matrix.
+
+Automatic PR checks skip the browser captures and Android emulators. For UI changes, capture the affected profiles locally or run **Actions → Interface checks → Run workflow** on the branch. Attach the evidence to the PR. A green PR alone does not establish visual parity.
+
+Report each affected profile, its changed behavior or reason for no change, actual test results, visual evidence, known deviations and any skipped checks. A successful image comparison alone does not establish feature completeness. Use the cross-platform skill for a separate review of intent and behavior.
+
+## Releases and pre-releases
+
+[Publish release](../.github/workflows/release.yml) requires [Interface checks](../.github/workflows/visuals.yml) on the selected commit for both products and both channels. The job compares all four profiles with their checked-in references and runs the phone and TV interaction tests. The **ferelix-interfaces** artifact contains the report and available captures even when comparison fails. A failed, cancelled or skipped check blocks publication. The manual workflow runs the same checks without publishing.

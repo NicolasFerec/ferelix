@@ -25,6 +25,7 @@ from app.models.metadata import (
 )
 from app.models.watchlist import FollowedTitle
 from app.services import shelf_cache
+from app.services.card_progress import card_progress
 from app.services.catalogue import visible_media_filter, watchlist_membership
 from app.services.catalogue_filters import edition_order, tmdb_score
 from app.services.collections import manual_leaves, memberships
@@ -454,22 +455,14 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
         total, seen, revision = aggregate.get(item.id, (0, 0, 0))
         position = (file.position_seconds or 0) if file else 0
         duration = (file.duration_seconds or file.duration) if file else None
-        active = bool(file and file.resume_active)
-        progress = 0.0
-        playback_end = duration
-        if file:
-            if (
-                file.start_seconds is not None
-                and file.end_seconds is not None
-                and file.start_seconds < file.end_seconds
-            ):
-                playback_end = file.end_seconds
-                active = active and file.start_seconds <= position < file.end_seconds
-                progress = 100 * max(0, position - file.start_seconds) / (file.end_seconds - file.start_seconds)
-            elif file.link_count > 1:
-                active = False
-            elif duration and duration > 0:
-                progress = 100 * position / duration
+        active, progress, remaining = card_progress(
+            position,
+            duration,
+            bool(file and file.resume_active),
+            file.start_seconds if file else None,
+            file.end_seconds if file else None,
+            file.link_count if file else 0,
+        )
         cards[item.id] = ItemCardSchema(
             remote=not file
             and item.kind == "episode"
@@ -509,8 +502,8 @@ async def item_cards(session: AsyncSession, user_id: int, item_ids: Sequence[int
             state_revision=revision if item.id in aggregate else (state.state_revision if state else 0),
             position_seconds=position if active else ((file.start_seconds or 0) if file else 0),
             duration_seconds=duration,
-            remaining_seconds=max(0, playback_end - position) if active and playback_end else None,
-            progress_percent=min(100, max(0, progress)) if active else 0,
+            remaining_seconds=remaining,
+            progress_percent=progress,
             resume_active=active,
             hierarchy_complete=item.hierarchy_complete,
             metadata_status=item.metadata_status,

@@ -98,10 +98,10 @@ fun CatalogueButton(
                 visible = focused,
                 modifier = Modifier.clearAndSetSemantics {},
                 enter =
-                    expandHorizontally(tween(150), expandFrom = Alignment.Start) +
+                    expandHorizontally(tween(ExpandMillis), expandFrom = Alignment.Start) +
                         fadeIn(tween(100)),
                 exit =
-                    shrinkHorizontally(tween(150), shrinkTowards = Alignment.Start) +
+                    shrinkHorizontally(tween(ExpandMillis), shrinkTowards = Alignment.Start) +
                         fadeOut(tween(90)),
             ) {
                 Label()
@@ -162,6 +162,7 @@ data class AccountMenu(
     val profile: (() -> Unit)? = null,
     val switchAccount: (() -> Unit)? = null,
     val devices: (() -> Unit)? = null,
+    val arrivals: Int = 0,
 )
 
 @Composable

@@ -10,6 +10,7 @@ import {
     watchlist,
 } from "@/api/client";
 import { account } from "@/services/accounts";
+import { continueWatching } from "@/services/cardState";
 import { useCatalogueRefresh } from "./useActivity";
 import { newSeed } from "./useCatalogueFilters";
 
@@ -80,14 +81,10 @@ export function useHomeRows() {
             ]).then(([active, next, saved, tracked]) => {
                 if (!current()) return false;
                 if (active.status === "fulfilled") {
-                    const series = new Set(active.value.flatMap((item) => (item.series_id ? [item.series_id] : [])));
-                    const upcoming = next.status === "fulfilled" ? next.value : [];
-                    continueWatchingItems.value = [
-                        ...active.value,
-                        ...upcoming.filter(
-                            (item) => item.kind === "episode" && !(item.series_id && series.has(item.series_id)),
-                        ),
-                    ];
+                    continueWatchingItems.value = continueWatching(
+                        active.value,
+                        next.status === "fulfilled" ? next.value : [],
+                    );
                 }
                 if (saved.status === "fulfilled") watchlistItems.value = saved.value;
                 if (tracked.status === "fulfilled")

@@ -1,0 +1,14 @@
+[
+  {
+    "name": "clear audio, disable subtitles and autoplay without losing language or SDH",
+    "initial": {"preferred_audio_language":"fr","preferred_subtitle_language":"fr-ca","subtitle_mode":"always","prefer_sdh":true,"autoplay_next_episode":true},
+    "changes": {"preferred_audio_language":null,"subtitle_mode":"off","autoplay_next_episode":false},
+    "expected": {"preferred_audio_language":null,"preferred_subtitle_language":"fr-ca","subtitle_mode":"off","prefer_sdh":true,"autoplay_next_episode":false}
+  },
+  {
+    "name": "use forced regional subtitles and preserve an unfamiliar audio code",
+    "initial": {"preferred_audio_language":"zzz","preferred_subtitle_language":null,"subtitle_mode":"off","prefer_sdh":false,"autoplay_next_episode":false},
+    "changes": {"preferred_subtitle_language":"en-gb","subtitle_mode":"forced","prefer_sdh":true},
+    "expected": {"preferred_audio_language":"zzz","preferred_subtitle_language":"en-gb","subtitle_mode":"forced","prefer_sdh":true,"autoplay_next_episode":false}
+  }
+]

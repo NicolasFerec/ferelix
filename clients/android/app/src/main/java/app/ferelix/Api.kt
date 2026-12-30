@@ -121,6 +121,7 @@ class Api(
     internal var playbackClosing: Job? = null
     internal var warm: WarmPlayback? = null
     internal var catalogueRevision by androidx.compose.runtime.mutableIntStateOf(0)
+    internal var watchlistRevision by androidx.compose.runtime.mutableIntStateOf(0)
     internal var lastRecommendations: LibrarySnapshot? = null
     private var previews: PreviewHistory? = null
     internal fun previewHistory(): PreviewHistory {

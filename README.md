@@ -154,6 +154,8 @@ images, the image revision identifies the matching source commit.
 
 ## Daily development
 
+See the [Ferelix design system](design/README.md), [client feature matrix](specs/coverage.md) and [cross-platform checks](design/verification.md) before changing a product flow.
+
 From the repository root, run `pnpm bootstrap` once to install Python and web dependencies, then `pnpm dev` to start both servers. Node.js 26.15.0 LTS is required. Stop both servers with Ctrl+C; if either server fails, the other is stopped too. Occupied ports are reported before migrations run.
 
 The launcher loads optional `.env` and `.env.local` files from the root and each component directory. Component values override root values; exported shell variables take precedence. Vite also loads its usual mode-specific environment files.

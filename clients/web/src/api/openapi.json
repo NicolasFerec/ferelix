@@ -1139,6 +1139,122 @@
         }
       }
     },
+    "/api/v1/users/me/playback": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Get Playback Preferences",
+        "operationId": "get_playback_preferences_api_v1_users_me_playback_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackPreferences"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Update Playback Preferences",
+        "operationId": "update_playback_preferences_api_v1_users_me_playback_patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybackPreferencesPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackPreferences"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users/me": {
       "get": {
         "tags": [
@@ -20087,6 +20203,11 @@
             "type": "boolean",
             "title": "In Watchlist",
             "default": false
+          },
+          "progress_percent": {
+            "type": "number",
+            "title": "Progress Percent",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -20094,7 +20215,8 @@
           "id",
           "file_name",
           "file_extension",
-          "created_at"
+          "created_at",
+          "progress_percent"
         ],
         "title": "MediaCardSchema",
         "description": "Catalogue projection; tracks and server diagnostics belong to media details."
@@ -20429,6 +20551,11 @@
             "type": "array",
             "title": "Subtitle Tracks",
             "default": []
+          },
+          "progress_percent": {
+            "type": "number",
+            "title": "Progress Percent",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -20440,7 +20567,8 @@
           "file_path",
           "file_size",
           "updated_at",
-          "scanned_at"
+          "scanned_at",
+          "progress_percent"
         ],
         "title": "MediaFileSchema",
         "description": "Schema for MediaFile API responses."
@@ -21508,6 +21636,118 @@
         ],
         "title": "PlaybackInfoResponse",
         "description": "Response containing playback information and media sources."
+      },
+      "PlaybackPreferences": {
+        "properties": {
+          "autoplay_next_episode": {
+            "type": "boolean",
+            "title": "Autoplay Next Episode"
+          },
+          "preferred_audio_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Audio Language"
+          },
+          "preferred_subtitle_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Subtitle Language"
+          },
+          "prefer_sdh": {
+            "type": "boolean",
+            "title": "Prefer Sdh"
+          },
+          "subtitle_mode": {
+            "$ref": "#/components/schemas/SubtitleMode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "autoplay_next_episode",
+          "preferred_audio_language",
+          "preferred_subtitle_language",
+          "prefer_sdh",
+          "subtitle_mode"
+        ],
+        "title": "PlaybackPreferences",
+        "description": "The complete set of playback defaults shared by paired and full sessions."
+      },
+      "PlaybackPreferencesPatch": {
+        "properties": {
+          "autoplay_next_episode": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autoplay Next Episode"
+          },
+          "preferred_audio_language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 35,
+                "pattern": "^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Audio Language"
+          },
+          "preferred_subtitle_language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 35,
+                "pattern": "^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Subtitle Language"
+          },
+          "prefer_sdh": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prefer Sdh"
+          },
+          "subtitle_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubtitleMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PlaybackPreferencesPatch"
       },
       "PlaybackSessionCreate": {
         "properties": {
@@ -25114,6 +25354,64 @@
       },
       "UserUpdate": {
         "properties": {
+          "autoplay_next_episode": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autoplay Next Episode"
+          },
+          "preferred_audio_language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 35,
+                "pattern": "^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Audio Language"
+          },
+          "preferred_subtitle_language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 35,
+                "pattern": "^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Subtitle Language"
+          },
+          "prefer_sdh": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prefer Sdh"
+          },
+          "subtitle_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubtitleMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "username": {
             "anyOf": [
               {
@@ -25183,17 +25481,6 @@
             ],
             "title": "Language"
           },
-          "autoplay_next_episode": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Autoplay Next Episode"
-          },
           "is_admin": {
             "anyOf": [
               {
@@ -25215,53 +25502,6 @@
               }
             ],
             "title": "Is Active"
-          },
-          "preferred_audio_language": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 35,
-                "pattern": "^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Preferred Audio Language"
-          },
-          "preferred_subtitle_language": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 35,
-                "pattern": "^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Preferred Subtitle Language"
-          },
-          "prefer_sdh": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Prefer Sdh"
-          },
-          "subtitle_mode": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SubtitleMode"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "type": "object",

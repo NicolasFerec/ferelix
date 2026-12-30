@@ -6,6 +6,13 @@ repos:
   - id: check-merge-conflict
     stages: [pre-commit]
   - id: check-yaml
+    exclude: '(^|/)pnpm-lock\.yaml$'
+    stages: [pre-commit]
+  # pnpm 12 writes separate package-manager and project documents.
+  - id: check-yaml
+    name: check pnpm lockfiles
+    files: '(^|/)pnpm-lock\.yaml$'
+    args: [--allow-multiple-documents]
     stages: [pre-commit]
   - id: end-of-file-fixer
     stages: [pre-commit]

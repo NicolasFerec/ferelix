@@ -1,9 +1,11 @@
 # Playback preferences
 
-`GET /api/v1/users/me` and the existing `PATCH /api/v1/users/me` expose:
+Full sessions can read and edit these fields with `GET` and `PATCH` on `/api/v1/users/me`. Paired sessions use `/api/v1/users/me/playback` with the same methods. This narrower endpoint only accepts the five playback fields and rejects other fields. Omit unchanged values. Use explicit null to clear a language.
 
 | Field | Default | Meaning |
 | --- | --- | --- |
+| `autoplay_next_episode` | `true` | Start a ten-second countdown for a ready next episode. |
+| `prefer_sdh` | `false` | Prefer subtitles for the deaf and hard of hearing. |
 | `preferred_audio_language` | `null` | Prefer this language; otherwise use the default/first audio track. |
 | `preferred_subtitle_language` | `null` | Prefer this language within the tracks allowed by subtitle mode. |
 | `subtitle_mode` | `off` | `off`, `forced` (forced tracks only), or `always` (all subtitle tracks). |

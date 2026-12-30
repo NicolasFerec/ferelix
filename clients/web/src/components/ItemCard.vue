@@ -7,6 +7,7 @@ import PosterImage from "@/components/PosterImage.vue";
 import PosterProgress from "@/components/PosterProgress.vue";
 import WatchedBadge from "@/components/WatchedBadge.vue";
 import WatchStateMenu from "@/components/WatchStateMenu.vue";
+import { remainingMinutes as minutesLeft } from "@/services/cardState";
 import { formatReleaseDate } from "@/services/mediaDisplay";
 import { isPlaybackContainer, playbackLabel, posterPlayback } from "@/services/posterPlayback";
 import AnalysisBadge from "./AnalysisBadge.vue";
@@ -17,12 +18,7 @@ import SeriesStatusBanner from "./SeriesStatusBanner.vue";
 
 const {locale,t}=useI18n();
 const props=defineProps<{item:Card;portrait?:boolean;returnTo?:string;showKind?:boolean;resumeRow?:boolean;seasonContext?:boolean}>();
-const remainingMinutes = computed(() => {
-  if (!props.resumeRow || !props.item.resume_active) return 0;
-  const item = props.item;
-  const seconds = item.remaining_seconds ?? ((item.duration_seconds ?? 0) - (item.position_seconds ?? 0));
-  return Math.max(0, Math.ceil(seconds / 60));
-});
+const remainingMinutes = computed(() => props.resumeRow ? minutesLeft(props.item) : 0);
 const inSeason = computed(() => props.seasonContext && props.item.kind === "episode");
 const needsAssociation = computed(() => props.item.metadata_status === 'needs_identification' && (['movie', 'series', 'collection'].includes(props.item.kind) || (props.item.kind === 'episode' && (props.item.season_number == null || props.item.episode_number == null))));
 const emit=defineEmits<{changed:[]; opened:[]}>();
@@ -98,8 +94,8 @@ async function continueContainer(router: Router) {
       <PosterOverlay @click="emit('opened')" v-if="playback || container" :to="playback" :label="actionLabel" :pending="pending" @continue="continueContainer($router)" />
       <div v-if="!item.remote && !item.remote_movie_id" class="absolute bottom-1 left-1 right-1"><WatchStateMenu :item-id="item.id" :poster="poster" :duration-seconds="item.duration_seconds" :kind="item.kind" :watched="item.watched" :resume-active="item.resume_active" :state-revision="item.state_revision" @changed="emit('changed')" /></div>
     </div>
-    <RouterLink :to="destination" @click="emit('opened')" class="@container group/title mt-3 block min-w-0 rounded-sm" :aria-label="detailLabel">
-      <h3 class="group-hover/title:underline group-focus-visible/title:underline underline-offset-4 truncate text-sm font-semibold" :title="title">{{ title }}</h3>
+    <RouterLink :to="destination" @click="emit('opened')" class="@container group/title mt-caption block min-w-0 rounded-sm" :aria-label="detailLabel">
+      <h3 class="group-hover/title:underline group-focus-visible/title:underline underline-offset-4 truncate text-poster font-semibold" :title="title">{{ title }}</h3>
       <CardDetails :duration="resumeRow ? null : item.duration_seconds" :score="resumeRow || inSeason ? null : item.tmdb_score">
         <span v-if="showKind">{{ $t('items.kind.'+item.kind) }}</span>
         <span v-if="inSeason || (item.kind==='episode' && item.season_number == null)">{{ $t('items.episodeLabel', { episode: item.episode_number ?? '?' }) }}</span>

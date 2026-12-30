@@ -453,6 +453,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/playback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Playback Preferences */
+        get: operations["get_playback_preferences_api_v1_users_me_playback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Playback Preferences */
+        patch: operations["update_playback_preferences_api_v1_users_me_playback_patch"];
+        trace?: never;
+    };
     "/api/v1/users/me": {
         parameters: {
             query?: never;
@@ -5439,6 +5457,8 @@ export interface components {
              * @default false
              */
             in_watchlist: boolean;
+            /** Progress Percent */
+            readonly progress_percent: number;
         };
         /**
          * MediaFileSchema
@@ -5544,6 +5564,8 @@ export interface components {
              * @default []
              */
             subtitle_tracks: components["schemas"]["SubtitleTrackSchema"][];
+            /** Progress Percent */
+            readonly progress_percent: number;
         };
         /** MediaSegment */
         MediaSegment: {
@@ -5930,6 +5952,33 @@ export interface components {
             PlaySessionId?: string | null;
             /** Errorcode */
             ErrorCode?: string | null;
+        };
+        /**
+         * PlaybackPreferences
+         * @description The complete set of playback defaults shared by paired and full sessions.
+         */
+        PlaybackPreferences: {
+            /** Autoplay Next Episode */
+            autoplay_next_episode: boolean;
+            /** Preferred Audio Language */
+            preferred_audio_language: string | null;
+            /** Preferred Subtitle Language */
+            preferred_subtitle_language: string | null;
+            /** Prefer Sdh */
+            prefer_sdh: boolean;
+            subtitle_mode: components["schemas"]["SubtitleMode"];
+        };
+        /** PlaybackPreferencesPatch */
+        PlaybackPreferencesPatch: {
+            /** Autoplay Next Episode */
+            autoplay_next_episode?: boolean | null;
+            /** Preferred Audio Language */
+            preferred_audio_language?: string | null;
+            /** Preferred Subtitle Language */
+            preferred_subtitle_language?: string | null;
+            /** Prefer Sdh */
+            prefer_sdh?: boolean | null;
+            subtitle_mode?: components["schemas"]["SubtitleMode"] | null;
         };
         /**
          * PlaybackSessionCreate
@@ -7242,6 +7291,15 @@ export interface components {
          * @description Schema for updating user information.
          */
         UserUpdate: {
+            /** Autoplay Next Episode */
+            autoplay_next_episode?: boolean | null;
+            /** Preferred Audio Language */
+            preferred_audio_language?: string | null;
+            /** Preferred Subtitle Language */
+            preferred_subtitle_language?: string | null;
+            /** Prefer Sdh */
+            prefer_sdh?: boolean | null;
+            subtitle_mode?: components["schemas"]["SubtitleMode"] | null;
             /** Username */
             username?: string | null;
             /** Temporary Password */
@@ -7253,19 +7311,10 @@ export interface components {
             role?: components["schemas"]["UserRole"] | null;
             /** Language */
             language?: string | null;
-            /** Autoplay Next Episode */
-            autoplay_next_episode?: boolean | null;
             /** Is Admin */
             is_admin?: boolean | null;
             /** Is Active */
             is_active?: boolean | null;
-            /** Preferred Audio Language */
-            preferred_audio_language?: string | null;
-            /** Preferred Subtitle Language */
-            preferred_subtitle_language?: string | null;
-            /** Prefer Sdh */
-            prefer_sdh?: boolean | null;
-            subtitle_mode?: components["schemas"]["SubtitleMode"] | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -8212,6 +8261,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ViewerIdentity"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_playback_preferences_api_v1_users_me_playback_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackPreferences"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_playback_preferences_api_v1_users_me_playback_patch: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybackPreferencesPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackPreferences"];
                 };
             };
             /** @description Validation Error */

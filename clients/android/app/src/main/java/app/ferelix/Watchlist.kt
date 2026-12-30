@@ -6,7 +6,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
@@ -35,6 +41,51 @@ suspend fun Api.updateWatchlist(path: String, save: Boolean, locale: String) {
         if (result is Obj) result.str("in_watchlist").toBooleanStrict()
         else result.jsonPrimitive.boolean
     check(saved == save)
+    watchlistRevision++
+}
+
+// Keep the local detail destination separate from the provider identity used for receipts.
+internal fun Obj.watchlistCard(): Obj {
+    val item = obj("item") ?: return this
+    if (str("new_arrival") != "true") return item
+    return Obj(item + json("arrival_tmdb_id" to int("tmdb_id")))
+}
+
+internal fun Obj.arrivalReceipt(): String? {
+    val id = int("arrival_tmdb_id")?.takeIf { it > 0 } ?: return null
+    val kind = str("kind").takeIf { it == "movie" || it == "series" } ?: return null
+    return "users/me/followed/$kind/$id/seen"
+}
+
+@Composable
+internal fun arrivalCount(api: Api, playing: Boolean): Int {
+    val owner = LocalLifecycleOwner.current
+    var count by remember(api) { mutableIntStateOf(0) }
+    LaunchedEffect(api, owner, api.watchlistRevision, playing) {
+        if (playing) return@LaunchedEffect
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (isActive) {
+                try {
+                    count = api.get("users/me/followed?limit=0").int("arrivals") ?: count
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Preserve the last confirmed count until the next foreground refresh.
+                }
+                delay(60_000)
+            }
+        }
+    }
+    return count
+}
+
+@Composable
+internal fun ArrivalBadge(count: Int, modifier: Modifier) {
+    if (count <= 0) return
+    val label = pluralStringResource(R.plurals.watchlist_arrivals, count, count)
+    Badge(modifier.clearAndSetSemantics { contentDescription = label }, containerColor = Blue) {
+        Text(if (count > 99) "99+" else count.toString(), color = Color.White, fontSize = 11.sp)
+    }
 }
 
 @Composable
@@ -79,7 +130,7 @@ fun Watchlist(api: Api, open: (Obj) -> Unit, header: SectionHeader) {
             ?.list("available")
             .orEmpty()
             .mapNotNull { it.obj("card") }
-            .map { it.obj("item") ?: it }
+            .map { it.watchlistCard() }
     val unavailable = result?.list("unavailable").orEmpty().mapNotNull { it.obj("card") }
     val sortMenu: @Composable () -> Unit = {
         Text(tr(R.string.sort), color = Muted, fontSize = 13.sp)

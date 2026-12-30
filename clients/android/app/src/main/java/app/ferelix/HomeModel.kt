@@ -58,6 +58,34 @@ internal fun Obj.shelf(api: Api, inLibrary: Boolean = false): ShelfData {
 internal fun ShelfData.visibleCards() =
     copy(cards = cards.filter { it.str("remote") != "true" }.distinctBy { it.str("kind") + it.str("id") })
 
+internal fun homeShelves(
+    continued: ShelfData,
+    watchlistLabel: String,
+    saved: List<Obj>,
+    followed: List<Obj>,
+    configured: List<ShelfData>,
+): List<ShelfData> = buildList {
+    if (continued.cards.isNotEmpty()) add(continued)
+    val available = followed.filter { it.obj("item")?.str("availability") == "available" }
+    val cards = available.map { it.watchlistCard() } + saved
+    if (cards.isNotEmpty())
+        add(ShelfData("watchlist", watchlistLabel, cards, json("kind" to "watchlist")))
+    addAll(configured.filter { it.cards.isNotEmpty() })
+}
+
+// A missing optional endpoint on an older paired server must not hide the rest of Home.
+private suspend fun optionalShelf(load: suspend () -> List<Obj>): List<Obj>? =
+    try {
+        load()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: HttpFailure) {
+        // Older paired sessions could only access the paginated Watchlist.
+        if (e.status == 403 || e.status == 404) emptyList() else null
+    } catch (_: Exception) {
+        null
+    }
+
 class HomeModel : ViewModel() {
     private val current = MutableStateFlow(HomeState())
     val state = current.asStateFlow()
@@ -91,18 +119,18 @@ class HomeModel : ViewModel() {
         try {
             // Api.call coalesces token renewal. Read the session snapshot at
             // the same time and keep the focused shelf stable on refresh.
+            var incomplete = false
             val shelves = coroutineScope {
                 val header = async { refreshHeader(api) }
                 val resume = async { api.rows("items/resume") }
                 val next = async { api.rows("items/next-up?episodes_only=true") }
+                val saved = async { optionalShelf { api.rows("users/me/watchlist?limit=12") } }
+                val followed = async {
+                    optionalShelf { api.get("users/me/followed?limit=12&available_only=true").list("titles") }
+                }
                 val rows = async {
                     val response = api.rows("homepage/rows?seed=$seed")
-                    val shelves = withContext(Dispatchers.Default) {
-                        response.map { it.shelf(api).visibleCards() }.filter { it.cards.isNotEmpty() }
-                    }
-                    if (!current.value.loaded && shelves.isNotEmpty())
-                        current.value = current.value.copy(shelves = shelves, loaded = true)
-                    shelves
+                    withContext(Dispatchers.Default) { response.map { it.shelf(api).visibleCards() } }
                 }
                 val label = api.context.getString(R.string.resume)
                 val active = resume.await()
@@ -113,16 +141,17 @@ class HomeModel : ViewModel() {
                     ShelfData("resume", label, continueWatching(active, next.await())).visibleCards()
                 if (!current.value.loaded && continued.cards.isNotEmpty())
                     current.value = current.value.copy(shelves = listOf(continued), loaded = true)
-                val updated = (listOf(continued) + rows.await()).filter { it.cards.isNotEmpty() }
+                val files = saved.await()
+                val titles = followed.await()
+                incomplete = files == null || titles == null
                 header.await()
-                updated
+                homeShelves(
+                    continued, api.context.getString(R.string.watchlist),
+                    files.orEmpty(), titles.orEmpty(), rows.await(),
+                )
             }
-                .ifEmpty {
-                    val recent = api.rows("items?available_titles=true&sort=added&limit=18")
-                    if (recent.isEmpty()) emptyList()
-                    else listOf(ShelfData("recent", api.context.getString(R.string.added), recent))
-                }
-            current.value = current.value.copy(shelves = shelves, loaded = true)
+            current.value = current.value.copy(shelves = shelves, loaded = true, error = incomplete)
+            if (incomplete) return
             api.homeCache.write(current.value)
         } catch (e: CancellationException) {
             throw e

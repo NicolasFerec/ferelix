@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
-import type { RouteLocationRaw } from "vue-router";
 import { items } from "@/api/client";
 
 type Episode = NonNullable<Awaited<ReturnType<typeof items.continuation>>["item"]>;
@@ -9,13 +8,14 @@ const props = defineProps<{
   episode: Episode;
   series?: string | null;
   backdrop?: string | null;
-  season: RouteLocationRaw | null;
   seconds: number | null;
   busy: boolean;
 }>();
-defineEmits<{ play: []; cancel: []; close: [] }>();
+defineEmits<{ play: []; close: [] }>();
 const { t } = useI18n();
 const failed = ref(false);
+const play = useTemplateRef<HTMLButtonElement>("play");
+onMounted(() => play.value?.focus({ preventScroll: true }));
 const image = computed(() => items.artworkUrl(props.episode.poster_url || props.backdrop));
 const details = computed(() => [
   props.series,
@@ -36,12 +36,11 @@ const details = computed(() => [
         <p v-if="details" class="mt-[clamp(12px,3vh,32px)] max-w-full truncate text-sm text-gray-200 sm:text-lg">{{ details }}</p>
         <h2 class="mt-1 line-clamp-2 max-w-full text-[clamp(1.875rem,4.6vw,5rem)] leading-tight font-bold tracking-tight break-words landscape:max-w-[65vw]">{{ episode.title }}</h2>
         <div class="mt-[clamp(16px,4vh,40px)] flex flex-wrap items-center gap-3">
-          <button type="button" class="button-primary" :disabled="busy" @click="$emit('play')">
+          <button ref="play" type="button" class="button-primary" :disabled="busy" @click="$emit('play')">
             <svg aria-hidden="true" class="size-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 4v16l14-8z" /></svg>
             {{ t("items.playNext") }}
           </button>
-          <button type="button" class="button-secondary" @click="$emit('cancel')">{{ t("common.cancel") }}</button>
-          <RouterLink v-if="season" :to="season" class="px-2 py-2 text-sm font-medium text-gray-200 hover:text-white" @click="$emit('cancel')">{{ t("items.openSeason") }} →</RouterLink>
+          <button type="button" class="button-secondary" :disabled="busy" @click="$emit('close')">{{ t("common.back") }}</button>
         </div>
         <p v-if="seconds !== null" role="timer" class="mt-5 flex items-center gap-3 text-sm text-gray-200 tabular-nums">
           <svg aria-hidden="true" class="size-5 -rotate-90" viewBox="0 0 24 24" fill="none" stroke-width="3">
@@ -52,9 +51,6 @@ const details = computed(() => [
         </p>
       </div>
     </div>
-    <button type="button" class="absolute top-3 right-3 grid size-11 place-items-center rounded-sm bg-black/50 hover:bg-black/80" :aria-label="t('player.close')" @click="$emit('close')">
-      <svg aria-hidden="true" class="size-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></svg>
-    </button>
   </section>
 </template>
 

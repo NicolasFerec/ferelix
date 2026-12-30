@@ -20,8 +20,9 @@ import androidx.compose.ui.window.DialogProperties
 @Composable
 fun Settings(api: Api, prefs: Options, close: () -> Unit) {
     var revision by remember { mutableIntStateOf(0) }
+    var playback by remember { mutableStateOf(false) }
     Dialog(
-        onDismissRequest = close,
+        onDismissRequest = { if (playback) playback = false else close() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Column(
@@ -33,6 +34,10 @@ fun Settings(api: Api, prefs: Options, close: () -> Unit) {
                 .padding(if (mobile()) 14.dp else 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (playback) {
+                PlaybackSettings(api) { playback = false }
+                return@Column
+            }
             Text(
                 tr(R.string.settings),
                 color = Color.White,
@@ -43,6 +48,9 @@ fun Settings(api: Api, prefs: Options, close: () -> Unit) {
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                CatalogueButton(
+                    tr(R.string.playback_settings), Modifier.initialFocus(), icon = Glyph.Play
+                ) { playback = true }
                 AdaptivePair(
                     first = {
                         SettingsSection(R.string.subtitles, Glyph.SubtitleTrack) {
@@ -62,7 +70,7 @@ fun Settings(api: Api, prefs: Options, close: () -> Unit) {
                             for ((key, choice) in choices) {
                                 val (label, values) = choice
                                 val index = remember(revision) { prefs.choice(key) }
-                                PreferenceChoice(tr(label), values, index, key == "subs") {
+                                PreferenceChoice(tr(label), values, index) {
                                     prefs.set(key, it)
                                     revision++
                                 }

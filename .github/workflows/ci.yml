@@ -30,6 +30,7 @@ jobs:
           component: web
       - run: python3 -m unittest discover -s .github/scripts
       - run: pnpm --dir clients/web exec biome ci --diagnostic-level=error
+      - run: pnpm design:check
       - run: pnpm test:dev
       - run: pnpm test:web
       - run: pnpm type-check:web
@@ -38,6 +39,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     outputs:
+      product: ${{ steps.diff.outputs.product }}
       web: ${{ steps.diff.outputs.web }}
       server: ${{ steps.diff.outputs.server }}
     steps:
@@ -80,5 +82,43 @@ jobs:
           ./ffmpeg-bin/ffmpeg -version
           ./ffmpeg-bin/ffprobe -version
           echo "$RUNNER_TEMP/ffmpeg-bin" >> "$GITHUB_PATH"
+      - name: Require current API projections
+        if: github.event_name == 'pull_request'
+        run: |
+          uv run --locked --directory server python -m scripts.export_openapi
+          git diff --exit-code -- clients/web/src/api/openapi.json
       - run: uv run --locked --directory server pytest
       - run: uv run --locked --directory server ty check
+
+  android:
+    needs: changes
+    if: needs.changes.outputs.product == 'true'
+    uses: ./.github/workflows/android.yml
+
+  review:
+    needs: [changes, web, server, android]
+    if: "!cancelled() && needs.changes.outputs.product == 'true'"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Summarize actual suites and affected features
+        run: |
+          node dev/parity.mjs --check --impact >> "$GITHUB_STEP_SUMMARY"
+          cat >> "$GITHUB_STEP_SUMMARY" <<'REPORT'
+
+          | Check | Result |
+          | --- | --- |
+          | Web, tokens, coverage and translations | ${{ needs.web.result }} |
+          | Server | ${{ needs.server.result }} |
+          | Android unit tests, translations and lint | ${{ needs.android.result }} |
+
+          Full visual and device checks run before every release and pre-release. Run Interface checks manually for earlier feedback.
+          REPORT
+          [[ "${{ needs.web.result }}" == success && "${{ needs.android.result }}" == success &&
+             "${{ needs.server.result }}" =~ ^(success|skipped)$ ]]

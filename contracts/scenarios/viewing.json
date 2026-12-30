@@ -1,0 +1,11 @@
+[
+  {"name":"new","position":0,"duration":6000,"active":false,"watched":false,"percent":0,"minutes":0},
+  {"name":"resume","position":2520,"duration":6000,"active":true,"watched":false,"percent":42,"minutes":58},
+  {"name":"rewatch","position":250,"duration":1000,"active":true,"watched":true,"percent":25,"minutes":13},
+  {"name":"completed","position":5980,"duration":6000,"active":false,"watched":true,"percent":0,"minutes":0},
+  {"name":"reset","position":230,"duration":1200,"active":false,"watched":false,"percent":0,"minutes":0},
+  {"name":"unknown length","position":80,"duration":null,"active":true,"watched":false,"percent":0,"minutes":0},
+  {"name":"second episode","position":2500,"duration":5000,"start":2000,"end":4000,"links":2,"active":true,"watched":false,"percent":25,"minutes":25},
+  {"name":"adjacent episode","position":4000,"duration":5000,"start":2000,"end":4000,"links":2,"active":true,"watched":false,"percent":0,"minutes":0,"projectedActive":false},
+  {"name":"ambiguous episode","position":2000,"duration":5000,"links":2,"active":true,"watched":false,"percent":0,"minutes":0,"projectedActive":false}
+]

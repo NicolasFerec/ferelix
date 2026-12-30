@@ -33,11 +33,6 @@ import com.google.zxing.MultiFormatWriter
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
-val Blue = Color(0xff0761ee)
-val Night = Color(0xff0b0e14)
-val Panel = Color(0xff1a2231)
-val Muted = Color(0xffaeb9ca)
-internal val CornerRadiusDp = 6.dp
 val Corners = RoundedCornerShape(CornerRadiusDp)
 internal val FerelixShapes = Shapes(
     extraSmall = Corners,
@@ -58,20 +53,25 @@ class MainActivity : ComponentActivity() {
             enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         }
         setContent {
-            MaterialTheme(
-                shapes = FerelixShapes,
-                colorScheme =
-                    darkColorScheme(
-                        primary = Blue,
-                        background = Night,
-                        surface = Panel,
-                        onSurface = Color.White,
-                    )
-            ) {
-                Surface(Modifier.fillMaxSize(), color = Night, contentColor = Color.White) {
-                    Accounts(applicationContext)
-                }
-            }
+            FerelixTheme { Accounts(applicationContext) }
+        }
+    }
+}
+
+@Composable
+internal fun FerelixTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        shapes = FerelixShapes,
+        colorScheme =
+            darkColorScheme(
+                primary = Blue,
+                background = Night,
+                surface = Panel,
+                onSurface = Color.White,
+            )
+    ) {
+        Surface(Modifier.fillMaxSize(), color = Night, contentColor = Color.White) {
+            content()
         }
     }
 }
@@ -368,7 +368,16 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
 
 @Composable
 fun Catalogue(api: Api, switchAccount: () -> Unit, logout: () -> Unit) {
-    val nav = rememberNavController()
+    CatalogueHost(api, rememberNavController(), switchAccount, logout)
+}
+
+@Composable
+internal fun CatalogueHost(
+    api: Api,
+    nav: androidx.navigation.NavHostController,
+    switchAccount: () -> Unit,
+    logout: () -> Unit,
+) {
     val prefs = remember { Options(api.context) }
     val scope = rememberCoroutineScope()
     val user by
@@ -385,8 +394,11 @@ fun Catalogue(api: Api, switchAccount: () -> Unit, logout: () -> Unit) {
     var signingOut by remember { mutableStateOf(false) }
     var devices by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
+    val entry by nav.currentBackStackEntryAsState()
+    val playing = entry?.destination?.route?.startsWith("play/") == true
     val account =
         AccountMenu(
+            arrivals = arrivalCount(api, playing),
             username = user?.str("username").orEmpty(),
             avatar = user?.let { api.image(it.str("profile_image_url")) },
             settings = { settingsOpen = true },
@@ -417,6 +429,19 @@ fun Catalogue(api: Api, switchAccount: () -> Unit, logout: () -> Unit) {
         }
     if (settingsOpen) Settings(api, prefs) { settingsOpen = false }
     val open: (Obj) -> Unit = { card ->
+        card.arrivalReceipt()?.let { path ->
+            // The originating shelf leaves composition during navigation.
+            scope.launch {
+                try {
+                    api.call(path, json(), "PUT")
+                    api.watchlistRevision++
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Do not clear the badge without confirmation.
+                }
+            }
+        }
         val source = nav.currentBackStackEntry
         val origin =
             when (source?.destination?.route) {
@@ -489,8 +514,7 @@ fun Catalogue(api: Api, switchAccount: () -> Unit, logout: () -> Unit) {
             body(state)
         }
     }
-    val entry by nav.currentBackStackEntryAsState()
-    val fullscreen = mobile() && entry?.destination?.route?.startsWith("play/") == true
+    val fullscreen = mobile() && playing
     if (fullscreen) ImmersivePlayback()
     NavHost(
         nav,

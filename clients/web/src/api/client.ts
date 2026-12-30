@@ -487,6 +487,18 @@ export const auth = {
         return data;
     },
 
+    async getPlaybackPreferences(signal?: AbortSignal) {
+        const { data, error } = await client.GET("/api/v1/users/me/playback", { signal });
+        if (error || !data) throw new Error(i18n.global.t("errors.failedToGetCurrentUser"));
+        return data;
+    },
+
+    async updatePlaybackPreferences(body: components["schemas"]["PlaybackPreferencesPatch"]) {
+        const { data, error } = await client.PATCH("/api/v1/users/me/playback", { body });
+        if (error || !data) throw new Error(i18n.global.t("preferences.saveFailed"));
+        return data;
+    },
+
     /**
      * Update current user information
      */

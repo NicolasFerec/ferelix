@@ -19,7 +19,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
 
-val Highlight = Color(0xff70afff)
 
 enum class Glyph(val path: String, val filled: Boolean = false) {
     TV("M2 7H22V21H2Z M8 2L12 7L17 2"),

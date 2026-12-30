@@ -115,18 +115,22 @@ class UserCreate(BaseModel):
         return value.strip() if isinstance(value, str) else value
 
 
-class UserUpdate(BaseModel):
-    """Schema for updating user information."""
+class PlaybackPreferences(BaseModel):
+    """The complete set of playback defaults shared by paired and full sessions."""
 
-    username: str | None = Field(default=None, min_length=1, max_length=255)
-    temporary_password: bool | None = None
-    password: str | None = Field(default=None, min_length=1, max_length=1024)
-    current_password: str | None = None
-    role: UserRole | None = None
-    language: str | None = None
+    model_config = ConfigDict(from_attributes=True)
+
+    autoplay_next_episode: bool
+    preferred_audio_language: str | None
+    preferred_subtitle_language: str | None
+    prefer_sdh: bool
+    subtitle_mode: SubtitleMode
+
+
+class PlaybackPreferencesPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     autoplay_next_episode: bool | None = None
-    is_admin: bool | None = None
-    is_active: bool | None = None
     preferred_audio_language: str | None = Field(
         default=None, pattern=r"^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$", max_length=35
     )
@@ -140,6 +144,28 @@ class UserUpdate(BaseModel):
     @classmethod
     def normalize_preference_language(cls, value: str | None) -> str | None:
         return value.strip().lower().replace("_", "-") or None if isinstance(value, str) else value
+
+    def apply_playback(self, user: User) -> None:
+        for field in PlaybackPreferencesPatch.model_fields:
+            if field in self.model_fields_set:
+                value = getattr(self, field)
+                if value is not None or field in ("preferred_audio_language", "preferred_subtitle_language"):
+                    setattr(user, field, value)
+
+
+class UserUpdate(PlaybackPreferencesPatch):
+    """Schema for updating user information."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    username: str | None = Field(default=None, min_length=1, max_length=255)
+    temporary_password: bool | None = None
+    password: str | None = Field(default=None, min_length=1, max_length=1024)
+    current_password: str | None = None
+    role: UserRole | None = None
+    language: str | None = None
+    is_admin: bool | None = None
+    is_active: bool | None = None
 
     @field_validator("username", mode="before")
     @classmethod

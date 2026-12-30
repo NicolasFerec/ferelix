@@ -29,7 +29,7 @@ import kotlinx.coroutines.*
 private val Obj.title
     get() = str("title").ifBlank { str("file_name") }
 private val Obj.identity
-    get() = destination()
+    get() = if ("file_name" in this) "file/${int("id")}" else destination()
 private val Obj.poster
     get() = str("poster_url").ifBlank { str("thumbnail_url") }
 
@@ -49,19 +49,19 @@ internal fun Obj.posterInfo(home: Boolean = false): PosterInfo {
 
 @Composable
 private fun BoxScope.PosterProgress(item: Obj) {
-    val fraction = (item.num("progress_percent") / 100).toFloat().coerceIn(0f, 1f)
+    val fraction = item.posterFraction()
     if (fraction <= 0f) return
     Box(
         Modifier.align(Alignment.BottomStart)
             .fillMaxWidth()
-            .height(6.dp)
+            .height(ProgressHeight)
             .background(Color.Black.copy(alpha = .6f))
     ) {
         Box(
             Modifier.widthIn(min = 2.dp)
                 .fillMaxWidth(fraction)
                 .fillMaxHeight()
-                .background(Color(0xff0055d6))
+                .background(ProgressColor)
         )
     }
 }
@@ -86,7 +86,7 @@ internal fun Poster(
 ) {
     var focus by remember { mutableStateOf(false) }
     val zoom = if (preview == null) null else
-        animateFloatAsState(if (focus) 1f else 0f, tween(125), label = "posterZoom")
+        animateFloatAsState(if (focus) 1f else 0f, tween(PosterZoomMillis), label = "posterZoom")
     val selection = LocalSelection.current
     val destination = item.destination()
     val selectionId =
@@ -201,9 +201,9 @@ internal fun Poster(
         if (gridTitle == null) {
             Text(
                 info.title,
-                Modifier.padding(top = 12.dp),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                Modifier.padding(top = CaptionGap),
+                fontSize = PosterTitleSize,
+                lineHeight = PosterTitleLine,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -312,7 +312,7 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
     val state = rememberLazyListState()
     LaunchedEffect(retry, api.catalogueRevision) {
         model.refresh(api)
-        if (last.startsWith("row:") || last in setOf("resume", "recent")) {
+        if (last.startsWith("row:") || last in setOf("resume", "watchlist")) {
             if (model.state.value.shelves.none { it.key == last }) last = "home"
         }
     }
@@ -320,8 +320,9 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
     CatalogueFrame("home", libraries, account, navigate) {
         CatalogueHeader(libraries, account, "home", go = navigate)
         TvNotices(api)
+        if (error && shelves.isNotEmpty()) CatalogueButton(tr(R.string.retry)) { retry++ }
         when {
-            error && !loaded -> Failure { retry++ }
+            error && shelves.isEmpty() -> Failure { retry++ }
             !loaded -> CatalogueSkeleton()
             shelves.isEmpty() -> Text(tr(R.string.empty), Modifier.padding(36.dp), color = Muted)
             else ->
@@ -353,8 +354,11 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
                             if (row.key == "resume") PosterContext.Resume
                             else PosterContext.Catalogue,
                     ) {
-                        last = row.key
-                        open(it)
+                        if (it.str("kind") == "watchlist") go("watchlist")
+                        else {
+                            last = row.key
+                            open(it)
+                        }
                     }
                 }
         }

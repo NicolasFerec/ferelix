@@ -125,14 +125,10 @@ async def _authenticate(
                 and re.fullmatch(r"/api/v1/issues(/[0-9]+/(confirm|verify))?", request.url.path)
             )
             or (request.method == "PUT" and re.fullmatch(r"/api/v1/announcements/[0-9]+/receipt", request.url.path))
+            or (web_viewer and request.method == "GET" and request.url.path == "/api/v1/activity")
+            or (request.method in {"GET", "PATCH"} and request.url.path == "/api/v1/users/me/playback")
             or (
-                web_viewer
-                and request.method == "GET"
-                and request.url.path in {"/api/v1/activity", "/api/v1/users/me/watchlist", "/api/v1/users/me/followed"}
-            )
-            or (
-                web_viewer
-                and request.method == "PUT"
+                request.method == "PUT"
                 and re.fullmatch(r"/api/v1/users/me/followed/(movie|series)/[0-9]+/seen", request.url.path)
             )
             or (
@@ -141,6 +137,8 @@ async def _authenticate(
                 in {
                     "/api/v1/auth/devices",
                     "/api/v1/users/me/watchlist-page",
+                    "/api/v1/users/me/watchlist",
+                    "/api/v1/users/me/followed",
                     "/api/v1/profile/activity",
                     "/api/v1/profile/search",
                     "/api/v1/profile/tastes",
