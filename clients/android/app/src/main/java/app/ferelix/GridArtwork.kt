@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.BitmapImage
 import coil3.imageLoader
-import coil3.request.ImageRequest
 import coil3.size.Precision
 import coil3.size.Scale
 import kotlin.math.roundToInt
@@ -124,17 +123,10 @@ private suspend fun loadGridImage(api: Api, entry: GridEntry, width: Int): Image
             return null
         }
     val request =
-        ImageRequest.Builder(api.context)
-            .data(url)
+        api.artworkRequest(path, url)
             .size(width, (width / info.aspect).roundToInt())
             .scale(Scale.FILL)
             .precision(Precision.EXACT)
-    // Artwork hashes change on edits. Keep the cache scoped to the paired account across token
-    // renewals.
-    if (path.startsWith("/api/v1/") && "?v=" in path) {
-        val key = api.sessionId + ":" + path
-        request.memoryCacheKey(key).diskCacheKey(key)
-    }
     val image =
         api.context.imageLoader.execute(request.build()).image as? BitmapImage ?: return null
     return image.bitmap.asImageBitmap()

@@ -155,7 +155,7 @@ internal fun Poster(
                     color = Muted,
                 )
                 AsyncImage(
-                    api.art(item.cardPath(info, LocalDensity.current.artworkWidth(cardWidth))),
+                    posterModel(api, item.cardPath(info, LocalDensity.current.artworkWidth(cardWidth))),
                     null,
                     Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
@@ -551,6 +551,14 @@ fun Detail(
             play(if (isFile) 0 else choice.item.int("id")!!, choice.fileId, at, audio, sub)
         }
     }
+    val poster = posterModel(api, seriesPoster ?: d.poster, detail = true)
+    val backdrop = api.art(d.str("backdrop_url"))
+    val posterLoad = remember(poster) { ArtworkLoad(poster != null) }
+    val backdropLoad = remember(backdrop) { ArtworkLoad(backdrop != null) }
+    val deferPortraits = posterLoad.pending || backdropLoad.pending
+    if (deferPortraits) {
+        LaunchedEffect(posterLoad, backdropLoad) { releaseStalledArtwork(posterLoad, backdropLoad) }
+    }
     val landscapeArt = d.str("kind") == "episode" && seriesPoster == null
     val portrait = portraitDetail()
     // Keep a full play button or a row of four icons together on small screens.
@@ -574,17 +582,19 @@ fun Detail(
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         DetailIntro(
-            api.art(d.str("backdrop_url")),
+            backdrop,
             landscapeArt,
             if (f == null && !childSelected) Modifier.initialFocus() else Modifier,
             back,
             { modifier ->
                 Box(modifier) {
                     AsyncImage(
-                        api.art(seriesPoster ?: d.poster),
+                        poster,
                         null,
                         Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
+                        onSuccess = { posterLoad.finish() },
+                        onError = { posterLoad.finish() },
                     )
                     StatusRibbon(d, reserveCheck = portrait && d.str("watched") == "true")
                     if (d.str("watched") == "true")
@@ -599,6 +609,7 @@ fun Detail(
                     PosterProgress(d)
                 }
             },
+            onBackdropFinished = backdropLoad::finish,
             heading = {
                 DetailHeading(d, f, isFile, ::rate, open)
                 if (inlineActions) actions()
@@ -693,7 +704,7 @@ fun Detail(
                     open(it)
                 }
             }
-        if (cast.isNotEmpty()) CastRow(api, cast, open)
+        if (cast.isNotEmpty()) CastRow(api, cast, open, deferPortraits = deferPortraits)
         if (related.isNotEmpty() && collection != null)
             Column {
                 var titleFocused by remember { mutableStateOf(false) }
@@ -741,6 +752,7 @@ internal fun DetailIntro(
     backModifier: Modifier,
     back: () -> Unit,
     poster: @Composable (Modifier) -> Unit,
+    onBackdropFinished: () -> Unit = {},
     heading: @Composable ColumnScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -752,6 +764,8 @@ internal fun DetailIntro(
                 Modifier.matchParentSize().alpha(.2f),
                 alignment = Alignment.TopCenter,
                 contentScale = ContentScale.Crop,
+                onSuccess = { onBackdropFinished() },
+                onError = { onBackdropFinished() },
             )
         Box(
             Modifier.matchParentSize()

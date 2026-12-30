@@ -100,7 +100,13 @@ fun Obj.cast() =
         }
 
 @Composable
-fun CastRow(api: Api, cast: List<Actor>, open: (Obj) -> Unit, label: String = tr(R.string.cast)) {
+fun CastRow(
+    api: Api,
+    cast: List<Actor>,
+    open: (Obj) -> Unit,
+    label: String = tr(R.string.cast),
+    deferPortraits: Boolean = false,
+) {
     Text(
         label,
         Modifier.padding(start = 34.dp),
@@ -134,7 +140,7 @@ fun CastRow(api: Api, cast: List<Actor>, open: (Obj) -> Unit, label: String = tr
                     contentAlignment = Alignment.Center,
                 ) {
                     Symbol(Glyph.Person, Color.White.copy(.24f), 55.dp)
-                    AsyncImage(
+                    if (!deferPortraits) AsyncImage(
                         api.art(person.portrait),
                         null,
                         Modifier.fillMaxSize(),

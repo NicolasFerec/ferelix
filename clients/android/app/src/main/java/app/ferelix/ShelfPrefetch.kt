@@ -8,7 +8,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.imageLoader
-import coil3.request.ImageRequest
 import coil3.size.Scale
 import kotlinx.coroutines.*
 
@@ -92,10 +91,10 @@ internal fun ShelfPrefetch(
                         launch(Dispatchers.IO) {
                             val info = card.posterInfo(home)
                             val width = density.artworkWidth(layout.width(info))
-                            val url = api.art(card.cardPath(info, width)) ?: return@launch
+                            val path = card.cardPath(info, width)
+                            val url = api.art(path) ?: return@launch
                             val request =
-                                ImageRequest.Builder(api.context)
-                                    .data(url)
+                                api.artworkRequest(path, url)
                                     .size(width, kotlin.math.round(width / info.aspect).toInt())
                                     .scale(Scale.FILL)
                                     .build()
