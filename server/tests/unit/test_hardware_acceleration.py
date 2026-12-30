@@ -350,10 +350,19 @@ def test_vaapi_virtual_node_uses_vainfo_adapter(monkeypatch):
     assert hardware._vaapi_device_name(node, adapter) == "VAAPI - AMD Radeon RX 5700 XT (D3D12)"
 
 
+DRM_WARNING = (
+    b"amdgpu: os_same_file_description couldn't determine if two DRM fds reference the same file description.\n"
+    b"If they do, bad things may happen!\n"
+)
+
+
 @pytest.mark.parametrize(
     ("status", "data", "error", "count", "warning"),
     [
         (0, b"stream", b"", b"48\n", ""),
+        (0, b"stream", DRM_WARNING, b"48\n", ""),
+        (0, b"partial", DRM_WARNING, b"2\n", "expected 48"),
+        (0, b"partial", DRM_WARNING + b"vaEndPicture failed", None, "vaEndPicture"),
         (0, b"stream", b"", b"2\n", "expected 48"),
         (0, b"", b"", None, "no encoded data"),
         (-11, b"", b"", None, "exit -11"),

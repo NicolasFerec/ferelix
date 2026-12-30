@@ -918,7 +918,13 @@ class HardwareAcceleration:
                 check=False,
             )
             # WSL HEVC can emit headers and a few frames before vaEndPicture fails.
-            if result.returncode == 0 and result.stdout and not result.stderr:
+            # Mesa writes this DRM descriptor warning directly to stderr in Docker,
+            # even at FFmpeg's error log level. Still require a full decode.
+            drm_warning = (
+                b"amdgpu: os_same_file_description couldn't determine if two DRM fds reference the same file description.\n"
+                b"If they do, bad things may happen!"
+            )
+            if result.returncode == 0 and result.stdout and result.stderr.strip() in (b"", drm_warning):
                 stage = "decode"
                 probe = Path(self.ffmpeg_path).with_name("ffprobe")
                 result = subprocess.run(

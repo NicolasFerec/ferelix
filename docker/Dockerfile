@@ -29,23 +29,34 @@ RUN set -eu; \
         -DSQLITE_ENABLE_COLUMN_METADATA -DSQLITE_MAX_VARIABLE_NUMBER=250000 \
         sqlite-amalgamation-3550000/sqlite3.c -o /libsqlite3.so.0 -lm -ldl -pthread
 
-# =============================================================================
-# Stage 3: Build backend
-# =============================================================================
-FROM python:3.15.3-slim-trixie
+FROM python:3.15.3-slim-trixie AS python-base
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 
-# Set environment variables
-ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    UV_SYSTEM_PYTHON=1 \
-    UV_COMPILE_BYTECODE=1 \
-    UV_NO_CACHE=1
+# Keep uv, binutils and the lock file out of the runtime. Virtualenv scripts
+# contain absolute paths, so build with the same Python and path as the server.
+FROM python-base AS python-builder
+WORKDIR /app
+COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /bin/uv
+RUN apt-get update && apt-get install -y --no-install-recommends binutils
+COPY server/pyproject.toml server/uv.lock ./
+RUN uv sync --locked --no-default-groups --no-cache --compile-bytecode && \
+    find .venv -type f -name '*.so' -exec strip --strip-debug {} + && \
+    find .venv/lib/python*/site-packages/numpy -type d -name tests -prune -exec rm -rf {} +
+
+FROM python-base AS runtime
 
 # Stable Mesa 25.0 crashes on WSL D3D12. Follow signed Trixie backports
 # for Mesa only (individual revisions rotate out of the archive).
 RUN set -eu; \
     printf '%s\n' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] http://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/ferelix-mesa.list; \
     apt-get update --error-on=any; \
+    # Apple and Qualcomm SoC Vulkan drivers only apply to ARM here.
+    if [ "$(dpkg --print-architecture)" = amd64 ]; then \
+        for driver in asahi freedreno; do \
+            echo "path-exclude=/usr/lib/*/libvulkan_${driver}.so"; \
+            echo "path-exclude=/usr/share/vulkan/icd.d/${driver}_icd.json"; \
+        done > /etc/dpkg/dpkg.cfg.d/ferelix-mesa; \
+    fi; \
     apt-get install -y --no-install-recommends \
     vainfo \
     mesa-va-drivers/trixie-backports mesa-libgallium/trixie-backports \
@@ -82,50 +93,36 @@ RUN set -eu; \
 # Avoid experimental AMD encoder format conversion during VA-API/Vulkan interop.
 ENV AMD_DEBUG=noefc
 
-# Install uv
-COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /uvx /bin/
-
 # Do not rely on the relative order of Debian's multiarch and local libraries.
 COPY --from=sqlite-builder /libsqlite3.so.0 /opt/ferelix/sqlite/libsqlite3.so.0
 ENV LD_LIBRARY_PATH=/opt/ferelix/sqlite
 RUN python -c "import sqlite3; assert sqlite3.sqlite_version_info == (3, 55, 0), sqlite3.sqlite_version"
 
-# Create app user and directories
-RUN useradd -m ferelix && \
-    mkdir -p /app /config && \
-    chown -R ferelix:ferelix /app /config
-
-# Set working directory
+RUN useradd -m ferelix && mkdir -p /config && chown ferelix:ferelix /config
 WORKDIR /app
+COPY --from=python-builder /app/.venv ./.venv
+ENV PATH="/app/.venv/bin:${PATH}"
 
-# Switch to ferelix user for installing dependencies
-USER ferelix
-
-# Copy and install dependencies
-COPY --chown=ferelix:ferelix server/pyproject.toml server/uv.lock ./
-RUN uv sync --locked --no-default-groups
-
-# Copy application code
-COPY --chown=ferelix:ferelix server/ ./
+# Alembic reads its configuration from pyproject.toml.
+COPY server/pyproject.toml server/alembic.ini ./
+COPY server/alembic/ ./alembic/
+COPY server/app/ ./app/
+RUN python -m compileall -q app alembic
 
 # Copy frontend build from stage 1
-COPY --from=frontend-builder --chown=ferelix:ferelix /build/dist ./app/static
-COPY --chown=ferelix:ferelix clients/web/LICENSE ./app/static/GPL-3.0.txt
-COPY --chown=ferelix:ferelix server/LICENSE ./app/static/AGPL-3.0.txt
-
-# Switch back to root for entrypoint setup
-USER root
+COPY --from=frontend-builder /build/dist ./app/static
+COPY clients/web/LICENSE ./app/static/GPL-3.0.txt
+COPY server/LICENSE ./app/static/AGPL-3.0.txt
 
 # Copy and set up entrypoint
-COPY docker/docker-entrypoint.sh /usr/local/bin/
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+COPY --chmod=755 docker/docker-entrypoint.sh /usr/local/bin/
 
 # Expose port
 EXPOSE 8000 8443
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8000/health || exit 1
+    CMD curl -f "http://localhost:${PORT:-8000}/health" || exit 1
 
 # Set volumes
 VOLUME /config
@@ -147,4 +144,4 @@ ENV FERELIX_CONTAINER=1 \
 
 # Run entrypoint
 ENTRYPOINT ["docker-entrypoint.sh"]
-CMD ["uv", "run", "--no-sync", "fastapi", "run", "--workers", "1"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--workers", "1"]

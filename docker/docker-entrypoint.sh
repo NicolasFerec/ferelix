@@ -109,7 +109,7 @@ fi
 # -------------------------------
 echo "Running database migrations..."
 cd /app
-gosu ferelix uv run --no-sync alembic upgrade head
+gosu ferelix alembic upgrade head
 
 # Fix permissions on database files if they exist
 if [[ "$DATABASE_URL" =~ sqlite ]] && [ -n "$DB_FILE" ] && [ -f "$DB_FILE" ]; then
@@ -129,4 +129,6 @@ fi
 # Execute the main command AS ferelix
 # -------------------------------
 echo "Starting application as user ferelix (UID=$PUID, GID=$PGID)..."
+# Preserve the PORT override previously read by the FastAPI CLI.
+export UVICORN_PORT="${PORT:-8000}"
 exec gosu ferelix "$@"
