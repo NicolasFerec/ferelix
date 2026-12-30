@@ -166,7 +166,7 @@ class Capabilities(private val context: Context, val prefs: Options) {
         codecs.filter { mime in it.supportedTypes }.sortedByDescending { it.hardware }
 
     @Suppress("DEPRECATION")
-    private fun hdr(): Set<Int> {
+    internal fun hdr(): Set<Int> {
         val display =
             context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
                 ?: return emptySet()

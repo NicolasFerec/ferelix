@@ -42,6 +42,7 @@ enum class Glyph(val path: String, val filled: Boolean = false) {
     Captions(
         "M4 4H20Q22 4 22 6V18Q22 20 20 20H4Q2 20 2 18V6Q2 4 4 4ZM10 10Q6 8 6 12Q6 16 10 14M18 10Q14 8 14 12Q14 16 18 14"
     ),
+    Picture("M12 2A10 10 0 1 1 12 22A10 10 0 1 1 12 2ZM12 5A7 7 0 0 0 12 19Z", true),
     Quality(
         "M4 4H20Q22 4 22 6V16Q22 18 20 18H4Q2 18 2 16V6Q2 4 4 4ZM8 21H16M6 14V12M10 14V10M14 14V8M18 14V7"
     ),
@@ -228,7 +229,7 @@ fun Action(
     }
 }
 
-private object ControlMenuPosition : PopupPositionProvider {
+internal object ControlMenuPosition : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
         windowSize: IntSize,

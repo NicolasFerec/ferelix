@@ -1018,7 +1018,10 @@ describe("local picture settings", () => {
         expect(player.find("filter").exists()).toBe(false);
         await button.trigger("click");
         expect(player.text()).toContain("player.picture.hdrOnSdr");
+        expect(player.text()).toMatch(/player.picture.darker.*player.picture.lighter/);
         await player.get(slider).setValue("0.72");
+        expect(player.get("feFuncR").attributes("exponent")).toBe("1.28");
+        await player.get(slider).setValue("1.28");
         const filter = player.get("filter");
         expect(video.style.filter).toContain(`#${filter.attributes("id")}`);
         expect(filter.findAll("feComponentTransfer > *").map((c) => c.attributes("exponent"))).toEqual([

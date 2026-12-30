@@ -513,6 +513,7 @@ fun PlayerScreen(
                             ) {
                                 reporting = true
                             }
+                        if (session.plan != null) GammaMenu(session.gamma) { menuHeight = it }
                         Action(tr(R.string.info), icon = Glyph.Info, iconOnly = true) {
                             info = !info
                         }

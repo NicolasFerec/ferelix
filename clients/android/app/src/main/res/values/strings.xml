@@ -310,4 +310,13 @@
     <string name="documentary_genre">Documentary</string>
     <string name="music_genre">Music</string>
     <string name="reality_genre">Reality</string>
+    <string name="picture">Picture</string>
+    <string name="gamma">Gamma</string>
+    <string name="gamma_sdr">SDR video</string>
+    <string name="gamma_hdr_sdr">HDR video on an SDR display</string>
+    <string name="gamma_hdr_hdr">HDR video on an HDR display</string>
+    <string name="gamma_darker">Darker</string>
+    <string name="gamma_lighter">Lighter</string>
+    <string name="gamma_reset">Reset</string>
+    <string name="gamma_failed">Gamma correction is unavailable for this video.</string>
 </resources>
