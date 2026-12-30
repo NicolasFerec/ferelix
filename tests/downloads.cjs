@@ -83,6 +83,8 @@ async function recommendation(browser, os, ua, hints, file, platform) {
     assert.equal(await primary.getAttribute("href"), "#downloads");
   }
   if (platform || file) {
+    assert.match(await primary.innerText(), platform ? /Télécharger le serveur/ : /Télécharger l’application Android/);
+    if (file === "arm64") assert.match(await primary.innerText(), /Windows ARM64/);
     assert.ok(await all.isVisible());
     assert.equal(await all.getAttribute("href"), "#downloads");
     await page.click('.language button[lang="en"]');

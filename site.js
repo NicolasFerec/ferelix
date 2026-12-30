@@ -57,21 +57,31 @@ async function detectPlatform() {
 let recommendation;
 function showRecommendation() {
   const link = $("#recommended");
-  const label = link.querySelector("span");
+  const label = $("#download-label");
   if (!recommendation) {
     label.textContent = text("Télécharger", "Download");
     return;
   }
-  const { platform, file } = recommendation;
+  const { file } = recommendation;
   const suffix = { x64: "x64", arm64: "ARM64", deb: "DEB", rpm: "RPM", apk: "APK" };
-  const target = recommendation.label + (file ? " · " + suffix[file] : "");
-  label.textContent = text("Télécharger pour ", "Download for ") + target;
+  const android = file === "apk";
+  const version = downloads.get(android ? "android" : "server").version;
+  const target = recommendation.label + (file ? " " + suffix[file] : "");
+  label.textContent = android
+    ? text("Télécharger l’application Android", "Download the Android app")
+    : text("Télécharger le serveur", "Download the server");
+  const detail = $("#download-target");
+  detail.hidden = false;
+  detail.textContent = (android ? "APK" : target) + " · " + version;
+  link.setAttribute("aria-label", android
+    ? label.textContent + " · " + detail.textContent
+    : label.textContent + text(" pour ", " for ") + detail.textContent);
   $(".actions .apk").hidden = true;
   $("#all-downloads").hidden = false;
   if (file) {
     link.href = $(file === "apk" ? ".products .apk" : "#" + file).href;
     link.setAttribute("download", "");
-    link.title = target + " · " + downloads.get(platform ? "server" : "android").version;
+    link.title = link.getAttribute("aria-label");
   }
 }
 
