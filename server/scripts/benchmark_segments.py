@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import os
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -12,7 +13,9 @@ from typing import TypedDict
 from app.models import MediaFile
 from app.models.segments import Analysis
 from app.services.segments import engine
-from app.services.transcoding.hardware import HardwareDevice
+from app.services.transcoding.hardware import HardwareAcceleration, HardwareDevice
+from app.services.transcoding.probe_cache import load_or_probe
+from app.services.transcoding.scheduling import Scheduler
 from scripts.v9 import detector as queue
 from scripts.v9 import video
 
@@ -109,7 +112,12 @@ async def native_rows(entries, device):
         rows.append((entry, Analysis(segments=[]), Analysis(segments=[]), 0.0, 0.0, device))
     for (season, _), indices in groups.items():
         indices.sort(key=lambda i: entries[i].get("episode", 0))
-        files = [MediaFile(id=i, file_path=entries[i]["path"], duration=entries[i]["duration"]) for i in indices]
+        files = [
+            MediaFile(
+                id=i, file_path=entries[i]["path"], duration=entries[i]["duration"], codec=entries[i].get("codec")
+            )
+            for i in indices
+        ]
         episodes = {i: entries[i].get("episode", i) for i in indices}
         if season:
             start = perf_counter()
@@ -236,6 +244,25 @@ def parity(reference, report):
     return {"compared": len(keys), "identical": len(keys) - len(differences), "differences": differences}
 
 
+async def benchmark_device(args):
+    scheduler = Scheduler(HardwareAcceleration(os.getenv("FERELIX_FFMPEG_PATH", "ffmpeg"), "auto"))
+    results = await asyncio.to_thread(load_or_probe, scheduler.hardware.ffmpeg_path, False)
+    results.apply(scheduler)
+    target = next(
+        (
+            d
+            for d in scheduler.hardware.devices
+            if d.type == args.gpu and (not args.path or d.path == args.path) and (d.index or 0) == args.index
+        ),
+        None,
+    )
+    if target:
+        scheduler.hardware.selected_device = target.id
+        await scheduler.inventory.refresh(scheduler)
+        return next((d for d in scheduler.inventory.cards if d.id == target.id), None)
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
@@ -250,6 +277,10 @@ def main():
         parser.error("--calibrate requires --v9 --gpu")
     device = HardwareDevice(args.gpu, args.gpu, args.gpu, path=args.path, index=args.index) if args.gpu else None
     entries = json.loads(args.manifest.read_text())
+    if args.gpu and not args.v9:
+        device = asyncio.run(benchmark_device(args))
+        if device is None:
+            parser.error("Requested GPU is unavailable for analysis")
     start = perf_counter()
     report = asyncio.run(evaluate(entries, device, calibrate=args.calibrate, legacy=args.v9))
     report["elapsed_s"] = perf_counter() - start

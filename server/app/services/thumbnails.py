@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database import async_session_maker
 from app.models import Artwork, MediaFile, MediaItem, MediaItemFile, MetadataJob
+from app.models.media_file import VideoTrack
 from app.models.metadata import EpisodeArtworkJob
 from app.services import activity, background_process
 from app.services.catalogue import visible_media_filter
@@ -25,6 +26,9 @@ from app.services.image_cache import reuse_image
 from app.services.metadata.files import artwork_path
 from app.services.metadata.http import utcnow
 from app.services.scan_workers import BACKGROUND_PREFIX, indexing, video_budget
+from app.services.transcoder import get_transcoder
+from app.services.transcoding.commands import HlsCommandBuilder
+from app.services.transcoding.hardware import HardwareDevice, normalize_video_codec
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +99,8 @@ def generate_video_thumbnail(
     file_path: str | Path,
     duration: float | None = None,
     portrait: bool = False,
+    device: HardwareDevice | None = None,
+    depth: int = 8,
     *,
     force: bool = False,
 ) -> str | None:
@@ -116,6 +122,8 @@ def generate_video_thumbnail(
     temporary_path = Path(temporary_name)
 
     timestamp = screenshot_timestamp(duration)
+    decode = HlsCommandBuilder.hardware_decode_args(device, True) if device else []
+    download = "hwdownload,format=" + ("p010le" if depth > 8 else "nv12") + "," if device else ""
     command = [
         *BACKGROUND_PREFIX,
         os.getenv("FERELIX_FFMPEG_PATH", "ffmpeg"),
@@ -127,6 +135,7 @@ def generate_video_thumbnail(
         "1",
         "-filter_threads",
         "1",
+        *decode,
         "-ss",
         f"{timestamp:.3f}",
         "-i",
@@ -138,7 +147,7 @@ def generate_video_thumbnail(
         "-frames:v",
         "1",
         "-vf",
-        "scale=w='min(min(1152,648*dar),ih*dar)':h='min(min(648,1152/dar),ih)':flags=lanczos,setsar=1",
+        download + "scale=w='min(min(1152,648*dar),ih*dar)':h='min(min(648,1152/dar),ih)':flags=lanczos,setsar=1",
         "-c:v",
         "png",
         "-threads:v",
@@ -214,9 +223,33 @@ def _eligible():
     )
 
 
-async def _capture(file: MediaFile, portrait: bool) -> str | None:
+async def _capture(file: MediaFile, portrait: bool, depth: int = 8) -> str | None:
     try:
-        return await video_budget.run(generate_video_thumbnail, file.file_path, file.duration, portrait)
+        args = (file.file_path, file.duration, portrait)
+        scheduler = get_transcoder().scheduler
+        codec = normalize_video_codec(file.codec)
+        feature = f"thumbnail:{codec}:{depth}"
+        device = None
+        if (
+            codec
+            and scheduler.hardware.devices
+            and not video_budget.playing
+            and video_budget.active < video_budget.limit
+        ):
+            await scheduler.sample(background=True)
+            if not video_budget.playing and video_budget.active < video_budget.limit:
+                device = scheduler.reserve_background(feature)
+        if device:
+            try:
+                result = await video_budget.run(generate_video_thumbnail, *args, device, depth)
+                if result:
+                    return result
+            finally:
+                scheduler.release_background(device)
+        result = await video_budget.run(generate_video_thumbnail, *args)
+        if device and result:
+            scheduler.reject_capability(device, feature)
+        return result
     except OSError:
         logger.exception("Thumbnail cache unavailable")
         return None
@@ -265,13 +298,22 @@ async def _capture_and_save(factory: async_sessionmaker[AsyncSession], media_id:
             .where(MediaItemFile.media_file_id == MediaFile.id, MediaItem.kind == "movie")
             .exists()
         )
-        row = (await session.execute(select(MediaFile, movie).where(MediaFile.id == media_id, _eligible()))).first()
+        depth = (
+            select(VideoTrack.bit_depth)
+            .where(VideoTrack.media_file_id == MediaFile.id)
+            .order_by(VideoTrack.stream_index)
+            .limit(1)
+            .scalar_subquery()
+        )
+        row = (
+            await session.execute(select(MediaFile, movie, depth).where(MediaFile.id == media_id, _eligible()))
+        ).first()
         if row is None:
             return None
         await session.commit()
-        file, portrait = row
+        file, portrait, bits = row
         with activity.track("thumbnail", file_id=media_id, queue="thumbnail"):
-            generated = await _capture(file, portrait)
+            generated = await _capture(file, portrait, bits or 8)
             # A rescan may have replaced the file during extraction.
             saved = await session.scalar(
                 update(MediaFile)
@@ -317,6 +359,16 @@ async def fill_thumbnails() -> int:
     for batch in batched(ids, video_budget.limit):
         if video_budget.playing or indexing or activity.queues["probe"].remaining:
             return 0
-        await asyncio.gather(*(fill(i) for i in batch))
+        scheduler = get_transcoder().scheduler
+        await scheduler.sample(background=True)
+        if scheduler.pressure.critical or scheduler.jobs or video_budget.playing:
+            return 0
+        if scheduler.pressure.high:
+            for i in batch:
+                if video_budget.playing or scheduler.jobs:
+                    return 0
+                await fill(i)
+        else:
+            await asyncio.gather(*(fill(i) for i in batch))
     _cursor = ids[-1] if ids else 0
     return len(ids)

@@ -6,12 +6,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-from ..vulkan import configure_headless
+from ..vulkan import configure_headless, report_fallback
 from .analyze import scan
 
 
 def detect(path: Path, duration: float, film: bool, device: str):
-    if device == "nvidia":
+    if device in ("nvidia", "compute"):
         configure_headless()
     model = json.loads(Path(__file__).with_name("illustrated.json").read_text())
     executable = os.getenv("FERELIX_FFMPEG_PATH", "ffmpeg")
@@ -25,7 +25,7 @@ def detect(path: Path, duration: float, film: bool, device: str):
             model,
             executable,
             accelerate=target == "nvidia",
-            backend="cpu" if target == "cpu" else "auto",
+            backend="cpu" if target == "cpu" or os.getenv("FERELIX_ANALYSIS_ADAPTER") == "null" else "auto",
             probe=str(probe),
             fast_illustrated=True,
         )
@@ -35,7 +35,9 @@ def detect(path: Path, duration: float, film: bool, device: str):
     except subprocess.SubprocessError, ValueError, RuntimeError, OSError:
         if device == "cpu":
             raise
-        return run("cpu")
+        result = run("cpu")
+        report_fallback()
+        return result
 
 
 if __name__ == "__main__":

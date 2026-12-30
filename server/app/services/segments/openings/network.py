@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..vulkan import Device, Kernel
+from ..vulkan import Device, Kernel, report_fallback
 
 PAIRS = tuple(combinations(range(4), 2))
 
@@ -108,6 +108,7 @@ class Predictor:
                         raise ArithmeticError("Invalid GPU prediction")
                     return y
                 except Exception as exc:  # ruff: ignore[catch-exception-or-base-exception] - optional wgpu raises backend-specific exceptions
+                    report_fallback()
                     print(f"GPU inference failed ({exc}), using CPU", file=sys.stderr)
                     self.vendor = None
             return predict(features(a), weights)

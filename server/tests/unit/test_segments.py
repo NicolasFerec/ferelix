@@ -1192,6 +1192,7 @@ async def test_continuous_detection_records_one_run_per_kind(monkeypatch):
     monkeypatch.setattr(queue.engine, "chromaprint_available", AsyncMock(return_value=True))
     monkeypatch.setattr(queue, "discover", AsyncMock())
     monkeypatch.setattr(queue, "sample_progress", AsyncMock())
+    monkeypatch.setattr(queue, "capacity", AsyncMock(return_value=2))
     monkeypatch.setattr(activity, "segment_progress", {"segment_intro": (2289, 28774)})
     batches = iter([["intro", "credits"], ["intro"], []])
     gaps = []
@@ -1484,3 +1485,33 @@ async def test_live_credit_titles_follow_individual_workers(db_session, test_lib
             assert not activity.snapshot(False).tasks
         assert current().targets == [movie]
     assert not any(t.id == "segment_credits" for t in activity.snapshot(True).tasks)
+
+
+async def test_refill_free_slot_during_slow_season(monkeypatch):
+    finish = asyncio.Event()
+    started = []
+    monkeypatch.setattr(queue, "interrupt", set())
+    monkeypatch.setattr(queue, "wake", asyncio.Event())
+    monkeypatch.setattr(queue.video_budget, "playing", False)
+    monkeypatch.setattr(queue.video_budget, "active", 0)
+    monkeypatch.setattr(queue, "start_runs", MagicMock())
+    monkeypatch.setattr(queue, "capacity", AsyncMock(return_value=2))
+    monkeypatch.setattr(queue, "async_session_maker", MagicMock())
+    monkeypatch.setattr(queue, "get_transcoder", MagicMock())
+    queue.get_transcoder().scheduler.jobs = {}
+    rows = [(Analysis(kind="intro", season="1/1", file_id=1), None), (Analysis(kind="credits", file_id=2), None)]
+    following = [(Analysis(kind="intro", season="1/1", file_id=3), None), (Analysis(kind="credits", file_id=4), None)]
+    monkeypatch.setattr(queue, "next_jobs", AsyncMock(return_value=following))
+
+    async def process(row, *_):
+        started.append(row.file_id)
+        if row.file_id == 1:
+            await finish.wait()
+        if row.file_id == 4:
+            assert queue.video_budget.active == 2
+            finish.set()
+
+    monkeypatch.setattr(queue, "process", process)
+    await asyncio.wait_for(queue.batch(rows, AnalysisConfig(workers=2), 1, {}), 2)
+    assert started == [1, 2, 4]
+    assert queue.video_budget.active == 0

@@ -247,3 +247,24 @@ it("changes monitoring without editing the periodic interval", async () => {
     expect(settings.updateSettings).toHaveBeenLastCalledWith({ library_watch_enabled: false });
     view.unmount();
 });
+
+it("distinguishes a decode-only board from a missing GPU", async () => {
+    vi.mocked(settings.getSettings).mockResolvedValue({ hardware_transcoding_device: "auto" } as never);
+    vi.mocked(settings.getHardwareTranscodingStatus).mockResolvedValue({
+        devices: [
+            {
+                id: "vaapi",
+                type: "vaapi",
+                name: "Radeon",
+                available: false,
+                capabilities: [{ codec: "hevc", can_decode: true, can_encode: false }],
+            },
+        ],
+        warnings: [],
+    } as never);
+    const view = mount(SettingsPanel, { props: { section: "transcoding" } });
+    await flushPromises();
+    expect(view.text()).toContain("settings.gpu.decodeOnly");
+    expect(view.text()).toContain("HEVC");
+    view.unmount();
+});

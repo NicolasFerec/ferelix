@@ -7,7 +7,7 @@ from itertools import chain
 from math import isfinite
 from pathlib import Path
 
-from ..vulkan import Device, Kernel
+from ..vulkan import Device, Kernel, report_fallback
 from .detector import features, probability
 
 
@@ -97,6 +97,7 @@ class Predictor:
         except Exception as exc:
             if backend != "auto":
                 raise
+            report_fallback()
             print(f"GPU unavailable ({exc}), using CPU", file=sys.stderr)
             self.accelerator = self.other = None
         self.auto = backend == "auto"
@@ -131,6 +132,7 @@ class Predictor:
         except Exception as exc:
             if not self.accelerator or not self.auto:
                 raise
+            report_fallback()
             print(f"GPU inference failed ({exc}), using CPU", file=sys.stderr)
             self.accelerator = self.other = None
             return self.scores(times, vectors)
