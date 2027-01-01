@@ -5,10 +5,12 @@ import re
 import subprocess
 from pathlib import Path
 
+WEB = ["clients/web", "clients/shared"]
+EXCLUDE = [":(exclude,glob)**/*.md", ":(exclude,glob)**/tests/**"]
 PRODUCTS = {
-    "server": ("Ferelix Server", ["server", "clients/web", "windows", "linux", "docker", ".dockerignore"]),
-    "tizen": ("Ferelix Tizen", ["clients/tizen", "clients/shared", "docs/tizen", "clients/web/src/api", "clients/web/src/services/playerUi.ts"]),
-    "android": ("Ferelix Android", ["clients/android"]),
+    "server": ("Ferelix Server", ["server", *WEB, "windows", "linux", "docker", ".dockerignore", *EXCLUDE]),
+    "tizen": ("Ferelix Tizen", ["clients/tizen", *WEB, *EXCLUDE]),
+    "android": ("Ferelix Android", ["clients/android", *EXCLUDE, ":(exclude)clients/android/app/src/test", ":(exclude)clients/android/app/src/androidTest"]),
 }
 VERSION = re.compile(
     r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
@@ -97,11 +99,13 @@ def resolve_version(product, request):
     return version
 
 
-def plan(product, version, *, channel, docker=True, linux=True, windows=True):
+def plan(product, version, *, channel, since=None, docker=True, linux=True, windows=True):
     name, paths = PRODUCTS[product]
     key = version_key(version)
     if channel not in {"stable", "preview"}:
         raise ValueError("Expected stable or preview")
+    if ("-" in version) != (channel == "preview"):
+        raise ValueError(f"{version} does not match the {channel} channel")
     if product == "server" and not docker:
         if channel == "stable":
             raise ValueError("Stable server releases require Docker for latest")
@@ -124,6 +128,8 @@ def plan(product, version, *, channel, docker=True, linux=True, windows=True):
         subprocess.run(
             ["git", "merge-base", "--is-ancestor", previous, "HEAD"], check=True
         )
+    if since is not None:
+        previous = since
     commits = git(
         "log",
         "--first-parent",
@@ -151,6 +157,7 @@ if __name__ == "__main__":
         product,
         version,
         channel=os.environ["CHANNEL"],
+        since=os.environ.get("PREVIOUS"),
         docker=os.environ["DOCKER"] == "true",
         linux=os.environ["LINUX_PACKAGES"] == "true",
         windows=os.environ["WINDOWS"] == "true",

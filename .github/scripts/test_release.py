@@ -27,14 +27,13 @@ class ReleaseTests(unittest.TestCase):
             plan("server", "0.1.0", channel="stable", docker=False)
 
     @patch("release.git", return_value="")
-    def test_publication_channel_is_independent_of_suffix(self, _):
-        for product in ("server", "android"):
-            for version in ("0.1.0-alpha.15", "0.1.0"):
-                for channel, preview in (("stable", "false"), ("preview", "true")):
-                    result, _ = plan(product, version, channel=channel)
-                    self.assertEqual(result["prerelease"], preview)
-        with self.assertRaisesRegex(ValueError, "require Docker"):
-            plan("server", "0.1.0-alpha.15", channel="stable", docker=False)
+    def test_publication_channel_matches_installed_updater(self, _):
+        for product in ("server", "android", "tizen"):
+            for version, channel in [("0.1.0-alpha.15", "preview"), ("0.1.0", "stable")]:
+                result, _ = plan(product, version, channel=channel)
+                self.assertEqual(result["prerelease"], str(channel == "preview").lower())
+                with self.assertRaisesRegex(ValueError, "channel"):
+                    plan(product, version, channel="stable" if channel == "preview" else "preview")
         with self.assertRaisesRegex(ValueError, "stable or preview"):
             plan("server", "0.1.0-alpha.15", channel="other")
 
@@ -70,7 +69,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(result["prerelease"], "true")
         self.assertEqual(result["tag"], "android/v0.1.0-alpha.1")
         self.assertEqual(changes, "first")
-        self.assertEqual(git.call_args.args[-1], "clients/android")
+        self.assertIn("clients/android", git.call_args.args)
 
     @patch("release.git", return_value="")
     def test_server_prereleases_are_not_stable(self, _):

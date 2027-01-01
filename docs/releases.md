@@ -1,20 +1,21 @@
 # Product releases
 
-The [release list](https://github.com/NicolasFerec/ferelix/releases) contains two products sharing a version sequence since `0.1.0-alpha.15`. A release only publishes the selected product. The server embeds the web client. Android can ship separately, even from the same commit.
+Merging to main does not publish an application or Docker image. Run **Actions → Publish release** once for all changed products. Each keeps its own tag and [GitHub release](https://github.com/NicolasFerec/ferelix/releases).
 
 | Product | Git tag example | Delivery |
 | --- | --- | --- |
 | Ferelix Server | `server/v0.1.0-alpha.1` | `ghcr.io/nicolasferec/ferelix-server:0.1.0-alpha.1` for amd64 and arm64 |
 | Ferelix Android | `android/v0.1.0-alpha.1` | Signed APK, optional [Google Play bundle](google-play.md), checksums and per-release `android.json` manifest |
+| Ferelix Tizen | `tizen/v0.1.0-alpha.1` | ZIP for local signing and installation |
 
 Server releases and pre-releases include both native distributions by default alongside Docker. Clear **linux** or **windows** to skip that distribution. For a native-only server preview, clear **docker** and keep at least one native distribution selected. Stable releases require Docker to promote `latest`. Android ignores all three options.
 
 - **Linux** includes [desktop installers, a headless script and native server packages](../linux/README.md) for x86-64 and ARM64 with per-architecture SHA-256 checksums. Run the **Linux server packages** workflow manually to test without publishing.
-- **Windows** includes x64 and ARM64 installers, each with its own update manifest, signature and blocks.
+- **Windows** includes x64 and ARM64 installers, each with its own update manifest, signature and blocks. The installed version selects the [update channel](../windows/README.md). Alpha, beta and RC installations follow preview. Versions without a suffix follow stable. To switch, install a newer version from the other channel.
 
 Docker users can pin a version or follow a channel.
 
-- `dev` follows relevant changes on main (automatic amd64 builds). Existing Unraid and Compose installations using `rolling` must switch to `dev` to keep receiving development builds.
+- The old `dev` and `rolling` tags no longer receive builds. Existing Unraid and Compose installations must explicitly change their image. Choose a version at least as recent as the installed build to avoid a database downgrade. New templates use `preview` until the first stable image is available.
 - `latest` follows stable server releases only. GitHub's repository-wide Latest marker is also reserved for stable server releases.
 - `preview` follows published server pre-releases that include Docker (alpha, beta and release candidates). Native-only releases leave it unchanged. Pull the tag and recreate the container to update, or pin an exact version such as `0.1.0-alpha.8`.
 
@@ -26,14 +27,12 @@ For Android, find the newest stable release starting with **Ferelix Android**. V
 
 ## Publishing
 
-1. Merge the changes and check CI. Open **Actions → Publish release → Run workflow** on **main**. Only main can publish. The workflow uses the commit selected at dispatch time.
-2. Select `server` or `android`. Set **channel** explicitly. The default `preview` publishes a GitHub pre-release. Choose `stable` for a public release, including a version with an alpha suffix. This also selects the Linux package repository and Docker channel for server releases. Google Play distribution remains a separate input. Windows in-app updates still require the release flag and version suffix to agree. Leave **version** at `0.1.0-alpha` for the next alpha. To change series, enter e.g. `0.1.0-beta`, `0.1.0-rc` or the stable version `0.1.0`. An explicit preview number is accepted only if it matches the automatic choice. Moving to a newer series closes the previous one for both products.
-3. Both products require [Interface checks](../design/verification.md#releases-and-pre-releases) on `preview` and `stable`. If a screenshot or emulator test fails, inspect the **ferelix-interfaces** artifact before retrying. You can also run **Actions → Interface checks** on a branch without publishing.
-4. After the required checks pass, the workflow publishes the selected product and creates the prefixed tag and release. Notes cover first-parent commits touching product paths since the previous tag of that product. For a coordinated launch, dispatch once per product on the same commit, server first.
+1. Select **main** and leave **product** on **changed**. The workflow compares the selected commit with each product’s last non-draft publication on the chosen channel. A first publication includes the product. If nothing changed, the workflow stops before building. The historical joint public alpha.15 is the initial stable baseline for server and Android.
+2. Keep **preview** to publish pre-releases or choose **stable** for public releases. With **google_play** set to **auto**, Android previews go to internal testing and stable releases go to the closed test. Play production remains manual.
+3. Leave **version** empty. Server and Android share a sequence. Tizen has its own. Previews progress through alpha, beta and RC (30 each). Stable drops the suffix. After a stable release the next cycle starts at the next patch. To change series, specify a preview series such as `0.2.0-beta` or a stable version such as `0.2.0`.
+4. Run the workflow. The summary lists the selected products and versions. [Interface checks](../design/verification.md#releases-and-pre-releases) run once before publication. Each product then builds and publishes independently. Inspect **ferelix-interfaces** if the interface checks fail.
 
-The workflow queues both products together. The first run starts at alpha.15, after Android alpha.14 and server alpha.9. The second product reuses the latest number if it targets the same commit in the same series. Otherwise each preview takes the next number, so Android can ship alpha.16 alone, the server alpha.17 alone, and both alpha.18. Each product keeps its own tag and release notes. The resolved version appears in the run summary.
-
-The shared sequence respects Android's 30 previews per phase. After alpha.30, select the next phase or a newer base version. If another release has taken the planned number since a failed build, dispatch a fresh run to rebuild with the new number.
+Web changes affect both the server and Tizen. Markdown and test directories are excluded. To force a single build, select **server**, **android** or **tizen**. For a failed upload after GitHub publication, retry the relevant distribution step instead of publishing a new version. See [Google Play retries](google-play.md#subsequent-builds).
 
 To add signed Linux installers to the existing joint alpha.15 release, follow [Linux promotion](../linux/repository/README.md#promote-an-existing-preview). Do not dispatch another product release for that version.
 

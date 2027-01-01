@@ -58,7 +58,8 @@ echo "PLAY_WORKLOAD_IDENTITY_PROVIDER=$pool/providers/github"
 
 | Action | Result |
 | --- | --- |
-| Publish release → android → disabled (default) | GitHub APK only, no Play credentials needed |
+| Publish release → changed or android → auto (default) | Publish the signed APK and AAB on GitHub, then send previews to internal testing or stable releases to closed testing (`alpha`) |
+| Publish release → android → disabled | GitHub APK only, no Play credentials needed |
 | Publish release → android → bundle | GitHub APK and signed AAB, no Play API call |
 | Publish release → android → internal | Same GitHub artifacts followed by an internal test release |
 | Google Play tests → existing version → publish unchecked | Stage the test release, validate it with Google, discard the edit |

@@ -28,7 +28,7 @@ class SharedVersionTests(unittest.TestCase):
         self.assertEqual(version, expected)
         # Publication rechecks the exact version used by the build jobs.
         self.assertEqual(resolve_version(product, version), version)
-        outputs, _ = plan(product, version, channel="preview")
+        outputs, _ = plan(product, version, channel="preview" if "-" in version else "stable")
         self.git("tag", outputs["tag"])
         return outputs
 
