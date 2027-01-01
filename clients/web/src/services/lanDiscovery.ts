@@ -1,3 +1,5 @@
+import { origin } from "./serverAddress";
+
 // A DNS-SD PTR question sent from an ephemeral port requests a unicast mDNS
 // reply (RFC 6762 §5.1). Ferelix's zeroconf responder includes SRV and A.
 const service = "_ferelix._tcp.local";
@@ -8,13 +10,49 @@ export function question(id: number) {
     return new Uint8Array([id >> 8, id & 255, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, ...labels, 0, 0, 12, 0, 1]);
 }
 
-export function readAnnouncement(bytes: Uint8Array, id: number, sender: Uint8Array): LocalServer[] {
+function localSender(sender: Uint8Array) {
     const [a, b] = sender;
-    if (
-        sender.length !== 4 ||
-        !(a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254))
-    )
+    return (
+        sender.length === 4 &&
+        (a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254))
+    );
+}
+
+export const discoveryPort = 45821;
+export function broadcastQuestion() {
+    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, "0")).join(
+        "",
+    );
+    return { nonce, packet: new TextEncoder().encode("FERELIX/1 " + nonce) };
+}
+
+export function readBroadcast(bytes: Uint8Array, nonce: string, sender: Uint8Array): LocalServer[] {
+    if (!localSender(sender) || bytes.length > 1024) return [];
+    try {
+        const reply = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+        if (reply?.ferelix !== 1 || reply.nonce !== nonce) return [];
+        const { url, port } = reply;
+        if ("url" in reply) {
+            if (
+                "port" in reply ||
+                typeof url !== "string" ||
+                url.length > 512 ||
+                !url.startsWith("https://") ||
+                new URL(url).port === "0" ||
+                origin(url) !== url
+            )
+                return [];
+            return [{ name: "Ferelix", url }];
+        }
+        if (!Number.isInteger(port) || port < 1 || port > 65535) return [];
+        return [{ name: "Ferelix", url: `http://${sender.join(".")}:${port}` }];
+    } catch {
         return [];
+    }
+}
+
+export function readAnnouncement(bytes: Uint8Array, id: number, sender: Uint8Array): LocalServer[] {
+    if (!localSender(sender)) return [];
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const word = (offset: number) => view.getUint16(offset);
     const decoder = new TextDecoder();

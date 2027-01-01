@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fixture from "../../../contracts/fixtures/ferelix-mdns.json";
-import { question, readAnnouncement } from "../../web/src/services/lanDiscovery";
+import { broadcastQuestion, question, readAnnouncement, readBroadcast } from "../../web/src/services/lanDiscovery";
 
 // Unicast DNS-SD answer generated with python-zeroconf's
 // construct_outgoing_unicast_answers and the Ferelix service definition.
@@ -29,5 +29,32 @@ describe("Local Ferelix discovery", () => {
             invalid.set(patch, index);
             expect(read(invalid)).toEqual([]);
         }
+    });
+});
+
+describe("FERELIX/1 discovery", () => {
+    const { nonce, packet } = broadcastQuestion();
+    const encoder = new TextEncoder();
+    const reply = (fields: object) => encoder.encode(JSON.stringify({ ferelix: 1, nonce, ...fields }));
+    it("uses a fresh 128-bit challenge and the responding host for local HTTP", () => {
+        expect(new TextDecoder().decode(packet)).toMatch(/^FERELIX[/]1 [0-9a-f]{32}$/);
+        expect(broadcastQuestion().nonce).not.toBe(nonce);
+        expect(readBroadcast(reply({ port: 8659 }), nonce, source)).toEqual([
+            { name: "Ferelix", url: "http://192.168.1.40:8659" },
+        ]);
+        const url = "https://media.example.org:8443/ferelix";
+        expect(readBroadcast(reply({ url }), nonce, source)).toEqual([{ name: "Ferelix", url }]);
+    });
+    it("rejects stale, ambiguous, malformed and nonlocal replies", () => {
+        const url = "https://example.org";
+        for (const fields of [
+            { url, port: 8659 }, { url, nonce: "old" }, { url, ferelix: 2 },
+            { port: 0 }, { port: 65536 }, { port: "80" }, { port: 20.5 },
+            { url: "http://example.org" }, { url: "https://user@example.org" },
+            { url: url + "?secret=1" }, { url: url + "/../test" }, { url: url + "#x" },
+            { url: url + ":0" }, { url: url + "/" + "a".repeat(512) },
+        ]) expect(readBroadcast(reply(fields), nonce, source)).toEqual([]);
+        expect(readBroadcast(reply({ url }), nonce, new Uint8Array([8, 8, 8, 8]))).toEqual([]);
+        expect(readBroadcast(encoder.encode("{"), nonce, source)).toEqual([]);
     });
 });

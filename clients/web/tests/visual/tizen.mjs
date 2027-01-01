@@ -400,19 +400,37 @@ try {
         await page.route("**/discovery.worker-*.js", async (route) => {
             const response = await route.fetch();
             const script = await response.text();
-            if (++attempts > 2) return route.fulfill({ response });
+            if (++attempts > 3) return route.fulfill({ response });
             const bindings = `
                 self.tizentvwasm={
                     SockFlags:{SOCK_NONBLOCK:1},
                     NetAddress:class{constructor(family,bytes,port){this.bytes=bytes;this.port=port}},
                     SocketsManager:{
                         create(){return 4},
+                        setSockOpt(fd,level,option,value){
+                            if(${attempts !== 3} || level!=="sol_socket" || option!=="so_broadcast" || value!==1)throw Error();
+                            this.broadcast=true;
+                        },
                         sendTo(fd,q,flags,dest){
+                            if(this.broadcast){
+                                if(dest.bytes.join(".")!=="255.255.255.255" || dest.port!==45821)throw Error();
+                                const request=new TextDecoder().decode(q);
+                                if(!/^FERELIX[/]1 [0-9a-f]{32}$/.test(request))throw Error();
+                                this.query=request.slice(10);return q.length;
+                            }
                             if(dest.bytes.join(".")!=="224.0.0.251"||dest.port!==5353)throw Error();
                             this.query=q;return q.length;
                         },
                         recvFrom(fd,buffer){
                             if(!this.query||${attempts === 1})throw Error("empty");
+                            if(this.broadcast){
+                                const reply=new TextEncoder().encode(JSON.stringify({
+                                    ferelix:1,nonce:this.query,url:"https://media.example.org/ferelix"
+                                }));
+                                this.query=null;
+                                buffer.set(reply);
+                                return {bytesRead:reply.length,peerAddress:{bytes:[192,168,1,40],port:45821}};
+                            }
                             const bytes=${JSON.stringify(Array.from(Buffer.from(mdns.reply, "hex")))};
                             buffer.set(bytes);buffer.set(this.query.slice(0,2));
                             this.query=null;
@@ -443,6 +461,15 @@ try {
         await focused(".box .primary");
         assert.equal(await field.inputValue(), "http://192.168.1.40:8659");
         assert.equal(await page.locator(".lan button").count(), 2);
+        await page.locator('.lan button[aria-disabled="false"]').click();
+        await page.getByText("https://media.example.org/ferelix").waitFor();
+        assert.equal(await field.inputValue(), "http://192.168.1.40:8659");
+        await press("ArrowUp");
+        await focused(".lan button:first-of-type");
+        await page.screenshot({ path: resolve(dir, "discovery-udp.png") });
+        await press("Enter");
+        await focused(".box .primary");
+        assert.equal(await field.inputValue(), "https://media.example.org/ferelix");
         await field.fill(server.resolvedUrls.local[0]);
         const path = "**/api/v1/setup/status";
         await page.route(path, (route) => route.fulfill({ json: { setup_complete: false } }));
@@ -465,7 +492,7 @@ try {
         await press("Escape");
         await field.waitFor();
         await page.locator(".lan").waitFor({ state: "detached" });
-        assert.equal(attempts, 3);
+        assert.equal(attempts, 4);
     }
     assert.deepEqual(errors, []);
 } catch (error) {

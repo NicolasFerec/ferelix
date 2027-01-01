@@ -229,9 +229,12 @@ L’[émulateur TV Samsung requiert une signature Samsung](https://developer.sam
 
 À l’ouverture de l’écran de connexion, Ferelix recherche les serveurs pendant environ trois secondes. Choisissez **Relancer la recherche** pour réessayer. La découverte est expérimentale sur Samsung. Si la TV ne fournit pas les sockets UDP nécessaires, la liste et le bouton restent masqués. La saisie manuelle reste disponible.
 
-- Sur un réseau de confiance, définissez `FERELIX_MDNS_PORT` sur le port HTTP accessible depuis la TV (par exemple `8659`) et redémarrez le serveur. S’il dispose de plusieurs interfaces, précisez son IPv4 locale dans `FERELIX_MDNS_ADDRESS`.
-- Sous Docker en mode bridge, notamment sur Unraid, utilisez le [service d’annonce séparé](../../docker/compose.discovery.yml) en réseau hôte avec l’IPv4 de l’hôte et le port publié. Voir [la commande Docker Compose](../../clients/android/README.md#lan-discovery).
-- La TV et le serveur doivent partager un réseau autorisant le multicast mDNS (UDP 5353, `_ferelix._tcp.local.`). Un Wi-Fi invité peut isoler les appareils. Si vous utilisez uniquement un proxy HTTPS, laissez la découverte désactivée et saisissez son URL complète.
+1. Dans l’assistant de configuration ou dans **Paramètres généraux → Accès à distance**, cochez **Activer la découverte sur le réseau local**. Le serveur applique ce réglage sans redémarrage.
+2. En HTTP local, renseignez le port accessible depuis la TV, par exemple `8659`. Avec un proxy externe, renseignez l’URL HTTPS publique complète, chemin compris. Cette adresse doit être accessible depuis la TV.
+3. Sous Docker, publiez `45821:45821/udp` sur le réseau privé. Sur une installation Unraid existante, vérifiez dans **Docker → Ferelix → Edit** que le port **UDP 45821** est présent côté hôte et conteneur. Consultez le [guide Docker et Unraid](../remote-access.md#docker-desktop-et-docker-en-mode-bridge) avant de recréer le conteneur. Aucun conteneur d’annonce supplémentaire n’est requis pour la diffusion UDP. Ne redirigez jamais ce port depuis Internet.
+4. Sur la TV, vérifiez l’adresse proposée avant de la sélectionner. La découverte seule n’authentifie pas le serveur. La sélection remplit le champ, puis vous choisissez comment vous connecter.
+
+Si rien n’apparaît, vérifiez que les appareils sont sur le même réseau et que le Wi-Fi ne les isole pas. En HTTP local, Ferelix essaie aussi mDNS (UDP 5353), utile si la TV ne permet pas la diffusion sur le port 45821. Si les deux méthodes échouent, saisissez l’adresse complète.
 
 ![Lecture d’une mire de test dans le simulateur Web Samsung](lecture.png)
 

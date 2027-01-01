@@ -3,6 +3,7 @@ import { auth, bindAccountServer, getAccessToken, publicClient, refreshSession }
 import type { components } from "../api/types";
 import { account, accounts as grants, moveAccount, forget as remove, selectAccount, storeGrant } from "./accounts";
 import { SESSION_EXPIRED_EVENT } from "./authNavigation";
+import { origin } from "./serverAddress";
 
 type Schema = components["schemas"];
 
@@ -36,13 +37,7 @@ export function initializeAccounts() {
 }
 export const active = ref<Account>();
 
-export function origin(input: string) {
-    const value = input.trim();
-    if (!value || value.startsWith("/") || value.includes("\\")) throw Error("URL");
-    const u = new URL(/^https?:\/\//i.test(value) ? value : "https://" + value);
-    if (!/^https?:$/.test(u.protocol) || u.username || u.password || u.search || u.hash) throw Error("URL");
-    return u.origin + u.pathname.replace(/\/+$/, "");
-}
+export { origin };
 export class HttpError extends Error {
     constructor(public status: number) {
         super(String(status));
