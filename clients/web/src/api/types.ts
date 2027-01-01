@@ -4122,6 +4122,50 @@ export interface components {
              */
             title_count: number;
         };
+        /** DashboardUser */
+        DashboardUser: {
+            /** Id */
+            id: number;
+            /** Username */
+            username: string;
+            /** Profile Image Url */
+            profile_image_url?: string | null;
+            role: components["schemas"]["UserRole"];
+            /** Is Admin */
+            is_admin: boolean;
+            /** Is Active */
+            is_active: boolean;
+            /** Language */
+            language: string;
+            /**
+             * Autoplay Next Episode
+             * @default true
+             */
+            autoplay_next_episode: boolean;
+            /** Preferred Audio Language */
+            preferred_audio_language?: string | null;
+            /** Preferred Subtitle Language */
+            preferred_subtitle_language?: string | null;
+            /**
+             * Prefer Sdh
+             * @default false
+             */
+            prefer_sdh: boolean;
+            /** @default off */
+            subtitle_mode: components["schemas"]["SubtitleMode"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Last Login At */
+            last_login_at?: string | null;
+        };
         /** Decision */
         Decision: {
             /**
@@ -10470,7 +10514,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserSchema"][];
+                    "application/json": components["schemas"]["DashboardUser"][];
                 };
             };
             /** @description Validation Error */

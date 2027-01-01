@@ -25,6 +25,7 @@ from app.models import (
     User,
 )
 from app.models.playback_session import PlaybackSessionStatus
+from app.models.refresh_token import DeviceSession
 from app.models.transcoding import TranscodingJobStatus, TranscodingJobType
 from app.services import jobs, profile_images
 from app.services.transcoding.hardware import HardwareAccelerationStatus, HardwareDeviceInfo
@@ -267,8 +268,24 @@ class TestUserManagement:
         admin_user: User,
         admin_auth_headers: dict[str, str],
         test_user: User,
+        db_session: AsyncSession,
     ) -> None:
-        """Test getting user list."""
+        """A revoked pairing still counts, later device activity does not."""
+        for day in (1, 2):
+            db_session.add(
+                DeviceSession(
+                    id=f"login-{day}",
+                    user_id=test_user.id,
+                    device_name="TV",
+                    device_type="android_tv",
+                    auth_method="qr",
+                    scope="viewer",
+                    created_at=datetime(2026, 12, day, 15, 30),
+                    last_seen_at=datetime(2026, 12, 4),
+                    revoked_at=datetime(2026, 12, 5) if day == 2 else None,
+                )
+            )
+        await db_session.commit()
         response = await client.get(
             "/api/v1/dashboard/users",
             headers=admin_auth_headers,
@@ -276,8 +293,9 @@ class TestUserManagement:
 
         assert response.status_code == 200
         data = response.json()
-        # Should have both admin and test user
-        assert len(data) >= 2
+        logins = {row["id"]: row["last_login_at"] for row in data}
+        assert logins[admin_user.id] is None
+        assert logins[test_user.id] == "2026-12-02T15:30:00Z"
 
     @pytest.mark.asyncio
     async def test_create_admin_user(

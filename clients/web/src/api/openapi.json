@@ -6094,7 +6094,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/UserSchema"
+                    "$ref": "#/components/schemas/DashboardUser"
                   },
                   "title": "Response List Users Api V1 Dashboard Users Get"
                 }
@@ -16318,6 +16318,114 @@
           "created_at"
         ],
         "title": "DashboardLibrary"
+      },
+      "DashboardUser": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "profile_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Image Url"
+          },
+          "role": {
+            "$ref": "#/components/schemas/UserRole"
+          },
+          "is_admin": {
+            "type": "boolean",
+            "title": "Is Admin"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "autoplay_next_episode": {
+            "type": "boolean",
+            "title": "Autoplay Next Episode",
+            "default": true
+          },
+          "preferred_audio_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Audio Language"
+          },
+          "preferred_subtitle_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Subtitle Language"
+          },
+          "prefer_sdh": {
+            "type": "boolean",
+            "title": "Prefer Sdh",
+            "default": false
+          },
+          "subtitle_mode": {
+            "$ref": "#/components/schemas/SubtitleMode",
+            "default": "off"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "role",
+          "is_admin",
+          "is_active",
+          "language",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DashboardUser"
       },
       "Decision": {
         "properties": {

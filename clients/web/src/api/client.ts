@@ -37,6 +37,7 @@ export type MetadataItem = components["schemas"]["MetadataItemSchema"];
 export type MetadataPatch = components["schemas"]["MetadataPatch"];
 export type MetadataJob = components["schemas"]["MetadataJobSchema"];
 export type User = components["schemas"]["UserSchema"];
+export type DashboardUser = components["schemas"]["DashboardUser"];
 export type UserCreate = components["schemas"]["UserCreate"];
 export type UserUpdate = components["schemas"]["UserUpdate"];
 export type MediaView = components["schemas"]["MediaViewSchema"];
@@ -1530,7 +1531,7 @@ export const serverLogs = {
 
 // Export admin user-management functions
 export const dashboardUsers = {
-    async listUsers(): Promise<User[]> {
+    async listUsers(): Promise<DashboardUser[]> {
         const { data, error } = await client.GET("/api/v1/dashboard/users");
         if (error || !data) {
             throw new Error(i18n.global.t("errors.failedToGetUsers"));

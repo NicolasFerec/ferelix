@@ -75,7 +75,9 @@ class PlaybackTest {
 
     @Test
     fun normalizeServerBase() {
-        assertEquals("http://192.168.1.10:8659", normalizeServer("192.168.1.10:8659/"))
+        assertEquals("https://media.example.org", normalizeServer(" media.example.org/ "))
+        assertEquals("http://192.168.1.10:8659", normalizeServer("http://192.168.1.10:8659"))
+        assertEquals("https://192.168.1.10:8659", normalizeServer("192.168.1.10:8659/"))
         assertEquals(
             "https://media.example.org/ferelix",
             normalizeServer("https://media.example.org/ferelix/"),

@@ -120,6 +120,8 @@ internal fun MobileConnect(
     retry: () -> Unit,
     connect: (String) -> Unit,
     back: () -> Unit,
+    checking: Boolean = false,
+    addressError: Int? = null,
 ) {
     val context = LocalContext.current
     var browserError by remember(code) { mutableStateOf(false) }
@@ -162,14 +164,19 @@ internal fun MobileConnect(
                     edit,
                     Modifier.fillMaxWidth(),
                     label = { Text(tr(R.string.address)) },
-                    placeholder = { Text("http://192.168.1.10:8659") },
+                    placeholder = { Text("media.example.org") },
                     keyboardOptions =
                         androidx.compose.foundation.text.KeyboardOptions(
                             keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri
                         ),
                     singleLine = true,
                 )
-                CatalogueButton(tr(R.string.connect), Modifier.fillMaxWidth(), primary = true) {
+                addressError?.let { Text(tr(it), color = Color(0xffffb3ae)) }
+                CatalogueButton(
+                    tr(if (checking) R.string.checking_server else R.string.connect),
+                    Modifier.fillMaxWidth(),
+                    primary = true,
+                ) {
                     if (address.isNotBlank()) connect(address)
                 }
                 PrivacyButton()

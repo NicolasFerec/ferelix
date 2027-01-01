@@ -1,6 +1,10 @@
 <resources>
     <string name="no_servers">Aucun serveur détecté. Vérifiez que la TV et le serveur utilisent le même réseau.</string>
     <string name="server">Connexion</string>
+    <string name="checking_server">Vérification du serveur…</string>
+    <string name="invalid_server">Adresse du serveur invalide.</string>
+    <string name="server_unreachable">Serveur Ferelix inaccessible à cette adresse. Vérifiez l’adresse et réessayez.</string>
+    <string name="server_not_ready">Terminez la configuration du serveur dans un navigateur avant de vous connecter.</string>
     <string name="address">Adresse du serveur</string>
     <string name="manual">Saisir une adresse</string>
     <string name="connect">Se connecter</string>

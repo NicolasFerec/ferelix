@@ -153,7 +153,49 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
     var passwordMode by remember { mutableStateOf(phone && fixed != null) }
     var code by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    var pending by remember { mutableStateOf<String?>(null) }
+    var addressError by remember { mutableStateOf<Int?>(null) }
+
+    fun edit(value: String) {
+        pending = null
+        addressError = null
+        address = value
+    }
+
+    fun checkServer(value: String) {
+        if (pending != null || value.isBlank()) return
+        keyboard?.hide()
+        edit(value)
+        try {
+            pending = normalizeServer(value)
+        } catch (_: IllegalArgumentException) {
+            addressError = R.string.invalid_server
+        }
+    }
+
+    LaunchedEffect(pending) {
+        val target = pending ?: return@LaunchedEffect
+        val failure =
+            try {
+                if (Api(context, target).setupComplete()) null else R.string.server_not_ready
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                R.string.server_unreachable
+            }
+        if (pending != target) return@LaunchedEffect
+        pending = null
+        addressError = failure
+        if (failure == null) {
+            server = target
+            passwordMode = phone
+        }
+    }
+
     fun back() {
+        pending = null
+        addressError = null
         code = ""
         error = false
         temporary = false
@@ -168,7 +210,9 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
             else -> manual = false
         }
     }
-    BackHandler(server.isNotEmpty() || manual) { back() }
+    BackHandler(server.isNotEmpty() || manual || pending != null) {
+        if (pending != null) pending = null else back()
+    }
     if (passwordMode) {
         PasswordLogin(
             server,
@@ -240,7 +284,7 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
     if (phone) {
         MobileConnect(
             address,
-            { address = it },
+            ::edit,
             hosts,
             searching,
             server,
@@ -248,14 +292,9 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
             error,
             temporary,
             retry = { attempt++ },
-            connect = {
-                address = it
-                error = runCatching { normalizeServer(it) }.isFailure
-                if (!error) {
-                    server = it
-                    passwordMode = true
-                }
-            },
+            connect = ::checkServer,
+            checking = pending != null,
+            addressError = addressError,
             back = ::back,
         )
         return
@@ -292,8 +331,7 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
                                 if (index == 0) Modifier.initialFocus() else Modifier,
                                 primary = true,
                             ) {
-                                server = hosts[name].orEmpty()
-                                error = false
+                                checkServer(hosts[name].orEmpty())
                             }
                         }
                     }
@@ -301,26 +339,29 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
                         tr(R.string.manual),
                         if (hosts.isEmpty()) Modifier.initialFocus() else Modifier,
                     ) {
+                        edit(address)
                         manual = true
                         error = false
                     }
+                    if (pending != null) Text(tr(R.string.checking_server), color = Muted)
+                    addressError?.let { Text(tr(it), color = Color(0xffffb3ae)) }
                     PrivacyButton()
                 } else if (server.isEmpty()) {
                     OutlinedTextField(
                         address,
-                        { address = it },
+                        ::edit,
                         label = { Text(tr(R.string.address)) },
-                        placeholder = { Text("http://192.168.1.10:8659") },
+                        placeholder = { Text("media.example.org") },
                         shape = Corners,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().initialFocus().remoteInput(),
                     )
-                    if (error) Text(tr(R.string.error), color = Color(0xffffb3ae))
-                    CatalogueButton(tr(R.string.connect), primary = true) {
-                        if (address.isNotBlank()) {
-                            error = false
-                            server = address
-                        }
+                    addressError?.let { Text(tr(it), color = Color(0xffffb3ae)) }
+                    CatalogueButton(
+                        tr(if (pending != null) R.string.checking_server else R.string.connect),
+                        primary = true,
+                    ) {
+                        checkServer(address)
                     }
                 } else {
                     if (code.isNotEmpty()) {
