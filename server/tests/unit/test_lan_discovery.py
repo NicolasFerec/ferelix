@@ -78,3 +78,34 @@ async def test_udp_discovery_respects_live_config(monkeypatch, unused_udp_port):
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
+
+
+async def test_native_discovery_waits_for_setup_and_respects_local_only(monkeypatch):
+    monkeypatch.setenv("FERELIX_MDNS_PORT", "8000")
+    local_only = discovery.native_discovery_gate(None)
+    assert not RemoteConfig().discovery_enabled
+    ready = discovery.native_discovery_gate(9000)
+    config = RemoteConfig()
+    assert config.discovery_enabled and config.lan_port == 9000
+    started = asyncio.Event()
+
+    async def transport(*args):
+        started.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(discovery, "respond", transport)
+    monkeypatch.setattr(discovery, "announce", transport)
+    for gate in (local_only, ready):
+        service = RemoteAccess()
+        service.configure_discovery(config)
+        task = asyncio.create_task(discovery.discoverable(service, gate))
+        try:
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(started.wait(), 0.05)
+            if gate is ready:
+                ready.set()
+                await asyncio.wait_for(started.wait(), 1)
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
