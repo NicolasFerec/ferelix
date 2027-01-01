@@ -1,18 +1,13 @@
 name: Google Play tests
-run-name: Google Play ${{ inputs.track }} · ${{ inputs.version }} · ${{ inputs.publish && 'publish' || 'validate' }}
+run-name: Google Play closed testing · ${{ inputs.version }} · ${{ inputs.publish && 'publish' || 'validate' }}
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Existing Android GitHub release version without v
+        description: Existing Android GitHub pre-release version without v
         required: true
         type: string
-      track:
-        description: Testing track (alpha is the default closed test)
-        type: choice
-        options: [internal, alpha]
-        default: internal
       publish:
         description: Commit the release to testers (unchecked validates and discards the edit)
         type: boolean
@@ -20,9 +15,6 @@ on:
   workflow_call:
     inputs:
       version:
-        required: true
-        type: string
-      track:
         required: true
         type: string
       publish:
@@ -46,7 +38,6 @@ jobs:
     timeout-minutes: 20
     env:
       VERSION: ${{ inputs.version }}
-      TRACK: ${{ inputs.track }}
       PUBLISH: ${{ inputs.publish }}
     steps:
       - uses: actions/checkout@v6
@@ -57,6 +48,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 .github/scripts/google_play.py --check-inputs
+          gh release view "android/v$VERSION" --json isDraft,isPrerelease | jq -e '.isPrerelease and (.isDraft | not)'
           bundle="ferelix-android-$VERSION.aab"
           gh release download "android/v$VERSION" -p "$bundle" -p "$bundle.sha256"
           sha256sum "$bundle" | cmp - "$bundle.sha256"

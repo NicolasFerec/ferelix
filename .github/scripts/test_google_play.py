@@ -19,7 +19,7 @@ class PlayTests(unittest.TestCase):
 
     def test_validate_only(self):
         self.request.side_effect = [{"id": "edit"}, TRACKS, {}, BUNDLE, {}, {}, {}]
-        distribute(VERSION, "internal", "false", DATA)
+        distribute(VERSION, "false", DATA)
         self.assertEqual(
             self.request.call_args_list,
             [
@@ -29,9 +29,9 @@ class PlayTests(unittest.TestCase):
                 call("POST", "/upload" + PATH + "/bundles?uploadType=media", DATA),
                 call(
                     "PUT",
-                    PATH + "/tracks/internal",
+                    PATH + "/tracks/alpha",
                     {
-                        "track": "internal",
+                        "track": "alpha",
                         "releases": [
                             {
                                 "name": VERSION,
@@ -55,7 +55,7 @@ class PlayTests(unittest.TestCase):
             {},
             {},
         ]
-        distribute(VERSION, "alpha", "true", DATA)
+        distribute(VERSION, "true", DATA)
         self.assertEqual(
             self.request.call_args_list[3].args[:2], ("PUT", PATH + "/tracks/alpha")
         )
@@ -66,30 +66,47 @@ class PlayTests(unittest.TestCase):
 
     def test_reject_unsafe_inputs_before_contacting_play(self):
         for args in [
-            (VERSION, "production", "true"),
-            ("../bad", "internal", "true"),
-            (VERSION, "internal", "yes"),
+            ("0.1.0", "true"),
+            ("../bad", "true"),
+            (VERSION, "yes"),
         ]:
             with self.assertRaises(ValueError):
                 distribute(*args, DATA)
         self.request.assert_not_called()
+
+    def test_no_fallback_to_internal_or_production(self):
+        tracks = {"tracks": [{"track": name} for name in ("internal", "qa", "production")]}
+        self.request.side_effect = [{"id": "edit"}, tracks, {}]
+        with self.assertRaisesRegex(ValueError, "closed test"):
+            distribute(VERSION, "true", DATA)
+        self.assertEqual(self.request.call_args_list, [
+            call("POST", EDITS, {}), call("GET", PATH + "/tracks"), call("DELETE", PATH)
+        ])
+
+    def test_new_preview_is_committed_to_closed_testing(self):
+        self.request.side_effect = [{"id": "edit"}, TRACKS, {}, BUNDLE, {}, {}, {}]
+        distribute(VERSION, "true", DATA)
+        update = self.request.call_args_list[4]
+        self.assertEqual(update.args[:2], ("PUT", PATH + "/tracks/alpha"))
+        self.assertEqual(update.args[2]["track"], "alpha")
+        self.request.assert_called_with("POST", PATH + ":commit")
 
     def test_reject_conflicting_track(self):
         for release in [
             {"status": "draft"},
             {"status": "completed", "versionCodes": ["100015"]},
         ]:
-            tracks = {"tracks": [{"track": "internal", "releases": [release]}]}
+            tracks = {"tracks": [{"track": "alpha", "releases": [release]}]}
             self.request.side_effect = [{"id": "edit"}, tracks, {}]
             with self.assertRaises(ValueError):
-                distribute(VERSION, "internal", "true", DATA)
+                distribute(VERSION, "true", DATA)
             self.request.assert_called_with("DELETE", PATH)
 
     def test_wrong_version_or_digest_aborts(self):
         for bad in [dict(BUNDLE, versionCode=1), dict(BUNDLE, sha256="wrong")]:
             self.request.side_effect = [{"id": "edit"}, TRACKS, {}, bad, {}]
             with self.assertRaises(ValueError):
-                distribute(VERSION, "alpha", "true", DATA)
+                distribute(VERSION, "true", DATA)
             self.request.assert_called_with("DELETE", PATH)
 
     def test_validation_failure_never_commits(self):
@@ -103,6 +120,6 @@ class PlayTests(unittest.TestCase):
             {},
         ]
         with self.assertRaisesRegex(RuntimeError, "invalid"):
-            distribute(VERSION, "internal", "true", DATA)
+            distribute(VERSION, "true", DATA)
         self.request.assert_called_with("DELETE", PATH)
         self.assertNotIn(call("POST", PATH + ":commit"), self.request.call_args_list)

@@ -383,14 +383,13 @@ jobs:
 
   play:
     needs: [version, publish]
-    if: always() && !cancelled() && needs.publish.result == 'success' && inputs.product == 'android' && (inputs.google_play == 'internal' || inputs.google_play == 'alpha')
+    if: always() && !cancelled() && needs.publish.result == 'success' && inputs.product == 'android' && inputs.channel == 'preview' && inputs.google_play == 'auto'
     permissions:
       contents: read
       id-token: write
     uses: ./.github/workflows/google-play.yml
     with:
       version: ${{ needs.version.outputs.version }}
-      track: ${{ inputs.google_play }}
       publish: true
 
   linux-repository:
