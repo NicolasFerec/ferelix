@@ -17,7 +17,7 @@ base64 -w0 upload.p12 | gh secret set PLAY_UPLOAD_KEYSTORE_BASE64 -R NicolasFere
 gh secret set PLAY_UPLOAD_PASSWORD -R NicolasFerec/ferelix
 ```
 
-4. Run **Publish release** on `main`, product `android`, with the [shared release series](releases.md#publishing) and `google_play=bundle`. This creates a public GitHub release containing the signed APK and AAB with checksums. Download the AAB and verify it against the checksum. For the [initial upload](https://developers.google.com/android-publisher/edits), create the first internal release manually in Play Console. Confirm the signing and upload certificates, complete the declarations and start the internal test before using API publication. Install on phone and TV, verify sign-in, playback and upgrade from the GitHub APK.
+4. Run **Publish release** on `main`, product `android`, with the [Android release series](releases.md#publishing) and `google_play=bundle`. This creates a public GitHub release containing the signed APK and AAB with checksums. Download the AAB and verify it against the checksum. For the [initial upload](https://developers.google.com/android-publisher/edits), create the first internal release manually in Play Console. Confirm the signing and upload certificates, complete the declarations and start the internal test before using API publication. Install on phone and TV, verify sign-in, playback and upgrade from the GitHub APK.
 
 ## One-time CI access
 
@@ -58,7 +58,8 @@ echo "PLAY_WORKLOAD_IDENTITY_PROVIDER=$pool/providers/github"
 
 | Action | Result |
 | --- | --- |
-| Publish release → android → disabled (default) | GitHub APK only, no Play credentials needed |
+| Publish release → changed or android → auto (default) | Publish the signed APK and AAB on GitHub, then send previews to internal testing or stable releases to closed testing (`alpha`) |
+| Publish release → android → disabled | GitHub APK only, no Play credentials needed |
 | Publish release → android → bundle | GitHub APK and signed AAB, no Play API call |
 | Publish release → android → internal | Same GitHub artifacts followed by an internal test release |
 | Google Play tests → existing version → publish unchecked | Stage the test release, validate it with Google, discard the edit |

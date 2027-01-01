@@ -5,6 +5,7 @@ on:
       - '.github/workflows/play-bundle.yml'
       - '.github/workflows/google-play.yml'
       - '.github/workflows/release.yml'
+      - '.github/workflows/publish-product.yml'
       - '.github/scripts/*-bundle.sh'
       - 'clients/android/app/build.gradle.kts'
       - 'clients/android/app/src/main/AndroidManifest.xml'

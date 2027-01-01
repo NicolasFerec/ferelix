@@ -1,0 +1,413 @@
+name: Publish one product
+
+on:
+  workflow_call:
+    inputs:
+      product:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+      previous:
+        type: string
+        required: true
+      channel:
+        type: string
+        required: true
+      google_play:
+        type: string
+        required: true
+      docker:
+        type: boolean
+        required: true
+      linux:
+        type: boolean
+        required: true
+      windows:
+        type: boolean
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check product version
+        id: plan
+        env:
+          PRODUCT: ${{ inputs.product }}
+          VERSION: ${{ inputs.version }}
+          PREVIOUS: ${{ inputs.previous }}
+          CHANNEL: ${{ inputs.channel }}
+          DOCKER: ${{ inputs.docker }}
+          LINUX_PACKAGES: ${{ inputs.linux }}
+          WINDOWS: ${{ inputs.windows }}
+        run: python3 .github/scripts/release.py
+      - run: echo "## ${{ steps.plan.outputs.title }}" >> "$GITHUB_STEP_SUMMARY"
+
+  checks:
+    if: github.ref == 'refs/heads/main' && inputs.product == 'server'
+    uses: ./.github/workflows/ci.yml
+
+  windows:
+    needs: [version, checks]
+    if: github.ref == 'refs/heads/main' && inputs.product == 'server' && inputs.windows
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    environment: windows-release
+    timeout-minutes: 25
+    env:
+      WINDOWS_ARCH: ${{ matrix.arch }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Check update signing configuration
+        env:
+          HAS_UPDATE_KEY: ${{ secrets.WINDOWS_UPDATE_KEY != '' }}
+        run: |
+          if ($env:HAS_UPDATE_KEY -ne 'true') { throw 'WINDOWS_UPDATE_KEY is required in windows-release' }
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/build-windows
+      - run: ./windows/sign.ps1
+        env:
+          WINDOWS_PFX: ${{ secrets.WINDOWS_PFX }}
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+          WINDOWS_UPDATE_KEY: ${{ secrets.WINDOWS_UPDATE_KEY }}
+      - run: ./windows/test-install.ps1
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-signed-${{ matrix.arch }}
+          path: windows/output/*
+          if-no-files-found: error
+          retention-days: 1
+  linux:
+    needs: [version, checks]
+    if: github.ref == 'refs/heads/main' && inputs.product == 'server' && inputs.linux
+    uses: ./.github/workflows/linux-packages.yml
+    with:
+      channel: ${{ inputs.channel }}
+      version: ${{ needs.version.outputs.version }}
+  linux-sign:
+    needs: [version, linux]
+    if: github.ref == 'refs/heads/main' && inputs.product == 'server' && inputs.linux
+    runs-on: ubuntu-24.04
+    environment: linux-release
+    timeout-minutes: 15
+    steps:
+      - name: Check Linux signing configuration
+        env:
+          HAS_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY != '' }}
+        run: test "$HAS_SIGNING_KEY" = true || { echo "::error::Missing Linux signing key"; exit 1; }
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/sign-linux
+        with:
+          version: ${{ needs.version.outputs.version }}
+          signing_key: ${{ secrets.LINUX_SIGNING_KEY }}
+
+  docker:
+    needs: [version, checks]
+    if: github.ref == 'refs/heads/main' && inputs.product == 'server' && inputs.docker
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ferelix-server" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build versioned server image
+        id: docker
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./docker/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          build-args: |
+            FERELIX_REVISION=${{ github.sha }}
+            FERELIX_REF=refs/tags/server/v${{ needs.version.outputs.version }}
+            FERELIX_REPOSITORY=${{ github.repository }}
+          labels: |
+            org.opencontainers.image.licenses=AGPL-3.0-only AND GPL-3.0-only
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=server-${{ matrix.arch }}
+          cache-to: type=gha,scope=server-${{ matrix.arch }},mode=max,ignore-error=true
+          provenance: true
+          sbom: true
+      - name: Record untagged image digest
+        run: echo "${{ steps.docker.outputs.digest }}" > "${{ matrix.arch }}.digest"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: docker-digest-${{ matrix.arch }}
+          path: ${{ matrix.arch }}.digest
+          overwrite: true
+          retention-days: 1
+
+  publish:
+    needs: [version, checks, windows, linux-sign, docker]
+    if: >-
+      always() && !cancelled() && github.ref == 'refs/heads/main' &&
+      needs.version.result == 'success' &&
+      (inputs.product == 'android' || inputs.product == 'tizen' || (needs.checks.result == 'success' &&
+      (!inputs.docker || needs.docker.result == 'success') &&
+      (!inputs.windows || needs.windows.result == 'success') &&
+      (!inputs.linux || needs.linux-sign.result == 'success')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      PRODUCT: ${{ inputs.product }}
+      VERSION: ${{ needs.version.outputs.version }}
+      GOOGLE_PLAY: ${{ inputs.google_play }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Revalidate resolved version and collect product changes
+        id: plan
+        env:
+          PREVIOUS: ${{ inputs.previous }}
+          CHANNEL: ${{ inputs.channel }}
+          DOCKER: ${{ inputs.docker }}
+          LINUX_PACKAGES: ${{ inputs.linux }}
+          WINDOWS: ${{ inputs.windows }}
+        run: |
+          python3 .github/scripts/release.py
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ferelix-server" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v5
+        if: inputs.product == 'android'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        if: inputs.product == 'android'
+      - name: Test and build optimized APK and Play bundle
+        if: inputs.product == 'android'
+        working-directory: clients/android
+        run: |
+          tasks=(:app:testDebugUnitTest :app:lintRelease :app:assembleRelease)
+          if [[ "$GOOGLE_PLAY" != disabled ]]; then tasks+=(:app:bundleRelease); fi
+          ./gradlew --no-daemon "${tasks[@]}" \
+            -PferelixVersionName="$VERSION" -PferelixVersionCode=${{ steps.plan.outputs.code }}
+      - name: Validate Play bundle and version
+        if: inputs.product == 'android' && inputs.google_play != 'disabled'
+        env:
+          VERSION_CODE: ${{ steps.plan.outputs.code }}
+        run: bash .github/scripts/check-bundle.sh
+      - name: Sign the Play bundle with the separate upload key
+        if: inputs.product == 'android' && inputs.google_play != 'disabled'
+        env:
+          PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          PLAY_UPLOAD_PASSWORD: ${{ secrets.PLAY_UPLOAD_PASSWORD }}
+        run: bash .github/scripts/sign-bundle.sh
+      - name: Sign and verify APK
+        if: inputs.product == 'android'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_TV_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_TV_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_TV_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_TV_RELEASE_KEY_PASSWORD }}
+        run: |
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/release.jks"' EXIT
+          printf '%s' "${KEYSTORE:?Missing Android release keystore}" | base64 -d > "$RUNNER_TEMP/release.jks"
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          apk="ferelix-android-$VERSION.apk"
+          "$signer" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "${KEY_ALIAS:?}" \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$apk" \
+            clients/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          "$signer" verify --verbose --print-certs "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/package.txt"
+          grep -F "package: name='app.ferelix' versionCode='${{ steps.plan.outputs.code }}' versionName='$VERSION'" "$RUNNER_TEMP/package.txt"
+          sha256sum "$apk" > "$apk.sha256"
+          jq -n --arg version "$VERSION" --argjson versionCode '${{ steps.plan.outputs.code }}' \
+            --arg sha256 "$(cut -d' ' -f1 "$apk.sha256")" \
+            --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/android%2Fv$VERSION/$apk" \
+            '{version: $version, versionCode: $versionCode, sha256: $sha256, url: $url}' > android.json
+
+      - uses: docker/setup-buildx-action@v3
+        if: inputs.product == 'server' && inputs.docker
+      - uses: docker/login-action@v3
+        if: inputs.product == 'server' && inputs.docker
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: inputs.product == 'server' && inputs.docker
+        uses: actions/download-artifact@v7
+        with:
+          pattern: docker-digest-*
+          merge-multiple: true
+          path: digests
+      - name: Publish versioned multi-platform index
+        if: inputs.product == 'server' && inputs.docker
+        id: docker
+        run: |
+          images=()
+          for arch in amd64 arm64; do
+            digest=$(cat "digests/$arch.digest")
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+            images+=("$IMAGE@$digest")
+          done
+          docker buildx imagetools create --metadata-file index.json -t "$IMAGE:$VERSION" "${images[@]}"
+          digest=$(jq -er '."containerimage.descriptor".digest' index.json)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - if: inputs.product == 'server' && inputs.windows
+        uses: actions/download-artifact@v7
+        with:
+          pattern: windows-signed-*
+          merge-multiple: true
+          path: signed
+      - if: inputs.product == 'server' && inputs.linux
+        uses: actions/download-artifact@v7
+        with:
+          name: linux-signed
+          path: packages
+      - uses: ./.github/actions/setup-deps
+        if: inputs.product == 'tizen'
+        with:
+          component: web
+      - name: Test and package Tizen
+        if: inputs.product == 'tizen'
+        run: |
+          pnpm --dir clients/tizen install --frozen-lockfile
+          pnpm type-check:tizen
+          pnpm test:tizen
+          TIZEN_VERSION="$VERSION" pnpm build:tizen
+      - name: Create product tag and GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          TITLE: ${{ steps.plan.outputs.title }}
+          PRERELEASE: ${{ steps.plan.outputs.prerelease }}
+          WINDOWS: ${{ inputs.windows }}
+          LINUX_PACKAGES: ${{ inputs.linux }}
+          DIGEST: ${{ steps.docker.outputs.digest }}
+        run: |
+          args=()
+          if [[ "$PRODUCT" == server ]]; then
+            if [[ "$LINUX_PACKAGES" == true ]]; then
+              linux/repository/components.sh
+              channel="${{ inputs.channel }}"
+              args+=(packages/ferelix-installer-"$channel".{deb,rpm}{,.asc} packages/ferelix-install-"$channel".sh{,.asc})
+              args+=(packages/ferelix-server-"$VERSION"-{x86_64,arm64}.{deb,rpm} packages/ferelix-server-"$VERSION"-linux-{x86_64,arm64}.sha256)
+            fi
+            if [[ "$WINDOWS" == true ]]; then
+              args+=(signed/Ferelix-Server-"$VERSION"-win-{x64,arm64}.exe{,.sha256} signed/windows-{x64,arm64}.json{,.sig} signed/windows-{x64,arm64}-{0,4}.bin)
+              for arch in x64 arm64; do
+                for index in 1 2 3; do
+                  if ! jq -e ".parts[$index].source" "signed/windows-$arch.json" >/dev/null; then
+                    args+=("signed/windows-$arch-$index.bin")
+                  fi
+                done
+              done
+            fi
+            if [[ -n "$DIGEST" ]]; then
+              printf 'Docker (amd64, arm64)\n\n`docker pull %s:%s`\n\nDigest `%s`\n\n' "$IMAGE" "$VERSION" "$DIGEST" > notes.md
+            else
+              if [[ "$WINDOWS" == true && "$LINUX_PACKAGES" != true ]]; then
+                printf 'Windows only. Download the x64 or ARM64 installer for your PC.\n\n' > notes.md
+              else
+                printf 'This preview includes native installers only. No Docker image was published.\n\n' > notes.md
+              fi
+            fi
+          elif [[ "$PRODUCT" == tizen ]]; then
+            printf 'Samsung TV · Tizen 6.5+\n\n[Installation et signature locale](https://github.com/%s/blob/%s/docs/tizen/README.md)\n\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" > notes.md
+            args+=(clients/tizen/build/ferelix-tizen-"$VERSION".zip{,.sha256})
+          else
+            printf 'Download the signed APK and verify its SHA-256 checksum below.\n\n' > notes.md
+            args+=(ferelix-android-"$VERSION".apk{,.sha256} android.json)
+            if [[ "$GOOGLE_PLAY" != disabled ]]; then
+              args+=(ferelix-android-"$VERSION".aab{,.sha256})
+            fi
+          fi
+          printf 'Source [%s](%s/%s/commit/%s) · [Publication](%s/%s/actions/runs/%s)\n\n' \
+            "${GITHUB_SHA:0:7}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> notes.md
+          cat "$RUNNER_TEMP/changes.md" >> notes.md
+          if [[ "$PRODUCT" == server && "$LINUX_PACKAGES" == true ]]; then
+            {
+              echo '## Linux'
+              echo
+              echo "Open **ferelix-installer-$channel.deb** (Debian / Ubuntu) or **ferelix-installer-$channel.rpm** (Fedora) in your software center and select **Install**. Both support x86-64 and ARM64."
+              echo
+              echo "Follow the progress window and choose **Open Ferelix** when ready. Reopen **Ferelix Setup** to retry. It downloads the latest server, runtime and FFmpeg from the signed $channel channel. The small server package alone requires an existing repository."
+              echo
+              echo "For headless systems, inspect **ferelix-install-$channel.sh** and run it with sudo bash."
+            } >> notes.md
+          fi
+          bash .github/scripts/publish.sh "${args[@]}"
+
+  play:
+    needs: [version, publish]
+    if: always() && !cancelled() && needs.publish.result == 'success' && inputs.product == 'android' && (inputs.google_play == 'internal' || inputs.google_play == 'alpha')
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/google-play.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      track: ${{ inputs.google_play }}
+      publish: true
+
+  linux-repository:
+    needs: [version, publish]
+    if: always() && !cancelled() && needs.publish.result == 'success' && inputs.product == 'server' && inputs.linux
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: linux-indexes
+          path: indexes
+      - name: Update the published channel after the GitHub release is public
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          linux/repository/publish.sh "$VERSION" "${{ inputs.channel }}"
+          linux/repository/verify-live.sh "$VERSION" "${{ inputs.channel }}"
