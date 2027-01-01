@@ -144,6 +144,14 @@ async def refresh(
     Raises:
         HTTPException: If refresh token is invalid or expired
     """
+    # During recovery an empty database cannot authoritatively revoke existing sessions.
+    if await session.scalar(select(User.id).limit(1)) is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Server setup incomplete",
+            headers={"Retry-After": "30"},
+        )
+
     # Verify refresh token
     payload = verify_token(refresh_data.refresh_token, token_type="refresh")
     if payload is None:
