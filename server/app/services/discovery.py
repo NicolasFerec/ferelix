@@ -59,7 +59,7 @@ def destination(config: RemoteConfig, hostname: str = "") -> dict[str, str | int
     if not host:
         return None
     port = "" if config.public_port == 443 else f":{config.public_port}"
-    return {"url": f"https://{host}{port}"}
+    return {"url": f"https://{host.lower()}{port}"}
 
 
 async def respond(service: RemoteAccess, config: RemoteConfig):

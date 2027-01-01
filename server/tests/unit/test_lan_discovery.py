@@ -19,8 +19,10 @@ def test_discovery_modes(monkeypatch):
     assert discovery.destination(RemoteConfig()) == {"port": 8777}
     assert discovery.destination(RemoteConfig(discovery_enabled=False)) is None
     assert discovery.destination(RemoteConfig(enabled=True, mode="external")) is None
-    domain = RemoteConfig(enabled=True, mode="domain", domain="video.example.org", accept_terms=True)
+    domain = RemoteConfig(enabled=True, mode="domain", domain="Video.Example.ORG", accept_terms=True)
     assert discovery.destination(domain) == {"url": "https://video.example.org"}
+    proxy = RemoteConfig(enabled=True, mode="proxy", domain="Video.Example.ORG", public_port=9443)
+    assert discovery.destination(proxy) == {"url": "https://video.example.org:9443"}
     auto = RemoteConfig(enabled=True, mode="ip", automatic=True, accept_terms=True)
     assert discovery.destination(auto) is None
     assert discovery.destination(auto, "1.2.3.4") == {"url": "https://1.2.3.4"}
