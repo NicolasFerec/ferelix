@@ -18,6 +18,7 @@ import { useHomeRows } from "../composables/useHomeRows";
 import { usePlaybackCountdown } from "../composables/usePlaybackCountdown";
 import { usePlaybackPreload } from "../composables/usePlaybackPreload";
 import { useWatchlistArrivals } from "../composables/useWatchlistArrivals";
+import { account as selectedAccount } from "../services/accounts";
 import { cardDestination, fileProgress, fileResumePosition, remainingMinutes } from "../services/cardState";
 import {
     childrenQuery,
@@ -56,6 +57,7 @@ import Toolbar from "./Toolbar.vue";
 import Wordmark from "./Wordmark.vue";
 
 const { t, locale } = useI18n();
+const deviceLocale = locale.value;
 
 type Target = {
     id: number;
@@ -575,6 +577,8 @@ async function load(preserveSelection = false) {
     try {
         await ensureAccess();
         if (id !== revision) return;
+        const language = selectedAccount()?.user.language;
+        locale.value = language === "fr" || language === "en" ? language : deviceLocale;
         if (r.view === "home") {
             const [libs] = await Promise.all([libraryService.getLibraries().catch(() => null), home.loadRows()]);
             if (id !== revision) return;

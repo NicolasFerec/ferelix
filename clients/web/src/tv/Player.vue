@@ -185,7 +185,7 @@ onUnmounted(() => {
             </div>
             <div v-if="state.failed" class="hud">
                 <h2>{{ t("failed") }}</h2>
-                <button type="button" @click="session?.close().then(() => begin(state?.position))">
+                <button type="button" @click="start(state.position)">
                     {{ t("retry") }}</button><button type="button" v-if="id" @click="report">
                     ⚑ {{ t("web.community.report") }}</button
                 ><button type="button" @click="finish()">{{ t("stop") }}</button>

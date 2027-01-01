@@ -217,6 +217,21 @@ describe("Samsung TV", () => {
         move("ArrowDown");
         expect(document.activeElement).toBe(buttons[2]);
     });
+    it("cancels a stalled metadata request when leaving the player", async () => {
+        mockTV();
+        accept(server, grant);
+        let signal: AbortSignal | undefined;
+        vi.stubGlobal("fetch", (request: Request) => new Promise((_resolve, reject) => {
+            signal = request.signal;
+            request.signal.addEventListener("abort", () => reject(request.signal.reason));
+        }));
+        const player = playback(document.createElement("video"), 2, 1, 0, vi.fn());
+        await vi.waitFor(() => expect(signal).toBeDefined());
+        expect(signal?.aborted).toBe(false);
+        const closing = player.close();
+        expect(signal?.aborted).toBe(true);
+        await closing;
+    });
     it("serializes direct playback, HLS fallback, heartbeat and shutdown", async () => {
         const av = mockTV();
         accept(server, grant);
@@ -250,9 +265,19 @@ describe("Samsung TV", () => {
         await vi.waitFor(() => expect(av.play).toHaveBeenCalledTimes(2));
         expect(av.open.mock.calls[1][0]).toContain("session_id=s&media_token=key");
         av.setListener.mock.calls[1][0].oncurrentplaytime(4000);
+        expect(p.state.position).toBe(9);
+        Object.assign(p.state, { audio: 1, sub: 4, videoIndex: 0 });
+        av.setListener.mock.calls[1][0].onerror();
+        await vi.waitFor(() => expect(p.state.failed).toBe(true));
+        p.start(p.state.position);
+        await vi.waitFor(() => expect(av.play).toHaveBeenCalledTimes(3));
+        expect(calls.filter((c) => c.path === "playback-info/1").at(-1)?.body).toMatchObject({
+            AudioStreamIndex: 1, SubtitleStreamIndex: 4, VideoStreamIndex: 0,
+        });
+        av.setListener.mock.calls[2][0].oncurrentplaytime(9000);
         await p.close();
         expect(calls.filter((c) => c.path === "start-stream/1").map((c) => c.body.PlaybackGeneration)).toEqual([
-            1, 2,
+            1, 2, 1,
         ]);
         expect(calls.some((c) => c.method === "HEAD")).toBe(true);
         expect(calls[calls.length - 2].body.position_seconds).toBe(9);

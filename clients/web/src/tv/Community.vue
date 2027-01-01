@@ -86,7 +86,7 @@ async function send(issue?: Schema["PublicIssue"], corrected = false) {
         const feedback = {
             generation: issue?.generation,
             corrected,
-            file_id: issue?.expires ? file.value : (issue?.file_id ?? file.value),
+            file_id: issue ? issue.file_id : file.value,
             position: include.value ? props.position : undefined,
             track: issue ? issue.track : track.value,
             comment: comment.value,

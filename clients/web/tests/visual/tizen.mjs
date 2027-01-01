@@ -50,8 +50,18 @@ try {
                 { server: location.origin, id: "offline", username: "Alex", refresh: "offline" },
             ]);
             localStorage.current = "offline";
+            const key = "ferelix.account.offline";
+            const account = JSON.parse(localStorage.getItem(key));
+            if (account) {
+                account.user.language = location.hash === "#fr" ? "fr" : "en";
+                localStorage.setItem(key, JSON.stringify(account));
+            }
         });
-    else await page.addInitScript((data) => localStorage.setItem("ferelix.account.1", JSON.stringify(data)), grant);
+    else
+        await page.addInitScript((data) => {
+            if (location.hash === "#fr") data.user.language = "fr";
+            localStorage.setItem("ferelix.account.1", JSON.stringify(data));
+        }, grant);
     await page.goto(server.resolvedUrls.local[0] + (packaged ? "" : "?mode=tv"));
     const press = (key) =>
         packaged && key === "Escape"
@@ -300,8 +310,13 @@ try {
     await page.route("**/api/v1/items/1/issues", (route) =>
         route.fulfill({
             json: {
-                issues: [],
-                editions: [{ id: 1, label: "HD", tracks: { audio: { 3: "French" } } }],
+                issues: [
+                    { id: 8, generation: 2, file_id: 7, expires: 123, comments: [], reason: "other", label: "4K" },
+                ],
+                editions: [
+                    { id: 1, label: "HD", tracks: { audio: { 3: "French" } } },
+                    { id: 7, label: "4K", tracks: {} },
+                ],
                 reasons: { audio: ["other"] },
             },
         }),
@@ -317,18 +332,24 @@ try {
         [1, 1, "audio", 3, "Missing audio"],
     );
     await page.locator("dialog").waitFor({ state: "detached" });
-    await page.addInitScript(() =>
-        Object.defineProperty(navigator, "language", {
-            value: location.hash === "#fr" ? "fr-FR" : "en-US",
-            configurable: true,
-        }),
-    );
+    await page.route("**/api/v1/issues/8/*", (route) => route.fulfill({ json: 1 }));
+    for (const [index, endpoint] of ["confirm", "verify"].entries()) {
+        await page.getByRole("button", { name: "Report a problem" }).click();
+        const response = page.waitForRequest((r) => r.url().endsWith("/issues/8/" + endpoint));
+        await page.locator("dialog .panel-row button").nth(index).click();
+        assert.equal((await response).postDataJSON().file_id, 7);
+        await page.locator("dialog").waitFor({ state: "detached" });
+    }
+    // A French account on an English TV must override the device language.
+    const french = { ...grant, user: { ...grant.user, language: "fr" } };
+    await page.route("**/api/v1/auth/refresh", (route) => route.fulfill({ json: french }));
     await page.evaluate(() => {
         location.hash = "fr";
     });
     await page.reload();
     await focused(".card:first-child");
     await page.waitForSelector(".preview img");
+    assert.match(await page.locator(".sidebar").innerText(), /Accueil/i);
     await capture("home-fr");
     await press("Enter");
     await page.waitForSelector(".tracks");
@@ -336,6 +357,7 @@ try {
     await page.evaluate(() => {
         location.hash = "";
     });
+    await page.unroute("**/api/v1/auth/refresh");
     // Refresh with an empty catalogue. Navigation must still be reachable.
     await page.route("**/api/v1/**", (route) => {
         const url = new URL(route.request().url());

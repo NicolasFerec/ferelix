@@ -146,7 +146,7 @@ export function playback(
             if (!current()) return;
             try {
                 if (!file.value) {
-                    const data = await files.getMediaFile(fileId);
+                    const data = await files.getMediaFile(fileId, lifetime.signal);
                     file.value = data;
                 }
                 if (!current()) return;
