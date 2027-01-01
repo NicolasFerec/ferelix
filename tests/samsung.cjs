@@ -35,7 +35,7 @@ function tizen(version, options = {}) {
     const button = page.locator(".tizen");
     assert.equal(await button.getAttribute("href"), zip.browser_download_url);
     assert.equal(await page.getAttribute("#client-description a", "href"), "samsung.html");
-    assert.equal((await button.textContent()).trim(), "");
+    assert.equal((await button.textContent()).trim(), "Samsung");
     assert.match(await button.getAttribute("aria-label"), /Samsung.*1\.2\.3/);
     const [download, guide] = await Promise.all([
       page.waitForEvent("download"), context.waitForEvent("page"), button.click(),
