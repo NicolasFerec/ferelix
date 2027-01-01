@@ -47,21 +47,17 @@ def android_code(key):
     return code
 
 
+def product_tags():
+    return git("tag", "--list", "server/v*", "android/v*", "android-tv/v*", "tizen/v*").splitlines()
+
+
 def resolve_version(product, request):
     """Allocate from published tags while the workflow holds the release lock."""
     automatic = request.endswith(("-alpha", "-beta", "-rc"))
     candidate = request + ".1" if automatic else request
     key = version_key(candidate)
     series = candidate.rsplit(".", 1)[0] if key[3] != 3 else None
-    if product == "tizen":
-        tags = git("tag", "--list", "tizen/v*").splitlines()
-        last = max((version_key(tag.split("/v")[1]) for tag in tags), default=None)
-        if automatic and last and key[:4] == last[:4]:
-            candidate = f"{series}.{last[4] + 1}"
-        if version_key(candidate)[4] > 30:
-            raise ValueError("Tizen allows 30 builds per prerelease phase")
-        return candidate
-    tags = git("tag", "--list", "server/v*", "android/v*", "android-tv/v*").splitlines()
+    tags = product_tags()
 
     def tag_key(tag):
         return version_key(tag.split("/v")[1])

@@ -43,6 +43,14 @@ class SharedVersionTests(unittest.TestCase):
         self.publish("android", "0.1.0-alpha.18")
         self.publish("server", "0.1.0-alpha.18")
 
+    def test_tizen_and_android_can_publish_alone_or_together(self):
+        self.publish("tizen", "0.1.0-alpha.15")
+        self.commit()
+        self.publish("android", "0.1.0-alpha.16")
+        self.commit()
+        for product in ("android", "server", "tizen"):
+            self.publish(product, "0.1.0-alpha.17")
+
     def test_rejects_manual_gaps_old_numbers_and_stale_builds(self):
         for number in [10, 14, 16]:
             with self.assertRaises(ValueError):

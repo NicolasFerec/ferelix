@@ -29,7 +29,7 @@ For Android, find the newest stable release starting with **Ferelix Android**. V
 
 1. Select **main** and leave **product** on **changed**. The workflow compares the selected commit with each product’s last non-draft publication on the chosen channel. A first publication includes the product. If nothing changed, the workflow stops before building. The historical joint public alpha.15 is the initial stable baseline for server and Android.
 2. Keep **preview** to publish pre-releases or choose **stable** for public releases. With **google_play** set to **auto**, Android previews go to internal testing and stable releases go to the closed test. Play production remains manual.
-3. Leave **version** empty. Server and Android share a sequence. Tizen has its own. Previews progress through alpha, beta and RC (30 each). Stable drops the suffix. After a stable release the next cycle starts at the next patch. To change series, specify a preview series such as `0.2.0-beta` or a stable version such as `0.2.0`.
+3. Leave **version** empty. Server, Android and Tizen share a sequence. Products released together get the same number. Products without changes keep their last published version. Previews progress through alpha, beta and RC (30 each). Stable drops the suffix. After a stable release the next cycle starts at the next patch. To change series, specify a preview series such as `0.2.0-beta` or a stable version such as `0.2.0`.
 4. Run the workflow. The summary lists the selected products and versions. [Interface checks](../design/verification.md#releases-and-pre-releases) run once before publication. Each product then builds and publishes independently. Inspect **ferelix-interfaces** if the interface checks fail.
 
 Web changes affect both the server and Tizen. Markdown and test directories are excluded. To force a single build, select **server**, **android** or **tizen**. For a failed upload after GitHub publication, retry the relevant distribution step instead of publishing a new version. See [Google Play retries](google-play.md#subsequent-builds).
@@ -53,8 +53,7 @@ The release job signs the optimized unsigned build with apksigner. There is no d
 
 ## Samsung TV
 
-Select `tizen` in **Publish release** on main. Tizen has an independent
-`tizen/v` sequence. Start with `0.1.0-alpha` on the preview channel. Each
+Tizen uses the shared version under its own `tizen/v` tag. Each
 alpha, beta and rc phase supports up to 30 builds. The numeric widget version
 uses the patch times 100 plus 1–30, 31–60, 61–90 or 99 for stable.
 GitHub distributes a ZIP and SHA-256 checksum. Signing happens on the

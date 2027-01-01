@@ -47,7 +47,8 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(self.products(), {"android": "0.1.0-alpha.17"})
         self.releases.pop()
         self.git("tag", "-d", "tizen/v0.1.0-alpha.16")
-        self.assertEqual(self.products()["tizen"], "0.1.0-alpha.1")
+        self.change("server/app/main.py")
+        self.assertEqual(self.products(), dict.fromkeys(("server", "android", "tizen"), "0.1.0-alpha.17"))
 
     def test_preview_does_not_consume_stable_changes(self):
         self.git("tag", "v0.1.0-alpha.15")

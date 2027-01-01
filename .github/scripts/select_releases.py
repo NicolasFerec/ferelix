@@ -4,7 +4,7 @@ import json
 import os
 import sys
 
-from release import PRODUCTS, VERSION, git, plan, resolve_version, version_key
+from release import PRODUCTS, VERSION, git, plan, product_tags, resolve_version, version_key
 
 
 def baseline(product, channel, releases):
@@ -24,8 +24,7 @@ def baseline(product, channel, releases):
 
 
 def next_request(product, channel):
-    patterns = ["tizen/v*"] if product == "tizen" else ["server/v*", "android/v*", "android-tv/v*"]
-    tags = git("tag", "--list", *patterns).splitlines()
+    tags = product_tags()
     if not tags:
         return "0.1.0-alpha" if channel == "preview" else "0.1.0"
     latest = max(tags, key=lambda tag: version_key(tag.split("/v")[1]))

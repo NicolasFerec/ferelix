@@ -97,7 +97,8 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 plan("server", version, channel="preview")
 
-    @patch("release.git", return_value="tizen/v0.1.0-alpha.2")
-    def test_tizen_preview_version(self, git):
-        self.assertEqual(resolve_version("tizen", "0.1.0-alpha"), "0.1.0-alpha.3")
-        git.assert_called_once_with("tag", "--list", "tizen/v*")
+    @patch("release.git", return_value="tizen/v0.1.0-alpha.16")
+    @patch("release.subprocess.run")
+    def test_tizen_preview_version(self, run, git):
+        self.assertEqual(resolve_version("tizen", "0.1.0-alpha"), "0.1.0-alpha.17")
+        git.assert_called_once_with("tag", "--list", "server/v*", "android/v*", "android-tv/v*", "tizen/v*")
