@@ -1,6 +1,10 @@
 <resources>
     <string name="no_servers">No servers found. Check that the TV and server are on the same network.</string>
     <string name="server">Connect</string>
+    <string name="checking_server">Checking server…</string>
+    <string name="invalid_server">Invalid server address.</string>
+    <string name="server_unreachable">Cannot reach a Ferelix server at this address. Check the address and try again.</string>
+    <string name="server_not_ready">Complete server setup in a browser before signing in.</string>
     <string name="address">Server address</string>
     <string name="manual">Enter a server address</string>
     <string name="connect">Connect</string>

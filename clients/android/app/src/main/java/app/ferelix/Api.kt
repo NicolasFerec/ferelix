@@ -55,7 +55,7 @@ internal fun ratingPayload(stars: Int?) =
 
 fun normalizeServer(input: String): String {
     val raw = input.trim().trimEnd('/')
-    val url = (if ("://" in raw) raw else "http://$raw").toHttpUrl()
+    val url = (if ("://" in raw) raw else "https://$raw").toHttpUrl()
     require(
         url.username.isEmpty() &&
             url.password.isEmpty() &&
@@ -284,6 +284,18 @@ class Api(
             else http
         return client.newCall(req.build()).readJson()
     }
+
+    suspend fun setupComplete(): Boolean =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder().url("$server/api/v1/setup/status").build()
+            val call = http.newCall(request)
+            call.timeout().timeout(8, java.util.concurrent.TimeUnit.SECONDS)
+            when (call.readJson().jsonObject["setup_complete"]) {
+                JsonPrimitive(true) -> true
+                JsonPrimitive(false) -> false
+                else -> throw IOException("Invalid setup status")
+            }
+        }
 
     suspend fun publicPost(path: String, body: Obj) =
         withContext(Dispatchers.IO) { request(path, "POST", body, "") }
