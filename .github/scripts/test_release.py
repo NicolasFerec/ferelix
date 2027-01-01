@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from release import android_code, plan, resolve_version, version_key
+from release import legacy_android_code, plan, resolve_version, version_key
 
 
 class ReleaseTests(unittest.TestCase):
@@ -27,7 +27,8 @@ class ReleaseTests(unittest.TestCase):
             plan("server", "0.1.0", channel="stable", docker=False)
 
     @patch("release.git", return_value="")
-    def test_publication_channel_is_independent_of_suffix(self, _):
+    @patch("release.build_code", return_value=200001)
+    def test_publication_channel_is_independent_of_suffix(self, code, _):
         for product in ("server", "android"):
             for version in ("0.1.0-alpha.15", "0.1.0"):
                 for channel, preview in (("stable", "false"), ("preview", "true")):
@@ -38,7 +39,7 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "stable or preview"):
             plan("server", "0.1.0-alpha.15", channel="other")
 
-    def test_android_upgrade_order(self):
+    def test_legacy_android_upgrade_order(self):
         versions = [
             "0.0.0-alpha.1",
             "0.1.0-alpha.30",
@@ -51,12 +52,12 @@ class ReleaseTests(unittest.TestCase):
             "0.2.0",
             "1.0.0",
         ]
-        codes = [android_code(version_key(version)) for version in versions]
+        codes = [legacy_android_code(version_key(version)) for version in versions]
         self.assertGreater(codes[0], 1)
         self.assertEqual(codes, sorted(set(codes)))
         for version in ["1.0.0-beta.31", "1.1000.0", "1.0.1000", "21.0.0"]:
             with self.assertRaises(ValueError):
-                android_code(version_key(version))
+                legacy_android_code(version_key(version))
 
     @patch("release.git", return_value="android-tv/v0.1.0-alpha.2")
     def test_android_keeps_tv_version_history(self, git):
@@ -65,7 +66,8 @@ class ReleaseTests(unittest.TestCase):
         git.assert_called_once_with("tag", "--list", "android/v*", "android-tv/v*")
 
     @patch("release.git", side_effect=["", "first"])
-    def test_first_android_preview(self, git):
+    @patch("release.build_code", return_value=200001)
+    def test_first_android_preview(self, code, git):
         result, changes = plan("android", "0.1.0-alpha.1", channel="preview")
         self.assertEqual(result["prerelease"], "true")
         self.assertEqual(result["tag"], "android/v0.1.0-alpha.1")

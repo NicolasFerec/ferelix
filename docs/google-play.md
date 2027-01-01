@@ -54,7 +54,15 @@ echo "PLAY_WORKLOAD_IDENTITY_PROVIDER=$pool/providers/github"
 - In GitHub Settings → Environments create `google-play`, restrict deployments to the `main` branch, and set the two printed **environment variables**. Optionally require a reviewer.
 - In [Play Console → Users and permissions](https://developers.google.com/android-publisher/getting_started), invite the service account for Ferelix only. Grant app read access and release to testing tracks. Keep production, financial, account management and tester administration permissions disabled. Configure tester lists separately in Play Console.
 
-## Subsequent builds
+## Automatic internal updates
+
+After a push to main that changes `clients/android` (excluding Markdown, .gitignore and test sources), **Schedule Android internal testing** dispatches **Google Play tests** on main with `dev-<full commit SHA>`. This preserves the existing Google identity restriction to workflow dispatch. Follow the second run for the publication result.
+
+The workflow checks out the requested Android sources from main history, runs unit tests and release lint, validates and signs the bundle, and sends it directly to the internal track. It creates no GitHub release or tag. Only opted-in internal testers receive these builds. Closed testing and production are unchanged.
+
+To retry a failed build, rerun **Google Play tests** after checking the internal track. A newer published version blocks a stale retry. For a dry run, dispatch the same dev version on main with **publish** unchecked.
+
+## Subsequent manual builds
 
 | Action | Result |
 | --- | --- |

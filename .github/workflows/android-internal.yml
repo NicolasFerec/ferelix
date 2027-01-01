@@ -1,0 +1,26 @@
+name: Schedule Android internal testing
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'clients/android/**'
+      - '!clients/android/**/*.md'
+      - '!clients/android/.gitignore'
+      - '!clients/android/app/src/test/**'
+      - '!clients/android/app/src/androidTest/**'
+
+permissions:
+  actions: write
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      # The Google identity provider trusts workflow_dispatch on main only.
+      - name: Send this exact merge to Google Play tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run google-play.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f version="dev-$GITHUB_SHA" -f track=internal -f publish=true

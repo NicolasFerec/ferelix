@@ -33,8 +33,8 @@ jobs:
           cache-read-only: true
       - name: Build, validate and test upload signing
         env:
-          VERSION: 0.1.0-alpha.12
-          VERSION_CODE: '100014'
+          VERSION: dev-${{ github.sha }}
+          VERSION_CODE: '220000'
         run: |
           clients/android/gradlew -p clients/android --no-daemon :app:bundleRelease \
             -PferelixVersionName="$VERSION" -PferelixVersionCode="$VERSION_CODE"

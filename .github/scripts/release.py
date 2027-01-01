@@ -34,7 +34,7 @@ def version_key(version):
     )
 
 
-def android_code(key):
+def legacy_android_code(key):
     # Reserve 100 increments per patch, in alpha / beta / rc / stable order.
     major, minor, patch, phase, number = key
     code = (
@@ -42,6 +42,21 @@ def android_code(key):
     )
     if minor >= 1000 or patch >= 1000 or number > 30 or code > 2_100_000_000:
         raise ValueError("Android version out of range")
+    return code
+
+
+def build_code(commit="HEAD", *, internal=False):
+    """Reserve the first code of each main commit for its automatic build."""
+    if git("rev-parse", "--is-shallow-repository") != "false":
+        raise ValueError("Android numbering requires full history")
+    height = int(git("rev-list", "--first-parent", "--count", commit))
+    slot = 0
+    if not internal:
+        slot = 1 + len(git("tag", "--points-at", commit, "--list", "android/v*").splitlines())
+    # Start above all historical APKs (alpha.16 was 100018).
+    code = 200_000 + height * 100 + slot
+    if slot >= 100 or code > 2_100_000_000:
+        raise ValueError("Android version code exhausted")
     return code
 
 
@@ -92,8 +107,8 @@ def resolve_version(product, request):
 
     if not automatic and request != version:
         raise ValueError(f"Expected shared version {version}, got {request}")
-    # Every allocated version must also be usable by Android.
-    android_code(version_key(version))
+    # Keep the existing limits on shared release series.
+    legacy_android_code(version_key(version))
     return version
 
 
@@ -140,7 +155,7 @@ def plan(product, version, *, channel, docker=True, linux=True, windows=True):
         "tag": prefix + version,
         "title": f"{name} v{version}",
         "prerelease": "true" if channel == "preview" else "false",
-        "code": android_code(key) if product == "android" else "",
+        "code": build_code() if product == "android" else "",
     }, changes or "No product code changes since the previous release."
 
 

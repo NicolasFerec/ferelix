@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Existing Android GitHub release version without v
+        description: Android release without v or dev- followed by the full main commit SHA
         required: true
         type: string
       track:
@@ -36,14 +36,14 @@ permissions:
 # Google invalidates an open edit when another edit starts for the same app.
 concurrency:
   group: ferelix-google-play
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   distribute:
     if: github.ref == 'refs/heads/main'
     environment: google-play
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       VERSION: ${{ inputs.version }}
       TRACK: ${{ inputs.track }}
@@ -52,13 +52,40 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Validate inputs and select the Android source
+        run: python3 .github/scripts/google_play.py --check-inputs
+      - uses: actions/setup-java@v5
+        if: startsWith(inputs.version, 'dev-')
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        if: startsWith(inputs.version, 'dev-')
+        with:
+          cache-read-only: true
+      - name: Test and validate the internal bundle
+        if: startsWith(inputs.version, 'dev-')
+        run: |
+          clients/android/gradlew -p clients/android --no-daemon \
+            :app:testDebugUnitTest :app:lintRelease :app:bundleRelease \
+            -PferelixVersionName="$VERSION" -PferelixVersionCode="$VERSION_CODE"
+          bash .github/scripts/check-bundle.sh
+      - name: Sign the internal bundle
+        if: startsWith(inputs.version, 'dev-')
+        env:
+          PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          PLAY_UPLOAD_PASSWORD: ${{ secrets.PLAY_UPLOAD_PASSWORD }}
+        run: bash .github/scripts/sign-bundle.sh
       - name: Fetch the signed bundle from the existing release
+        if: "!startsWith(inputs.version, 'dev-')"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 .github/scripts/google_play.py --check-inputs
           bundle="ferelix-android-$VERSION.aab"
-          gh release download "android/v$VERSION" -p "$bundle" -p "$bundle.sha256"
+          gh release download "android/v$VERSION" -p "$bundle" -p "$bundle.sha256" -p android.json
+          code=$(jq -er --arg v "$VERSION" 'select(.version == $v) | .versionCode | numbers' android.json)
+          echo "VERSION_CODE=$code" >> "$GITHUB_ENV"
           sha256sum "$bundle" | cmp - "$bundle.sha256"
       - name: Get a short-lived Play token
         id: auth

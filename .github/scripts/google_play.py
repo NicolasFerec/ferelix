@@ -1,14 +1,16 @@
-"""Publish an existing Ferelix bundle to a Google Play test track."""
+"""Publish a signed Ferelix bundle to a Google Play test track."""
 
 import hashlib
 import json
 import os
+import re
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-from release import android_code, version_key
+from release import build_code, git, version_key
 
 API = "https://androidpublisher.googleapis.com"
 EDITS = "/androidpublisher/v3/applications/app.ferelix/edits"
@@ -18,7 +20,20 @@ TRACKS = {"internal": ("internal", "qa"), "alpha": ("alpha",)}
 def inputs(version, track, publish):
     if track not in TRACKS or publish not in ("true", "false"):
         raise ValueError("Expected a test track and explicit publication mode")
-    return android_code(version_key(version))
+    if re.fullmatch(r"dev-[0-9a-f]{40}", version):
+        if track != "internal":
+            raise ValueError("Automatic builds are for internal testing only")
+    else:
+        version_key(version)
+
+
+def prepare_internal(commit):
+    # Dispatch may have picked up a later main. Never build an arbitrary PR ref.
+    if commit not in git("rev-list", "--first-parent", "HEAD").splitlines():
+        raise ValueError("Expected a commit on main")
+    code = build_code(commit, internal=True)
+    subprocess.run(["git", "checkout", "--no-overlay", commit, "--", "clients/android"], check=True)
+    return code
 
 
 def request(method, path, body=None):
@@ -34,8 +49,10 @@ def request(method, path, body=None):
         return json.loads(response.read() or b"{}")
 
 
-def distribute(version, track, publish, bundle):
-    code = inputs(version, track, publish)
+def distribute(version, track, publish, bundle, code):
+    inputs(version, track, publish)
+    if not 0 < code <= 2_100_000_000:
+        raise ValueError("Invalid Android version code")
     digest = hashlib.sha256(bundle).hexdigest()
     edit = request("POST", EDITS, {})
     path = EDITS + "/" + quote(edit["id"], safe="")
@@ -65,7 +82,7 @@ def distribute(version, track, publish, bundle):
             )
         if existing["versionCode"] != code or existing["sha256"].lower() != digest:
             raise ValueError(
-                "Play bundle does not match the GitHub version and SHA-256"
+                "Play bundle does not match the expected version and SHA-256"
             )
 
         release = {"name": version, "versionCodes": [str(code)], "status": "completed"}
@@ -89,7 +106,13 @@ if __name__ == "__main__":
     track = os.environ["TRACK"]
     publish = os.environ["PUBLISH"]
     inputs(version, track, publish)
-    if sys.argv[1:] != ["--check-inputs"]:
+    if sys.argv[1:] == ["--check-inputs"]:
+        if version.startswith("dev-"):
+            code = prepare_internal(version.removeprefix("dev-"))
+            with open(os.environ["GITHUB_ENV"], "a") as out:
+                print(f"VERSION_CODE={code}", file=out)
+    else:
         distribute(
-            version, track, publish, Path(f"ferelix-android-{version}.aab").read_bytes()
+            version, track, publish, Path(f"ferelix-android-{version}.aab").read_bytes(),
+            int(os.environ["VERSION_CODE"]),
         )

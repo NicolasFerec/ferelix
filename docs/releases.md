@@ -50,7 +50,7 @@ Before the first public release, back up a dedicated signing key securely and se
 - `ANDROID_TV_RELEASE_KEY_ALIAS` · signing key alias
 - `ANDROID_TV_RELEASE_KEY_PASSWORD` · signing key password
 
-The release job signs the optimized unsigned build with apksigner. There is no debug-key fallback. The numeric version code reserves 100 slots per patch, with 30 slots each for alpha, beta and rc (1–30), followed by stable. Minor and patch must be below 1000 and the code must fit Android's 2,100,000,000 limit. Normal debug and optimized test builds keep their development versions.
+The release job signs the optimized unsigned build with apksigner. There is no debug-key fallback. Android version codes start above historical releases at 200000 plus 100 times the first-parent commit count on main. Each commit reserves its first code for [automatic internal testing](google-play.md#automatic-internal-updates) and the next 99 for manual Android releases. The release manifest `android.json` records the actual code for Play retries, including older releases. Normal debug and optimized test builds keep their development versions.
 
 ## Samsung TV
 
