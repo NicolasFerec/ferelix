@@ -173,11 +173,11 @@ async function send(issue?: Schema["PublicIssue"], corrected = false) {
             </button>
         </template>
         <template v-else
-            ><button type="button" v-for="target in targets" :key="target.id" @click="load(target.id)">
+            ><button type="button" v-for="target in targets.slice(0, 50)" :key="target.id" @click="load(target.id)">
                 {{ target.title }}
             </button>
             <button type="button" v-if="offset" @click="load(undefined, offset - 50)">{{ t("prev") }}</button>
-            <button type="button" v-if="targets.length === 50" @click="load(undefined, offset + 50)">
+            <button type="button" v-if="targets.length > 50" @click="load(undefined, offset + 50)">
                 {{ t("more") }}
             </button></template
         >

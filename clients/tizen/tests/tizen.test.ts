@@ -153,6 +153,13 @@ describe("Samsung TV", () => {
         mockTV();
         expect(capabilities()).toEqual({ hdr: true, uhd: true, av1: true });
         expect(profile(file, 1, -1, 0, false).AllowVideoStreamCopy).toBe(true);
+        const fast = { ...file, video_tracks: file.video_tracks!.map((track) => ({ ...track, fps: 120 })) };
+        const request = profile(fast, 1, -1, 0, false);
+        expect(request.AllowVideoStreamCopy).toBe(false);
+        expect(request.DeviceProfile.CodecProfiles[0].Codec.split(",")).toContain("h264");
+        expect(request.DeviceProfile.CodecProfiles[0].Conditions).toContainEqual({
+            Property: "VideoFramerate", Condition: "LessThanEqual", Value: "60", IsRequired: true,
+        });
         expect(profile(file, 1, -1, 0, true)).toMatchObject({
             AllowVideoStreamCopy: false,
             AllowAudioStreamCopy: false,
@@ -379,7 +386,7 @@ describe("TV playback choices", () => {
             "DeviceProfile.SubtitleProfiles",
         );
     });
-    it("keeps negotiated streams on automatic skip and never loops after undo", async () => {
+    it.each([0, 600])("respects intro undo and deliberate replay from %i seconds", async (at) => {
         const av = mockTV();
         accept(server, grant);
         const starts: Record<string, unknown>[] = [];
@@ -404,9 +411,18 @@ describe("TV playback choices", () => {
             };
             return Response.json(data[path] || {});
         });
-        const p = playback(document.createElement("video"), 2, 1, 0, vi.fn());
+        const p = playback(document.createElement("video"), 2, 1, at, vi.fn());
         try {
             await vi.waitFor(() => expect(av.play).toHaveBeenCalledOnce());
+            if (at) {
+                p.start(3.1);
+                await vi.waitFor(() => expect(av.play).toHaveBeenCalledTimes(2));
+                av.setListener.mock.calls[1][0].oncurrentplaytime(3100);
+                expect(p.state.undo).toBeUndefined();
+                expect(p.state.skip).toBe(9);
+                expect(p.state.position).toBe(3.1);
+                return;
+            }
             av.setListener.mock.calls[0][0].oncurrentplaytime(3100);
             await vi.waitFor(() => expect(av.play).toHaveBeenCalledTimes(2));
             expect(starts[0]).not.toHaveProperty("SubtitleStreamIndex");

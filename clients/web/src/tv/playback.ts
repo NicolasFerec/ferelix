@@ -1,5 +1,5 @@
 import { reactive, shallowRef } from "vue";
-import { media as files, mediaSessionUrl } from "../api/client";
+import { media as files, mediaSessionUrl, type PlaybackInfoResponse } from "../api/client";
 import { playbackSource, usePlaybackSession } from "../composables/usePlaybackSession";
 import { account as currentAccount } from "../services/accounts";
 import { playbackMutation, waitForHlsReady } from "../services/playerPlayback";
@@ -50,7 +50,22 @@ export function playback(
         state.undo = undefined;
         awaitingLanding = false;
     }
+    let timeline: PlaybackInfoResponse | undefined;
+    function segmentAtTime(time: number) {
+        return segmentAt(
+            timeline?.MediaSegments ?? [],
+            timeline?.SkipPreferences ?? undefined,
+            time,
+            file.value?.duration || 0,
+            consumed,
+            state.paused,
+        );
+    }
     function seek(to: number) {
+        if (to < state.position) {
+            const replay = segmentAtTime(to);
+            if (replay) consumed.add(replay.key);
+        }
         resetUndo();
         start(to);
     }
@@ -182,6 +197,7 @@ export function playback(
                     signal,
                 });
                 if (!current()) return;
+                timeline = info;
                 const plan = playbackSource(info);
                 const result = await playbackMutation(
                     (requestSignal) =>
@@ -236,14 +252,7 @@ export function playback(
                                 awaitingLanding = false;
                                 undoTimer = window.setTimeout(resetUndo, 5000);
                             }
-                            const segment = segmentAt(
-                                info.MediaSegments ?? [],
-                                info.SkipPreferences ?? undefined,
-                                time,
-                                f.duration || 0,
-                                consumed,
-                                state.paused,
-                            );
+                            const segment = segmentAtTime(time);
                             state.skip = segment?.to ?? 0;
                             state.skipLabel = segment?.kind === "credits" ? "skipCredits" : "skipIntro";
                             if (segment?.automatic && state.undo == null) {

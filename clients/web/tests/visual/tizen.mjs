@@ -122,6 +122,25 @@ try {
     await focused(".hero .primary");
     await page.waitForSelector(".tracks");
     await capture("series");
+    await page.route("**/api/v1/items/*/report-targets?*", (route) => {
+        const skip = Number(new URL(route.request().url()).searchParams.get("skip"));
+        const targets = Array.from({ length: skip ? 50 : 51 }, (_, i) => ({
+            id: skip + i + 1,
+            title: "Report episode " + (skip + i + 1),
+        }));
+        return route.fulfill({ json: targets });
+    });
+    await page.getByRole("button", { name: "Report a problem" }).click();
+    const dialog = page.locator("dialog");
+    await dialog.getByText("Report episode 50", { exact: true }).waitFor();
+    assert.equal(await dialog.getByText("Report episode 51", { exact: true }).count(), 0);
+    await dialog.getByText("Next page").click();
+    await dialog.getByText("Report episode 51", { exact: true }).waitFor();
+    assert.equal(await dialog.getByText("Next page").count(), 0);
+    await dialog.getByText("Previous page").click();
+    await dialog.getByText("Report episode 1", { exact: true }).waitFor();
+    await press("Escape");
+    await page.locator(".hero .primary").focus();
     // One second of silent VP8 video made with ffmpeg's solid color source.
     if (!packaged)
         await page.route("**/api/v1/stream/9?*", (route) =>

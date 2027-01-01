@@ -38,6 +38,11 @@ export function profile(
             Id: "tizen",
             SelectEmbeddedAudio: false,
             DirectPlayProfiles: direct,
+            CodecProfiles: [{
+                Type: "Video",
+                Codec: "h264,hevc,av1",
+                Conditions: [{ Property: "VideoFramerate", Condition: "LessThanEqual", Value: "60", IsRequired: true }],
+            }],
             HlsProfiles: [pair("mp4", "h264,hevc", "aac,ac3,eac3")],
         },
         EnableDirectPlay: !fallback,
