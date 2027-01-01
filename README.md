@@ -6,6 +6,8 @@ For native server installation, see the [Linux DEB and RPM guide](linux/README.m
 
 **Samsung TV (Tizen 6.5+)** · [Compiler, signer et installer Ferelix sans passer par le store Samsung](docs/tizen/README.md) depuis Windows ou Linux.
 
+For automatic server discovery on Docker, add `-p 45821:45821/udp` to `docker run` and enable local discovery in Ferelix. Keep this port on the private network. The [Unraid template](docker/unraid-template.xml) includes the mapping. See the [Compose and existing Unraid installation instructions](docs/remote-access.md#docker-desktop-et-docker-en-mode-bridge).
+
 See [account recovery](docs/account-recovery.md) for temporary passwords, desktop and Unraid notifications, and local administrator recovery.
 
 ## Architecture

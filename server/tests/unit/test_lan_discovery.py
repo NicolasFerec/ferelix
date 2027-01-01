@@ -1,0 +1,78 @@
+"""Use only loopback sockets. No multicast or router traffic."""
+
+import asyncio
+import json
+import socket
+from contextlib import suppress
+
+import pytest
+from pydantic import ValidationError
+
+from app.services import discovery
+from app.services.remote_access import RemoteAccess, RemoteConfig
+
+
+def test_discovery_modes(monkeypatch):
+    monkeypatch.delenv("FERELIX_MDNS_PORT", raising=False)
+    assert discovery.destination(RemoteConfig()) is None
+    monkeypatch.setenv("FERELIX_MDNS_PORT", "8777")
+    assert discovery.destination(RemoteConfig()) == {"port": 8777}
+    assert discovery.destination(RemoteConfig(discovery_enabled=False)) is None
+    assert discovery.destination(RemoteConfig(enabled=True, mode="external")) is None
+    domain = RemoteConfig(enabled=True, mode="domain", domain="video.example.org", accept_terms=True)
+    assert discovery.destination(domain) == {"url": "https://video.example.org"}
+    auto = RemoteConfig(enabled=True, mode="ip", automatic=True, accept_terms=True)
+    assert discovery.destination(auto) is None
+    assert discovery.destination(auto, "1.2.3.4") == {"url": "https://1.2.3.4"}
+
+
+@pytest.mark.parametrize(
+    "value", ["http://host", "ftp://host", "https://user:pw@host", "host?token=1", "host#hash", "host:0"]
+)
+def test_invalid_public_url(value):
+    with pytest.raises(ValidationError):
+        RemoteConfig(public_url=value)
+
+
+async def test_udp_discovery_respects_live_config(monkeypatch, unused_udp_port):
+    monkeypatch.setattr(discovery, "UDP_PORT", unused_udp_port)
+    service = RemoteAccess()
+    config = RemoteConfig(
+        enabled=True, mode="external", discovery_enabled=True, public_url="Media.example.org:8443/path/"
+    )
+    service.configure_discovery(config)
+    task = asyncio.create_task(discovery.discoverable(service))
+    loop = asyncio.get_running_loop()
+    nonce = "01" * 16
+    query = f"FERELIX/1 {nonce}".encode()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+        client.setblocking(False)
+        endpoint = ("127.0.0.1", unused_udp_port)
+
+        async def receive():
+            data, peer = await asyncio.wait_for(loop.sock_recvfrom(client, 1024), 0.2)
+            assert peer == endpoint
+            return json.loads(data)
+
+        try:
+            for _ in range(10):
+                await loop.sock_sendto(client, query, endpoint)
+                try:
+                    reply = await receive()
+                    break
+                except TimeoutError:
+                    pass
+            else:
+                pytest.fail("No reply from discovery service")
+            assert reply == {"ferelix": 1, "nonce": nonce, "url": "https://media.example.org:8443/path"}
+            await loop.sock_sendto(client, b"FERELIX/1 invalid", endpoint)
+            with pytest.raises(TimeoutError):
+                await receive()
+            service.configure_discovery(RemoteConfig(discovery_enabled=False))
+            await loop.sock_sendto(client, query, endpoint)
+            with pytest.raises(TimeoutError):
+                await receive()
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task

@@ -11,6 +11,9 @@ const config = {
     mode: "proxy" as const,
     tls_port: 8443,
     public_ip: "",
+    public_url: "",
+    discovery_enabled: false,
+    lan_port: 8659,
     accept_terms: false,
     enabled: false,
     automatic: false,
@@ -53,7 +56,7 @@ it("requires opt-in and separates local proxy success from Internet reachability
     wrapper.unmount();
 });
 
-it("leaves all networking to an external proxy and asks for no address", async () => {
+it("leaves all networking to an external proxy and allows an empty address without discovery", async () => {
     vi.clearAllMocks();
     vi.mocked(remoteAccess.read).mockResolvedValue({ config, status });
     const external = { ...config, mode: "external" as const, enabled: true };
@@ -63,7 +66,7 @@ it("leaves all networking to an external proxy and asks for no address", async (
     });
     await flushPromises();
     await wrapper.get("select").setValue("external");
-    expect(wrapper.find("input").exists()).toBe(false);
+    expect(wrapper.get('input[name="public-url"]').attributes("required")).toBeUndefined();
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(remoteAccess.save).toHaveBeenCalledWith(external);
@@ -132,5 +135,41 @@ it("shows only the public server URL and drops a detected IP when switching to m
     await wrapper.get("input[placeholder]").setValue("proxy.example.org");
     await wrapper.findAll('input[type="number"]')[1].setValue("9443");
     expect(wrapper.get("code").text()).toBe("https://proxy.example.org:9443");
+    wrapper.unmount();
+});
+
+it("requires a safe HTTPS destination before advertising an external proxy", async () => {
+    vi.clearAllMocks();
+    vi.mocked(remoteAccess.read).mockResolvedValue({ config, status });
+    const wrapper = mount(RemoteAccess, {
+        global: { plugins: [createI18n({ legacy: false, locale: "fr", messages: { fr } })] },
+    });
+    await flushPromises();
+    await wrapper.get("select").setValue("external");
+    await wrapper.get('input[name="discovery"]').setValue(true);
+    const input = wrapper.get('input[name="public-url"]');
+    for (const unsafe of ["", "http://example.org", "https://user@example.org", "media.example.org/?token=test"]) {
+        await input.setValue(unsafe);
+        expect(input.attributes("aria-invalid")).toBe("true");
+        await wrapper.get("form").trigger("submit");
+    }
+    expect(remoteAccess.save).not.toHaveBeenCalled();
+    await input.setValue("media.example.org:8443/base");
+    expect(input.attributes("aria-invalid")).toBe("false");
+    expect(wrapper.text()).not.toMatch(/45821|Docker|UDP/);
+    expect(wrapper.text()).toContain(fr.remote.discoveryHelp);
+    wrapper.unmount();
+});
+
+it("keeps local port settings available under advanced settings", async () => {
+    vi.mocked(remoteAccess.read).mockResolvedValue({ config, status });
+    const wrapper = mount(RemoteAccess, {
+        global: { plugins: [createI18n({ legacy: false, locale: "fr", messages: { fr } })] },
+    });
+    await flushPromises();
+    await wrapper.get('input[name="discovery"]').setValue(true);
+    expect(wrapper.get("details").attributes("open")).toBeUndefined();
+    expect(wrapper.get<HTMLInputElement>('details input[type="number"]').element.value).toBe("8659");
+    expect(wrapper.text()).not.toMatch(/45821|Docker|UDP/);
     wrapper.unmount();
 });

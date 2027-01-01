@@ -19,7 +19,8 @@ const mode = computed<typeof modes[number]>({
     get: () => draft.value?.enabled ? draft.value.mode : "local",
     set: value => {
         if (!draft.value || !saved.value) return;
-        const initial = saved.value.config;
+        const initial = { ...saved.value.config, discovery_enabled: draft.value.discovery_enabled,
+            lan_port: draft.value.lan_port, public_url: draft.value.public_url };
         if (value === "local") {
             draft.value = { ...initial, enabled: false, automatic: false, accept_terms: false };
         } else if (initial.enabled && value === initial.mode) {
@@ -41,7 +42,8 @@ const wantsRemote = computed({
             previousRemote.value = draft.value;
             mode.value = "local";
         } else if (previousRemote.value) {
-            draft.value = previousRemote.value;
+            draft.value = { ...previousRemote.value, discovery_enabled: draft.value?.discovery_enabled,
+                lan_port: draft.value?.lan_port };
         } else {
             mode.value = "ip";
         }
@@ -69,9 +71,23 @@ watch(previewing, (enabled, _, onCleanup) => {
         controller.abort();
     });
 });
+const externalUrl = computed(() => {
+    const value = draft.value?.public_url?.trim();
+    if (!value || /[\s\\?#@]/.test(value)) return "";
+    try {
+        const url = new URL(value.includes("://") ? value : `https://${value}`);
+        const normalized = url.href.replace(/\/+$/, "");
+        return url.protocol === "https:" && url.port !== "0" && normalized.length <= 512 ? normalized : "";
+    } catch {
+        return "";
+    }
+});
+const invalidAddress = computed(() => mode.value === "external" && !externalUrl.value &&
+    !!(draft.value?.public_url || draft.value?.discovery_enabled));
 const serverUrl = computed(() => {
     const config = draft.value;
-    if (!config?.enabled || config.mode === "external") return "";
+    if (!config?.enabled) return "";
+    if (config.mode === "external") return externalUrl.value;
     const host = config.mode === "ip"
         ? (config.automatic ? (previewing.value ? previewIp.value : !changed.value && status.value?.hostname) : config.public_ip)
         : config.domain;
@@ -103,8 +119,12 @@ async function update(action: "read" | "save" | "test") {
     try {
         let data: RemoteSettings | undefined;
         if (action === "save") {
-            if (!draft.value || !saved.value) return;
-            data = await remoteAccess.save(draft.value);
+            if (!draft.value || !saved.value || invalidAddress.value) return;
+            const config = { ...draft.value };
+            if (mode.value === "external") config.public_url = externalUrl.value;
+            else config.public_url = saved.value.config.public_url;
+            if (mode.value !== "local") config.lan_port = saved.value.config.lan_port;
+            data = await remoteAccess.save(config);
         } else {
             data = action === "test" ? await remoteAccess.test() : await remoteAccess.read();
         }
@@ -151,7 +171,7 @@ onUnmounted(() => { disposed = true; clearTimeout(timer); });
                         {{ t("onboarding.remoteDisable") }}
                     </p>
                     <template v-if="!wizardFormId || wantsRemote">
-                        <p v-if="wizardFormId" class="text-sm text-muted">{{ t("onboarding.remoteGuide") }}</p>
+                        <p v-if="wizardFormId && mode !== 'external'" class="text-sm text-muted">{{ t("onboarding.remoteGuide") }}</p>
                         <label class="field-label">{{ t(wizardFormId ? "onboarding.remoteMethod" : "remote.mode") }}
                             <select class="field-input mt-2" v-model="mode">
                                 <option v-for="value in wizardFormId ? remoteModes : modes" :key="value" :value="value">{{ t(wizardFormId ? `onboarding.methods.${value}` : `remote.modes.${value}`) }}</option>
@@ -159,6 +179,15 @@ onUnmounted(() => { disposed = true; clearTimeout(timer); });
                         </label>
                         <p class="text-sm text-muted">{{ t(`remote.hints.${mode}`) }}</p>
                     </template>
+                    <label v-if="mode === 'external'" class="field-label block">
+                        {{ t("remote.publicUrl") }}
+                        <input class="field-input mt-1" name="public-url" inputmode="url" autocomplete="off"
+                            maxlength="512" v-model.trim="draft.public_url" placeholder="https://media.example.org"
+                            :required="draft.discovery_enabled" :aria-invalid="invalidAddress" />
+                        <span class="mt-1 block text-sm" :class="invalidAddress ? 'text-amber-400' : 'text-muted'">
+                            {{ t(invalidAddress ? (draft.public_url ? "remote.invalidUrl" : "remote.missingUrl") : "remote.publicUrlHelp") }}
+                        </span>
+                    </label>
                     <template v-if="native || mode === 'proxy'">
                         <div class="grid gap-4 sm:grid-cols-2">
                             <label v-if="mode !== 'ip'" class="field-label">{{ t("remote.domain") }}
@@ -186,11 +215,24 @@ onUnmounted(() => { disposed = true; clearTimeout(timer); });
                         </template>
                         <p v-else class="text-sm text-muted">{{ t("remote.manualHelp") }}</p>
                     </template>
+                    <label class="flex items-start gap-3">
+                        <input type="checkbox" class="mt-1 accent-primary-500" name="discovery" v-model="draft.discovery_enabled" />
+                        <span>{{ t("remote.discovery") }}
+                            <span class="block text-sm text-muted">{{ t("remote.discoveryHelp") }}</span>
+                        </span>
+                    </label>
+                    <details v-if="draft.discovery_enabled && !wantsRemote" class="text-sm text-muted">
+                        <summary class="cursor-pointer">{{ t("remote.advanced") }}</summary>
+                        <label class="field-label mt-3 block">
+                            {{ t("remote.lanPort") }}
+                            <input class="field-input mt-1" type="number" min="1" max="65535" required v-model.number="draft.lan_port" />
+                        </label>
+                    </details>
                 </div>
-                <aside v-if="wizardFormId || wantsRemote" class="space-y-2 rounded-lg bg-primary-600/10 p-4 text-sm">
+                <aside v-if="(wizardFormId || wantsRemote) && (complete || mode !== 'external' || !serverUrl)" class="space-y-2 rounded-lg bg-primary-600/10 p-4 text-sm">
                     <h4 class="font-semibold">{{ t("remote.serverAddress.title") }}</h4>
                     <p v-if="!wantsRemote">{{ t(address ? "remote.serverAddress.current" : "remote.serverAddress.local") }}</p>
-                    <p v-else-if="mode === 'external'">{{ t(address ? "remote.serverAddress.proxy" : "remote.serverAddress.external") }}</p>
+                    <p v-else-if="mode === 'external' && !serverUrl">{{ t(address ? "remote.serverAddress.proxy" : "remote.serverAddress.external") }}</p>
                     <p v-else-if="previewing" aria-live="polite">
                         {{ t(previewIp === undefined ? "remote.serverAddress.detecting" : previewIp ? "remote.serverAddress.preview" : "remote.serverAddress.after") }}
                     </p>

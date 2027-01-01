@@ -7,8 +7,8 @@
       "server":["routers/v1/auth.py", "routers/v1/pairing.py", "services/accounts.py","services/discovery.py"],
       "web":["tv/Connect.vue","tv/ServerDiscovery.vue","services/lanDiscovery.ts","tv/browser.ts","services/viewerAccounts.ts","views/LoginView.vue","views/TvPairingView.vue","views/AccountsView.vue","services/accounts.ts"],
       "android":["MainActivity.kt","Accounts.kt","Discovery.kt","Api.kt"],
-      "tests":["web/AccountsView","web/TvPairingView","unit/Accounts"],
-      "notes":"Web authorizes a pairing code. Android and Samsung can initiate pairing and enter a server manually. LAN discovery uses DNS-SD on Android and requires optional UDP sockets on Samsung."
+      "tests":["web/AccountsView","web/TvPairingView","unit/Accounts","unit/Discovery"],
+      "notes":"Web authorizes a pairing code. Android and Samsung can initiate pairing and enter a server manually. Both use UDP broadcast and mDNS for discovery. Samsung requires optional worker sockets."
     },
     {
       "id":"devices","name":"Devices and sessions","spec":"access","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"present"},
@@ -136,9 +136,9 @@
     {
       "id":"admin","name":"Setup, dashboard and metadata editing","spec":"access","status":{"desktop":"present","mobile":"present","phone":"outside","tv":"outside","webtv":"outside"},
       "routes":{"web": ["setup", "onboarding", "dashboard"], "android": []},
-      "server":["routers/v1/dashboard.py", "routers/v1/metadata.py"],
-      "web":["views/SetupView.vue","views/OnboardingView.vue","views/DashboardView.vue","components/MetadataEditor.vue","components/ItemMetadataActions.vue"],
-      "android":[],"tests":["web/MetadataEditor","web/DashboardDiagnostics"],"notes":"Only Web desktop and Web mobile administer the server, including the issue inbox. Enforce permissions on the server."
+      "server":["routers/v1/dashboard.py", "routers/v1/metadata.py", "routers/v1/remote.py", "services/remote_access.py"],
+      "web":["views/SetupView.vue","views/OnboardingView.vue","components/RemoteAccess.vue","views/DashboardView.vue","components/MetadataEditor.vue","components/ItemMetadataActions.vue"],
+      "android":[],"tests":["web/MetadataEditor","web/DashboardDiagnostics","web/Onboarding","web/RemoteAccess"],"notes":"Only Web desktop and Web mobile administer the server, including the issue inbox. Enforce permissions on the server."
     }
   ]
 }

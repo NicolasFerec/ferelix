@@ -1,6 +1,6 @@
 # Accès à distance
 
-Choisissez un mode dans **Paramètres généraux → Accès à distance** ou dans la dernière étape de l’assistant. Le serveur HTTP local, mDNS et le pare-feu restent inchangés. Aucun mode ne supprime les règles manuelles du routeur. Le passage à un autre mode arrête l’éventuel serveur HTTPS natif et tente de supprimer le bail créé par Ferelix.
+Choisissez un mode dans **Paramètres généraux → Accès à distance** ou dans la dernière étape de l’assistant. Le serveur HTTP local et le pare-feu restent inchangés. Aucun mode ne supprime les règles manuelles du routeur. Le passage à un autre mode arrête l’éventuel serveur HTTPS natif et tente de supprimer le bail créé par Ferelix.
 
 | Mode | Comportement |
 | --- | --- |
@@ -12,7 +12,31 @@ Choisissez un mode dans **Paramètres généraux → Accès à distance** ou dan
 
 ## Si un proxy sert déjà Ferelix
 
-Avec SWAG, Caddy ou un autre proxy qui gère déjà le port 443 et les certificats, choisissez **Reverse proxy externe**. N’ajoutez aucun port. Aucune saisie du domaine n’est requise. Le proxy continue à traiter les requêtes vers le site, les WebSockets et les API. Conservez votre destination HTTP interne. Si Ferelix gérait auparavant la redirection vers ce proxy, préparez une règle indépendante avant de changer de mode.
+Avec SWAG, Caddy ou un autre proxy qui gère déjà le port 443 et les certificats, choisissez **Reverse proxy externe**. Sans découverte locale, aucun port supplémentaire ni nom de domaine ne sont requis. Le proxy continue à traiter les requêtes vers le site, les WebSockets et les API. Conservez votre destination HTTP interne. Si Ferelix gérait auparavant la redirection vers ce proxy, préparez une règle indépendante avant de changer de mode.
+
+## Découverte sur le réseau local
+
+Dans l’assistant ou dans **Paramètres généraux → Accès à distance**, cochez **Activer la découverte sur le réseau local** sur un réseau de confiance. La modification s’applique sans redémarrage du serveur.
+
+- Avec un **reverse proxy externe**, indiquez son adresse publique, par exemple `https://media.example.org/ferelix`. HTTPS est implicite. Vérifiez que cette adresse fonctionne aussi depuis le Wi-Fi. Le port HTTP interne peut rester sur `127.0.0.1`.
+- En HTTPS géré par Ferelix, l’adresse découle du domaine ou de l’IPv4 publique. Pour un proxy dédié, le port HTTPS public est pris en compte.
+- En mode local, indiquez le port HTTP joignable depuis les appareils. Ferelix utilise aussi mDNS dans ce mode. Les clients UDP utilisent l’adresse source de la réponse, ce qui évite de leur transmettre une IP interne à Docker.
+
+### Docker Desktop et Docker en mode bridge
+
+Avec `docker run`, ajoutez `-p 45821:45821/udp` avant le nom de l’image. Avec Docker Compose ou Dockhand, ajoutez cette ligne à la liste `ports` du service Ferelix. Conservez les autres ports et volumes, puis recréez le conteneur. Cette opération peut interrompre les lectures en cours.
+
+```yaml
+- "45821:45821/udp"
+```
+
+Limitez le port UDP au réseau privé dans le pare-feu. Ne le redirigez pas depuis Internet. L’adresse annoncée est visible par les appareils du réseau. La découverte ne certifie pas l’identité du serveur. Vérifiez son adresse avant de vous connecter. En cas d’isolation Wi-Fi ou de sous-réseaux distincts, saisissez l’adresse manuellement.
+
+### Unraid
+
+Le [modèle Ferelix](../docker/unraid-template.xml) inclut la règle **Local discovery** pour les nouvelles installations. Pour un conteneur existant, vérifiez la règle dans **Docker → Ferelix → Edit**. Si elle manque, ajoutez un port de type **UDP** avec **Host Port** et **Container Port** à `45821`, puis appliquez la modification. Une mise à jour de l’image seule ne modifie pas les ports publiés.
+
+Activez ensuite la découverte dans Ferelix. Gardez cette règle sur le réseau privé, sans redirection sur le routeur. Aucun conteneur supplémentaire n’est nécessaire pour les clients Android compatibles.
 
 ### Installation Windows
 

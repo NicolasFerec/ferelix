@@ -37,6 +37,9 @@ beforeEach(() => {
             mode: "proxy" as const,
             tls_port: 8443,
             public_ip: "",
+            public_url: "",
+            discovery_enabled: false,
+            lan_port: 8659,
             accept_terms: false,
             enabled: false,
             automatic: false,
@@ -141,6 +144,8 @@ it("finishes only after saving, retaining the chosen mode on failure", async () 
     await advance();
     await wrapper.get('input[value="true"]').setValue();
     await wrapper.get("select").setValue("external");
+    await wrapper.get('input[name="public-url"]').setValue("media.example.org/base/");
+    await wrapper.get('input[name="discovery"]').setValue(true);
     await wrapper.get('input[value="false"]').setValue();
     await wrapper.get('input[value="true"]').setValue();
     expect(wrapper.get("select").element.value).toBe("external");
@@ -157,7 +162,13 @@ it("finishes only after saving, retaining the chosen mode on failure", async () 
     expect(wrapper.get("footer button.button-primary").attributes("disabled")).toBeDefined();
     expect(replace).not.toHaveBeenCalled();
     const config = vi.mocked(remoteAccess.save).mock.calls[1][0];
-    expect(config).toMatchObject({ enabled: true, mode: "external", automatic: false });
+    expect(config).toMatchObject({
+        enabled: true,
+        mode: "external",
+        automatic: false,
+        public_url: "https://media.example.org/base",
+        discovery_enabled: true,
+    });
     pending.resolve({
         config,
         status: {

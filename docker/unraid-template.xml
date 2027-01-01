@@ -13,6 +13,7 @@
   <TemplateURL>https://raw.githubusercontent.com/NicolasFerec/ferelix/main/docker/unraid-template.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/NicolasFerec/ferelix/main/docker/icon.png</Icon>
   <Config Name="WebUI Port" Target="8000" Default="8659" Mode="tcp" Description="Web interface and API port" Type="Port" Display="always" Required="true" Mask="false">8659</Config>
+  <Config Name="Local discovery" Target="45821" Default="45821" Mode="udp" Description="Optional LAN discovery for Ferelix apps. Keep host and container ports at 45821/UDP. Do not forward this port on your router." Type="Port" Display="always" Required="false" Mask="false">45821</Config>
   <Config Name="Config Directory" Target="/config" Default="/mnt/user/appdata/ferelix" Mode="rw" Description="Directory where Ferelix stores its database and configuration files" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/ferelix</Config>
   <Config Name="Media Directory" Target="/media" Default="/mnt/user/media" Mode="ro" Description="Directory containing your video files (read-only). You can add multiple paths by adding more path mappings." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/media/movies</Config>
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User ID for file permissions (default: 99 for nobody on Unraid)" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>

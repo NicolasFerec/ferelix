@@ -22941,6 +22941,22 @@
             "title": "Mode",
             "default": "proxy"
           },
+          "public_url": {
+            "type": "string",
+            "maxLength": 512,
+            "title": "Public Url",
+            "default": ""
+          },
+          "discovery_enabled": {
+            "type": "boolean",
+            "title": "Discovery Enabled"
+          },
+          "lan_port": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Lan Port"
+          },
           "tls_port": {
             "type": "integer",
             "maximum": 65535.0,
