@@ -221,6 +221,7 @@ async function releases() {
     $("#client-description").textContent = [
       server && text("Le lecteur web est inclus avec le serveur.", "The web player is included with the server."),
       files.apk && text("Installez l’application Android sur téléphone, tablette ou TV.", "Install the Android app on your phone, tablet or TV."),
+      text("Sur TV Samsung, suivez le guide pour Tizen 6.5 ou version ultérieure.", "On Samsung TVs, follow the guide for Tizen 6.5 or later."),
     ].filter(Boolean).join(" ");
     showRecommendation(recommendation, version);
   }
