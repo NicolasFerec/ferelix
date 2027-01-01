@@ -124,6 +124,7 @@ FRENCH = {
     "Session belongs to another media file": "Cette session concerne un autre fichier multimédia",
     "Session revoked": "Session révoquée",
     "Session revoked but encoder cleanup pending": "Session révoquée, arrêt de l'encodeur en attente",
+    "Server setup incomplete": "La configuration du serveur est incomplète. Réessayez plus tard.",
     "Setup already complete. Use the admin dashboard to create additional users.": "Configuration déjà terminée. Ajoutez les autres utilisateurs depuis le tableau de bord d'administration.",
     "Sign in again": "Reconnectez-vous",
     "Subtitle track not found": "Piste de sous-titres introuvable",

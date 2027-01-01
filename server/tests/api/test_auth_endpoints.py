@@ -203,9 +203,17 @@ class TestRefresh:
         assert data["refresh_token"] != refresh_token
 
     @pytest.mark.asyncio
+    async def test_refresh_before_setup_is_retryable(self, client: AsyncClient) -> None:
+        response = await client.post("/api/v1/auth/refresh", json={"refresh_token": "unrecognized"})
+        assert response.status_code == 503
+        assert response.headers["retry-after"] == "30"
+        assert "access_token" not in response.json()
+
+    @pytest.mark.asyncio
     async def test_refresh_invalid_token(
         self,
         client: AsyncClient,
+        test_user: User,
     ) -> None:
         """Test refresh with invalid token fails."""
         response = await client.post(

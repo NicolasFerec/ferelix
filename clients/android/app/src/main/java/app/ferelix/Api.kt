@@ -305,7 +305,8 @@ class Api(
             try {
                 accept(publicPost("auth/refresh", json("refresh_token" to refresh)).jsonObject)
             } catch (e: HttpFailure) {
-                if (e.status == 401) {
+                // An unconfigured instance can reject every token during a server restore.
+                if (e.status == 401 && setupComplete()) {
                     context.sessionStore.edit {
                         it.remove(storageKey)
                         it.remove(saved)
