@@ -19,6 +19,11 @@ function evidence(row) {
         ...row.server.map(file => "server/app/" + file),
         ...row.web.map(file => web + file),
         ...row.android.map(file => compose + file),
+        ...(row.capture || ["access","devices","library","people","state","watchlist","community","profile"].includes(row.id)
+            ? ["clients/web/tests/visual/tizen.mjs"] : []),
+        ...(["access","library","people","tracks","segments"].includes(row.id) ? ["clients/tizen/tests/tizen.test.ts"] : []),
+        ...(row.id === "access" ? ["clients/tizen/src/discovery.ts", "clients/tizen/src/discovery.worker.ts", "clients/tizen/tests/discovery.test.ts", "contracts/fixtures/ferelix-mdns.json"] : []),
+        ...(row.id === "player" ? ["clients/web/tests/unit/services/sharedPlayback.spec.ts","clients/tizen/src/samsung.ts", "clients/tizen/src/platform.ts", "clients/tizen/tests/tizen.test.ts"] : []),
         ...(row.tests ?? []).map(test => {
             const [type, name] = test.split("/");
             const [dir, suffix] = roots[type];
@@ -50,7 +55,7 @@ export function checkRoutes(features, vue, kotlin) {
 }
 
 export function validate({features, platforms}, views) {
-    for (const id of ["desktop", "mobile", "phone", "tv"]) assert.ok(platforms[id], id);
+    for (const id of ["desktop", "mobile", "phone", "tv", "webtv"]) assert.ok(platforms[id], id);
     assert.equal(new Set(features.map(row => row.id)).size, features.length, "Duplicate feature");
     const captures = new Set();
     for (const row of features) {
@@ -60,6 +65,7 @@ export function validate({features, platforms}, views) {
             assert.ok(states.includes(state), `${row.id}/${platform}`);
             if (["present","native","partial"].includes(state)) {
                 const sources = ["phone","tv"].includes(platform) ? row.android : row.web;
+                if (platform === "webtv") assert.ok(sources.some(file => file.startsWith("tv/")), row.id);
                 assert.ok(sources.length, `Missing implementation for ${row.id}/${platform}`);
             }
         }

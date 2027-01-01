@@ -533,6 +533,7 @@
         "error": "Setup failed"
     },
     "settings": {
+        "tvMode": "TV mode",
         "aboutFerelix": "About Ferelix",
         "tmdbAttribution": "This product uses the TMDB API but is not endorsed or certified by TMDB.",
         "title": "Settings",

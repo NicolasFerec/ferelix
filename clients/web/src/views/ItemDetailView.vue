@@ -30,8 +30,9 @@ import { useCatalogueRefresh } from "@/composables/useActivity";
 import { useDelayedLoading } from "@/composables/useDelayedLoading";
 import { usePlaybackPreload } from "@/composables/usePlaybackPreload";
 import { useUser } from "@/composables/useUser";
+import { childrenQuery, loadDetail, loadSeasonsPage, resolveSeason } from "@/services/cataloguePages";
 import { formatTime } from "@/services/playerUi";
-import { isPlaybackContainer, playbackLabel } from "@/services/posterPlayback";
+import { isPlaybackContainer, playableItem,playbackLabel, playbackPosition} from "@/services/posterPlayback";
 
 const {t}=useI18n();
 const route=useRoute();
@@ -103,7 +104,7 @@ watch([detailPoster, backdrop], ([cover, background], previous, cleanup) => {
   }, 1200);
   cleanup(() => clearTimeout(timer));
 });
-const playable=computed(()=>isPlaybackContainer(item.value) ? continuation.value?.status === "ready" ? continuation.value.item : null : item.value?.availability === "available" && item.value.playable_file_id ? item.value : null);
+const playable=computed(()=>playableItem(item.value,continuation.value));
 const playableTitle = computed(() => {
   const target = playable.value;
   if (target?.episode_number == null) return target?.title;
@@ -136,7 +137,7 @@ watch([playableFileId, tracksRetry], async ([id], _, onCleanup) => {
     if (!controller.signal.aborted) tracksError.value = true;
   }
 });
-const position = computed(() => continuation.value?.status === "ready" ? continuation.value.position_seconds : playable.value?.position_seconds ?? 0);
+const position=computed(()=>playbackPosition(playable.value,continuation.value));
 usePlaybackPreload(() => trackFile.value && playableFileId.value ? {
   file: trackFile.value, itemId: playable.value?.id, detail: item.value?.id === playable.value?.id ? item.value : undefined, id: playableFileId.value, position: position.value, tracks: tracks.value,
 } : undefined);
@@ -156,27 +157,11 @@ async function selectSeasonFromQuery(signal:AbortSignal){
     deepSeason.value = null;
     return;
   }
-  const episode = continuation.value?.item?.kind === "episode" ? continuation.value.item : null;
-  const candidates = new Set([Number(route.query.season), episode?.parent_id]);
-  let chosen: ItemCard | undefined;
-  for (const id of candidates) {
-    if (!id || id === parent || !Number.isInteger(id) || id < 1) continue;
-    chosen = seasons.value.find(season => season.id === id);
-    if (chosen) break;
-    const result = await items.get(id, signal).catch(() => null);
-    signal.throwIfAborted();
-    if (selection !== seasonSelectionRevision) return;
-    if (result?.kind === "season" && result.parent_id === parent) {
-      chosen = result;
-      break;
-    }
-  }
-  if (!chosen && episode?.season_number != null) {
-    chosen = seasons.value.find(season => season.season_number === episode.season_number);
-  }
+  if(!parent)return;
+  const chosen=await resolveSeason(parent,seasons.value,Number(route.query.season),continuation.value?.item,signal);
   if(signal.aborted || selection!==seasonSelectionRevision)return;
   deepSeason.value=chosen && !seasons.value.some(season=>season.id===chosen?.id) ? chosen : null;
-  selectedSeason.value=chosen?.id ?? seasons.value.find(season=>(season.season_number||0)>0)?.id ?? seasons.value[0]?.id ?? null;
+  selectedSeason.value=chosen?.id??null;
 }
 async function openAssociatedItem(itemId:number){
   associating.value=false;
@@ -189,7 +174,7 @@ async function loadSeasons(append=false){
   if(!current || !controller || (append && seasonsLoading.value)) return;
   seasonsLoading.value=true;seasonsError.value="";
   try{
-    const rows=await items.list({parent_id:current.id,kind:"season",skip:append ? seasons.value.length : 0,limit:51},controller.signal);
+    const rows=await loadSeasonsPage(current.id,append?seasons.value.length:0,50,controller.signal);
     controller.signal.throwIfAborted();
     seasonsMore.value=rows.length>50;
     seasons.value=append ? [...seasons.value,...rows.slice(0,50)] : rows.slice(0,50);
@@ -206,9 +191,7 @@ watch([()=>route.params.id,revision,liveRevision,()=>route.params.number],async(
   loading.value=changedItem;error.value="";if(!background)continuation.value=null;continuationError.value="";
   if(changedItem){editing.value=false;associating.value=false;selectedSeason.value=null;deepSeason.value=null;seasons.value=[];seasonsMore.value=false;}
   try{
-    const result = route.params.number != null
-      ? await items.seasonEpisode(Number(route.params.id), Number(route.params.number), controller.signal)
-      : await items.get(Number(route.params.id),controller.signal);
+    const result=await loadDetail(Number(route.params.id),route.params.number==null?undefined:Number(route.params.number),controller.signal);
     controller.signal.throwIfAborted();item.value=result;
     const seasonsRequest = result.kind === "series" && result.episode_layout !== "direct" ? loadSeasons() : null;
     if (result.kind === "series" && result.episode_layout === "direct") {
@@ -241,7 +224,7 @@ watch([()=>item.value?.id,childrenParent,page,revision,liveRevision],async(next,
   childrenBusy.value=true;
   childrenLoading.value=!background;
   try{
-    const result=await items.list({...(item.value?.kind==="collection" ? {collection_id:item.value.id} : {parent_id:childrenParent.value ?? undefined,kind:"episode" as const}),skip:(page.value-1)*48,limit:49},controller.signal);
+    const result=await items.list({...childrenQuery(item.value,childrenParent.value),skip:(page.value-1)*48,limit:49},controller.signal);
     controller.signal.throwIfAborted();hasNext.value=result.length>48;children.value=result.slice(0,48);
   }catch{if(!background && !controller.signal.aborted)childrenError.value=t("items.loadFailed");}
   finally{if(!controller.signal.aborted){childrenLoading.value=false;childrenBusy.value=false;}}

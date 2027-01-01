@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from release import android_code, plan, version_key
+from release import android_code, plan, resolve_version, version_key
 
 
 class ReleaseTests(unittest.TestCase):
@@ -97,3 +97,8 @@ class ReleaseTests(unittest.TestCase):
         for version in ["1.0.0", "1.0.0-rc.1", "0.9.0"]:
             with self.assertRaises(ValueError):
                 plan("server", version, channel="preview")
+
+    @patch("release.git", return_value="tizen/v0.1.0-alpha.2")
+    def test_tizen_preview_version(self, git):
+        self.assertEqual(resolve_version("tizen", "0.1.0-alpha"), "0.1.0-alpha.3")
+        git.assert_called_once_with("tag", "--list", "tizen/v*")

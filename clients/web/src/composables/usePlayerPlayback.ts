@@ -2,14 +2,13 @@ import type Hls from "hls.js";
 import { computed, nextTick, onMounted, onUnmounted, type Ref, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PlaybackInfoResponse } from "@/api/client";
-import { type MediaAccess, type MediaFile, media, mediaSessionUrl, playbackSessions } from "@/api/client";
+import { type MediaFile, media, mediaSessionUrl } from "@/api/client";
 import { fileResumePosition } from "@/services/cardState";
 import { buildPlaybackProfile } from "@/services/deviceProfile";
-import { type BufferedVideo, trackPlaybackClose } from "@/services/playbackBuffer";
+import type { BufferedVideo } from "@/services/playbackBuffer";
 import {
     createPlaybackOperations,
     defaultAudioStreamIndex,
-    playbackMutation,
     type StreamSource,
     startPlaybackJob as startPlaybackJobService,
     type TranscodingJob,
@@ -25,6 +24,7 @@ import {
     type SubtitleTrackOption,
 } from "@/services/playerUi";
 import { adjustWebVttForOffset, isTextSubtitleCodec } from "@/services/subtitles";
+import { playbackSource, usePlaybackSession } from "./usePlaybackSession";
 
 export interface PlaybackRestoreState {
     positionSeconds: number;
@@ -64,11 +64,12 @@ export function usePlayerPlayback(
 
     const currentJobId = ref<string | null>(null);
 
-    const playbackSessionId = ref<string | null>(null);
+    const lease = usePlaybackSession();
+    const { id: playbackSessionId, access: mediaAccess } = lease;
     const skipInfo = shallowRef<PlaybackInfoResponse>();
-    const mediaAccess = shallowRef<MediaAccess>();
+
     const canRetry = ref(true);
-    let playbackGeneration = 0;
+
     let mediaSourceRevision = 0;
     let initialTracksResolved = false;
     const initialAudioStreamIndex = props.restoreState?.audioStreamIndex ?? props.initialAudioStreamIndex;
@@ -385,36 +386,24 @@ export function usePlayerPlayback(
         if (playbackSessionId.value || !props.mediaFile?.id) return playbackSessionId.value;
 
         isEndingPlaybackSession.value = false;
-        const session = await playbackMutation(
-            (requestSignal) =>
-                playbackSessions.create(
-                    {
-                        mediaFileId: props.mediaFile.id,
-                        ...(hot ? { preparedSessionId: hot.grant.id } : {}),
-                        itemId: props.itemId ?? props.mediaFile.item_id ?? undefined,
-                        continuationFromItemId: props.continuationFromItemId,
-                        videoStreamIndex: selectedVideoTrack.value?.stream_index,
-                        durationSeconds: props.mediaFile.duration ?? null,
-                        audioStreamIndex: selectedAudioStreamIndex() ?? null,
-                        subtitleStreamIndex: selectedSubtitleTrack.value?.stream_index ?? null,
-                    },
-                    requestSignal,
-                ),
+        const sessionId = await lease.open(
+            {
+                mediaFileId: props.mediaFile.id,
+                ...(hot ? { preparedSessionId: hot.grant.id } : {}),
+                itemId: props.itemId ?? props.mediaFile.item_id ?? undefined,
+                continuationFromItemId: props.continuationFromItemId,
+                videoStreamIndex: selectedVideoTrack.value?.stream_index,
+                durationSeconds: props.mediaFile.duration ?? null,
+                audioStreamIndex: selectedAudioStreamIndex() ?? null,
+                subtitleStreamIndex: selectedSubtitleTrack.value?.stream_index ?? null,
+            },
+            playbackAbort.signal,
+            hot?.grant.media_access_token,
             invalidateUnknownSession,
         );
-        if (playbackAbort.signal.aborted) {
-            await trackPlaybackClose(playbackSessions.end(session.id, AbortSignal.timeout(10000)));
-            playbackAbort.signal.throwIfAborted();
-        }
-        playbackSessionId.value = session.id;
-        mediaAccess.value = {
-            sessionId: session.id,
-            token: hot?.grant.media_access_token ?? session.media_access_token,
-        };
-        playbackGeneration = hot ? 1 : 0;
         startHeartbeat();
         signal.throwIfAborted();
-        return session.id;
+        return sessionId;
     }
 
     function startHeartbeat() {
@@ -442,10 +431,10 @@ export function usePlayerPlayback(
         const revision = mediaSourceRevision;
         const job = currentJobId.value;
         const pending = (async () => {
-            const response = await playbackSessions
-                .heartbeat(sessionId, {
+            const response = await lease
+                .heartbeat({
                     positionSeconds: displayCurrentTime.value,
-                    playbackGeneration,
+
                     durationSeconds: duration.value || props.mediaFile?.duration || null,
                     isPaused: !isPlaying.value,
                     isBuffering: isPlaying.value && waitingForData,
@@ -516,7 +505,7 @@ export function usePlayerPlayback(
         playbackAbort.abort();
         cancelReconnect();
         stopHeartbeat();
-        playbackSessionId.value = null;
+        lease.detach();
         errorMessage.value = t("player.kickedByAdmin");
         isLoading.value = false;
 
@@ -542,12 +531,8 @@ export function usePlayerPlayback(
 
     function markPlaybackSessionEnded() {
         if (!playbackSessionId.value) return;
-        const sessionId = playbackSessionId.value;
-        playbackSessionId.value = null;
         isEndingPlaybackSession.value = true;
-        trackPlaybackClose(playbackSessions.end(sessionId, AbortSignal.timeout(10000))).catch((error) =>
-            console.warn("Failed to end playback session:", error),
-        );
+        lease.close().catch((error) => console.warn("Failed to end playback session:", error));
     }
 
     function getResumePosition(): number {
@@ -592,7 +577,7 @@ export function usePlayerPlayback(
         signal.throwIfAborted();
         const video = videoElement.value;
         const canSelectNativeAudio = !!video && "audioTracks" in video && video.audioTracks != null;
-        const response = await media.getPlaybackInfo(
+        const response = await lease.negotiate(
             props.mediaFile.id,
             deviceProfile as unknown as Parameters<typeof media.getPlaybackInfo>[1],
             {
@@ -616,8 +601,6 @@ export function usePlayerPlayback(
                         ? (selectedSubtitleTrack.value?.stream_index ?? -1)
                         : undefined,
                 videoStreamIndex: selectedVideoTrack.value?.stream_index,
-                playbackSessionId: playbackSessionId.value ?? undefined,
-                playbackGeneration: playbackGeneration + 1,
                 signal,
             },
         );
@@ -627,8 +610,7 @@ export function usePlayerPlayback(
 
     function acceptPlaybackInfo(response: PlaybackInfoResponse) {
         skipInfo.value = response;
-        const source = response.MediaSources?.[0] as StreamSource | undefined;
-        if (!source || source.PlayMethod === "None") throw new Error(t("player.noCompatibleMethod"));
+        const source = playbackSource(response) as StreamSource;
         if (!initialTracksResolved) {
             // The server owns language aliases, fallback and forced/image-subtitle decisions.
             // Resolve once: subsequent transitions always send the user's current explicit choices.
@@ -780,7 +762,7 @@ export function usePlayerPlayback(
                 sessionId: playbackSessionId.value,
                 signal,
                 videoStreamIndex: selectedVideoTrack.value?.stream_index,
-                playbackGeneration: ++playbackGeneration,
+                playbackGeneration: lease.nextGeneration(),
                 onUnknownOutcome: invalidateUnknownSession,
             });
             currentJobId.value = job.id;
@@ -1463,13 +1445,8 @@ export function usePlayerPlayback(
         playbackAbort.abort();
         cancelReconnect();
         stopHeartbeat();
-        const sessionId = playbackSessionId.value;
-        playbackSessionId.value = null;
         isEndingPlaybackSession.value = true;
-        if (sessionId)
-            void playbackSessions
-                .endKeepalive(sessionId)
-                .catch((error) => console.warn("Failed to close departing playback session:", error));
+        void lease.close(true).catch((error) => console.warn("Failed to close departing playback session:", error));
         videoElement.value?.pause();
         videoElement.value?.removeAttribute("src");
         videoElement.value?.load();

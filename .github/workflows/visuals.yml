@@ -30,6 +30,10 @@ jobs:
         run: |
           pnpm --dir clients/web exec playwright install --with-deps chromium --only-shell
           pnpm visual:web
+      - name: Check Tizen navigation in Chromium
+        run: |
+          pnpm --dir clients/tizen install --frozen-lockfile
+          pnpm visual:tizen
       - name: Install Android emulator and system images
         id: images
         if: '!cancelled()'

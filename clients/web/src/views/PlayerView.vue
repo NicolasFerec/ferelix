@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import IssueDialog from "@/components/IssueDialog.vue";
 import NextEpisodeScreen from "@/components/player/NextEpisodeScreen.vue";
+import {playableNext} from "@/services/posterPlayback";
 
 const reporting=ref(false);
 
@@ -31,16 +32,13 @@ const playerVersion = ref(0);
 const restoredState = ref<PlaybackRestoreState>();
 type Continuation = Awaited<ReturnType<typeof items.continuation>>;
 const continuation = ref<Continuation | null>(null);
-const preview = ref<Continuation | null>(null);
+const preview = ref<ReturnType<typeof playableNext>>(null);
 const continuationLoading = ref(false);
 const continuationError = ref("");
 const navigating = ref(false);
 let nextRequest: AbortController | undefined;
 let previewRequest: AbortController | undefined;
 const countdown = usePlaybackCountdown(() => { void playNext(); });
-function playableNext(result: Continuation | null) {
-  return result?.status === "ready" && result.item && result.media_file_id ? result : null;
-}
 const autoplay = shallowRef<boolean>();
 const readyNext = computed(() => playableNext(continuation.value));
 
@@ -139,7 +137,7 @@ async function handleEnded() {
     controller.signal.throwIfAborted();
     continuation.value = result;
     preview.value = playableNext(result);
-    if (result.status === "ready" && result.item && result.media_file_id && (autoplay.value ?? user.value?.autoplay_next_episode) === true) countdown.start();
+    if (preview.value && (autoplay.value ?? user.value?.autoplay_next_episode) === true) countdown.start();
   } catch {
     if (!controller.signal.aborted) continuationError.value = t("items.continuationFailed");
   } finally {
@@ -189,7 +187,7 @@ onUnmounted(() => { cancelContinuation(); window.removeEventListener("keydown", 
       <template #overlay>
         <NextEpisodeScreen v-if="readyNext?.item"
           :episode="readyNext.item" :series="item?.series_preview?.title"
-          :backdrop="item?.backdrop_url" :busy="navigating"
+          :image="items.artworkUrl(readyNext.item.poster_url || item?.backdrop_url)" :busy="navigating"
           :seconds="countdown.active.value ? countdown.remaining.value : null"
           @play="playNext()" @close="handleClose" />
         <div v-else-if="continuationLoading" role="status" class="pointer-events-none absolute inset-0 z-50 grid place-items-center">

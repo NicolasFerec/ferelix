@@ -1,4 +1,5 @@
 import i18n from "@/i18n";
+import { artwork, artworkUrl, type MediaAccess, playbackUrl, scoped } from "./mediaUrls";
 /**
  * API client for Ferelix backend
  * Uses openapi-fetch for type-safe API calls with automatic token refresh
@@ -15,6 +16,7 @@ import {
     MAX_ACCOUNTS,
     moveAccount,
     selected,
+    serverBase,
     storeGrant,
 } from "@/services/accounts";
 import { SESSION_EXPIRED_EVENT } from "@/services/authNavigation";
@@ -66,19 +68,16 @@ export type LogLine = components["schemas"]["WindowLine"];
 export type LogsResponse = components["schemas"]["LogWindow"];
 export type LogsConfig = components["schemas"]["LogsConfigResponse"];
 
-export interface MediaAccess {
-    sessionId: string;
-    token: string;
-}
+export type { MediaAccess } from "./mediaUrls";
 
 /** Media URLs use a revocable playback grant, independent of short-lived API tokens. */
 export function mediaSessionUrl(value: string, access?: MediaAccess): string {
     if (!access?.sessionId || !access.token) throw new Error(i18n.global.t("errors.noActivePlaybackSession"));
+    const server = serverBase();
+    if (server) return scoped(server, value, access.sessionId, access.token);
     const url = new URL(value, window.location.origin);
     if (url.origin !== window.location.origin) throw new Error(i18n.global.t("errors.invalidMediaOrigin"));
-    url.searchParams.delete("api_key");
-    url.searchParams.set("session_id", access.sessionId);
-    url.searchParams.set("media_token", access.token);
+    playbackUrl(url, access);
     return `${url.pathname}${url.search}${url.hash}`;
 }
 
@@ -127,7 +126,7 @@ export function isAuthenticated(): boolean {
 }
 
 function expireSession(): void {
-    const wasAuthenticated = isAuthenticated();
+    const wasAuthenticated = isAuthenticated() || !!account();
     clearTokens();
     if (wasAuthenticated) window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
 }
@@ -167,6 +166,15 @@ export async function restoreLegacyAccount() {
     });
 }
 
+export function refreshSession() {
+    const generation = sessionKey();
+    let pending = refreshes.get(generation);
+    if (!pending) {
+        pending = refreshAccessToken().finally(() => refreshes.delete(generation));
+        refreshes.set(generation, pending);
+    }
+    return pending;
+}
 async function refreshAccessToken(): Promise<string> {
     const id = selected();
     const original = getRefreshToken();
@@ -186,7 +194,9 @@ async function rotate(): Promise<string> {
         throw new Error(i18n.global.t("errors.noRefreshTokenAvailable"));
     }
 
-    const response = await fetch("/api/v1/auth/refresh", {
+    const server = serverBase();
+    const response = await fetch(server + "/api/v1/auth/refresh", {
+        ...(server ? ({ credentials: "omit", redirect: "error" } as const) : {}),
         method: "POST",
         signal: AbortSignal.timeout(12000),
         headers: {
@@ -206,7 +216,11 @@ async function rotate(): Promise<string> {
     if (generation !== tokenGeneration) throw new Error(i18n.global.t("errors.sessionChangedDuringRefresh"));
     if (refreshToken !== getRefreshToken()) throw new Error(i18n.global.t("errors.sessionChanged"));
     if (data.user) {
-        storeGrant(data, !selected());
+        if (server && (data.scope !== "viewer" || data.session_id !== account()?.session_id)) {
+            expireSession();
+            throw new Error(i18n.global.t("errors.sessionChanged"));
+        }
+        storeGrant(server ? { ...data, server } : data, !selected());
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(REFRESH_KEY);
     } else persistTokens(data.access_token, data.refresh_token);
@@ -230,6 +244,10 @@ const languageMiddleware: Middleware = {
  */
 const authMiddleware: Middleware = {
     async onRequest({ request }) {
+        // An account switch can happen between request construction and this middleware.
+        const server = serverBase();
+        if (server && !request.url.startsWith(server + "/api/v1/"))
+            throw new Error(i18n.global.t("errors.sessionChanged"));
         requestGenerations.set(request, sessionKey());
         const accessToken = getAccessToken();
         if (accessToken) {
@@ -244,13 +262,7 @@ const authMiddleware: Middleware = {
         const generation = requestGenerations.get(request);
         if (generation !== sessionKey()) throw new Error(i18n.global.t("errors.sessionChangedDuringRequest"));
         if (response.status === 401 && getRefreshToken()) {
-            let refreshPromise = refreshes.get(generation);
-            if (!refreshPromise) {
-                refreshPromise = refreshAccessToken().finally(() => refreshes.delete(generation));
-                refreshes.set(generation, refreshPromise);
-            }
-            // All waiting requests share both the success and failure of this refresh.
-            const accessToken = await refreshPromise;
+            const accessToken = await refreshSession();
             if (generation !== sessionKey()) throw new Error(i18n.global.t("errors.sessionChangedDuringRequest"));
             const retry = replayRequests.get(request);
             if (!retry) throw new Error(i18n.global.t("errors.requestCannotBeRetried"));
@@ -266,8 +278,28 @@ const authMiddleware: Middleware = {
 };
 
 // Create the type-safe API client
-const client = createClient<paths>({ baseUrl: "" });
-client.use(languageMiddleware, authMiddleware);
+function authenticatedClient(baseUrl: string) {
+    const instance = createClient<paths>({
+        baseUrl,
+        ...(baseUrl
+            ? ({
+                  credentials: "omit",
+                  redirect: "error",
+                  fetch: (request: Request) => {
+                      if (serverBase() !== baseUrl) throw new Error(i18n.global.t("errors.sessionChanged"));
+                      return fetch(request);
+                  },
+              } as const)
+            : {}),
+    });
+    instance.use(languageMiddleware, authMiddleware);
+    return instance;
+}
+let client = authenticatedClient("");
+export function bindAccountServer() {
+    tokenGeneration++;
+    client = authenticatedClient(serverBase());
+}
 
 // Also create a public client (no auth middleware) for login/setup endpoints
 const publicClient = createClient<paths>({ baseUrl: "" });
@@ -305,21 +337,27 @@ export async function checkAccount(id: string, remove = false) {
     return locked(id, async () => {
         let saved = account(id);
         if (!saved) return;
+        const destination = saved.server
+            ? ({ baseUrl: saved.server, credentials: "omit", redirect: "error" } as const)
+            : {};
         const headers = () => ({ Authorization: "Bearer " + saved?.access_token });
         const request = () =>
             remove
                 ? publicClient.POST("/api/v1/auth/logout", {
+                      ...destination,
                       signal: AbortSignal.timeout(12000),
                       headers: headers(),
                       body: { refresh_token: saved?.refresh_token ?? "" },
                   })
                 : publicClient.GET("/api/v1/users/me/identity", {
+                      ...destination,
                       signal: AbortSignal.timeout(12000),
                       headers: headers(),
                   });
         let result = await request();
         if (result.response.status === 401) {
             const refreshed = await publicClient.POST("/api/v1/auth/refresh", {
+                ...destination,
                 signal: AbortSignal.timeout(12000),
                 body: { refresh_token: saved.refresh_token },
             });
@@ -329,7 +367,9 @@ export async function checkAccount(id: string, remove = false) {
                 return;
             }
             if (!refreshed.data) throw new Error(i18n.global.t("errors.refreshUnavailable"));
-            saved = refreshed.data;
+            if (saved.server && (refreshed.data.session_id !== saved.session_id || refreshed.data.scope !== "viewer"))
+                throw Error(i18n.global.t("errors.sessionChanged"));
+            saved = saved.server ? { ...refreshed.data, server: saved.server } : refreshed.data;
             storeGrant(saved, false);
             result = await request();
         }
@@ -772,12 +812,10 @@ export const items = {
         return data;
     },
     artworkUrl(value: string | null | undefined): string | null {
-        if (!value) return null;
-        const url = new URL(value, window.location.origin);
-        if (url.origin === "https://image.tmdb.org" && url.pathname.startsWith("/t/p/")) return url.href;
-        if (url.origin !== window.location.origin) return null;
-        const token = getAccessToken();
-        if (token) url.searchParams.set("api_key", token);
+        if (serverBase()) return artwork(serverBase(), value, getAccessToken()) ?? null;
+        const url = artworkUrl(window.location.origin, value, getAccessToken());
+        if (!url) return null;
+        if (url.origin !== window.location.origin) return url.href;
         return `${url.pathname}${url.search}`;
     },
 };
@@ -1019,9 +1057,19 @@ export const metadata = {
 
 // Export media-related functions
 export const media = {
-    async prepare(mediaId: number, token: string, body: components["schemas"]["PlaybackInfoRequest"]) {
+    async startStream(media_id: number, body: Schema["PlaybackInfoRequest"], signal: AbortSignal) {
+        return result(client.POST("/api/v1/start-stream/{media_id}", { params: { path: { media_id } }, body, signal }));
+    },
+    async setWatched(media_id: number, watched: boolean) {
+        const { response } = await client.PATCH("/api/v1/media/{media_id}/view", {
+            params: { path: { media_id } },
+            body: { watched, position_seconds: 0 },
+        });
+        if (!response.ok) throw new Error(String(response.status));
+    },
+    async prepare(mediaId: number, token: string, body: components["schemas"]["PlaybackInfoRequest"], buffer = true) {
         const { data } = await client.POST("/api/v1/prepare-playback/{media_id}", {
-            params: { path: { media_id: mediaId }, query: { token, buffer: true } },
+            params: { path: { media_id: mediaId }, query: { token, buffer } },
             body,
         });
         return data;
@@ -1073,6 +1121,7 @@ export const media = {
         deviceProfile: components["schemas"]["DeviceProfile"],
         options?: {
             allowVideoStreamCopy?: boolean;
+            allowAudioStreamCopy?: boolean;
             enableDirectPlay?: boolean;
             enableDirectStream?: boolean;
             enableTranscoding?: boolean;
@@ -1094,7 +1143,7 @@ export const media = {
                 EnableDirectStream: options?.enableDirectStream ?? true,
                 EnableTranscoding: options?.enableTranscoding ?? true,
                 AllowVideoStreamCopy: options?.allowVideoStreamCopy ?? true,
-                AllowAudioStreamCopy: true,
+                AllowAudioStreamCopy: options?.allowAudioStreamCopy ?? true,
                 IsPlayback: true,
                 RequestedResolution: options?.requestedResolution,
                 AudioStreamIndex: options?.audioStreamIndex,
@@ -1678,7 +1727,7 @@ export const playbackSessions = {
     /** Dispatch immediately during pagehide; keepalive survives document teardown. */
     async endKeepalive(sessionId: string): Promise<void> {
         const accessToken = getAccessToken();
-        const response = await fetch(`/api/v1/playback-sessions/${encodeURIComponent(sessionId)}`, {
+        const response = await fetch(serverBase() + `/api/v1/playback-sessions/${encodeURIComponent(sessionId)}`, {
             method: "DELETE",
             keepalive: true,
             credentials: "same-origin",
@@ -2076,7 +2125,8 @@ export type NoticeDraft = Schema["Publish"];
 export type IssueEdit = Partial<Schema["Edit"]>;
 async function result<T>(request: Promise<{ data?: T; response: Response }>) {
     const { data, response } = await request;
-    if (data === undefined || !response.ok) throw new Error(String(response.status));
+    if (data === undefined || !response.ok)
+        throw Object.assign(new Error(String(response.status)), { status: response.status });
     return data;
 }
 export const community = {
@@ -2128,4 +2178,15 @@ export const segmentsApi = {
         result(client.POST("/api/v1/dashboard/segments/{action}", { params: { path: { action }, query: { kind } } })),
     preferences: () => result(client.GET("/api/v1/profile/skipping")),
     save: (body: Schema["SkipPreferences"]) => result(client.PUT("/api/v1/profile/skipping", { body })),
+};
+
+export const devicesApi = {
+    list: () => result(client.GET("/api/v1/auth/devices")),
+    async remove(device_id: string, password?: string) {
+        const { response } = await client.DELETE("/api/v1/auth/devices/{device_id}", {
+            params: { path: { device_id } },
+            body: password ? { password } : undefined,
+        });
+        return response;
+    },
 };

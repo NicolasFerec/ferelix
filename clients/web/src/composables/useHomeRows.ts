@@ -10,7 +10,7 @@ import {
     watchlist,
 } from "@/api/client";
 import { account } from "@/services/accounts";
-import { continueWatching } from "@/services/cardState";
+import { personalShelves } from "@/services/homeShelves";
 import { useCatalogueRefresh } from "./useActivity";
 import { newSeed } from "./useCatalogueFilters";
 
@@ -42,9 +42,10 @@ function restore(session?: string) {
     }
 }
 
-export function useHomeRows() {
+export function useHomeRows(automatic = true) {
     const { t } = useI18n();
-    const session = account()?.session_id;
+    let session = account()?.session_id;
+    const partial = ref(false);
     const preview = restore(session);
     const rows = shallowRef<HomepageRow[]>(preview?.rows ?? []);
     const followed = shallowRef<FollowedCard[]>(preview?.followed ?? []);
@@ -58,6 +59,14 @@ export function useHomeRows() {
     let loaded = false;
 
     async function loadRows(background = false) {
+        if (session !== account()?.session_id) {
+            session = account()?.session_id;
+            rows.value = [];
+            followed.value = [];
+            watchlistItems.value = [];
+            continueWatchingItems.value = [];
+            loaded = false;
+        }
         request?.abort();
         const controller = new AbortController();
         request = controller;
@@ -73,23 +82,17 @@ export function useHomeRows() {
                 if (current() && !preview && !loaded && active.length) continueWatchingItems.value = active;
                 return active;
             });
-            const personal = Promise.allSettled([
-                resume,
-                items.nextUp(24, signal, true),
-                watchlist.list(0, 12, signal),
-                watchlist.followed(0, 12, signal, { availableOnly: true }),
-            ]).then(([active, next, saved, tracked]) => {
+            const personal = personalShelves({
+                active: resume,
+                next: items.nextUp(24, signal, true),
+                saved: watchlist.list(0, 12, signal),
+                followed: watchlist.followed(0, 12, signal, { availableOnly: true }),
+            }).then((shelves) => {
                 if (!current()) return false;
-                if (active.status === "fulfilled") {
-                    continueWatchingItems.value = continueWatching(
-                        active.value,
-                        next.status === "fulfilled" ? next.value : [],
-                    );
-                }
-                if (saved.status === "fulfilled") watchlistItems.value = saved.value;
-                if (tracked.status === "fulfilled")
-                    followed.value = tracked.value.titles.filter((title) => title.item?.availability === "available");
-                return [active, next, saved, tracked].every((result) => result.status === "fulfilled");
+                if (shelves.resume) continueWatchingItems.value = shelves.resume;
+                if (shelves.saved) watchlistItems.value = shelves.saved;
+                if (shelves.followed) followed.value = shelves.followed;
+                return shelves.complete;
             });
             const [personalResult, recommendations] = await Promise.allSettled([
                 personal,
@@ -101,6 +104,7 @@ export function useHomeRows() {
                 rows.value = recommendations.value.filter((row) => row.items.length);
             const complete =
                 personalResult.status === "fulfilled" && personalResult.value && recommendations.status === "fulfilled";
+            partial.value = !complete;
             if (complete && session) {
                 const snapshot: Preview = {
                     session,
@@ -134,9 +138,9 @@ export function useHomeRows() {
     }
 
     useCatalogueRefresh(() => {
-        if (loaded) void loadRows(true);
+        if (automatic && loaded) void loadRows(true);
     }, busy);
-    onMounted(() => loadRows());
+    if (automatic) onMounted(() => loadRows());
     onUnmounted(() => request?.abort());
-    return { rows, followed, watchlistItems, continueWatchingItems, loading, error, loadRows };
+    return { partial, rows, followed, watchlistItems, continueWatchingItems, loading, error, loadRows };
 }

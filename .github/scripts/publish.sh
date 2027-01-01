@@ -2,7 +2,7 @@
 set -euo pipefail
 
 args=("$@")
-if [[ "$PRODUCT" == android ]]; then
+if [[ "$PRODUCT" == android || "$PRODUCT" == tizen ]]; then
   args+=(--latest=false)
 fi
 if [[ "$PRERELEASE" == true ]]; then

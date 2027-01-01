@@ -3,7 +3,11 @@ import i18n from "@/i18n";
 
 export type Grant = components["schemas"]["TokenResponse"];
 export const MAX_ACCOUNTS = 5;
-type StoredGrant = Grant & { position?: number };
+type StoredGrant = Grant & { position?: number; server?: string };
+export function accountKey(grant: StoredGrant) {
+    return grant.server ? grant.session_id : String(grant.user.id);
+}
+export const serverBase = () => account()?.server ?? "";
 const prefix = "ferelix.account.";
 const active = "ferelix.active";
 const last = "ferelix.last";
@@ -40,10 +44,14 @@ export function moveAccount(sessionId: string, destination: number) {
 }
 export const viewer = () => account()?.scope === "viewer";
 
-export function installation() {
+export function installationId() {
     const key = "ferelix.installation";
     const id = localStorage.getItem(key) ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
     localStorage.setItem(key, id);
+    return id;
+}
+export function installation() {
+    const id = installationId();
     const browser = navigator.userAgent.match(/(Firefox|Edg|Chrome|Safari)\//)?.[1] ?? "Web";
     return {
         device_id: id,
@@ -62,19 +70,19 @@ export function startAccount() {
     // Older builds stored no position. Freeze their current display order once.
     accounts().forEach((entry, index) => {
         if (entry.position === undefined)
-            localStorage.setItem(prefix + entry.user.id, JSON.stringify({ ...entry, position: index }));
+            localStorage.setItem(prefix + accountKey(entry), JSON.stringify({ ...entry, position: index }));
     });
     if (account()) return;
     sessionStorage.removeItem(active);
     const entries = accounts();
     const previous = localStorage.getItem(last);
-    if (entries.length === 1) selectAccount(String(entries[0].user.id));
+    if (entries.length === 1) selectAccount(accountKey(entries[0]));
     else if (automatic() && previous && account(previous)) selectAccount(previous);
 }
 
 const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("ferelix.accounts") : null;
-export function storeGrant(grant: Grant, activate = true, previousPosition?: number) {
-    const id = String(grant.user.id);
+export function storeGrant(grant: StoredGrant, activate = true, previousPosition?: number) {
+    const id = accountKey(grant);
     const entries = accounts();
     const previous = account(id);
     if (!previous && entries.length >= MAX_ACCOUNTS) throw new Error(i18n.global.t("errors.accountLimitReached"));

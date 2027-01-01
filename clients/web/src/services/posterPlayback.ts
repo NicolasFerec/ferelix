@@ -20,3 +20,20 @@ export function posterPlayback(fileId: number, itemId?: number | null, returnTo?
         },
     };
 }
+
+type Continuation = import("@/api/types").components["schemas"]["ContinuationResponse"];
+export function playableNext(result?: Continuation | null) {
+    if (result?.status !== "ready" || !result.item) return null;
+    const file = result.media_file_id ?? result.item.playable_file_id;
+    return file ? { ...result, media_file_id: file } : null;
+}
+export function playableItem(item: ItemCard | null, continuation?: Continuation | null) {
+    if (isPlaybackContainer(item)) return playableNext(continuation)?.item ?? null;
+    return item?.availability === "available" && item.playable_file_id && !item.remote ? item : null;
+}
+export function playbackPosition(item?: ItemCard | null, continuation?: Continuation | null) {
+    return (
+        playableNext(continuation)?.position_seconds ??
+        (item?.resume_active === false ? 0 : (item?.position_seconds ?? 0))
+    );
+}

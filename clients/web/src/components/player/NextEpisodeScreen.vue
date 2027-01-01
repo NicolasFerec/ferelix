@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
-import { items } from "@/api/client";
+import type { components } from "../../api/types";
 
-type Episode = NonNullable<Awaited<ReturnType<typeof items.continuation>>["item"]>;
+type Episode = components["schemas"]["ItemCardSchema"];
 const props = defineProps<{
   episode: Episode;
   series?: string | null;
-  backdrop?: string | null;
+  image?: string | null;
   seconds: number | null;
   busy: boolean;
 }>();
@@ -16,7 +16,7 @@ const { t } = useI18n();
 const failed = ref(false);
 const play = useTemplateRef<HTMLButtonElement>("play");
 onMounted(() => play.value?.focus({ preventScroll: true }));
-const image = computed(() => items.artworkUrl(props.episode.poster_url || props.backdrop));
+
 const details = computed(() => [
   props.series,
   props.episode.season_number != null && t("items.seasonNumber", { number: props.episode.season_number }),

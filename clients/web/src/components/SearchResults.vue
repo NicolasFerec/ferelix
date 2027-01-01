@@ -1,5 +1,6 @@
 <script lang="ts">
-import { type ItemCard, items, reader } from "@/api/client";
+import type {ItemCard,reader} from "@/api/client";
+import {appendUnique, localSearch,remoteSearch} from "@/services/cataloguePages";
 
 type Results = Awaited<ReturnType<typeof reader.discover>>;
 interface SearchSnapshot {
@@ -57,12 +58,6 @@ const { grid: remoteGrid, sentinel: remoteEnd, visible: remoteCards } = useInfin
 );
 const empty = computed(() => !local.value.length && !remote.value.results?.length);
 
-function appendUnique<T>(current: T[] = [], incoming: T[] = [], identify: (item: T) => string | number) {
-  const values = new Map(current.map(item => [identify(item), item]));
-  for (const item of incoming) values.set(identify(item), item);
-  return [...values.values()];
-}
-
 async function loadLocal(refresh = false) {
   if (localBusy.value || signal.aborted) return;
   localBusy.value = true;
@@ -74,7 +69,7 @@ async function loadLocal(refresh = false) {
     do {
       // One extra record detects the end without an additional request.
       const size = Math.max(columns.value, Math.floor(48 / columns.value) * columns.value);
-      const cards = await items.list({ q: props.query, available_titles: true, skip: cursor, limit: size + 1 }, signal);
+      const cards = await localSearch(props.query,cursor,size,signal);
       signal.throwIfAborted();
       results = appendUnique(results, cards.slice(0, size), item => item.id);
       cursor += size;
@@ -96,7 +91,7 @@ async function loadRemote() {
   remoteBusy.value = true;
   remoteFailed.value = false;
   try {
-    const data = await reader.discover(props.query, props.language, next, signal);
+    const data = await remoteSearch(props.query,props.language,next,signal,remote.value.results);
     if (signal.aborted) return;
     if (data.offline) {
       remoteFailed.value = true;
@@ -104,7 +99,7 @@ async function loadRemote() {
     }
     remote.value = {
       ...data,
-      results: appendUnique(remote.value.results, data.results, hit => hit.kind + hit.id),
+      results:data.results,
     };
     next++;
   } catch {

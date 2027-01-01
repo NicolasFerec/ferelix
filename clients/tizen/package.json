@@ -1,0 +1,30 @@
+{
+  "name": "ferelix-tizen",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "packageManager": "pnpm@12.29.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node archive.mjs",
+    "test": "vitest run",
+    "type-check": "vue-tsc --noEmit && vue-tsc --noEmit -p tsconfig.entry.json",
+    "deploy": "bash install.sh"
+  },
+  "dependencies": {
+    "flag-icons": "7.8.0",
+    "qrcode.vue": "3.11.1",
+    "vue": "3.5.47",
+    "vue-i18n": "11.5.0"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "@vitejs/plugin-vue": "6.1.1",
+    "jsdom": "31.3.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.3",
+    "vitest": "5.1.2",
+    "vue-tsc": "3.4.1"
+  }
+}

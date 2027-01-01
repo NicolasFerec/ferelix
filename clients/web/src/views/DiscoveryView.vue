@@ -13,6 +13,7 @@ import { useCatalogueRefresh } from "@/composables/useActivity";
 import { sorts } from "@/composables/useCatalogueFilters";
 import { useDelayedLoading } from "@/composables/useDelayedLoading";
 import { provideSeriesStatuses } from "@/composables/useSeriesStatuses";
+import {loadSaved} from "@/services/cataloguePages";
 import { formatReleaseDate } from "@/services/mediaDisplay";
 
 provideSeriesStatuses();
@@ -80,8 +81,7 @@ watch(() => [route.name, query.value, page.value, revision.value, sort.value, li
   requestBusy.value = true;
   fetching.value = !background;
   try {
-    const skip = (page.value - 1) * 48;
-    const result = await watchlist.page(skip, 48, sort.value, controller.signal);
+    const result=await loadSaved(page.value-1,sort.value,controller.signal);
     controller.signal.throwIfAborted();
     available.value = result.available;
     unavailable.value = result.unavailable;

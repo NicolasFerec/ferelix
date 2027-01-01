@@ -100,6 +100,15 @@ function response(path, query, state) {
             return query.has("parent_id")
                 ? cards.slice(8)
                 : cards.slice(0, 8).filter((c) => c.title.toLowerCase().includes(query.get("q")?.toLowerCase() ?? ""));
+        case "playback-sessions":
+            return { id: "s", media_access_token: "offline" };
+        case "playback-info/9":
+            return { MediaSources: [{ PlayMethod: "DirectPlay" }] };
+        case "start-stream/9":
+            return { url: "/api/v1/stream/9" };
+        case "playback-sessions/s/heartbeat":
+            return { session: { status: "active" } };
+        case "items/9/continuation":
         case "items/2/continuation":
             return { status: "ready", media_file_id: episode.id, item: episode, position_seconds: 0 };
         case "users/me/followed":
@@ -118,6 +127,12 @@ function response(path, query, state) {
                               },
                           ],
                 arrivals: Number(state.fresh),
+                has_more: false,
+            };
+        case "users/me/watchlist-page":
+            return {
+                available: response("users/me/followed", query, state).titles.map((card) => ({ card })),
+                unavailable: [],
                 has_more: false,
             };
         case "discovery/search":

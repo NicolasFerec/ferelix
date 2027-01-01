@@ -150,3 +150,21 @@ async def test_phone_browser_approval(client, test_user):
     grant = (await client.post(base + "/poll", json=ticket)).json()
     assert grant["scope"] == "viewer"
     assert (await client.get("/api/v1/users/me", headers=bearer(grant))).status_code == 403
+
+
+async def test_tizen_pairing_and_revocation(client, test_user):
+    web = bearer(await login(client, "web"))
+    tv = await login(client, "tizen")
+    assert tv["scope"] == "viewer"
+    base = "/api/v1/auth/pairing"
+    ticket = (await client.post(base + "/start", json={"name": "Salon", "device_type": "tizen"})).json()
+    code = {"code": ticket["code"]}
+    assert (await client.post(base + "/preview", json=code, headers=web)).json()["device_type"] == "tizen"
+    assert (await client.post(base + "/approve", json=code, headers=web)).status_code == 204
+    grant = (await client.post(base + "/poll", json=ticket)).json()
+    assert grant["scope"] == "viewer"
+    url = "/api/v1/auth/tv/devices"
+    rows = (await client.get(url, headers=web)).json()
+    assert {row["name"] for row in rows} == {"Salon", "Samsung TV"}
+    assert (await client.delete(url + "/" + grant["session_id"], headers=web)).status_code == 204
+    assert (await client.get("/api/v1/auth/devices", headers=bearer(grant))).status_code == 401

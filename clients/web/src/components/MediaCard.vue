@@ -5,7 +5,7 @@ import { items, type MediaCardInfo } from "@/api/client";
 import PosterImage from "@/components/PosterImage.vue";
 import PosterProgress from "@/components/PosterProgress.vue";
 import WatchedBadge from "@/components/WatchedBadge.vue";
-import { fileProgress, fileResumePosition } from "@/services/cardState";
+import { cardDestination,fileProgress, fileResumePosition } from "@/services/cardState";
 import { getMediaTitleInfo } from "@/services/mediaDisplay";
 import { posterPlayback } from "@/services/posterPlayback";
 import AnalysisBadge from "./AnalysisBadge.vue";
@@ -25,7 +25,7 @@ const displayInfo = computed(() => {
   const { title, year, file_name } = props.mediaFile;
   return title ? { title, year } : getMediaTitleInfo(file_name);
 });
-const destination = computed(() => ({ name: props.mediaFile.item_id ? "item-detail" : "media-detail", params: { id: String(props.mediaFile.item_id || props.mediaFile.id) }, query: {...(props.sourceLibraryId ? { libraryId: String(props.sourceLibraryId) } : {}), ...(props.returnTo ? {returnTo:props.returnTo} : {})} }));
+const destination = computed(() => ({ ...cardDestination(props.mediaFile), query: {...(props.sourceLibraryId ? { libraryId: String(props.sourceLibraryId) } : {}), ...(props.returnTo ? {returnTo:props.returnTo} : {})} }));
 const progress = computed(() => fileProgress(props.mediaFile));
 const playback = computed(() => posterPlayback(props.mediaFile.id, props.mediaFile.item_id, props.returnTo));
 </script>

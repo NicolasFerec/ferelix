@@ -7,7 +7,7 @@ export function notifyWatchlistChange() {
     revision.value++;
 }
 
-export function useWatchlistArrivals(user: Readonly<Ref<{ id: number } | null | undefined>>) {
+export function useWatchlistArrivals(user: Readonly<Ref<{ id: number | string } | null | undefined>>) {
     const count = ref(0);
     const refresh = ref(0);
     useCatalogueRefresh(() => refresh.value++);

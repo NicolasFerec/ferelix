@@ -96,6 +96,7 @@ onMounted(load);
       <h1 class="page-heading mb-8">{{ $t('settings.title') }}</h1>
       <div class="surface-panel mb-6 flex flex-wrap items-center justify-between gap-5 p-6">
         <AccountOptions />
+        <a href="/?mode=tv" class="button-secondary">{{ t("settings.tvMode") }}</a>
         <RouterLink to="/devices" class="button-secondary">{{ $t("accounts.devices") }}</RouterLink>
       </div>
       <SkipPreferencesPanel class="mb-6" />
