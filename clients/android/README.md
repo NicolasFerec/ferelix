@@ -82,7 +82,7 @@ including when the account belongs to an administrator.
 
 On phones and TV the server picker sends an IPv4 broadcast to UDP 45821.
 Enable LAN discovery in the setup wizard or remote access settings. For Docker
-publish `45821:45821/udp` on the private network. An external proxy requires
+publish `45821:45821/udp` on the private network. The [Unraid template](../../docker/unraid-template.xml) includes this mapping. For an existing installation, add the UDP mapping manually. An external proxy requires
 its public HTTPS base URL for discovery. See [server settings](../../docs/remote-access.md).
 The client requires a matching request nonce and shows the destination before sign-in.
 

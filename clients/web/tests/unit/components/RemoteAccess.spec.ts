@@ -156,6 +156,20 @@ it("requires a safe HTTPS destination before advertising an external proxy", asy
     expect(remoteAccess.save).not.toHaveBeenCalled();
     await input.setValue("media.example.org:8443/base");
     expect(input.attributes("aria-invalid")).toBe("false");
-    expect(wrapper.get("code").text()).toBe("https://media.example.org:8443/base");
+    expect(wrapper.text()).not.toMatch(/45821|Docker|UDP/);
+    expect(wrapper.text()).toContain(fr.remote.discoveryHelp);
+    wrapper.unmount();
+});
+
+it("keeps local port settings available under advanced settings", async () => {
+    vi.mocked(remoteAccess.read).mockResolvedValue({ config, status });
+    const wrapper = mount(RemoteAccess, {
+        global: { plugins: [createI18n({ legacy: false, locale: "fr", messages: { fr } })] },
+    });
+    await flushPromises();
+    await wrapper.get('input[name="discovery"]').setValue(true);
+    expect(wrapper.get("details").attributes("open")).toBeUndefined();
+    expect(wrapper.get<HTMLInputElement>('details input[type="number"]').element.value).toBe("8659");
+    expect(wrapper.text()).not.toMatch(/45821|Docker|UDP/);
     wrapper.unmount();
 });

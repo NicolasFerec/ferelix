@@ -24,13 +24,19 @@ Dans l’assistant ou dans **Paramètres généraux → Accès à distance**, co
 
 ### Docker Desktop et Docker en mode bridge
 
-Ajoutez le port suivant à la liste `ports` existante du service Ferelix, puis recréez le conteneur. Conservez les autres ports et volumes.
+Avec `docker run`, ajoutez `-p 45821:45821/udp` avant le nom de l’image. Avec Docker Compose ou Dockhand, ajoutez cette ligne à la liste `ports` du service Ferelix. Conservez les autres ports et volumes, puis recréez le conteneur. Cette opération peut interrompre les lectures en cours.
 
 ```yaml
 - "45821:45821/udp"
 ```
 
 Limitez le port UDP au réseau privé dans le pare-feu. Ne le redirigez pas depuis Internet. L’adresse annoncée est visible par les appareils du réseau. La découverte ne certifie pas l’identité du serveur. Vérifiez son adresse avant de vous connecter. En cas d’isolation Wi-Fi ou de sous-réseaux distincts, saisissez l’adresse manuellement.
+
+### Unraid
+
+Le [modèle Ferelix](../docker/unraid-template.xml) inclut la règle **Local discovery** pour les nouvelles installations. Pour un conteneur existant, vérifiez la règle dans **Docker → Ferelix → Edit**. Si elle manque, ajoutez un port de type **UDP** avec **Host Port** et **Container Port** à `45821`, puis appliquez la modification. Une mise à jour de l’image seule ne modifie pas les ports publiés.
+
+Activez ensuite la découverte dans Ferelix. Gardez cette règle sur le réseau privé, sans redirection sur le routeur. Aucun conteneur supplémentaire n’est nécessaire pour les clients Android compatibles.
 
 ### Installation Windows
 

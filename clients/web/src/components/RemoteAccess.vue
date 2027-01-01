@@ -171,7 +171,7 @@ onUnmounted(() => { disposed = true; clearTimeout(timer); });
                         {{ t("onboarding.remoteDisable") }}
                     </p>
                     <template v-if="!wizardFormId || wantsRemote">
-                        <p v-if="wizardFormId" class="text-sm text-muted">{{ t("onboarding.remoteGuide") }}</p>
+                        <p v-if="wizardFormId && mode !== 'external'" class="text-sm text-muted">{{ t("onboarding.remoteGuide") }}</p>
                         <label class="field-label">{{ t(wizardFormId ? "onboarding.remoteMethod" : "remote.mode") }}
                             <select class="field-input mt-2" v-model="mode">
                                 <option v-for="value in wizardFormId ? remoteModes : modes" :key="value" :value="value">{{ t(wizardFormId ? `onboarding.methods.${value}` : `remote.modes.${value}`) }}</option>
@@ -185,7 +185,7 @@ onUnmounted(() => { disposed = true; clearTimeout(timer); });
                             maxlength="512" v-model.trim="draft.public_url" placeholder="https://media.example.org"
                             :required="draft.discovery_enabled" :aria-invalid="invalidAddress" />
                         <span class="mt-1 block text-sm" :class="invalidAddress ? 'text-amber-400' : 'text-muted'">
-                            {{ t(invalidAddress ? "remote.invalidUrl" : "remote.publicUrlHelp") }}
+                            {{ t(invalidAddress ? (draft.public_url ? "remote.invalidUrl" : "remote.missingUrl") : "remote.publicUrlHelp") }}
                         </span>
                     </label>
                     <template v-if="native || mode === 'proxy'">
@@ -221,12 +221,15 @@ onUnmounted(() => { disposed = true; clearTimeout(timer); });
                             <span class="block text-sm text-muted">{{ t("remote.discoveryHelp") }}</span>
                         </span>
                     </label>
-                    <label v-if="draft.discovery_enabled && !wantsRemote" class="field-label block">
-                        {{ t("remote.lanPort") }}
-                        <input class="field-input mt-1" type="number" min="1" max="65535" required v-model.number="draft.lan_port" />
-                    </label>
+                    <details v-if="draft.discovery_enabled && !wantsRemote" class="text-sm text-muted">
+                        <summary class="cursor-pointer">{{ t("remote.advanced") }}</summary>
+                        <label class="field-label mt-3 block">
+                            {{ t("remote.lanPort") }}
+                            <input class="field-input mt-1" type="number" min="1" max="65535" required v-model.number="draft.lan_port" />
+                        </label>
+                    </details>
                 </div>
-                <aside v-if="wizardFormId || wantsRemote" class="space-y-2 rounded-lg bg-primary-600/10 p-4 text-sm">
+                <aside v-if="(wizardFormId || wantsRemote) && (complete || mode !== 'external' || !serverUrl)" class="space-y-2 rounded-lg bg-primary-600/10 p-4 text-sm">
                     <h4 class="font-semibold">{{ t("remote.serverAddress.title") }}</h4>
                     <p v-if="!wantsRemote">{{ t(address ? "remote.serverAddress.current" : "remote.serverAddress.local") }}</p>
                     <p v-else-if="mode === 'external' && !serverUrl">{{ t(address ? "remote.serverAddress.proxy" : "remote.serverAddress.external") }}</p>

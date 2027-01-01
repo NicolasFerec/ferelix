@@ -178,9 +178,9 @@
         "remoteTitle": "Voulez-vous accéder à vos médias hors de chez vous ?",
         "remoteHelp": "Vous pourrez modifier ce choix à tout moment dans les paramètres généraux.",
         "remoteNo": "Non, uniquement chez moi",
-        "remoteHome": "Ferelix n’ouvrira aucun port sur votre routeur.",
+        "remoteHome": "Les appareils de la maison pourront se connecter au serveur.",
         "remoteYes": "Oui, aussi à distance",
-        "remoteAway": "Choisissez comment vous connecter depuis un autre réseau.",
+        "remoteAway": "Accédez aussi à votre bibliothèque hors de chez vous.",
         "remoteDisable": "En cliquant sur « Terminer », vous désactiverez l’accès distant géré par Ferelix. Un reverse proxy externe restera indépendant de ce réglage.",
         "remoteMethod": "Comment souhaitez-vous vous connecter ?",
         "methods": {
@@ -189,7 +189,7 @@
             "external": "Reverse proxy externe",
             "proxy": "Proxy dédié (avancé)"
         },
-        "remoteGuide": "Sans nom de domaine, choisissez « IPv4 publique ». Si votre reverse proxy donne déjà accès à Ferelix, choisissez « Reverse proxy externe » pour conserver votre configuration.",
+        "remoteGuide": "Si vous avez déjà une adresse pour accéder à Ferelix, choisissez « Reverse proxy externe ».",
         "finish": "Terminer"
     },
     "storage": {
@@ -215,14 +215,16 @@
         "error": "Impossible de terminer le diagnostic du stockage."
     },
     "remote": {
+        "advanced": "Réglages avancés",
+        "missingUrl": "Indiquez l’adresse que les appareils doivent utiliser pour se connecter.",
         "publicUrl": "Adresse publique du serveur",
-        "publicUrlHelp": "HTTPS par défaut. Indiquez le port et le chemin si nécessaire. Facultatif si la découverte est désactivée.",
-        "invalidUrl": "Indiquez une adresse HTTPS sans identifiants, paramètres ni fragment.",
+        "publicUrlHelp": "Saisissez l’adresse que vous utilisez pour ouvrir Ferelix depuis l’extérieur.",
+        "invalidUrl": "Vérifiez l’adresse. Exemple : https://media.example.org",
         "discovery": "Activer la découverte sur le réseau local",
-        "discoveryHelp": "Les appareils du réseau peuvent obtenir l’adresse du serveur. Avec Docker, publiez le port 45821/UDP uniquement sur le réseau local.",
-        "lanPort": "Port HTTP accessible sur le réseau local",
+        "discoveryHelp": "Les appareils de la maison pourront trouver Ferelix sans saisir son adresse.",
+        "lanPort": "Port local du serveur",
         "title": "Accès à distance",
-        "help": "Le serveur HTTP local et le pare-feu restent inchangés. Les accès configurés en dehors de Ferelix restent actifs.",
+        "help": "Choisissez comment accéder à Ferelix hors de chez vous.",
         "domain": "Domaine HTTPS sans préfixe",
         "proxy_port": "Port HTTPS de l’hôte",
         "public_port": "Port public TCP",
@@ -236,9 +238,9 @@
         "gateway": "Passerelle inaccessible ou réponse invalide.",
         "serverAddress": {
             "title": "Adresse du serveur",
-            "local": "Connectez votre appareil au même réseau que Ferelix. Si votre application ne détecte pas le serveur, saisissez son adresse locale avec le port, par exemple http://192.168.1.10:8659.",
-            "external": "Utilisez l’adresse HTTPS publique de votre proxy, avec son port et son chemin éventuels, par exemple https://media.example.org/ferelix.",
-            "enter": "Une fois le serveur accessible, utilisez cette adresse complète sur vos appareils.",
+            "local": "Connectez votre appareil au réseau de la maison, puis choisissez votre serveur dans l’application ou saisissez son adresse.",
+            "external": "Utilisez votre adresse habituelle pour vous connecter.",
+            "enter": "Utilisez cette adresse pour vous connecter à Ferelix.",
             "detecting": "Lecture de l’IPv4 publique sur le routeur, sans ouvrir de port…",
             "preview": "Adresse prévue d’après votre routeur. Ferelix la vérifiera à nouveau après « Terminer ». L’accès Internet reste à tester.",
             "after": "Le routeur ne fournit pas d’IPv4 publique en lecture seule. Après « Terminer », Ferelix affichera l’adresse si la configuration automatique la révèle.",
@@ -250,7 +252,7 @@
             "copied": "Adresse copiée",
             "manual": "Copie automatique indisponible. Copiez le texte sélectionné.",
             "current": "Voici l’adresse utilisée dans ce navigateur. Utilisez-la sur les appareils du même réseau.",
-            "proxy": "Voici l’adresse de ce navigateur. Utilisez-la si elle correspond à votre proxy public et ajoutez son chemin si nécessaire."
+            "proxy": "Si vous utilisez cette adresse hors de chez vous, vous pouvez la copier sur vos autres appareils."
         },
         "gatewayLabel": "Passerelle",
         "proxy": "Échec HTTPS local. Vérifiez le domaine, le certificat, le port et le routage du proxy vers Ferelix.",
@@ -276,16 +278,16 @@
             "proxy": "Avancé · Redirection vers un proxy dédié"
         },
         "hints": {
-            "local": "Ferelix n’ouvre aucun port supplémentaire. Vous pouvez terminer ici pour un usage local.",
-            "external": "Votre proxy gère déjà le HTTPS et le routage. Gardez sa destination HTTP habituelle. Ferelix ne sonde pas le proxy et ne configure ni certificat ni routeur.",
-            "ip": "Ferelix demande et renouvelle un certificat Let’s Encrypt pour votre IPv4 publique. En mode automatique, l’adresse est lue sur le routeur et peut changer.",
-            "domain": "Faites pointer le domaine vers votre IPv4 publique. Ferelix demande et renouvelle le certificat Let’s Encrypt. Vérifiez aussi tout enregistrement IPv6.",
+            "local": "Utilisez Ferelix sur les appareils connectés au réseau de la maison.",
+            "external": "Ferelix conserve votre configuration actuelle.",
+            "ip": "Ferelix sécurise la connexion sans nom de domaine. Votre adresse peut changer.",
+            "domain": "Utilisez votre propre nom de domaine. Il doit déjà pointer vers votre serveur.",
             "proxy": "Réservé à un proxy HTTPS dédié à Ferelix sur ce même hôte. Si votre proxy est déjà accessible, choisissez Reverse proxy externe."
         },
         "ipv4": "Adresse IPv4 publique",
         "tlsPort": "Port HTTPS de Ferelix",
         "nativeAuto": "Ferelix demandera une redirection du port public TCP 443 vers le port {port}. Réservez ce port à Ferelix et autorisez-le dans le pare-feu.",
-        "nativeManual": "Redirigez TCP 443 vers le port HTTPS {port} de Ferelix. Avec Docker, utilisez le port de l’hôte publié vers ce port du conteneur. N’exposez jamais le port HTTP.",
+        "nativeManual": "Dans les réglages du routeur, redirigez le port 443 vers le port HTTPS {port} de Ferelix. Gardez le port HTTP privé.",
         "accept": "J’autorise la publication de cette adresse dans les journaux publics de certificats et j’accepte les",
         "terms": "conditions de Let’s Encrypt",
         "externalProxy": "Géré par votre reverse proxy externe.",
