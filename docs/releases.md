@@ -28,7 +28,7 @@ For Android, find the newest stable release starting with **Ferelix Android**. V
 ## Publishing
 
 1. Select **main** and leave **product** on **changed**. The workflow compares the selected commit with each product’s last non-draft publication on the chosen channel. A first publication includes the product. If nothing changed, the workflow stops before building. The historical joint public alpha.15 is the initial stable baseline for server and Android.
-2. Keep **preview** to publish pre-releases or choose **stable** for public releases. With **google_play** set to **auto**, Android previews go to internal testing and stable releases go to the closed test. Play production remains manual.
+2. Keep **preview** to publish pre-releases or choose **stable** for public releases. With **google_play** set to **auto**, Android previews go to the Google Play closed test (`alpha`). Stable APKs and bundles stay on GitHub until Play production access is available.
 3. Leave **version** empty. Server, Android and Tizen each advance their own version. Release notes link to the commit and workflow run shared by products published together. Unchanged products keep their version. Previews progress through alpha, beta and RC (30 each). Stable drops the suffix. After a stable release the next cycle starts at the next patch. To change series, specify a preview series such as `0.2.0-beta` or a stable version such as `0.2.0`.
 4. Run the workflow. The summary lists the selected products and versions. [Interface checks](../design/verification.md#releases-and-pre-releases) run once before publication. Each product then builds and publishes independently. Inspect **ferelix-interfaces** if the interface checks fail.
 

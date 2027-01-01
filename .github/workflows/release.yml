@@ -17,9 +17,9 @@ on:
         default: preview
         required: true
       google_play:
-        description: Android only. Auto sends previews to internal testing and stable releases to closed testing
+        description: Android only. Auto sends previews to closed testing. Stable releases stay on GitHub
         type: choice
-        options: [auto, disabled, bundle, internal]
+        options: [auto, disabled, bundle]
         default: auto
       docker:
         description: Include Docker images for amd64 and arm64 (required for stable server releases)
@@ -92,7 +92,7 @@ jobs:
       version: ${{ matrix.version }}
       previous: ${{ matrix.previous }}
       channel: ${{ inputs.channel }}
-      google_play: ${{ inputs.google_play == 'auto' && (inputs.channel == 'preview' && 'internal' || 'alpha') || inputs.google_play }}
+      google_play: ${{ inputs.google_play }}
       docker: ${{ inputs.docker }}
       windows: ${{ inputs.windows }}
       linux: ${{ inputs.linux }}
