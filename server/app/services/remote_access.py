@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import http.client
 import logging
+import os
 import secrets
 import socket
 import ssl
@@ -13,7 +14,7 @@ from datetime import datetime
 from typing import Literal
 
 from fastapi import FastAPI
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,10 +27,21 @@ logger = logging.getLogger(__name__)
 _secret = secrets.token_bytes(32)
 
 
+def legacy_lan_port() -> int | None:
+    try:
+        port = int(os.getenv("FERELIX_MDNS_PORT") or 0)
+    except ValueError:
+        return None
+    return port if 0 < port <= 65535 else None
+
+
 class RemoteConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     # Existing rows lack mode and describe the dedicated proxy mapping from v1.
     mode: Literal["proxy", "external", "ip", "domain"] = "proxy"
+    public_url: str = Field(default="", max_length=512)
+    discovery_enabled: bool = Field(default_factory=lambda: legacy_lan_port() is not None)
+    lan_port: int = Field(default_factory=lambda: legacy_lan_port() or 8659, ge=1, le=65535)
     tls_port: int = Field(default=8443, ge=1, le=65535)
     public_ip: str = Field(default="", max_length=15)
     accept_terms: bool = False
@@ -40,6 +52,20 @@ class RemoteConfig(BaseModel):
     )
     proxy_port: int = Field(default=443, ge=1, le=65535)
     public_port: int = Field(default=443, ge=1, le=65535)
+
+    @field_validator("public_url")
+    @classmethod
+    def validate_public_url(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            return ""
+        if any(c.isspace() or c in "\\?#@" for c in value) or value.lower().startswith("http:"):
+            raise ValueError("Expected a public HTTPS address")
+        url = HttpUrl(value if "://" in value else "https://" + value)
+        normalized = str(url).rstrip("/")
+        if url.scheme != "https" or not url.port or len(normalized) > 512:
+            raise ValueError("Expected a public HTTPS address")
+        return normalized
 
     @model_validator(mode="after")
     def validate_mode(self):
@@ -131,6 +157,13 @@ class RemoteAccess:
         self.lock = asyncio.Lock()
         self.wake = asyncio.Event()
         self.stopping = False
+        self.discovery_changed = asyncio.Event()
+        self.discovery_config: RemoteConfig | None = None
+
+    def configure_discovery(self, config: RemoteConfig):
+        if config != self.discovery_config:
+            self.discovery_config = config
+            self.discovery_changed.set()
 
     def snapshot(self) -> RemoteStatus:
         status = self.status.model_copy()
@@ -229,6 +262,7 @@ class RemoteAccess:
                         async with async_session_maker() as session:
                             config = await read_config(session)
                             admin = config.enabled and config.mode != "external" and await active_admin(session)
+                        self.configure_discovery(config)
                         await self.reconcile(config, admin)
                     except Exception:  # ruff: ignore[catch-exception-or-base-exception] - isolate gateway failures from local playback
                         self.status.state = "error"

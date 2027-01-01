@@ -35,7 +35,6 @@ os.environ.update(
     FERELIX_FFMPEG_PATH=str(BUNDLE / "ffmpeg/ffmpeg.exe"),
     PATH=str(BUNDLE / "ffmpeg") + os.pathsep + os.environ["PATH"],
 )
-os.environ.pop("FERELIX_MDNS_PORT", None)
 
 
 def migrate():
@@ -54,12 +53,15 @@ async def serve():
     from app.database import async_session_maker
     from app.models import PlaybackSession
     from app.services.setup import is_setup_complete
-    from app.services.discovery import discoverable
+    from app.services.discovery import native_discovery_gate
     from app.services.windows_native import reconnect, local
     from starlette.requests import HTTPConnection
     nas = asyncio.create_task(reconnect())
 
+    app.state.discovery_ready = native_discovery_gate(PORT if LAN else None)
     initialized = await is_setup_complete()
+    if LAN and initialized:
+        app.state.discovery_ready.set()
     draining = False
     pending = 0
 
@@ -94,36 +96,29 @@ async def serve():
 
     async def monitor():
         nonlocal draining, initialized
-        discovery = None
-        try:
-            while not server.should_exit:
-                try:
-                    cmd = await asyncio.wait_for(requests.get(), 2)
-                except TimeoutError:
-                    cmd = ""
-                cmd, _, ack = cmd.partition(" ")
-                if cmd == "stop":
-                    server.should_exit = True
-                    return
-                if not server.started:
-                    continue
-                if not initialized:
-                    initialized = await is_setup_complete()
-                if LAN and initialized and discovery is None:
-                    os.environ["FERELIX_MDNS_PORT"] = str(PORT)
-                    discovery = asyncio.create_task(discoverable())
-                if cmd == "drain" and not pending:
-                    draining = True
-                async with async_session_maker() as session:
-                    active = await session.scalar(select(func.count()).select_from(PlaybackSession).where(
-                        PlaybackSession.active_filter()))
-                if active or cmd == "cancel":
-                    draining = False
-                print(f"FERELIX {active} {int(draining)} {ack or 0}", flush=True)
-        finally:
-            if discovery:
-                discovery.cancel()
-                await asyncio.gather(discovery, return_exceptions=True)
+        while not server.should_exit:
+            try:
+                cmd = await asyncio.wait_for(requests.get(), 2)
+            except TimeoutError:
+                cmd = ""
+            cmd, _, ack = cmd.partition(" ")
+            if cmd == "stop":
+                server.should_exit = True
+                return
+            if not server.started:
+                continue
+            if not initialized:
+                initialized = await is_setup_complete()
+                if LAN and initialized:
+                    app.state.discovery_ready.set()
+            if cmd == "drain" and not pending:
+                draining = True
+            async with async_session_maker() as session:
+                active = await session.scalar(select(func.count()).select_from(PlaybackSession).where(
+                    PlaybackSession.active_filter()))
+            if active or cmd == "cancel":
+                draining = False
+            print(f"FERELIX {active} {int(draining)} {ack or 0}", flush=True)
 
     task = asyncio.create_task(monitor())
     try:

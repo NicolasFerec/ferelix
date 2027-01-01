@@ -16,6 +16,7 @@ import win32service
 from . import system as host
 
 TASK = "Ferelix Updates"
+DISCOVERY_RULES = (("mDNS", "UDP", 5353), ("Discovery", "UDP", 45821))
 
 
 def run(tool, *args, required=True):
@@ -31,7 +32,7 @@ def service_command(exe):
 
 
 def clear_firewall():
-    for suffix in ("HTTP", "mDNS"):
+    for suffix in ("HTTP", *(rule[0] for rule in DISCOVERY_RULES)):
         run(
             "netsh",
             "advfirewall",
@@ -49,7 +50,7 @@ def configure(exe):
     if host.read("Lan", 1):
         python = Path(exe).parent.parent / "python/python.exe"
         for name, protocol, port in [
-            ("mDNS", "UDP", 5353),
+            *DISCOVERY_RULES,
             ("HTTP", "TCP", host.read("Port", 8659)),
         ]:
             run(

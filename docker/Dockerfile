@@ -118,7 +118,7 @@ COPY server/LICENSE ./app/static/AGPL-3.0.txt
 COPY --chmod=755 docker/docker-entrypoint.sh /usr/local/bin/
 
 # Expose port
-EXPOSE 8000 8443
+EXPOSE 8000 8443 45821/udp
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \

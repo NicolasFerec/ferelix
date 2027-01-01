@@ -4,6 +4,8 @@ Ferelix is a self-hosted media server, similar to Plex or Jellyfin. It allows yo
 
 For native server installation, see the [Linux DEB and RPM guide](linux/README.md) or the [Windows installer guide](windows/README.md).
 
+For automatic server discovery on Docker, add `-p 45821:45821/udp` to `docker run` and enable local discovery in Ferelix. Keep this port on the private network. The [Unraid template](docker/unraid-template.xml) includes the mapping. See the [Compose and existing Unraid installation instructions](docs/remote-access.md#docker-desktop-et-docker-en-mode-bridge).
+
 See [account recovery](docs/account-recovery.md) for temporary passwords, desktop and Unraid notifications, and local administrator recovery.
 
 ## Architecture

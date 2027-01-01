@@ -1,15 +1,24 @@
-"""Announce a reachable Ferelix HTTP endpoint on the local network."""
+"""LAN discovery via UDP requests and legacy HTTP DNS-SD."""
 
 import asyncio
+import json
 import logging
 import os
+import re
 import socket
+import time
 from ipaddress import IPv4Address
+from typing import TYPE_CHECKING
 
 import ifaddr
 from zeroconf import IPVersion, ServiceInfo
 from zeroconf.asyncio import AsyncZeroconf
 
+if TYPE_CHECKING:
+    from app.services.remote_access import RemoteAccess, RemoteConfig
+
+UDP_PORT = 45821
+QUERY = re.compile(rb"FERELIX/1 ([0-9a-f]{32})")
 SERVICE = "_ferelix._tcp.local."
 
 
@@ -38,12 +47,81 @@ async def announce(port: int, address: str | None = None):
         await zc.async_close()
 
 
-async def discoverable():
-    try:
-        if port := os.getenv("FERELIX_MDNS_PORT"):
-            await announce(int(port), os.getenv("FERELIX_MDNS_ADDRESS"))
-    except Exception:
-        logging.getLogger(__name__).exception("LAN announcement failed")
+def destination(config: RemoteConfig, hostname: str = "") -> dict[str, str | int] | None:
+    if not config.discovery_enabled:
+        return None
+    if not config.enabled:
+        # Docker rewrites the source address. The client must use the packet sender.
+        return {"port": config.lan_port}
+    if config.mode == "external":
+        return {"url": config.public_url} if config.public_url else None
+    host = (hostname if config.automatic else config.public_ip) if config.mode == "ip" else config.domain
+    if not host:
+        return None
+    port = "" if config.public_port == 443 else f":{config.public_port}"
+    return {"url": f"https://{host.lower()}{port}"}
+
+
+async def respond(service: RemoteAccess, config: RemoteConfig):
+    loop = asyncio.get_running_loop()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.setblocking(False)
+        sock.bind(("", UDP_PORT))
+        window = time.monotonic()
+        remaining = 20
+        while True:
+            # A busy UDP socket can complete reads synchronously. Yield
+            # so untrusted traffic cannot starve the API worker.
+            data, peer = await loop.sock_recvfrom(sock, 128)
+            await asyncio.sleep(0)
+            match = QUERY.fullmatch(data)
+            if not match or not IPv4Address(peer[0]).is_private or peer[1] < 1024:
+                continue
+            now = time.monotonic()
+            if now - window >= 1:
+                window, remaining = now, 20
+            if not remaining or service.discovery_changed.is_set():
+                continue
+            target = destination(config, service.snapshot().hostname)
+            if target:
+                remaining -= 1
+                reply = json.dumps({"ferelix": 1, "nonce": match[1].decode(), **target}).encode()
+                await loop.sock_sendto(sock, reply, peer)
+
+
+def native_discovery_gate(port: int | None) -> asyncio.Event:
+    """Set defaults before lifespan starts. Local-only launchers never open the gate."""
+    if port is None:
+        os.environ.pop("FERELIX_MDNS_PORT", None)
+    else:
+        os.environ["FERELIX_MDNS_PORT"] = str(port)
+    return asyncio.Event()
+
+
+async def discoverable(service: RemoteAccess, ready: asyncio.Event | None = None):
+    if ready is not None:
+        await ready.wait()
+    while True:
+        service.discovery_changed.clear()
+        config = service.discovery_config
+        tasks = [asyncio.create_task(service.discovery_changed.wait())]
+        if config and config.discovery_enabled:
+            tasks.append(asyncio.create_task(respond(service, config)))
+            # Legacy DNS-SD clients interpret every advertisement as plain HTTP.
+            if not config.enabled:
+                tasks.append(asyncio.create_task(announce(config.lan_port, os.getenv("FERELIX_MDNS_ADDRESS"))))
+        try:
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                if error := task.exception():
+                    logging.getLogger(__name__).error("LAN announcement failed", exc_info=error)
+            if not service.discovery_changed.is_set():
+                # Keep the other transport available while waiting to retry.
+                await asyncio.wait([tasks[0]], timeout=30)
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
 
 
 if __name__ == "__main__":
