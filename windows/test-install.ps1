@@ -22,6 +22,13 @@ try {
     }
     $install = Start-Process $setup -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$root`" /LOG=`"$env:TEMP\install.log`""
     if ($install.ExitCode) { throw "Install failed: $($install.ExitCode)" }
+    $discovery = Get-NetFirewallRule -DisplayName 'Ferelix Discovery'
+    $filter = $discovery | Get-NetFirewallPortFilter
+    $scope = $discovery | Get-NetFirewallAddressFilter
+    if (@($discovery).Count -ne 1 -or $discovery.Profile -ne 'Private' -or
+        $discovery.Direction -ne 'Inbound' -or $discovery.Action -ne 'Allow' -or
+        $filter.Protocol -ne 'UDP' -or ($filter.LocalPort -join ',') -ne '45821' -or
+        ($scope.RemoteAddress -join ',') -ne 'LocalSubnet') { throw 'Incorrect LAN discovery rule' }
     $shortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Ferelix Server.lnk'
     if (!(Test-Path -LiteralPath $shortcut -PathType Leaf)) { throw "Missing Start menu shortcut: $shortcut" }
     if ((Get-Service Ferelix).Status -ne 'Running') { throw 'Service not running' }
@@ -138,6 +145,7 @@ try {
     if ($health.status -ne 'ok') { throw 'Restored service did not restart' }
     $remove = Start-Process "$root\unins000.exe" -Wait -PassThru -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
     if ($remove.ExitCode -or (Get-Service Ferelix -ErrorAction SilentlyContinue)) { throw 'Uninstall failed' }
+    if (Get-NetFirewallRule -DisplayName 'Ferelix Discovery' -ErrorAction SilentlyContinue) { throw 'Discovery rule left behind' }
     if (!(Test-Path "$env:ProgramData\Ferelix\database\ferelix.db")) { throw 'Missing persistent data' }
 } catch {
     Write-Host $_
