@@ -1,0 +1,29 @@
+@font-face { font-family: Inter; src: url(assets/inter-latin-wght-normal.woff2) }
+* { box-sizing: border-box }
+body { margin: auto; padding: 22px 5% 80px; max-width: 930px; background: #0b0e14; color: #c3ccda; font: 16px/1.65 Inter, system-ui, sans-serif }
+nav, nav a { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+nav a { font-size: 22px; color: white; text-decoration: none; font-weight: 720 }
+a { color: #8ebeff; text-underline-offset: 3px }
+header { margin: 52px 0 32px }
+header img { object-fit: cover; filter: invert(1); vertical-align: middle }
+h1 { margin: 12px 0; color: white; font-size: clamp(30px,5vw,46px); line-height: 1.1; letter-spacing: -.04em }
+details { padding: 0 clamp(14px,3vw,26px); margin: 12px 0; background: #111823; border: 1px solid #293445; border-radius: 14px; counter-increment: step }
+details[open] { border-color: #3c659a; padding-bottom: 20px }
+summary { display: flex; align-items: center; gap: 14px; cursor: pointer; padding: 20px 0; font-size: 18px; font-weight: 650; color: white; line-height: 1.35 }
+summary::-webkit-details-marker { display:none }
+summary::before { content: counter(step); flex: none; background: #1a365d; color: #accfff; border-radius: 50%; width: 32px; text-align: center; line-height: 32px }
+summary::after { content: "+"; color: #91bbff; margin-left: auto }
+details[open] summary::after { content: "−" }
+p { margin: 0 0 16px }
+ol { margin: 0; padding-left: 22px }
+li { margin-bottom: 14px; padding-left: 4px }
+b { color: #f3f6fb }
+.ok { border-left: 3px solid #62cdb1; padding-left: 14px; margin-bottom: 0 }
+.fields { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 16px }
+label { flex: 1 1 180px; min-width: 0 }
+input, select, #command { display: block; width: 100%; background: #080e18; color: white; font: inherit; margin-top: 6px; border: 1px solid #445773; border-radius: 8px; padding: 10px }
+#command { font: 15px/1.5 monospace; overflow-wrap: anywhere; user-select: all }
+#copy, #zip { border-radius: 8px; background: #1163db; color: white; border: 0; padding: 12px 18px; cursor: pointer; font: 600 15px Inter, sans-serif; text-decoration: none }
+#zip:not([hidden]) { display: inline-block }
+#copy { margin: 14px 0 }
+.screen { width: 100%; border-radius: 8px }

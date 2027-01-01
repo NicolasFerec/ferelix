@@ -51,42 +51,6 @@ all(".platform").forEach((platform) => {
 });
 
 // GitHub owns the Latest designation. Never infer it from a version or release date.
-const repository = "NicolasFerec/ferelix";
-const patterns = {
-  x64: /^Ferelix-Server-.+-win-x64\.exe$/,
-  arm64: /^Ferelix-Server-.+-win-arm64\.exe$/,
-  deb: /^ferelix-installer-stable\.deb$/,
-  rpm: /^ferelix-installer-stable\.rpm$/,
-  apk: /^ferelix-android-.+\.apk$/,
-};
-
-function releaseFiles(release) {
-  const files = {};
-  const root = `https://github.com/${repository}/releases/download/`;
-  for (const asset of release.assets) {
-    if (asset.state !== "uploaded" || !(asset.size > 0) || !/^[\w.+-]+$/.test(asset.name)) continue;
-    if (![release.tag_name, encodeURIComponent(release.tag_name)].some(
-      (tag) => asset.browser_download_url === root + tag + "/" + asset.name,
-    )) continue;
-    for (const [id, pattern] of Object.entries(patterns)) {
-      if (pattern.test(asset.name)) files[id] = asset;
-    }
-  }
-  return files;
-}
-
-// Only the server gets GitHub’s Latest badge after the split into product releases.
-async function stableAndroid() {
-  const response = await fetch(`https://api.github.com/repos/${repository}/releases?per_page=100`, {
-    cache: "no-store", signal: AbortSignal.timeout(4500),
-  });
-  if (!response.ok) return;
-  return (await response.json()).find((item) =>
-    item.draft === false && item.prerelease === false && item.published_at &&
-    /^android\/v\d+\.\d+\.\d+$/.test(item.tag_name)
-  );
-}
-
 async function releases() {
   const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`, {
     cache: "no-store", signal: AbortSignal.timeout(4500),
@@ -108,6 +72,7 @@ async function releases() {
     $('[data-dialog="docker"]').hidden = false;
     $('[data-dialog="unraid"]').hidden = false;
   }
+  let tizenVersion;
   let androidVersion = files.apk ? version : "";
   function render() {
     for (const [id, asset] of Object.entries(files)) {
@@ -132,8 +97,16 @@ async function releases() {
     $("#client-description").textContent = [
       server && text("Le lecteur web est inclus avec le serveur.", "The web player is included with the server."),
       files.apk && text("Installez l’application Android sur téléphone, tablette ou TV.", "Install the Android app on your phone, tablet or TV."),
-      text("Sur TV Samsung, suivez le guide pour Tizen 6.5 ou version ultérieure.", "On Samsung TVs, follow the guide for Tizen 6.5 or later."),
+      text("Compatible avec les TV Samsung sous Tizen 6.5 ou plus récent.", "Supports Samsung TVs running Tizen 6.5 or later."),
     ].filter(Boolean).join(" ");
+    if (tizenVersion) {
+      const guide = document.createElement("a");
+      guide.href = "samsung.html";
+      guide.textContent = text("Guide d’installation Samsung", "Samsung installation guide");
+      $("#client-description").append(" ", guide);
+      $(".tizen span").textContent = text("TV Samsung", "Samsung TV") + " · ZIP " + tizenVersion;
+      $(".tizen").title = text("Télécharger le ZIP et ouvrir le guide", "Download ZIP and open the guide");
+    }
     $("#android-version").hidden = !androidVersion;
     $("#android-version").textContent = androidVersion;
   }
@@ -145,14 +118,22 @@ async function releases() {
   $("#server-version").textContent = version;
   all('#downloads, a[href="#downloads"]').forEach((el) => { el.hidden = false; });
 
-  if (!files.apk && release.tag_name.startsWith("server/")) {
-    const android = await stableAndroid();
-    const apk = android && releaseFiles(android).apk;
-    if (!apk) return;
-    files.apk = apk;
-    androidVersion = android.tag_name.slice("android/v".length);
-    render();
+  const { android, tizen } = await stableClients(["android", "tizen"]);
+  if (android) {
+    files.apk = android.file;
+    androidVersion = android.version;
   }
+  if (tizen) {
+    tizenVersion = tizen.version;
+    const button = $(".tizen");
+    button.href = tizen.file.browser_download_url;
+    button.download = tizen.file.name;
+    button.addEventListener("click", (event) => {
+      if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey)
+        window.open("samsung.html", "_blank", "noopener");
+    });
+  }
+  render();
 }
 releases().catch(() => {
   // Keep only downloads already verified against published releases.

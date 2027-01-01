@@ -29,8 +29,8 @@ async function check(browser, width, response) {
     const guide = page.locator("#client-downloads .tizen");
     assert.ok(await guide.isVisible());
     assert.equal(await guide.getAttribute("download"), null);
-    assert.equal(await guide.getAttribute("href"), "https://github.com/NicolasFerec/ferelix/blob/main/docs/tizen/README.md#archive");
-    assert.equal(await guide.textContent().then(s => s.trim()), lang === "fr" ? "TV Samsung · Guide d’installation" : "Samsung TV · Installation guide");
+    assert.equal(await guide.getAttribute("href"), "samsung.html");
+    assert.equal(await guide.textContent().then(s => s.trim()), lang === "fr" ? "TV Samsung · Guide" : "Samsung TV · Guide");
     for (const link of await page.locator(".apk").all()) {
       assert.equal(await link.getAttribute("href"), base + `v${alpha}/ferelix-android-${alpha}.apk`);
     }
@@ -119,7 +119,7 @@ function latest(tag = "v" + alpha) {
     const page = await browser.newPage({ userAgent: "Ubuntu Linux" });
     const release = latest("any-public-name");
     release.assets = release.assets.filter(a => !a.name.includes("installer"));
-    await page.route(endpoint, route => route.fulfill({ json: release }));
+    await page.route("https://api.github.com/**", route => route.fulfill({ json: release }));
     await page.goto(site);
     await page.waitForSelector(".actions a");
     assert.equal(await page.textContent("#android-version"), "any-public-name");

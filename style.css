@@ -303,7 +303,19 @@ p {
   gap: 7px;
   width: 100%;
 }
+#client-description a {
+  color: #a7ccff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tizen img {
+  object-fit: cover;
+  filter: invert(1);
+}
 .choices .tizen {
+  white-space: normal;
+  line-height: 1.25;
+  min-width: 0;
   grid-column: 1 / -1;
 }
 .platform {
