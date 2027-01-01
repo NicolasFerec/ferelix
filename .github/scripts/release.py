@@ -47,52 +47,38 @@ def android_code(key):
     return code
 
 
-def product_tags():
-    return git("tag", "--list", "server/v*", "android/v*", "android-tv/v*", "tizen/v*").splitlines()
+def latest_tag(product):
+    patterns = [f"{product}/v*"]
+    if product == "android":
+        patterns.append("android-tv/v*")
+    return max(
+        git("tag", "--list", *patterns).splitlines(),
+        key=lambda tag: version_key(tag.split("/v")[1]),
+        default=None,
+    )
 
 
 def resolve_version(product, request):
-    """Allocate from published tags while the workflow holds the release lock."""
+    """Advance only this product, even when several share the same commit."""
     automatic = request.endswith(("-alpha", "-beta", "-rc"))
     candidate = request + ".1" if automatic else request
     key = version_key(candidate)
-    series = candidate.rsplit(".", 1)[0] if key[3] != 3 else None
-    tags = product_tags()
-
-    def tag_key(tag):
-        return version_key(tag.split("/v")[1])
-
-    latest = max(tags, key=tag_key, default=None)
-    # Never backfill the old independent sequences, even on the alpha.14 commit.
-    floor = version_key("0.1.0-alpha.14")
-    last_key = max(floor, tag_key(latest)) if latest else floor
-    if key[:4] < last_key[:4]:
+    latest = latest_tag(product)
+    last = version_key(latest.split("/v")[1]) if latest else None
+    if last and key[:4] < last[:4]:
         raise ValueError(f"Release series precedes {latest}")
-    if latest:
-        subprocess.run(["git", "merge-base", "--is-ancestor", latest, "HEAD"], check=True)
-
-    previous = latest.split("/v")[1] if latest else None
-    same_series = key[:4] == last_key[:4]
-    if (
-        same_series
-        and last_key > floor
-        and f"{product}/v{previous}" not in tags
-        and git("rev-parse", latest + "^{commit}") == git("rev-parse", "HEAD")
-    ):
-        version = previous
-    elif series:
-        number = last_key[4] + 1 if same_series else 1
-        version = f"{series}.{number}"
-    elif same_series:
+    if key[3] != 3:
+        number = last[4] + 1 if last and last[:4] == key[:4] else 1
+        candidate = f"{candidate.rsplit('.', 1)[0]}.{number}"
+        if number > 30:
+            raise ValueError("Select the next preview phase")
+    elif last and key == last:
         raise ValueError(f"Stable version already assigned to {latest}")
-    else:
-        version = candidate
-
-    if not automatic and request != version:
-        raise ValueError(f"Expected shared version {version}, got {request}")
-    # Every allocated version must also be usable by Android.
-    android_code(version_key(version))
-    return version
+    if not automatic and request != candidate:
+        raise ValueError(f"Expected {product} version {candidate}, got {request}")
+    if product == "android":
+        android_code(version_key(candidate))
+    return candidate
 
 
 def plan(product, version, *, channel, since=None, docker=True, linux=True, windows=True):
@@ -108,16 +94,9 @@ def plan(product, version, *, channel, since=None, docker=True, linux=True, wind
         if not (linux or windows):
             raise ValueError("Select at least one server distribution")
     prefix = f"{product}/v"
-    # Keep version codes monotonic across the Android TV product rename.
-    patterns = [prefix + "*"]
     if product == "android":
-        patterns.append("android-tv/v*")
         paths = ["clients/android-tv", *paths]
-    previous = max(
-        git("tag", "--list", *patterns).splitlines(),
-        key=lambda tag: version_key(tag.split("/v")[1]),
-        default=None,
-    )
+    previous = latest_tag(product)
     if previous:
         if key <= version_key(previous.split("/v")[1]):
             raise ValueError(f"Version must be newer than {previous}")

@@ -4,7 +4,7 @@ import json
 import os
 import sys
 
-from release import PRODUCTS, VERSION, git, plan, product_tags, resolve_version, version_key
+from release import PRODUCTS, VERSION, git, latest_tag, plan, resolve_version, version_key
 
 
 def baseline(product, channel, releases):
@@ -24,19 +24,10 @@ def baseline(product, channel, releases):
 
 
 def next_request(product, channel):
-    tags = product_tags()
-    if not tags:
+    latest = latest_tag(product)
+    if not latest:
         return "0.1.0-alpha" if channel == "preview" else "0.1.0"
-    latest = max(tags, key=lambda tag: version_key(tag.split("/v")[1]))
-    version = latest.split("/v")[1]
-    # Completing a partial publication can reuse the other product's number.
-    if (
-        f"{product}/v{version}" not in tags
-        and ("-" in version) == (channel == "preview")
-        and git("rev-parse", latest + "^{commit}") == git("rev-parse", "HEAD")
-    ):
-        return version
-    major, minor, patch, phase, number = version_key(version)
+    major, minor, patch, phase, number = version_key(latest.split("/v")[1])
     if phase == 3 or (channel == "preview" and phase == 2 and number == 30):
         patch += 1
         phase = 0

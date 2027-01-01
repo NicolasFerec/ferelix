@@ -42,7 +42,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Resolve shared version
+      - name: Check product version
         id: plan
         env:
           PRODUCT: ${{ inputs.product }}
@@ -364,6 +364,9 @@ jobs:
               args+=(ferelix-android-"$VERSION".aab{,.sha256})
             fi
           fi
+          printf 'Source [%s](%s/%s/commit/%s) · [Publication](%s/%s/actions/runs/%s)\n\n' \
+            "${GITHUB_SHA:0:7}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> notes.md
           cat "$RUNNER_TEMP/changes.md" >> notes.md
           if [[ "$PRODUCT" == server && "$LINUX_PACKAGES" == true ]]; then
             {

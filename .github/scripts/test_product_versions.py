@@ -6,7 +6,7 @@ from contextlib import chdir
 from release import plan, resolve_version
 
 
-class SharedVersionTests(unittest.TestCase):
+class ProductVersionTests(unittest.TestCase):
     def git(self, *args):
         subprocess.run(["git", *args], check=True, capture_output=True)
 
@@ -32,41 +32,36 @@ class SharedVersionTests(unittest.TestCase):
         self.git("tag", outputs["tag"])
         return outputs
 
-    def test_coordinated_and_independent_builds(self):
-        self.publish("server", "0.1.0-alpha.15")
+    def test_one_commit_can_have_three_versions(self):
+        self.publish("server", "0.1.0-alpha.10")
         self.assertEqual(self.publish("android", "0.1.0-alpha.15")["code"], 100017)
-        self.commit()
-        self.publish("android", "0.1.0-alpha.16")
-        self.commit()
-        self.publish("server", "0.1.0-alpha.17")
-        self.commit()
-        self.publish("android", "0.1.0-alpha.18")
-        self.publish("server", "0.1.0-alpha.18")
+        self.publish("tizen", "0.1.0-alpha.1")
 
-    def test_tizen_and_android_can_publish_alone_or_together(self):
-        self.publish("tizen", "0.1.0-alpha.15")
+    def test_android_only_does_not_consume_other_versions(self):
+        self.publish("android", "0.1.0-alpha.15")
         self.commit()
         self.publish("android", "0.1.0-alpha.16")
         self.commit()
-        for product in ("android", "server", "tizen"):
-            self.publish(product, "0.1.0-alpha.17")
+        self.publish("server", "0.1.0-alpha.10")
+        self.publish("tizen", "0.1.0-alpha.1")
 
     def test_rejects_manual_gaps_old_numbers_and_stale_builds(self):
-        for number in [10, 14, 16]:
+        for number in [9, 14, 16]:
             with self.assertRaises(ValueError):
                 resolve_version("server", f"0.1.0-alpha.{number}")
         self.publish("android", "0.1.0-alpha.15")
         self.commit()
         with self.assertRaises(ValueError):
-            resolve_version("server", "0.1.0-alpha.15")
+            resolve_version("android", "0.1.0-alpha.15")
 
-    def test_new_phase_and_stable_pair(self):
+    def test_phase_and_stable_are_independent(self):
         self.publish("android", "0.1.0-beta.1", "0.1.0-beta")
         with self.assertRaises(ValueError):
-            resolve_version("server", "0.1.0-alpha")
-        self.publish("server", "0.1.0", "0.1.0")
+            resolve_version("android", "0.1.0-alpha")
+        self.publish("server", "0.1.0-alpha.10")
         self.publish("android", "0.1.0", "0.1.0")
         self.commit()
         with self.assertRaises(ValueError):
             resolve_version("android", "0.1.0")
-        self.publish("server", "0.1.1-alpha.1", "0.1.1-alpha")
+        self.publish("server", "0.1.0-alpha.11")
+        self.publish("android", "0.1.1-alpha.1", "0.1.1-alpha")
