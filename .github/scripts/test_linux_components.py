@@ -84,6 +84,30 @@ class ComponentTests(unittest.TestCase):
                     self.assertEqual(current["runtime"]["revision"], expected)
                     published.return_value = current
 
+    def test_stable_rebuilds_an_older_dependency_before_mirroring(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            channels = {}
+            with (
+                patch.object(plan, "CACHE", cache),
+                patch.dict(os.environ, GITHUB_OUTPUT=str(cache / "outputs"), PROMOTE="false"),
+                patch.object(plan.sys, "argv", ["plan.py", "1.0.0", "stable"]),
+                patch.object(plan, "published", side_effect=lambda name: channels.get(name, {})),
+                patch.object(plan, "upstream", side_effect=lambda *_: {"version": "1.0", "assets": {}}),
+                patch.object(plan, "requirements", return_value="lock"),
+                patch.object(plan.time, "time", side_effect=[100, 300]),
+            ):
+                plan.main()
+                old = json.loads((cache / "plan.json").read_text())
+                channels["stable"] = old
+                channels["preview"] = dict(old, stamp=200, runtime=dict(old["runtime"], revision=200))
+                plan.main()
+                current = json.loads((cache / "plan.json").read_text())
+                self.assertEqual(current["previous"], 100)
+                self.assertEqual(current["preview_previous"], 200)
+                self.assertEqual(current["runtime"]["revision"], 300)
+                self.assertEqual(current["ffmpeg"]["revision"], 100)
+
     def test_promotion_pins_matching_snapshot_and_preserves_packages(self):
         manifest = {
             "server": "0.1.0-alpha.15", "stamp": 30, "maintenance": True,

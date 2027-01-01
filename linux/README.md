@@ -48,7 +48,7 @@ Both packages ship AppStream metadata for software centers such as Discover. Vis
 
 ## Updates and removal
 
-APT and DNF compare native package versions. Preview versions use a tilde so that the final version sorts after the corresponding previews. If playback or another write is in progress, the package transaction can fail before replacing files. Retry after playback ends. The guard applies to package upgrades, not an explicit service stop or removal.
+Preview receives both stable releases and pre-releases. Installing a stable update through APT or DNF preserves the preview source for future updates. Stable receives stable releases only. APT and DNF compare native package versions. Preview versions use a tilde so that the final version sorts after the corresponding previews. If playback or another write is in progress, the package transaction can fail before replacing files. Retry after playback ends. The guard applies to package upgrades, not an explicit service stop or removal.
 
 An upgrade restarts a previously running service and preserves a stopped service. Review any configuration merge prompts. State lives under `/var/lib/ferelix`, separately from the program in `/opt/ferelix`. The launcher backs up an existing versioned SQLite database to `pre-migration.db` before applying schema changes. Keep your own backup of the full state and configuration before upgrading. There is no automatic rollback.
 

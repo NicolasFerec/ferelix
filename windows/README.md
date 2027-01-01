@@ -15,7 +15,9 @@ The database, settings, service logs and caches live under `%ProgramData%\Fereli
 
 ## Updates
 
-Under General settings, administrators can enable automatic installation or check for updates manually. The installed version selects the channel for both scheduled and manual checks. Stable installations follow stable releases. Alpha, beta and RC installations follow Preview releases only. The GitHub prerelease flag and version suffix must agree. Changing channels requires running a newer installer from the other channel. Installations through alpha.3 need one manual upgrade to a Preview build with channel support. The updater never rolls back the database.
+Under General settings, administrators can enable automatic installation or check for updates manually. A fresh stable installation follows stable releases only. Installing an alpha, beta or RC subscribes the machine to Preview, which includes newer stable releases. Both scheduled and user-requested updates keep this subscription across stable builds. Running a stable installer manually selects stable unless you pass `/Preview=1`. The GitHub prerelease flag and version suffix must agree.
+
+**Existing preview installations through alpha.16** need one preview containing the new updater or a manual upgrade with the newer stable installer and `/Preview=1`. Older updaters cannot discover stable releases on their own. The updater never rolls back the database.
 
 The privileged task checks for instructions every minute. Scheduled release checks are spaced 12 hours apart. Installing automatically is on by default and waits for idle playback. The service blocks new playback during handover. It verifies the manifest against the embedded RSA public key, then checks the exact file name, version, byte count, SHA-256 and, when required, Authenticode trust before starting the installer.
 

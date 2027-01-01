@@ -58,10 +58,10 @@ echo "PLAY_WORKLOAD_IDENTITY_PROVIDER=$pool/providers/github"
 
 | Action | Result |
 | --- | --- |
-| Publish release → changed or android → auto (default) | Publish the signed APK and AAB on GitHub, then send only previews to closed testing (`alpha`). Stable releases stay on GitHub |
+| Publish release → changed or android → auto (default) | Publish the signed APK and AAB on GitHub, then send both stable releases and previews to closed testing (`alpha`) |
 | Publish release → android → disabled | GitHub APK only, no Play credentials needed |
 | Publish release → android → bundle | GitHub APK and signed AAB, no Play API call |
-| Google Play tests → existing preview → publish unchecked | Stage the test release, validate it with Google, discard the edit |
-| Google Play tests → existing preview → publish checked | Commit to the default closed track (`alpha`) |
+| Google Play tests → existing release → publish unchecked | Stage the test release, validate it with Google, discard the edit |
+| Google Play tests → existing release → publish checked | Commit to the default closed track (`alpha`) |
 
-Run **Google Play tests** on `main` with the version alone (e.g. `0.1.0-alpha.12`). The workflow accepts published GitHub pre-releases only. Alpha, beta and RC versions all use the same closed track. Start with validation on a version newer than the target track. Avoid concurrent edits in Play Console. The workflow reuses a matching uploaded bundle for promotion, rejects conflicting drafts and refuses downgrades. If Google rejects a release after GitHub publication, correct the configuration and run **Google Play tests** again for the same version. Check Play Console before retrying an interrupted commit. Google review and tester eligibility still apply. Production publishing is disabled until Play grants production access.
+Run **Google Play tests** on `main` with the version alone (e.g. `0.1.0-alpha.12`). Published GitHub releases and pre-releases both use the same closed track. Start with validation on a version newer than the target track. Avoid concurrent edits in Play Console. The workflow reuses a matching uploaded bundle for promotion, rejects conflicting drafts and refuses downgrades. If Google rejects a release after GitHub publication, correct the configuration and run **Google Play tests** again for the same version. Check Play Console before retrying an interrupted commit. Google review and tester eligibility still apply. Production publishing is disabled. After Google grants production access, change the stable workflow destination explicitly before the first production rollout.
