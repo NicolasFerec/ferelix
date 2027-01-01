@@ -54,12 +54,14 @@ async def serve():
     from app.database import async_session_maker
     from app.main import app
     from app.models import PlaybackSession
-    from app.services.discovery import discoverable
+    from app.services.discovery import native_discovery_gate
     from app.services.setup import is_setup_complete
     from app.services.windows_native import local
 
     host = os.getenv("FERELIX_HOST", "0.0.0.0")
     port = int(os.getenv("FERELIX_PORT", "8659"))
+    lan = host == "0.0.0.0" and os.getenv("FERELIX_DISCOVERY", "1") == "1"
+    app.state.discovery_ready = native_discovery_gate(port if lan else None)
     initialized = await is_setup_complete()
     writes = 0
     loop = asyncio.get_running_loop()
@@ -105,23 +107,22 @@ async def serve():
         finally:
             writes -= int(writing)
 
-    async def announce():
+    async def wait_for_setup():
         nonlocal initialized
         while not initialized:
             await asyncio.sleep(2)
             initialized = await is_setup_complete()
-        if host == "0.0.0.0" and os.getenv("FERELIX_DISCOVERY", "1") == "1":
-            os.environ["FERELIX_MDNS_PORT"] = str(port)
-            await discoverable()
+        if lan:
+            app.state.discovery_ready.set()
 
     config = uvicorn.Config(guarded, host=host, port=port, proxy_headers=False, timeout_graceful_shutdown=20)
     async with await asyncio.start_unix_server(prepare, path=SOCKET):
-        discovery = asyncio.create_task(announce())
+        setup = asyncio.create_task(wait_for_setup())
         try:
             await uvicorn.Server(config).serve()
         finally:
-            discovery.cancel()
-            await asyncio.gather(discovery, return_exceptions=True)
+            setup.cancel()
+            await asyncio.gather(setup, return_exceptions=True)
 
 
 if __name__ == "__main__":

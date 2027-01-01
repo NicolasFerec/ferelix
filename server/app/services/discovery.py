@@ -89,7 +89,18 @@ async def respond(service: RemoteAccess, config: RemoteConfig):
                 await loop.sock_sendto(sock, reply, peer)
 
 
-async def discoverable(service: RemoteAccess):
+def native_discovery_gate(port: int | None) -> asyncio.Event:
+    """Set defaults before lifespan starts. Local-only launchers never open the gate."""
+    if port is None:
+        os.environ.pop("FERELIX_MDNS_PORT", None)
+    else:
+        os.environ["FERELIX_MDNS_PORT"] = str(port)
+    return asyncio.Event()
+
+
+async def discoverable(service: RemoteAccess, ready: asyncio.Event | None = None):
+    if ready is not None:
+        await ready.wait()
     while True:
         service.discovery_changed.clear()
         config = service.discovery_config
