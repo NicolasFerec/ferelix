@@ -1,0 +1,21 @@
+{
+    "compilerOptions": {
+        "target": "ES2020",
+        "lib": ["ES2023", "DOM", "DOM.Iterable"],
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "resolveJsonModule": true,
+        "strict": true,
+        "skipLibCheck": true,
+        "types": ["vite/client"],
+        "paths": {
+            "@/*": ["../web/src/*"],
+            "vue-router": ["../web/node_modules/vue-router"],
+            "vue": ["./node_modules/vue"],
+            "vue-i18n": ["./node_modules/vue-i18n"],
+            "qrcode.vue": ["./node_modules/qrcode.vue"]
+        }
+    },
+    "include": ["src/**/*", "../web/src/services/abortSignal.ts", "tests/**/*"],
+    "exclude": ["src/main.ts"]
+}

@@ -17,6 +17,25 @@ permissions:
   contents: read
 
 jobs:
+  tizen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-deps
+        with:
+          component: web
+      - run: pnpm --dir clients/tizen install --frozen-lockfile
+      - run: pnpm type-check:tizen
+      - run: pnpm test:tizen
+      - name: Check the local installation build
+        run: |
+          pnpm build:tizen --no-zip
+          test -s clients/tizen/dist/icon.png
+          grep -Fq '$WEBAPIS/webapis/webapis.js' clients/tizen/dist/index.html
+          test ! -d clients/tizen/build
+      - run: pnpm build:tizen
+      - run: unzip -t clients/tizen/build/*.zip
+
   web:
     needs: changes
     if: >-

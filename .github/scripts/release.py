@@ -7,6 +7,7 @@ from pathlib import Path
 
 PRODUCTS = {
     "server": ("Ferelix Server", ["server", "clients/web", "windows", "linux", "docker", ".dockerignore"]),
+    "tizen": ("Ferelix Tizen", ["clients/tizen", "clients/shared", "docs/tizen", "clients/web/src/api", "clients/web/src/services/playerUi.ts"]),
     "android": ("Ferelix Android", ["clients/android"]),
 }
 VERSION = re.compile(
@@ -50,6 +51,14 @@ def resolve_version(product, request):
     candidate = request + ".1" if automatic else request
     key = version_key(candidate)
     series = candidate.rsplit(".", 1)[0] if key[3] != 3 else None
+    if product == "tizen":
+        tags = git("tag", "--list", "tizen/v*").splitlines()
+        last = max((version_key(tag.split("/v")[1]) for tag in tags), default=None)
+        if automatic and last and key[:4] == last[:4]:
+            candidate = f"{series}.{last[4] + 1}"
+        if version_key(candidate)[4] > 30:
+            raise ValueError("Tizen allows 30 builds per prerelease phase")
+        return candidate
     tags = git("tag", "--list", "server/v*", "android/v*", "android-tv/v*").splitlines()
 
     def tag_key(tag):

@@ -51,3 +51,12 @@ Before the first public release, back up a dedicated signing key securely and se
 - `ANDROID_TV_RELEASE_KEY_PASSWORD` · signing key password
 
 The release job signs the optimized unsigned build with apksigner. There is no debug-key fallback. The numeric version code reserves 100 slots per patch, with 30 slots each for alpha, beta and rc (1–30), followed by stable. Minor and patch must be below 1000 and the code must fit Android's 2,100,000,000 limit. Normal debug and optimized test builds keep their development versions.
+
+## Samsung TV
+
+Select `tizen` in **Publish release** on main. Tizen has an independent
+`tizen/v` sequence. Start with `0.1.0-alpha` on the preview channel. Each
+alpha, beta and rc phase supports up to 30 builds. The numeric widget version
+uses the patch times 100 plus 1–30, 31–60, 61–90 or 99 for stable.
+GitHub distributes a ZIP and SHA-256 checksum. Signing happens on the
+user's computer with the target TV's DUID. See the [installation guide](tizen/README.md).

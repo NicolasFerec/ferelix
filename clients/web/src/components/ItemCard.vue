@@ -7,7 +7,7 @@ import PosterImage from "@/components/PosterImage.vue";
 import PosterProgress from "@/components/PosterProgress.vue";
 import WatchedBadge from "@/components/WatchedBadge.vue";
 import WatchStateMenu from "@/components/WatchStateMenu.vue";
-import { remainingMinutes as minutesLeft } from "@/services/cardState";
+import {cardDestination, remainingMinutes as minutesLeft } from "@/services/cardState";
 import { formatReleaseDate } from "@/services/mediaDisplay";
 import { isPlaybackContainer, playbackLabel, posterPlayback } from "@/services/posterPlayback";
 import AnalysisBadge from "./AnalysisBadge.vue";
@@ -26,12 +26,10 @@ const title = computed(() => props.item.series_preview?.title || props.item.titl
 const poster = computed(() => items.artworkUrl(props.item.series_preview ? props.item.series_preview.poster_url : props.item.poster_url));
 const destination = computed(() => {
   const query = props.returnTo ? { returnTo: props.returnTo } : {};
-  if (props.item.remote_movie_id) return { name: "remote-detail", params: { kind: "movie", id: props.item.remote_movie_id }, query };
-  if (props.item.remote) return { name: "remote-episode", params: { id: String(props.item.parent_id), number: String(props.item.episode_number) }, query };
+  const target=cardDestination(props.item);
   // A collection preview includes the current title. Keep its original back link.
-  if (props.returnTo?.split(/[?#]/, 1)[0] === `/items/${props.item.id}`) return props.returnTo;
-  return { name: "item-detail", params: { id: String(props.item.id) }, query,
-    state: { previewId: props.item.id, previewKind: props.item.kind } };
+  if(target.name==="item-detail"&&props.returnTo?.split(/[?#]/,1)[0]===`/items/${props.item.id}`)return props.returnTo;
+  return {...target,query};
 });
 
 const container = computed(() => props.item.availability === "available" && isPlaybackContainer(props.item));

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { type FollowTarget, watchlist } from "@/api/client";
-import { notifyWatchlistChange } from "@/composables/useWatchlistArrivals";
+import type {FollowTarget} from "@/api/client";
+import {setSaved} from "@/services/watchlist";
 
 const props = defineProps<{mediaId?:number | null; target?:FollowTarget; language?:string; inWatchlist:boolean; menu?:boolean}>();
 const emit = defineEmits<{updated:[value:boolean]}>();
@@ -15,16 +15,8 @@ async function toggle() {
   pending.value = true;
   error.value = "";
   try {
-    if (props.target) {
-      const {kind, tmdb_id} = props.target;
-      const saved = await watchlist.follow({kind, tmdb_id}, props.language ?? "en", !props.inWatchlist);
-      emit("updated", saved);
-      notifyWatchlistChange();
-      return;
-    }
-    if (!props.mediaId) return;
-    const result = props.inWatchlist ? await watchlist.remove(props.mediaId) : await watchlist.add(props.mediaId);
-    emit("updated", result.in_watchlist);
+    const saved=await setSaved(props,!props.inWatchlist,props.language??"en");
+    if(saved!==undefined)emit("updated",saved);
   } catch { error.value = t("watchlist.updateFailed"); }
   finally { pending.value = false; }
 }

@@ -1,24 +1,50 @@
 import { createApp } from "vue";
-import { restoreLegacyAccount } from "@/api/client";
-import { startAccount } from "@/services/accounts";
 import App from "./App.vue";
+import { restoreLegacyAccount } from "./api/client";
 import i18n from "./i18n";
-import router from "./router";
-import "./style.css";
-
-// Import device profile test in development
-if (import.meta.env.DEV) {
-    import("./services/deviceProfileTest");
-}
+import { account, startAccount } from "./services/accounts";
+import { configure, runtime, television } from "./tv/runtime";
 
 async function mount() {
-    if ("serviceWorker" in navigator && typeof AbortSignal.any === "function") {
-        void navigator.serviceWorker.register("/playback-worker.js").catch((error) => {
-            console.warn("Native video range recovery unavailable", error);
-        });
+    if (!runtime?.native) {
+        await restoreLegacyAccount();
+        startAccount();
     }
-    await restoreLegacyAccount();
-    startAccount();
+    if (television()) {
+        if (!runtime) {
+            if (!account()) return (await import("./services/viewerAccounts")).switchAccount();
+            configure((await import("./tv/browser")).browser);
+        }
+        await import("./tv/style.css");
+        const { initializeAccounts } = await import("./services/viewerAccounts");
+        initializeAccounts();
+        const [{ default: fr }, { default: en }] = await Promise.all([import("./tv/fr.json"), import("./tv/en.json")]);
+        for (const [language, labels] of [
+            ["fr", fr],
+            ["en", en],
+        ] as const) {
+            const web = i18n.global.getLocaleMessage(language);
+            i18n.global.setLocaleMessage(language, {
+                ...web,
+                ...labels,
+                web,
+                items: web.items,
+                common: web.common,
+                preferences: web.preferences,
+                save: web.common.save,
+                cancel: web.common.cancel,
+                autoplay: web.items.autoplayPreference,
+            } as unknown as typeof web);
+        }
+    } else if (!import.meta.env.VITE_WIDGET) {
+        await import("./style.css");
+        if (import.meta.env.DEV) void import("./services/deviceProfileTest");
+    }
+    if (!runtime && "serviceWorker" in navigator && typeof AbortSignal.any === "function")
+        void navigator.serviceWorker
+            .register("/playback-worker.js")
+            .catch((error) => console.warn("Native video range recovery unavailable", error));
+    const { default: router } = await import("./router");
     createApp(App).use(router).use(i18n).mount("#app");
 }
 void mount();

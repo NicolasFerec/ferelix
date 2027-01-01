@@ -7,7 +7,7 @@ on:
       product:
         description: Product
         type: choice
-        options: [server, android]
+        options: [server, android, tizen]
         required: true
       channel:
         description: Publication channel for GitHub, Docker and Linux, independent of the version suffix
@@ -205,7 +205,7 @@ jobs:
     if: >-
       always() && !cancelled() && github.ref == 'refs/heads/main' &&
       needs.version.result == 'success' && needs.visuals.result == 'success' &&
-      (inputs.product == 'android' || (needs.checks.result == 'success' &&
+      (inputs.product == 'android' || inputs.product == 'tizen' || (needs.checks.result == 'success' &&
       (!inputs.docker || needs.docker.result == 'success') &&
       (!inputs.windows || needs.windows.result == 'success') &&
       (!inputs.linux || needs.linux-sign.result == 'success')))
@@ -324,6 +324,17 @@ jobs:
         with:
           name: linux-signed
           path: packages
+      - uses: ./.github/actions/setup-deps
+        if: inputs.product == 'tizen'
+        with:
+          component: web
+      - name: Test and package Tizen
+        if: inputs.product == 'tizen'
+        run: |
+          pnpm --dir clients/tizen install --frozen-lockfile
+          pnpm type-check:tizen
+          pnpm test:tizen
+          TIZEN_VERSION="$VERSION" pnpm build:tizen
       - name: Create product tag and GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -361,6 +372,9 @@ jobs:
                 printf 'This preview includes native installers only. No Docker image was published.\n\n' > notes.md
               fi
             fi
+          elif [[ "$PRODUCT" == tizen ]]; then
+            printf 'Samsung TV · Tizen 6.5+\n\n[Installation et signature locale](https://github.com/%s/blob/%s/docs/tizen/README.md)\n\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" > notes.md
+            args+=(clients/tizen/build/ferelix-tizen-"$VERSION".zip{,.sha256})
           else
             printf 'Download the signed APK and verify its SHA-256 checksum below.\n\n' > notes.md
             args+=(ferelix-android-"$VERSION".apk{,.sha256} android.json)

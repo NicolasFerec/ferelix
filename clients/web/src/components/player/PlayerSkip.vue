@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from "vue";
 import type { PlaybackInfoResponse } from "@/api/client";
+import {segmentAt} from "@/services/segments";
 
 const props = defineProps<{
     info?: Pick<PlaybackInfoResponse, "MediaSegments" | "SkipPreferences">;
@@ -10,22 +11,18 @@ const props = defineProps<{
     hidden: boolean;
 }>();
 const emit = defineEmits<{ seek: [seconds: number] }>();
-const consumed = new Set<number>();
+const consumed = new Set<string>();
 const undo = ref<number>();
 let timer: ReturnType<typeof setTimeout>;
 onUnmounted(() => clearTimeout(timer));
-const current = computed(() => props.info?.MediaSegments?.find(segment =>
-    segment.start_ms <= props.position * 1000 && props.position * 1000 < segment.end_ms &&
-    props.info?.SkipPreferences?.[segment.kind] !== "off",
-));
+const current=computed(()=>segmentAt(props.info?.MediaSegments??[],props.info?.SkipPreferences??undefined,props.position,props.duration||0,consumed,!props.playing));
 
-function skip(automatic = false) {
-    const segment = current.value;
-    if (!segment) return;
-    const end = segment.end_ms / 1000;
-    const target = automatic && props.duration ? Math.min(end, props.duration - 5.5) : end;
-    if (target <= props.position) return;
-    consumed.add(segment.start_ms);
+function skip(automatic=false){
+    const segment=current.value;
+    if(!segment)return;
+    const target=automatic?segment.to:segment.end;
+    if(target<=props.position)return;
+    consumed.add(segment.key);
     undo.value = props.position;
     emit("seek", target);
 }
@@ -41,11 +38,10 @@ function activate() {
     emit("seek", target);
 }
 watch(() => props.position, (now, before) => {
-    if (now < before - 0.5 && current.value) consumed.add(current.value.start_ms);
+    if (now < before - 0.5 && current.value) consumed.add(current.value.key);
 });
 watch([current, () => props.playing, () => props.hidden, undo], ([segment, playing, hidden]) => {
-    if (segment?.automatic && playing && !hidden && undo.value == null &&
-        props.info?.SkipPreferences?.[segment.kind] === "auto" && !consumed.has(segment.start_ms)) skip(true);
+    if (segment?.automatic && playing && !hidden && undo.value == null && !consumed.has(segment.key)) skip(true);
 }, { immediate: true, flush: "post" });
 const visible = computed(() => !props.hidden && (undo.value != null || !!current.value));
 defineExpose({ visible, activate });

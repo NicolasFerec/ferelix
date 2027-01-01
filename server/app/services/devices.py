@@ -29,7 +29,7 @@ def stream_signal(sid: str) -> asyncio.Event:
 
 class Installation(BaseModel):
     device_id: str | None = Field(default=None, min_length=1, max_length=128)
-    device_type: Literal["web", "android_tv", "android"] = "web"
+    device_type: Literal["web", "android_tv", "android", "tizen"] = "web"
 
 
 class TokenResponse(BaseModel):
@@ -60,7 +60,9 @@ async def issue_tokens(
             user_id=user.id,
             device_id=installation.device_id or secrets.token_hex(16),
             device_name=name
-            or {"android_tv": "Android TV", "android": "Android", "web": "Web"}[installation.device_type],
+            or {"tizen": "Samsung TV", "android_tv": "Android TV", "android": "Android", "web": "Web"}[
+                installation.device_type
+            ],
             device_type=installation.device_type,
             auth_method="qr" if paired else "password",
             scope="viewer" if viewer else "full",
@@ -71,7 +73,7 @@ async def issue_tokens(
     info = device.device_name
     if device.scope == "viewer":
         claims["viewer"] = True
-        if device.device_type == "android_tv":
+        if device.device_type in {"android_tv", "tizen"}:
             info = f"tv:{device.id}:{info}"
     refresh = create_refresh_token(claims)
     session.add(

@@ -3587,7 +3587,7 @@ export interface components {
              * @default web
              * @enum {string}
              */
-            device_type: "web" | "android_tv" | "android";
+            device_type: "web" | "android_tv" | "android" | "tizen";
             /** Device Info */
             device_info?: string | null;
             /** Username */
@@ -4240,7 +4240,7 @@ export interface components {
              * @default android_tv
              * @enum {string}
              */
-            device_type: "web" | "android_tv" | "android";
+            device_type: "web" | "android_tv" | "android" | "tizen";
             /** Name */
             name: string;
         };
@@ -5330,7 +5330,7 @@ export interface components {
              * @default web
              * @enum {string}
              */
-            device_type: "web" | "android_tv" | "android";
+            device_type: "web" | "android_tv" | "android" | "tizen";
             /** Username */
             username: string;
             /** Password */

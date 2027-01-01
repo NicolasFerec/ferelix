@@ -4,17 +4,20 @@ Ferelix is a self-hosted media server, similar to Plex or Jellyfin. It allows yo
 
 For native server installation, see the [Linux DEB and RPM guide](linux/README.md) or the [Windows installer guide](windows/README.md).
 
+**Samsung TV (Tizen 6.5+)** · [Compiler, signer et installer Ferelix sans passer par le store Samsung](docs/tizen/README.md) depuis Windows ou Linux.
+
 For automatic server discovery on Docker, add `-p 45821:45821/udp` to `docker run` and enable local discovery in Ferelix. Keep this port on the private network. The [Unraid template](docker/unraid-template.xml) includes the mapping. See the [Compose and existing Unraid installation instructions](docs/remote-access.md#docker-desktop-et-docker-en-mode-bridge).
 
 See [account recovery](docs/account-recovery.md) for temporary passwords, desktop and Unraid notifications, and local administrator recovery.
 
 ## Architecture
 
-Ferelix is organized into three main subprojects:
+Ferelix is organized into four main subprojects:
 
 - **[Server](./server)** - The backend API and media management engine built with Python
 - **[Web](./clients/web)** - The Vue dashboard and media player, with playback orchestration split from reusable player controls and UI helpers
 - **[Android](./clients/android)** - Native Kotlin player for phones, tablets and Android TV (Android 9 or newer). See the client guide for pairing, LAN discovery and APK installation.
+- **[Samsung TV](./clients/tizen)** - The Web TV interface packaged with Samsung remote keys and AVPlay.
 
 Run one API worker per installation. The process owns the scheduler, active FFmpeg processes and per-library scan coordination; multiple workers or replicas sharing a database would break those ownership rules. The Docker command explicitly selects one worker. With a custom ASGI command, use `--workers 1`. Horizontal scaling requires a shared job queue and persistent process ownership first; it is not supported by this deployment.
 
@@ -54,6 +57,8 @@ pnpm dev
 pnpm dev:server   # Backend only
 pnpm dev:web      # Frontend only
 ```
+
+Open **Settings → TV mode** or append `/?mode=tv` to the server origin to use the remote-friendly layout with the current Web account. The separate `/tv` page still authorizes a pairing code.
 
 The server will be available at `http://localhost:8005` and the web client at `http://localhost:5187`.
 
@@ -140,6 +145,7 @@ For detailed setup instructions, configuration, and development guidelines, refe
 
 - Server setup: [server/README.md](./server/README.md)
 - Web setup: [clients/web/README.md](./clients/web/README.md)
+- Samsung TV setup: [Build from source](docs/tizen/README.md#compilation) or [install a release ZIP](docs/tizen/README.md#archive) (French)
 - Metadata providers, local storage and viewing continuity: [docs/metadata-and-viewing.md](./docs/metadata-and-viewing.md)
 
 ## License

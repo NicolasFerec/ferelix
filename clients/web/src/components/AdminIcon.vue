@@ -1,5 +1,7 @@
 <script setup lang="ts">
 const paths = {
+    search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
+    logout: "M10 3H4v18h6M10 12h11m-5-5 5 5-5 5",
     home: "M3 10 12 3l9 7v11h-6v-7H9v7H3Z",
     bookmark: "M5 3h14v18l-7-5-7 5Z",
     globe: "M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M2 12H22M12 2Q3 12 12 22Q21 12 12 2Z",

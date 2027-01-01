@@ -14728,7 +14728,8 @@
             "enum": [
               "web",
               "android_tv",
-              "android"
+              "android",
+              "tizen"
             ],
             "title": "Device Type",
             "default": "web"
@@ -16575,7 +16576,8 @@
             "enum": [
               "web",
               "android_tv",
-              "android"
+              "android",
+              "tizen"
             ],
             "title": "Device Type",
             "default": "android_tv"
@@ -19781,7 +19783,8 @@
             "enum": [
               "web",
               "android_tv",
-              "android"
+              "android",
+              "tizen"
             ],
             "title": "Device Type",
             "default": "web"

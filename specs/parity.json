@@ -1,140 +1,140 @@
 {
-  "platforms": {"desktop":"Web desktop","mobile":"Web mobile","phone":"Android touch","tv":"Android TV"},
+  "platforms": {"desktop":"Web desktop","mobile":"Web mobile","phone":"Android touch","tv":"Android TV","webtv":"Web TV / Samsung"},
   "features": [
     {
-      "id":"access","name":"Server selection, sign-in and pairing","spec":"access","status":{"desktop":"native","mobile":"native","phone":"native","tv":"native"},
+      "id":"access","name":"Server selection, sign-in and pairing","spec":"access","status":{"desktop":"native","mobile":"native","phone":"native","tv":"native","webtv":"native"},
       "routes":{"web": ["accounts", "login", "tv"], "android": []},
       "server":["routers/v1/auth.py", "routers/v1/pairing.py", "services/accounts.py","services/discovery.py"],
-      "web":["views/LoginView.vue","views/TvPairingView.vue","views/AccountsView.vue","services/accounts.ts"],
+      "web":["tv/Connect.vue","tv/ServerDiscovery.vue","services/lanDiscovery.ts","tv/browser.ts","services/viewerAccounts.ts","views/LoginView.vue","views/TvPairingView.vue","views/AccountsView.vue","services/accounts.ts"],
       "android":["MainActivity.kt","Accounts.kt","Discovery.kt","Api.kt"],
       "tests":["web/AccountsView","web/TvPairingView","unit/Accounts","unit/Discovery"],
-      "notes":"Web authorizes a pairing code. Android discovers servers over mDNS and UDP and can initiate pairing. Both retain separate accounts."
+      "notes":"Web authorizes a pairing code. Android and Samsung can initiate pairing and enter a server manually. Both use UDP broadcast and mDNS for discovery. Samsung requires optional worker sockets."
     },
     {
-      "id":"devices","name":"Devices and sessions","spec":"access","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
+      "id":"devices","name":"Devices and sessions","spec":"access","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"present"},
       "routes":{"web": ["devices"], "android": []},
       "server":["routers/v1/users.py"],
-      "web":["views/DevicesView.vue"],"android":["Accounts.kt"],"notes":"Check current-device sign-out separately from remote revocation."
+      "web":["tv/Profile.vue","views/DevicesView.vue"],"android":["Accounts.kt"],"notes":"Check current-device sign-out separately from remote revocation."
     },
     {
-      "id":"home","name":"Home and continue watching","spec":"catalogue","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
+      "id":"home","name":"Home and continue watching","spec":"catalogue","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"native"},
       "routes":{"web": ["home"], "android": ["home"]},
       "server":["services/catalogue.py", "services/continuation.py"],
-      "web":["views/HomeView.vue","composables/useHomeRows.ts","components/MediaRow.vue","components/HorizontalRow.vue"],
+      "web":["tv/TvLayout.vue","tv/navigation.ts","views/HomeView.vue","composables/useHomeRows.ts","services/homeShelves.ts","components/MediaRow.vue","components/HorizontalRow.vue"],
       "android":["HomeModel.kt","HomeCache.kt","Watchlist.kt","Catalogue.kt","CataloguePreview.kt","CatalogueRow.kt"],
       "tests":["web/HomeWatchlist","web/HorizontalRow","unit/Catalogue","device/Remote","device/MobileControls"],
       "scenario":"continue","capture":"home",
       "notes":"Continue watching, available Watchlist titles, then configured rows. Hide empty rows. No fallback to recent titles. TV previews the focused title."
     },
     {
-      "id":"poster","name":"Artwork, caption, status and progress","spec":"catalogue","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
+      "id":"poster","name":"Artwork, caption, status and progress","spec":"catalogue","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"native"},
       "server":["services/card_progress.py", "services/item_catalogue.py", "models/media_file.py"],
-      "web":["components/MediaCard.vue","components/ItemCard.vue","components/PosterProgress.vue","components/PosterImage.vue","services/cardState.ts"],
+      "web":["tv/TvLayout.vue","components/MediaCard.vue","components/ItemCard.vue","components/PosterProgress.vue","components/PosterImage.vue","services/cardState.ts"],
       "android":["Catalogue.kt","CardState.kt","PosterDetails.kt","GridArtwork.kt","DetailArtwork.kt"],
       "tests":["web/CardViewingState","unit/Catalogue","device/Remote"],"scenario":"viewing",
       "notes":"TV focus stays on the image. Web exposes a separate play target. Android long-press opens the menu."
     },
     {
-      "id":"library","name":"Library directory, rows, grids and filters","spec":"catalogue","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
+      "id":"library","name":"Library directory, rows, grids and filters","spec":"catalogue","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"present"},
       "routes":{"web": ["libraries", "library"], "android": ["library", "library/{id}/{kind}"]},
       "server":["services/catalogue_filters.py", "routers/v1/items.py"],
-      "web":["views/LibraryView.vue","views/LibrariesView.vue","components/VirtualLibraryGrid.vue","components/LibraryFilters.vue"],
+      "web":["tv/Toolbar.vue","tv/Filters.vue","tv/catalogue.ts","services/ruleFields.ts","tv/TvLayout.vue","views/LibraryView.vue","views/LibrariesView.vue","components/VirtualLibraryGrid.vue","components/LibraryFilters.vue"],
       "android":["Library.kt","LibraryFilters.kt","LibraryDirectory.kt","Mobile.kt"],
       "tests":["web/LibrariesView","unit/CatalogueRequest","unit/GridArtwork"],"notes":"Adaptive grids on touch, seven portrait columns on TV."
     },
     {
-      "id":"search","name":"Local and discovery results","spec":"catalogue","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
+      "id":"search","name":"Local and discovery results","spec":"catalogue","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"present"},
       "routes":{"web": ["search"], "android": ["search"]},
       "server":["routers/v1/reader.py", "routers/v1/items.py"],
-      "web":["views/DiscoveryView.vue","components/SearchResults.vue","components/InlineSearch.vue"],
+      "web":["tv/catalogue.ts","services/cataloguePages.ts","tv/TvLayout.vue","views/DiscoveryView.vue","components/SearchResults.vue","components/InlineSearch.vue"],
       "android":["Reader.kt"],"tests":["web/DiscoveryView","web/InlineSearch","unit/Catalogue"],"capture":"search",
       "notes":"Web also has inline search. Wait for the first local page before inserting remote sections."
     },
     {
-      "id":"watchlist","name":"Saved and followed titles","spec":"catalogue","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
+      "id":"watchlist","name":"Saved and followed titles","spec":"catalogue","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"present"},
       "routes":{"web": ["watchlist"], "android": ["watchlist"]},
       "server":["services/watchlist.py", "services/watchlist_page.py", "services/followed_titles.py", "dependencies.py"],
-      "web":["views/DiscoveryView.vue","composables/useWatchlistArrivals.ts","components/FollowedTitleCard.vue","components/WatchlistButton.vue"],
+      "web":["tv/Toolbar.vue","tv/TvLayout.vue","services/watchlist.ts","services/cataloguePages.ts","views/DiscoveryView.vue","composables/useWatchlistArrivals.ts","components/FollowedTitleCard.vue","components/WatchlistButton.vue"],
       "android":["Watchlist.kt","DetailActions.kt","Mobile.kt","TvNavigation.kt","MainActivity.kt"],"tests":["web/WatchlistButton","web/WatchlistArrivals","web/DiscoveryView","unit/Catalogue"],
       "notes":"Page available and unavailable titles. Opening a new arrival from Watchlist acknowledges it for the account on every device."
     },
     {
-      "id":"movie","name":"Movies, episodes and physical files","spec":"details","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
+      "id":"movie","name":"Movies, episodes and physical files","spec":"details","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"present"},
       "routes":{"web": ["item-detail", "media-detail"], "android": ["item/{id}", "file/{id}"]},
       "server":["routers/v1/media.py", "services/item_catalogue.py"],
-      "web":["views/ItemDetailView.vue","views/MediaDetailView.vue","components/ItemHeading.vue"],
+      "web":["tv/FileTracks.vue","services/cataloguePages.ts","tv/TvLayout.vue","views/ItemDetailView.vue","views/MediaDetailView.vue","components/ItemHeading.vue"],
       "android":["Catalogue.kt","DetailActions.kt","DetailMetadata.kt"],"tests":["web/ItemDetailView","web/MediaDetailPreferences","unit/DetailArtwork"],"capture":"movie",
       "notes":"Keep file and editorial IDs distinct. The visual case exercises an active movie."
     },
     {
-      "id":"series","name":"Series, seasons, collections and continuation","spec":"details","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
+      "id":"series","name":"Series, seasons, collections and continuation","spec":"details","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"present"},
       "server":["services/continuation.py"],
-      "web":["views/ItemDetailView.vue","components/SeasonTab.vue","services/posterPlayback.ts"],
+      "web":["tv/TvLayout.vue","views/ItemDetailView.vue","components/SeasonTab.vue","services/posterPlayback.ts"],
       "android":["ContainerDetail.kt","Catalogue.kt"],"tests":["web/ItemDetailView","unit/Catalogue"],"capture":"series",
       "notes":"Browsing another season must preserve the main continuation target."
     },
     {
-      "id":"people","name":"Cast, people and remote details","spec":"details","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
+      "id":"people","name":"Cast, people and remote details","spec":"details","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"present"},
       "routes":{"web": ["person", "remote-detail", "remote-episode"], "android": ["person/{id}", "remote/{kind}/{id}", "episode/{id}/{number}"]},
       "server":["routers/v1/reader.py"],
-      "web":["views/PersonView.vue","views/RemoteDetailView.vue","components/ItemCredits.vue"],
+      "web":["tv/TvLayout.vue","tv/catalogue.ts","views/PersonView.vue","views/RemoteDetailView.vue","components/ItemCredits.vue"],
       "android":["Reader.kt","Catalogue.kt","DetailMetadata.kt"],"tests":["web/PersonFilmography","unit/Catalogue"],
       "notes":"Keep remote identity distinct from local IDs. Only link supported people."
     },
     {
-      "id":"state","name":"Watched, reset, selection and bulk actions","spec":"details","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
+      "id":"state","name":"Watched, reset, selection and bulk actions","spec":"details","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"present"},
       "server":["services/viewing.py", "routers/v1/viewing.py"],
-      "web":["components/WatchStateMenu.vue","components/SelectionActions.vue","components/MediaList.vue"],
+      "web":["tv/Bulk.vue","tv/Panel.vue","tv/TvLayout.vue","components/WatchStateMenu.vue","components/SelectionActions.vue","components/MediaList.vue"],
       "android":["Selection.kt","DetailActions.kt"],"tests":["web/WatchStateMenu","web/MediaList","unit/Catalogue"],
       "notes":"Watch state and progress are independent. Require a preview for bulk changes."
     },
     {
-      "id":"player","name":"Player, seek and next episode","spec":"playback","status":{"desktop":"native","mobile":"native","phone":"native","tv":"native"},
+      "id":"player","name":"Player, seek and next episode","spec":"playback","status":{"desktop":"native","mobile":"native","phone":"native","tv":"native","webtv":"native"},
       "routes":{"web": ["player"], "android": ["play/{item}/{file}/{at}/{audio}/{sub}/{from}"]},
       "server":["services/playback_session.py", "routers/v1/streaming.py", "services/stream_builder.py"],
-      "web":["views/PlayerView.vue","components/CustomVideoPlayer.vue","components/player/PlayerControls.vue","components/player/NextEpisodeScreen.vue","composables/usePlayerPlayback.ts"],
+      "web":["tv/Player.vue","composables/usePlaybackSession.ts","tv/playback.ts","tv/htmlVideo.ts","tv/runtime.ts","views/PlayerView.vue","components/CustomVideoPlayer.vue","components/player/PlayerControls.vue","components/player/NextEpisodeScreen.vue","composables/usePlayerPlayback.ts"],
       "android":["Playback.kt","PlayerScreen.kt","NextEpisodeScreen.kt","PlayerSeeking.kt","PlaybackRecovery.kt"],
       "tests":["web/PlayerContinuation","web/CustomVideoPlayer","unit/Playback","unit/PlayerSeeking","device/PlayerControls"],"capture":"player",
       "notes":"Play now and Back are the only actions for a ready next episode. Both players honor the account autoplay preference."
     },
     {
-      "id":"tracks","name":"Audio, subtitles, quality and preload","spec":"playback","status":{"desktop":"native","mobile":"native","phone":"native","tv":"native"},
+      "id":"tracks","name":"Audio, subtitles, quality and preload","spec":"playback","status":{"desktop":"native","mobile":"native","phone":"native","tv":"native","webtv":"native"},
       "server":["services/playback_preferences.py", "routers/v1/media.py"],
-      "web":["components/PlaybackTrackOptions.vue","services/playerPlayback.ts","composables/usePlaybackPreload.ts"],
+      "web":["tv/FileTracks.vue","tv/delivery.ts","tv/playback.ts","tv/Player.vue","components/PlaybackTrackOptions.vue","services/playerPlayback.ts","composables/usePlaybackPreload.ts"],
       "android":["Capabilities.kt","Playback.kt","PlaybackPreload.kt","TrackLabels.kt"],
       "scenario":"tracks","tests":["web/AudioTrackLabels","web/SubtitleTrackLabels","unit/TrackLabels","unit/PlaybackPreload"],
       "notes":"Resolve the same absolute stream indexes. Delivery varies with device capabilities."
     },
     {
-      "id":"segments","name":"Skip intro, credits and undo","spec":"playback","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
+      "id":"segments","name":"Skip intro, credits and undo","spec":"playback","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"present"},
       "server":["routers/v1/segments.py"],
-      "web":["components/player/PlayerSkip.vue","components/SkipPreferencesPanel.vue"],"android":["Segments.kt"],
+      "web":["services/segments.ts","tv/Profile.vue","tv/playback.ts","components/player/PlayerSkip.vue","components/SkipPreferencesPanel.vue"],"android":["Segments.kt"],
       "tests":["unit/Segments","device/PlayerControls"],"notes":"Check automatic and manual paths with skip disabled, ask and auto."
     },
     {
-      "id":"profile","name":"History, ratings and favourites","spec":"access","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
+      "id":"profile","name":"History, ratings and favourites","spec":"access","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"present"},
       "routes":{"web": ["profile"], "android": ["profile", "favorites"]},
       "server":["services/reader_activity.py"],
-      "web":["views/ProfileView.vue","components/TasteEditor.vue"],"android":["ReaderProfile.kt","DetailActions.kt"],
+      "web":["tv/Profile.vue","tv/TvLayout.vue","views/ProfileView.vue","components/TasteEditor.vue"],"android":["ReaderProfile.kt","DetailActions.kt"],
       "tests":["web/ReaderProfile","unit/Catalogue"],"notes":"User-specific history, rating and taste changes must survive a refresh."
     },
     {
-      "id":"settings","name":"Playback preferences and device settings","spec":"access","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
+      "id":"settings","name":"Playback preferences and device settings","spec":"access","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"native"},
       "routes":{"web": ["settings"], "android": []},
       "server":["routers/v1/users.py"],
-      "web":["views/UserSettingsView.vue","components/PlaybackPreferencesForm.vue"],"android":["Settings.kt","PlaybackPreferences.kt","ReaderProfile.kt"],
+      "web":["tv/Profile.vue","tv/delivery.ts","tv/Settings.vue","services/playbackPreferences.ts","views/UserSettingsView.vue","components/PlaybackPreferencesForm.vue"],"android":["Settings.kt","PlaybackPreferences.kt","ReaderProfile.kt"],
       "tests":["web/UserSettingsView","web/ViewingSettings","web/PlaybackPreferencesForm","unit/Playback","device/Visual"],
       "scenario":"preferences","capture":"settings",
       "notes":"Edit playback defaults on every client, including paired devices. Rendering settings stay local. Manage account security on Web."
     },
     {
-      "id":"community","name":"Issue reports and notices","spec":"access","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present"},
+      "id":"community","name":"Issue reports and notices","spec":"access","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"present"},
       "server":["services/community.py"],
-      "web":["components/MediaIssues.vue","components/InboxPanel.vue","components/Notices.vue"],"android":["Community.kt"],
+      "web":["tv/Community.vue","tv/Profile.vue","tv/TvLayout.vue","tv/Player.vue","components/MediaIssues.vue","components/InboxPanel.vue","components/Notices.vue"],"android":["Community.kt"],
       "tests":["web/Community","unit/Community"],"notes":"Readers can report issues, review their own reports and receive notices. The admin inbox belongs to the Web dashboard."
     },
     {
-      "id":"admin","name":"Setup, dashboard and metadata editing","spec":"access","status":{"desktop":"present","mobile":"present","phone":"outside","tv":"outside"},
+      "id":"admin","name":"Setup, dashboard and metadata editing","spec":"access","status":{"desktop":"present","mobile":"present","phone":"outside","tv":"outside","webtv":"outside"},
       "routes":{"web": ["setup", "onboarding", "dashboard"], "android": []},
       "server":["routers/v1/dashboard.py", "routers/v1/metadata.py", "routers/v1/remote.py", "services/remote_access.py"],
       "web":["views/SetupView.vue","views/OnboardingView.vue","components/RemoteAccess.vue","views/DashboardView.vue","components/MetadataEditor.vue","components/ItemMetadataActions.vue"],

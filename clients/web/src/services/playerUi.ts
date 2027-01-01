@@ -8,7 +8,7 @@ export interface AudioTrackOption {
     language?: string | null;
     effective_language?: string | null;
     display_title?: string | null;
-    channels?: number;
+    channels?: number | null;
     bitrate?: number | null;
     sample_rate?: number | null;
     title?: string | null;

@@ -2,6 +2,11 @@ repos:
 - repo: builtin
   hooks:
   - id: check-added-large-files
+    exclude: ^design/references/webtv/player[.]png$
+    stages: [pre-commit]
+  - id: check-added-large-files
+    files: ^design/references/webtv/player[.]png$
+    args: [--maxkb=750]
     stages: [pre-commit]
   - id: check-merge-conflict
     stages: [pre-commit]

@@ -36,7 +36,7 @@ Limitez le port UDP au réseau privé dans le pare-feu. Ne le redirigez pas depu
 
 Le [modèle Ferelix](../docker/unraid-template.xml) inclut la règle **Local discovery** pour les nouvelles installations. Pour un conteneur existant, vérifiez la règle dans **Docker → Ferelix → Edit**. Si elle manque, ajoutez un port de type **UDP** avec **Host Port** et **Container Port** à `45821`, puis appliquez la modification. Une mise à jour de l’image seule ne modifie pas les ports publiés.
 
-Activez ensuite la découverte dans Ferelix. Gardez cette règle sur le réseau privé, sans redirection sur le routeur. Aucun conteneur supplémentaire n’est nécessaire pour les clients Android compatibles.
+Activez ensuite la découverte dans Ferelix. Gardez cette règle sur le réseau privé, sans redirection sur le routeur. Aucun conteneur supplémentaire n’est nécessaire pour les clients Android et les TV Samsung compatibles avec la diffusion UDP.
 
 ### Installation Windows
 
