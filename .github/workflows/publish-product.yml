@@ -383,7 +383,7 @@ jobs:
 
   play:
     needs: [version, publish]
-    if: always() && !cancelled() && needs.publish.result == 'success' && inputs.product == 'android' && inputs.channel == 'preview' && inputs.google_play == 'auto'
+    if: always() && !cancelled() && needs.publish.result == 'success' && inputs.product == 'android' && inputs.google_play == 'auto'
     permissions:
       contents: read
       id-token: write
@@ -410,3 +410,6 @@ jobs:
         run: |
           linux/repository/publish.sh "$VERSION" "${{ inputs.channel }}"
           linux/repository/verify-live.sh "$VERSION" "${{ inputs.channel }}"
+          if [[ "${{ inputs.channel }}" == stable ]]; then
+            linux/repository/verify-live.sh "$VERSION" preview
+          fi

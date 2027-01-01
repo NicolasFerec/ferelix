@@ -14,6 +14,7 @@ from . import system as host
 from .authenticode import verify_authenticode
 from .release import (
     InstallerParts,
+    follows_preview,
     is_upgrade,
     match_release,
     requires_authenticode,
@@ -38,7 +39,7 @@ def get(url):
     )
 
 
-def newest(current, manifest):
+def newest(allow_preview, manifest):
     best = None
     for page in range(1, 11):
         with get(
@@ -48,7 +49,7 @@ def newest(current, manifest):
         for release in releases:
             if release["draft"]:
                 continue
-            version = match_release(release["tag_name"], release["prerelease"], current)
+            version = match_release(release["tag_name"], release["prerelease"], allow_preview)
             if not version or (best and version_key(version) <= version_key(best[0])):
                 continue
             if any(asset["name"] == manifest for asset in release["assets"]):
@@ -90,7 +91,9 @@ def check():
     try:
         arch = build["arch"]
         name = f"windows-{arch}.json"
-        best = newest(build["version"], name)
+        build["preview"] = (host.BUNDLE / "preview").is_file()
+        preview = follows_preview(build)
+        best = newest(preview, name)
         if not best:
             save("unpublished")
             return 0
@@ -101,7 +104,7 @@ def check():
 
         def fetch(asset, source=None):
             tag = "server/v" + (source or version)
-            if not match_release(tag, "-" in version, build["version"]):
+            if not match_release(tag, "-" in version, preview):
                 raise ValueError("Invalid block source")
             return get(
                 f"https://github.com/{REPO}/releases/download/{quote(tag, safe='')}/{asset}"
@@ -149,9 +152,10 @@ def check():
         ):
             return 0
         save("installing", **details)
-        code = subprocess.call(
-            [exe, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/AUTOMATIC"]
-        )
+        args = [exe, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/AUTOMATIC"]
+        if preview:
+            args.append("/Preview=1")
+        code = subprocess.call(args)
         if code:
             save("waiting" if code == 2 else "error", **details)
             return 1

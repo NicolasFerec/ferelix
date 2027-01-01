@@ -15,7 +15,7 @@ def baseline(product, channel, releases):
             prefix = "v"  # Historical joint public download.
         elif product == "android" and tag.startswith("android-tv/v"):
             prefix = "android-tv/v"
-        if not tag.startswith(prefix) or preview != (channel == "preview"):
+        if not tag.startswith(prefix) or (preview and channel == "stable"):
             continue
         version = tag.removeprefix(prefix)
         if VERSION.fullmatch(version):

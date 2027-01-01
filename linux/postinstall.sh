@@ -1,5 +1,13 @@
 #!/bin/sh
 set -eu
+if [ -f /run/ferelix-preview ]; then
+    if [ -f /etc/apt/sources.list.d/ferelix.sources ]; then
+        sed -i 's|/apt/stable/|/apt/preview/|' /etc/apt/sources.list.d/ferelix.sources
+    elif [ -f /etc/yum.repos.d/ferelix.repo ]; then
+        sed -i -e 's|/rpm/stable/|/rpm/preview/|' -e 's/(stable)/(preview)/' /etc/yum.repos.d/ferelix.repo
+    fi
+    rm -f /run/ferelix-preview
+fi
 if ! getent passwd ferelix >/dev/null; then
     useradd --system --user-group --home-dir /var/lib/ferelix --no-create-home --shell /bin/false ferelix
 fi

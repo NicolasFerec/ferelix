@@ -40,17 +40,15 @@ else
     exit 1
 fi
 
-# A promoted binary still contains its original preview repository file.
-# Only adjust a fresh install (existing repositories are rejected above).
-if [[ $channel == stable ]]; then
-    if command -v apt-get >/dev/null; then
-        source_file=/etc/apt/sources.list.d/ferelix.sources
-        sed -i 's|^URIs: https://repo\.ferelix\.app/apt/preview/|URIs: https://repo.ferelix.app/apt/stable/|' "$source_file"
-        grep -Fq 'URIs: https://repo.ferelix.app/apt/stable/' "$source_file"
-    else
-        source_file=/etc/yum.repos.d/ferelix.repo
-        sed -i -e 's|^baseurl=https://repo\.ferelix\.app/rpm/preview/|baseurl=https://repo.ferelix.app/rpm/stable/|' \
-            -e 's/^name=Ferelix Server (preview)$/name=Ferelix Server (stable)/' "$source_file"
-        grep -Fq 'baseurl=https://repo.ferelix.app/rpm/stable/' "$source_file"
-    fi
+# The same server package can be served by both channels. Register the
+# requested source on first install (existing repositories are rejected above).
+if command -v apt-get >/dev/null; then
+    source_file=/etc/apt/sources.list.d/ferelix.sources
+    sed -Ei "s|^(URIs: https://repo[.]ferelix[.]app/apt/)[a-z]+/|\1$channel/|" "$source_file"
+    grep -Fq "URIs: https://repo.ferelix.app/apt/$channel/" "$source_file"
+else
+    source_file=/etc/yum.repos.d/ferelix.repo
+    sed -Ei -e "s|^(baseurl=https://repo[.]ferelix[.]app/rpm/)[a-z]+/|\1$channel/|" \
+        -e "s/^name=Ferelix Server .*/name=Ferelix Server ($channel)/" "$source_file"
+    grep -Fq "baseurl=https://repo.ferelix.app/rpm/$channel/" "$source_file"
 fi

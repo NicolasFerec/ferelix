@@ -28,14 +28,18 @@ def version_key(version):
     )
 
 
-def match_release(tag, preview, current):
+def follows_preview(build):
+    return "-" in build["version"] or build.get("preview") is True
+
+
+def match_release(tag, preview, allow_preview):
     if not tag.startswith("server/v"):
         return None
     version = tag[8:]
     if (
         not VERSION.fullmatch(version)
         or ("-" in version) != preview
-        or ("-" in current) != preview
+        or (preview and not allow_preview)
     ):
         return None
     return version
@@ -43,7 +47,7 @@ def match_release(tag, preview, current):
 
 def is_upgrade(build, info):
     return (
-        ("-" in build["version"]) == ("-" in info["version"])
+        (follows_preview(build) or "-" not in info["version"])
         and info["sequence"] >= build.get("sequence", 0)
         and version_key(info["version"]) > version_key(build["version"])
     )

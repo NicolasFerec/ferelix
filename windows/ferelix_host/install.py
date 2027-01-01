@@ -143,7 +143,7 @@ def recover():
     return False
 
 
-def apply(port, lan):
+def apply(port, lan, preview=False):
     if not 1024 <= port <= 65535:
         return 1
     with lock():
@@ -222,6 +222,12 @@ def apply(port, lan):
                 host.write("Rollback", json.dumps(old))
             host.write("Port", port)
             host.write("Lan", int(lan))
+            # Scope the preference to this protected bundle so rollback restores it too.
+            marker = host.BUNDLE / "preview"
+            if preview:
+                marker.touch()
+            else:
+                marker.unlink(missing_ok=True)
             configure(host.CURRENT)
             start()
             activate(host.CURRENT)

@@ -43,12 +43,12 @@ def exercise_updater(cache, installer, info, arch):
     from ferelix_host import updates
 
     key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
-    version = "999.0.0-beta.2"
+    version = "999.0.0"
     name = f"windows-{arch}.json"
     release = {
         "draft": False,
         "tag_name": "server/v" + version,
-        "prerelease": True,
+        "prerelease": False,
         "assets": [{"name": name}],
         "body": "Test update",
     }

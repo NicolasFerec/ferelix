@@ -22,7 +22,7 @@ def main():
     if action == "apply":
         from .install import apply
 
-        return apply(int(args[0]), args[1] == "1")
+        return apply(int(args[0]), args[1] == "1", args[2:] == ["1"])
     if action == "uninstall":
         from .install import remove
 

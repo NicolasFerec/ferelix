@@ -43,7 +43,7 @@ contents:
     dst: /etc/ferelix.conf
     type: config|noreplace
 scripts:
-  preinstall: preinstall.sh
+  preinstall: cache/server-preinstall.sh
   postinstall: postinstall.sh
   preremove: preremove.sh
   postremove: postremove.sh
