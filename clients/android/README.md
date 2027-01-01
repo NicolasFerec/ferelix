@@ -80,12 +80,18 @@ including when the account belongs to an administrator.
 
 ## LAN discovery
 
-DNS-SD advertises `_ferelix._tcp.local.` over IPv4. Set `FERELIX_MDNS_PORT` to
+On phones and TV the server picker sends an IPv4 broadcast to UDP 45821.
+Enable LAN discovery in the setup wizard or remote access settings. For Docker
+publish `45821:45821/udp` on the private network. An external proxy requires
+its public HTTPS base URL for discovery. See [server settings](../../docs/remote-access.md).
+The client requires a matching request nonce and shows the destination before sign-in.
+
+In local HTTP mode DNS-SD also advertises `_ferelix._tcp.local.` over IPv4. Set `FERELIX_MDNS_PORT` to
 the reachable HTTP port to enable announcements in the API process. Set
 `FERELIX_MDNS_ADDRESS` to the LAN IPv4 address on multi-interface hosts.
-Leave discovery disabled for a loopback-only API or an HTTPS-only reverse proxy.
+Only advertise local HTTP when it is reachable on the LAN.
 
-For Docker bridge deployments including Unraid, leave the API on its bridge.
+For older mDNS-only clients on Linux Docker bridge deployments, leave the API on its bridge.
 Run the optional announcer on the Linux host's network with its actual LAN
 address and published port, using the image containing these changes:
 

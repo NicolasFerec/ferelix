@@ -6415,6 +6415,15 @@ export interface components {
              */
             mode: "proxy" | "external" | "ip" | "domain";
             /**
+             * Public Url
+             * @default
+             */
+            public_url: string;
+            /** Discovery Enabled */
+            discovery_enabled?: boolean;
+            /** Lan Port */
+            lan_port?: number;
+            /**
              * Tls Port
              * @default 8443
              */

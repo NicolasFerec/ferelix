@@ -45,8 +45,15 @@ async def set_remote(config: RemoteConfig, request: Request, session: Session) -
     async with service.lock:
         request.scope["ferelix.finish_response"] = True
         settings = await get_or_create_settings(session)
+        previous = service.discovery_config
         settings.remote_access = config.model_dump()
         await session.commit()
+        service.configure_discovery(config)
+        local_fields = {"public_url", "discovery_enabled", "lan_port"}
+        if previous is not None and previous.model_dump(exclude=local_fields) == config.model_dump(
+            exclude=local_fields
+        ):
+            return RemoteSettings(config=config, status=service.snapshot())
         await service.release()
         service.status = RemoteStatus(
             state="disabled" if not config.enabled else "externalProxy" if config.mode == "external" else "checking",

@@ -215,6 +215,12 @@
         "error": "Impossible de terminer le diagnostic du stockage."
     },
     "remote": {
+        "publicUrl": "Adresse publique du serveur",
+        "publicUrlHelp": "HTTPS par défaut. Indiquez le port et le chemin si nécessaire. Facultatif si la découverte est désactivée.",
+        "invalidUrl": "Indiquez une adresse HTTPS sans identifiants, paramètres ni fragment.",
+        "discovery": "Activer la découverte sur le réseau local",
+        "discoveryHelp": "Les appareils du réseau peuvent obtenir l’adresse du serveur. Avec Docker, publiez le port 45821/UDP uniquement sur le réseau local.",
+        "lanPort": "Port HTTP accessible sur le réseau local",
         "title": "Accès à distance",
         "help": "Le serveur HTTP local et le pare-feu restent inchangés. Les accès configurés en dehors de Ferelix restent actifs.",
         "domain": "Domaine HTTPS sans préfixe",

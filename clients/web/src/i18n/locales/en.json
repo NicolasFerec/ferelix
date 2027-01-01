@@ -215,6 +215,12 @@
         "error": "Could not finish the storage check."
     },
     "remote": {
+        "publicUrl": "Public server address",
+        "publicUrlHelp": "HTTPS is assumed. Include the port and path if needed. Optional when discovery is off.",
+        "invalidUrl": "Enter an HTTPS address without credentials, query parameters or a fragment.",
+        "discovery": "Enable local network discovery",
+        "discoveryHelp": "Devices on your network can request the server address. With Docker, publish port 45821/UDP on the local network only.",
+        "lanPort": "HTTP port accessible on the local network",
         "title": "Remote access",
         "help": "Local HTTP and firewall settings stay unchanged. Routes configured outside Ferelix remain active.",
         "domain": "HTTPS domain without scheme",

@@ -195,6 +195,12 @@ async def test_admin_api(client, admin_auth_headers, auth_headers, monkeypatch, 
     assert (await client.put(url, json=data, headers=admin_auth_headers)).status_code == 200
     assert (await client.get(url, headers=admin_auth_headers)).json()["config"] == data
     assert (await client.post(url + "/test", headers=admin_auth_headers)).json()["status"]["state"] == "mapped"
+    lease = app.state.remote.lease
+    assert lease is not None
+    data["discovery_enabled"] = True
+    assert (await client.put(url, json=data, headers=admin_auth_headers)).status_code == 200
+    assert app.state.remote.lease is lease
+    assert app.state.remote.discovery_config.discovery_enabled
     await client.put(url, json={}, headers=admin_auth_headers)
     assert not router[0]
 
