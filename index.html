@@ -9,7 +9,7 @@
     />
     <title data-en-text="Ferelix · Your home cinema">Ferelix · Votre cinéma, chez vous</title>
     <link rel="icon" href="assets/ferelix-icon.svg" />
-    <link rel="stylesheet" href="style.css?v=10" />
+    <link rel="stylesheet" href="style.css?v=11" />
     <link rel="stylesheet" href="language.css" />
     <script src="language.js"></script>
   </head>
@@ -182,7 +182,7 @@
           sur le web, sur Android ou sur TV Samsung, sans abonnement.
         </p>
         <div class="row actions">
-          <a class="btn primary" id="recommended" href="#downloads" hidden
+          <a class="btn primary" href="#downloads" hidden
             ><svg
               aria-hidden="true"
               class="lucide lucide-download"
@@ -200,15 +200,8 @@
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" x2="12" y1="15" y2="3" />
             </svg>
-            <span><span id="download-label">Télécharger</span><small id="download-target" hidden></small></span></a
-          ><a class="btn" href="#downloads" id="all-downloads" hidden
-            data-en-text="All downloads">Tous les téléchargements</a
-          ><a class="btn apk" download hidden
-            ><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084-.1494-1.7526-3.021-2.0215-3.4864a1.1451 1.1451 0 0 0-.1406-.1914c-.3312-.364-.9054-.4859-1.379-.203-.475.282-.7136.9361-.3886 1.5019 1.9466 3.3696-.0966-.2158 1.9473 3.3593.0172.031-.4946.2642-1.3926 1.0177C2.8987 12.176.452 14.772 0 18.9902h24c-.119-1.1108-.3686-2.099-.7461-3.0683-.7438-1.9118-1.8435-3.2928-2.7402-4.1836a12.1048 12.1048 0 0 0-2.1309-1.6875c.6594-1.122 1.312-2.2559 1.9649-3.3848.2077-.3615.1886-.7956-.0079-1.1191a1.1001 1.1001 0 0 0-.8515-.5332c-.5225-.0536-.9392.3128-1.0488.5449zm-.0391 8.461c.3944.5926.324 1.3306-.1563 1.6503-.4799.3197-1.188.0985-1.582-.4941-.3944-.5927-.324-1.3307.1563-1.6504.4727-.315 1.1812-.1086 1.582.4941zM7.207 13.5273c.4803.3197.5506 1.0577.1563 1.6504-.394.5926-1.1038.8138-1.584.4941-.48-.3197-.5503-1.0577-.1563-1.6504.4008-.6021 1.1087-.8106 1.584-.4941z"/>
-                </svg>
-            <span data-en-text="Android APK">APK Android</span></a
-          >
+            <span data-en-text="Download">Téléchargement</span>
+          </a>
         </div>
       </div>
     </div>
@@ -431,21 +424,6 @@
                 </svg>
                 Unraid
               </button>
-              <div class="platform" id="windows" hidden>
-                <button class="btn primary" aria-expanded="false" aria-controls="installers">
-                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M1 1h10v10H1zM13 1h10v10H13zM1 13h10v10H1zM13 13h10v10H13z"/>
-                  </svg>
-                  Windows
-                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="m6 9 6 6 6-6"/>
-                  </svg>
-                </button>
-                <div class="packages" id="installers" hidden>
-                  <a id="x64" download hidden>Windows x64<small></small></a>
-                  <a id="arm64" download hidden>Windows ARM64<small></small></a>
-                </div>
-              </div>
               <div class="platform" id="linux" hidden>
                 <button class="btn primary" aria-expanded="false" aria-controls="packages">
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -460,6 +438,21 @@
                 <div class="packages" id="packages" hidden>
                   <a id="deb" download hidden><span data-en-text="DEB · Debian and Ubuntu">DEB · Debian et Ubuntu</span><small></small></a>
                   <a id="rpm" download hidden>RPM · Fedora<small></small></a>
+                </div>
+              </div>
+              <div class="platform" id="windows" hidden>
+                <button class="btn primary" aria-expanded="false" aria-controls="installers">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M1 1h10v10H1zM13 1h10v10H13zM1 13h10v10H1zM13 13h10v10H13z"/>
+                  </svg>
+                  Windows
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="m6 9 6 6 6-6"/>
+                  </svg>
+                </button>
+                <div class="packages" id="installers" hidden>
+                  <a id="x64" download hidden>Windows x64<small></small></a>
+                  <a id="arm64" download hidden>Windows ARM64<small></small></a>
                 </div>
               </div>
             </div>
@@ -716,6 +709,6 @@ sed -i 's|ferelix-server:[a-z0-9.-]*&lt;|ferelix-server:<span class="image-versi
         <strong>WebUI</strong>.</p>
       <p class="translation" lang="en">On Unraid, open the Ferelix container menu and select <strong>WebUI</strong>.</p>
     </dialog>
-    <script src="site.js?v=7"></script>
+    <script src="site.js?v=8"></script>
   </body>
 </html>

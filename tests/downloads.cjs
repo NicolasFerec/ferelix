@@ -14,6 +14,16 @@ async function check(browser, width, response) {
   await page.goto(site, { waitUntil: "networkidle" });
   for (const lang of ["fr", "en"]) {
     await page.click(`.language button[lang="${lang}"]`);
+    const button = page.locator(".actions a");
+    assert.equal(await button.count(), 1);
+    assert.equal(await button.innerText(), lang === "fr" ? "Téléchargement" : "Download");
+    assert.equal(await button.getAttribute("href"), "#downloads");
+    assert.equal(await button.getAttribute("download"), null);
+    await button.click();
+    await page.waitForURL("**/#downloads");
+    assert.deepEqual(await page.locator("#server-downloads .choices > *").evaluateAll(
+      items => items.map(item => item.dataset.dialog || item.id)
+    ), ["docker", "unraid", "linux", "windows"]);
     assert.equal(await page.locator("#server-version").textContent(), alpha);
     assert.ok(await page.locator(".products .apk").isVisible());
     const guide = page.locator("#client-downloads .tizen");
@@ -64,69 +74,10 @@ function latest(tag = "v" + alpha) {
   };
 }
 
-async function recommendation(browser, os, ua, hints, file, platform) {
-  const page = await browser.newPage({ locale: "fr", userAgent: ua, reducedMotion: "reduce" });
-  await page.addInitScript(({ os, hints }) => {
-    Object.defineProperty(navigator, "platform", { value: os });
-    Object.defineProperty(navigator, "userAgentData", {
-      value: hints && {
-        platform: os,
-        async getHighEntropyValues() {
-          if (hints === "blocked") throw new Error("Blocked");
-          return hints;
-        },
-      },
-    });
-  }, { os, hints });
-  await page.route(endpoint, (route) => route.fulfill({ json: latest() }));
-  await page.goto(site);
-  await page.waitForSelector("#recommended");
-  const primary = page.locator("#recommended");
-  const all = page.locator("#all-downloads");
-  if (platform) {
-    assert.equal(await page.locator("#server-downloads .choices > :first-child").getAttribute("id"), platform);
-    if (file) assert.equal(await page.locator("#" + platform + " .packages a").first().getAttribute("id"), file);
-  }
-  if (file) {
-    const expected = page.locator(file === "apk" ? ".products .apk" : "#" + file);
-    assert.equal(await primary.getAttribute("href"), await expected.getAttribute("href"));
-  } else if (platform) {
-    await primary.click();
-    assert.ok(await page.locator("#" + platform + " .packages").isVisible());
-    await page.keyboard.press("Escape");
-  } else {
-    assert.equal(await primary.getAttribute("href"), "#downloads");
-  }
-  if (platform || file) {
-    assert.match(await primary.innerText(), platform ? /Télécharger le serveur/ : /Télécharger l’application Android/);
-    if (file === "arm64") assert.match(await primary.innerText(), /Windows ARM64/);
-    assert.ok(await all.isVisible());
-    assert.equal(await all.getAttribute("href"), "#downloads");
-    await page.click('.language button[lang="en"]');
-    assert.equal(await all.innerText(), "All downloads");
-    await all.click();
-    await page.waitForURL("**/#downloads");
-  }
-  assert.equal(await page.locator(".platform .packages a[href]").count(), 4);
-  assert.ok(await page.locator(".products .apk").isVisible());
-  await page.close();
-}
-
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   try {
-    for (const scenario of [
-      ["Windows", "Win64", { architecture: "arm", bitness: "64" }, "arm64", "windows"],
-      ["Windows", "Win64", { architecture: "x86", bitness: "64" }, "x64", "windows"],
-      ["Windows", "Win64", "blocked", null, "windows"],
-      ["Win32", "Windows NT 10.0; Win64; x64; Firefox", null, "x64", "windows"],
-      ["Linux", "Ubuntu; Linux x86_64", null, "deb", "linux"],
-      ["Linux", "Fedora; Linux x86_64", null, "rpm", "linux"],
-      ["Linux", "Linux x86_64", null, null, "linux"],
-      ["Linux", "Linux; Android 15", null, "apk"],
-      ["MacIntel", "Macintosh"],
-    ]) await recommendation(browser, ...scenario);
-    for (const width of [320, 1440]) await check(browser, width, { json: latest() });
+    for (const width of [320, 768, 1024, 1440]) await check(browser, width, { json: latest() });
     for (const response of [
       { status: 403, body: "" },
       { status: 404, body: "" },
@@ -138,7 +89,7 @@ async function recommendation(browser, os, ua, hints, file, platform) {
       await page.route(endpoint, route => route.fulfill(response));
       await page.goto(site, { waitUntil: "networkidle" });
       assert.ok(await page.locator("#downloads").isHidden());
-      assert.ok(await page.locator("#recommended").isHidden());
+      assert.ok(await page.locator(".actions a").isHidden());
       await page.close();
     }
     for (const available of [true, false]) {
@@ -160,8 +111,8 @@ async function recommendation(browser, os, ua, hints, file, platform) {
       assert.equal(await split.locator(".products .apk").isVisible(), available);
       assert.equal(await split.textContent("#android-version"), available ? "0.2.0" : "");
       if (available) {
-        assert.equal(await split.getAttribute("#recommended", "href"), android.assets[0].browser_download_url);
-        assert.match(await split.innerText("#recommended"), /0\.2\.0/);
+        assert.equal(await split.getAttribute(".products .apk", "href"), android.assets[0].browser_download_url);
+        assert.equal(await split.getAttribute(".actions a", "href"), "#downloads");
       }
       await split.close();
     }
@@ -170,10 +121,10 @@ async function recommendation(browser, os, ua, hints, file, platform) {
     release.assets = release.assets.filter(a => !a.name.includes("installer"));
     await page.route(endpoint, route => route.fulfill({ json: release }));
     await page.goto(site);
-    await page.waitForSelector("#recommended");
+    await page.waitForSelector(".actions a");
     assert.equal(await page.textContent("#android-version"), "any-public-name");
     assert.ok(await page.locator("#linux").isHidden());
-    await page.click("#recommended");
+    await page.click('[data-dialog="docker"]');
     assert.ok(await page.locator("#docker").isVisible());
     assert.match(await page.textContent("#cmd"), /ferelix-server:0.1.0-alpha.15/);
   } finally {

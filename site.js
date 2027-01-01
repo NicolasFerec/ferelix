@@ -17,74 +17,6 @@ all(".screen").forEach(
       $("#light").scrollTop = 0;
     }),
 );
-// Use only browser-provided hints. A generic Linux UA cannot identify a distro.
-async function detectPlatform() {
-  const hints = navigator.userAgentData;
-  const ua = navigator.userAgent;
-  const os = hints?.platform || navigator.platform;
-  if (os === "Android" || /Android/i.test(ua))
-    return { file: "apk", label: "Android" };
-  if (/CrOS/i.test(ua) || os === "Chrome OS") return null;
-  if (/^Win/i.test(os) || /Windows NT/i.test(ua)) {
-    let file;
-    if (hints?.getHighEntropyValues) {
-      try {
-        const { architecture, bitness, wow64 } =
-          await hints.getHighEntropyValues(["architecture", "bitness", "wow64"]);
-        if (architecture === "arm" && bitness === "64") file = "arm64";
-        if (architecture === "x86" && (bitness === "64" || wow64)) file = "x64";
-      } catch {
-        // The user may block architecture hints.
-      }
-    } else if (/ARM64|aarch64/i.test(ua)) {
-      file = "arm64";
-    } else if (/Win64|WOW64|x86_64/i.test(ua) && !/Chrome\//.test(ua)) {
-      file = "x64";
-    }
-    return { platform: "windows", file, label: "Windows" };
-  }
-  if (/Linux/i.test(os) || /Linux/i.test(ua)) {
-    let file;
-    if (!/\b(i[3-6]86|armv7l)\b/i.test(ua)) {
-      if (/\b(Ubuntu|Debian|Linux Mint)\b/i.test(ua)) file = "deb";
-      if (/\bFedora\b/i.test(ua)) file = "rpm";
-    }
-    return { platform: "linux", file, label: "Linux" };
-  }
-  return null;
-}
-
-function showRecommendation(recommendation, version) {
-  const link = $("#recommended");
-  const label = $("#download-label");
-  if (!recommendation) {
-    label.textContent = text("Télécharger", "Download");
-    return;
-  }
-  const { file, docker } = recommendation;
-  const suffix = { x64: "x64", arm64: "ARM64", deb: "DEB", rpm: "RPM", apk: "APK" };
-  const android = file === "apk";
-  const target = docker ? "Linux · Docker" : recommendation.label + (file ? " " + suffix[file] : "");
-  label.textContent = docker
-    ? text("Installer le serveur", "Install the server")
-    : android
-    ? text("Télécharger l’application Android", "Download the Android app")
-    : text("Télécharger le serveur", "Download the server");
-  const detail = $("#download-target");
-  detail.hidden = false;
-  detail.textContent = (android ? "APK" : target) + " · " + version;
-  link.setAttribute("aria-label", android
-    ? label.textContent + " · " + detail.textContent
-    : label.textContent + text(" pour ", " for ") + detail.textContent);
-  $(".actions .apk").hidden = true;
-  $("#all-downloads").hidden = false;
-  if (file) {
-    link.href = $(file === "apk" ? ".products .apk" : "#" + file).href;
-    link.setAttribute("download", "");
-    link.title = link.getAttribute("aria-label");
-  }
-}
-
 all(".platform").forEach((platform) => {
   const trigger = platform.querySelector("button");
   const packages = platform.querySelector(".packages");
@@ -143,39 +75,6 @@ function releaseFiles(release) {
   return files;
 }
 
-function prepareRecommendation(result, files) {
-  if (!result || (result.file === "apk" && !files.apk)) return null;
-  if (result.platform === "linux" && $("#linux").hidden && !$('[data-dialog="docker"]').hidden) {
-    const button = $('[data-dialog="docker"]');
-    $("#recommended").onclick = (event) => {
-      event.preventDefault();
-      button.click();
-    };
-    return { docker: true };
-  }
-  if (result.platform && $("#" + result.platform).hidden) return null;
-  if (result.file && !files[result.file]) result.file = null;
-  if (result.platform) {
-    const platform = $("#" + result.platform);
-    platform.parentElement.prepend(platform);
-    if (result.file) {
-      platform.querySelector(".packages").prepend($("#" + result.file));
-    } else {
-      // Open the existing picker directly when only the OS is known.
-      $("#recommended").onclick = (event) => {
-        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        event.stopPropagation();
-        const trigger = platform.querySelector("button");
-        trigger.scrollIntoView({ behavior: "instant", block: "center" });
-        trigger.focus({ preventScroll: true });
-        if (trigger.getAttribute("aria-expanded") !== "true") trigger.click();
-      };
-    }
-  }
-  return result;
-}
-
 // Only the server gets GitHub’s Latest badge after the split into product releases.
 async function stableAndroid() {
   const response = await fetch(`https://api.github.com/repos/${repository}/releases?per_page=100`, {
@@ -209,8 +108,6 @@ async function releases() {
     $('[data-dialog="docker"]').hidden = false;
     $('[data-dialog="unraid"]').hidden = false;
   }
-  const platform = await detectPlatform();
-  let recommendation = prepareRecommendation(platform, files);
   let androidVersion = files.apk ? version : "";
   function render() {
     for (const [id, asset] of Object.entries(files)) {
@@ -239,7 +136,6 @@ async function releases() {
     ].filter(Boolean).join(" ");
     $("#android-version").hidden = !androidVersion;
     $("#android-version").textContent = androidVersion;
-    showRecommendation(recommendation, recommendation?.file === "apk" ? androidVersion : version);
   }
   render();
   document.addEventListener("ferelix:language", render);
@@ -247,7 +143,7 @@ async function releases() {
   $("#client-downloads").hidden = false;
   $('[data-dialog="browser"]').hidden = !server;
   $("#server-version").textContent = version;
-  all('#downloads, header a[href="#downloads"], #recommended').forEach((el) => { el.hidden = false; });
+  all('#downloads, a[href="#downloads"]').forEach((el) => { el.hidden = false; });
 
   if (!files.apk && release.tag_name.startsWith("server/")) {
     const android = await stableAndroid();
@@ -255,7 +151,6 @@ async function releases() {
     if (!apk) return;
     files.apk = apk;
     androidVersion = android.tag_name.slice("android/v".length);
-    if (platform?.file === "apk") recommendation = prepareRecommendation(platform, files);
     render();
   }
 }

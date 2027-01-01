@@ -378,55 +378,6 @@ dialog h3 {
   align-self: flex-end;
   position: absolute;
 }
-.actions {
-  flex-wrap: wrap;
-}
-#recommended:has(#download-target:not([hidden])) {
-  height: 60px;
-  line-height: 1.4;
-  text-align: left;
-}
-#download-target {
-  display: block;
-  font-size: 12px;
-  font-weight: 450;
-}
-.actions .btn {
-  padding-inline: 17px;
-}
-@media (min-width: 661px) and (max-width: 1240px) {
-  .heroText .actions:has(#all-downloads:not([hidden])) {
-    display: inline-grid;
-    grid-template-columns: 1fr;
-    max-width: 100%;
-  }
-}
-@media (min-width: 661px) and (max-width: 950px) {
-  .heroText .actions {
-    max-width: 52%;
-  }
-}
-@media (max-width: 520px) {
-  .heroText .actions:has(#all-downloads:not([hidden])) {
-    grid-template-columns: 1fr;
-  }
-  .heroText .actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-  .heroText .actions .btn {
-    padding: 0 6px;
-    font-size: 12px;
-  }
-  .actions .btn svg {
-    width: 16px;
-  }
-}
-@media (max-width: 370px) {
-  .heroText .actions {
-    grid-template-columns: 1fr;
-  }
-}
 .features {
   border-block: 1px solid var(--line);
   display: grid;
