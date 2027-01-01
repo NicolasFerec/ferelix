@@ -673,6 +673,8 @@
         "username": "Username",
         "password": "Password",
         "passwordPlaceholder": "Keep current",
+        "lastLogin": "Last sign-in",
+        "noLogin": "No recorded sign-in",
         "profileImage": "Profile image",
         "changeProfileImage": "Choose image",
         "removeProfileImage": "Remove image",

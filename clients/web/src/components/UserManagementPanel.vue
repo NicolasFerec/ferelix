@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, type Ref, reactive, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
-import { dashboardUsers, getAccessToken, type User, type UserCreate, type UserUpdate } from "@/api/client";
+import { type DashboardUser, dashboardUsers, getAccessToken, type User, type UserCreate, type UserUpdate } from "@/api/client";
 import { useToast } from "@/composables/useToast";
 import { useUser } from "@/composables/useUser";
 import AccountLanguageSelect from "./AccountLanguageSelect.vue";
@@ -30,7 +30,11 @@ const { t, locale } = useI18n();
 const toast = useToast();
 const { user: currentUser, loadUser, updateUser: updateCurrentUser } = useUser();
 
-const users: Ref<User[]> = ref([]);
+const users: Ref<DashboardUser[]> = ref([]);
+const loginFormat = computed(() => new Intl.DateTimeFormat(locale.value, {
+  dateStyle: "medium",
+  timeStyle: "short",
+}));
 const loading = ref(false);
 const saving = ref(false);
 const deletingUserId = ref<number | null>(null);
@@ -256,7 +260,7 @@ async function saveProfileImageChanges(user: User): Promise<User> {
 
 function upsertUser(user: User): void {
   const exists = users.value.some((item) => item.id === user.id);
-  users.value = exists ? users.value.map((item) => (item.id === user.id ? user : item)) : [...users.value, user];
+  users.value = exists ? users.value.map((item) => (item.id === user.id ? { ...user, last_login_at: item.last_login_at } : item)) : [...users.value, user];
   if (currentUser.value?.id === user.id) {
     updateCurrentUser(user);
   }
@@ -330,8 +334,14 @@ onMounted(async () => {
             </div>
           </td>
           <td class="px-4 py-4">
-            <div class="font-medium text-white">{{ user.username }}</div>
-            <div class="text-xs text-gray-500">#{{ user.id }}</div>
+            <div class="font-medium text-white">{{ user.username }} <span class="text-xs text-gray-500">#{{ user.id }}</span></div>
+            <div class="mt-1 min-w-32 text-xs text-gray-400">
+              <template v-if="user.last_login_at">
+                {{ t("users.lastLogin") }} ·
+                <time class="whitespace-nowrap" :datetime="user.last_login_at">{{ loginFormat.format(new Date(user.last_login_at)) }}</time>
+              </template>
+              <span v-else>{{ t("users.noLogin") }}</span>
+            </div>
           </td>
           <td class="px-4 py-4">
             <span

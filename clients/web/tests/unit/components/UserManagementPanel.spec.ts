@@ -6,7 +6,9 @@ import UserManagementPanel from "@/components/UserManagementPanel.vue";
 
 vi.mock("@/api/client", () => ({
     dashboardUsers: {
-        listUsers: async () => [{ id: 2, username: "Alice", language: "en", is_active: true }],
+        listUsers: async () => [
+            { id: 2, username: "Alice", language: "en", is_active: true, last_login_at: "2026-12-02T15:30:00Z" },
+        ],
         createUser: vi.fn(async (user) => ({ ...user, id: 3 })),
     },
 }));
@@ -55,4 +57,14 @@ it("uses the current interface language on each creation and preserves the edite
         view.vm.$i18n.locale = original;
         view.unmount();
     }
+});
+
+it("formats the last sign-in in the administrator's locale and time zone", async () => {
+    const view = mount(UserManagementPanel);
+    await flushPromises();
+    const timestamp = "2026-12-02T15:30:00Z";
+    const format = new Intl.DateTimeFormat(view.vm.$i18n.locale, { dateStyle: "medium", timeStyle: "short" });
+    expect(view.get("time").attributes("datetime")).toBe(timestamp);
+    expect(view.get("time").text()).toBe(format.format(new Date(timestamp)));
+    view.unmount();
 });

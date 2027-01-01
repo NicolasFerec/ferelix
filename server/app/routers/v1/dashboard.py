@@ -44,6 +44,7 @@ from app.models import (
 )
 from app.models.library import LibraryFolder
 from app.models.metadata import ItemCardSchema
+from app.models.refresh_token import DeviceSession
 from app.routers.v1 import recovery
 from app.services import windows_native
 from app.services.accounts import change_password, commit_account_changes, ensure_identity_available, temporary_expiry
@@ -1162,12 +1163,16 @@ def _hwaccel_label(hwaccel: str | None) -> str:
 # ============================================================================
 
 
-@router.get("/users", response_model=list[UserSchema])
+class DashboardUser(UserSchema):
+    last_login_at: datetime | None = None
+
+
+@router.get("/users", response_model=list[DashboardUser])
 async def list_users(
     session: Annotated[AsyncSession, Depends(get_session)],
     skip: int = 0,
     limit: int = 100,
-) -> list[User]:
+) -> list[DashboardUser]:
     """List all users (admin only).
 
     Args:
@@ -1178,9 +1183,16 @@ async def list_users(
     Returns:
         List of users
     """
-    result = await session.execute(select(User).offset(skip).limit(limit))
-    users = result.scalars().all()
-    return list(users)
+    # Refreshing or revoking a session does not change when the user signed in.
+    last_login = select(func.max(DeviceSession.created_at)).where(DeviceSession.user_id == User.id).scalar_subquery()
+    result = await session.execute(select(User, last_login).order_by(User.id).offset(skip).limit(limit))
+    users = []
+    for user, timestamp in result:
+        row = DashboardUser.model_validate(user)
+        if timestamp is not None:
+            row.last_login_at = timestamp.replace(tzinfo=UTC)
+        users.append(row)
+    return users
 
 
 @router.post("/users", response_model=UserSchema, status_code=status.HTTP_201_CREATED)
