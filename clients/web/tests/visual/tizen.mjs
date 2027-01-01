@@ -27,6 +27,7 @@ try {
     page.setDefaultTimeout(10000);
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (msg) => {
+        if (msg.location().url.endsWith("/api/v1/auth/login") && msg.text().includes("status of 428")) return;
         if (msg.type() === "error") errors.push(msg.text());
     });
     if (packaged)
@@ -449,6 +450,13 @@ try {
         await page.locator(".error").waitFor();
         assert.equal(await page.locator('input[type="password"]').count(), 0);
         await page.route(path, (route) => route.fulfill({ json: { setup_complete: true } }));
+        await page.route("**/api/v1/auth/login", (route) => route.fulfill({ status: 428, json: {} }));
+        await page.getByRole("button", { name: "Use a password" }).click();
+        await page.getByPlaceholder("Username").fill("Alex");
+        await page.locator('input[type="password"]').fill("temporary");
+        await page.getByRole("button", { name: "Sign in" }).click();
+        await page.getByText(/change your temporary password/).waitFor();
+        assert.equal(await page.locator('input[type="password"]').inputValue(), "");
         await page.route("**/api/v1/auth/pairing/start", (route) =>
             route.fulfill({ json: { code: "123456", secret: "fixture" } }),
         );

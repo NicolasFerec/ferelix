@@ -267,9 +267,21 @@ describe("Samsung TV", () => {
             return Response.json(data[path] || {});
         });
         const p = playback(document.createElement("video"), 2, 1, 5, vi.fn());
+        p.pause(true);
         await vi.waitFor(() => expect(av.play).toHaveBeenCalledOnce());
+        expect(av.pause).toHaveBeenCalledOnce();
+        p.pause(false);
+        const listener = av.setListener.mock.calls[0][0];
+        listener.onbufferingstart();
+        p.pause(true);
+        expect(p.state.paused).toBe(true);
+        expect(av.pause).toHaveBeenCalledOnce();
+        listener.onbufferingcomplete();
+        expect(av.pause).toHaveBeenCalledTimes(2);
+        p.pause(false);
+
         av.setListener.mock.calls[0][0].onerror();
-        await vi.waitFor(() => expect(av.play).toHaveBeenCalledTimes(2));
+        await vi.waitFor(() => expect(av.play).toHaveBeenCalledTimes(4));
         expect(av.open.mock.calls[1][0]).toContain("session_id=s&media_token=key");
         av.setListener.mock.calls[1][0].oncurrentplaytime(4000);
         expect(p.state.position).toBe(9);
@@ -277,7 +289,7 @@ describe("Samsung TV", () => {
         av.setListener.mock.calls[1][0].onerror();
         await vi.waitFor(() => expect(p.state.failed).toBe(true));
         p.start(p.state.position);
-        await vi.waitFor(() => expect(av.play).toHaveBeenCalledTimes(3));
+        await vi.waitFor(() => expect(av.play).toHaveBeenCalledTimes(5));
         expect(calls.filter((c) => c.path === "playback-info/1").at(-1)?.body).toMatchObject({
             AudioStreamIndex: 1, SubtitleStreamIndex: 4, VideoStreamIndex: 0,
         });

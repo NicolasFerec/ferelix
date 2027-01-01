@@ -34,6 +34,7 @@
     "empty": "No titles available",
     "error": "Could not complete the action. Check the server and your connection.",
     "expired": "Code expired. Request a new code.",
+    "temporaryPassword": "Sign in to Ferelix in a browser to change your temporary password. Then pair the TV with a QR code or use the new password.",
     "denied": "Sign-in failed. Check your credentials.",
     "version": "Check that your server supports Ferelix Tizen.",
     "loading": "Loading…",

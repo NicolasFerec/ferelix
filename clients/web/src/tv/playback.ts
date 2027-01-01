@@ -76,6 +76,7 @@ export function playback(
     let epoch = 0,
         closed = false,
         ready = false;
+    let appliedPause = false;
     let job: string | undefined, source: Schema["StreamInfo"] | undefined;
     let tail = Promise.resolve();
     let timer: number, deadline: number;
@@ -237,6 +238,7 @@ export function playback(
                 }
                 if (!current()) return;
                 ready = true;
+                appliedPause = state.paused;
                 device.open(
                     url,
                     state.position - offset,
@@ -263,9 +265,11 @@ export function playback(
                             }
                         },
                         buffering: (value) => {
+                            if (!current()) return;
                             state.waiting = value;
                             clearTimeout(deadline);
                             if (value) deadline = window.setTimeout(retry, 30000);
+                            else pause(state.paused);
                         },
                         end: () => {
                             if (current()) {
@@ -294,10 +298,12 @@ export function playback(
         });
     }
     function pause(value = !state.paused) {
-        if (!ready || state.waiting) return;
+        if (closed) return;
+        state.paused = value;
+        if (!ready || state.waiting || value === appliedPause) return;
         try {
+            appliedPause = value;
             device.pause(value);
-            state.paused = value;
         } catch {
             fail();
         }

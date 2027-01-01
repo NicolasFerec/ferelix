@@ -151,8 +151,11 @@ async function submit(login = false) {
         }
         timer = window.setTimeout(poll, 1500);
     } catch (e) {
-        if (epoch === id)
-            error.value = e instanceof HttpError ? (e.status === 422 ? "version" : "denied") : "missing";
+        if (epoch !== id) return;
+        if (login && e instanceof HttpError && e.status === 428) {
+            password.value = "";
+            error.value = "temporaryPassword";
+        } else error.value = e instanceof HttpError ? (e.status === 422 ? "version" : "denied") : "missing";
     } finally {
         if (epoch === id) busy.value = false;
     }
@@ -207,6 +210,9 @@ async function submit(login = false) {
             <template v-if="mode === 'login'">
                 <h2>{{ t("signin") }}</h2>
                 <p>{{ server }}</p>
+                <button v-if="error === 'temporaryPassword'" type="button" :disabled="busy" @click="submit()">
+                    {{ t("pair") }}
+                </button>
                 <input v-model="user" :placeholder="t('username')" />
                 <input
                     v-model="password"

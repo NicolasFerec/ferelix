@@ -110,17 +110,22 @@ export function engine(_video: HTMLVideoElement) {
             }
             av.setDisplayRect(0, 0, 1920, 1080);
             av.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX");
+            let started = false;
             av.setListener({
                 oncurrentplaytime: guard((ms) => events.time(ms / 1000)),
                 onstreamcompleted: guard(events.end),
                 onerror: fail,
                 onbufferingstart: guard(() => events.buffering(true)),
-                onbufferingcomplete: guard(() => events.buffering(false)),
+                onbufferingcomplete: guard(() => {
+                    // Initial buffering may complete before prepareAsync or the initial seek.
+                    if (started) events.buffering(false);
+                }),
             });
             const play = guard(() => {
                 try {
                     av.play();
                     if (paused) av.pause();
+                    started = true;
                     events.buffering(false);
                 } catch {
                     fail();

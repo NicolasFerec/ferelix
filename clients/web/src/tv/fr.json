@@ -34,6 +34,7 @@
     "empty": "Aucun titre disponible",
     "error": "Impossible de terminer cette action. Vérifiez le serveur et votre connexion.",
     "expired": "Ce code a expiré. Demandez un nouveau code.",
+    "temporaryPassword": "Connectez-vous à Ferelix dans un navigateur pour remplacer votre mot de passe temporaire. Associez ensuite la TV par QR code ou utilisez le nouveau mot de passe.",
     "denied": "Connexion refusée. Vérifiez vos identifiants.",
     "version": "Vérifiez que le serveur prend en charge Ferelix Tizen.",
     "loading": "Chargement…",
