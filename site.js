@@ -104,7 +104,7 @@ async function releases() {
       guide.href = "samsung.html";
       guide.textContent = text("Guide d’installation Samsung", "Samsung installation guide");
       $("#client-description").append(" ", guide);
-      $(".tizen span").textContent = text("TV Samsung", "Samsung TV") + " · ZIP " + tizenVersion;
+      $(".tizen").setAttribute("aria-label", text("Samsung · Télécharger le ZIP et ouvrir le guide", "Samsung · Download ZIP and open the guide") + " " + tizenVersion);
       $(".tizen").title = text("Télécharger le ZIP et ouvrir le guide", "Download ZIP and open the guide");
     }
     $("#android-version").hidden = !androidVersion;

@@ -30,7 +30,10 @@ async function check(browser, width, response) {
     assert.ok(await guide.isVisible());
     assert.equal(await guide.getAttribute("download"), null);
     assert.equal(await guide.getAttribute("href"), "samsung.html");
-    assert.equal(await guide.textContent().then(s => s.trim()), lang === "fr" ? "TV Samsung · Guide" : "Samsung TV · Guide");
+    assert.equal((await guide.textContent()).trim(), "");
+    assert.equal(await guide.locator("img").getAttribute("alt"), "Samsung");
+    assert.equal(await page.locator('[data-dialog="browser"]').innerText(), "Web");
+    assert.equal(await page.locator(".apk").innerText(), "Android");
     for (const link of await page.locator(".apk").all()) {
       assert.equal(await link.getAttribute("href"), base + `v${alpha}/ferelix-android-${alpha}.apk`);
     }
