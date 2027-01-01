@@ -141,6 +141,30 @@ async function recommendation(browser, os, ua, hints, file, platform) {
       assert.ok(await page.locator("#recommended").isHidden());
       await page.close();
     }
+    for (const available of [true, false]) {
+      const split = await browser.newPage({ userAgent: "Android 15", locale: "fr" });
+      const server = latest("server/v0.1.0");
+      server.assets = server.assets.filter(a => !a.name.endsWith(".apk"));
+      const android = latest("android/v0.2.0");
+      android.assets = android.assets.filter(a => a.name.endsWith(".apk")).map(a => ({
+        ...a, name: "ferelix-android-0.2.0.apk",
+        browser_download_url: base + "android/v0.2.0/ferelix-android-0.2.0.apk",
+      }));
+      await split.route(endpoint, route => route.fulfill({ json: server }));
+      await split.route(endpoint.replace("/latest", "?per_page=100"), route => route.fulfill({
+        json: [{ ...android, prerelease: true }, { ...android, draft: true }, server, ...(available ? [android] : [])],
+      }));
+      await split.goto(site, { waitUntil: "networkidle" });
+      assert.ok(await split.locator(".tizen").isVisible());
+      assert.equal(await split.textContent("#server-version"), "0.1.0");
+      assert.equal(await split.locator(".products .apk").isVisible(), available);
+      assert.equal(await split.textContent("#android-version"), available ? "0.2.0" : "");
+      if (available) {
+        assert.equal(await split.getAttribute("#recommended", "href"), android.assets[0].browser_download_url);
+        assert.match(await split.innerText("#recommended"), /0\.2\.0/);
+      }
+      await split.close();
+    }
     const page = await browser.newPage({ userAgent: "Ubuntu Linux" });
     const release = latest("any-public-name");
     release.assets = release.assets.filter(a => !a.name.includes("installer"));

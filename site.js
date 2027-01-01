@@ -176,6 +176,18 @@ function prepareRecommendation(result, files) {
   return result;
 }
 
+// Only the server gets GitHub’s Latest badge after the split into product releases.
+async function stableAndroid() {
+  const response = await fetch(`https://api.github.com/repos/${repository}/releases?per_page=100`, {
+    cache: "no-store", signal: AbortSignal.timeout(4500),
+  });
+  if (!response.ok) return;
+  return (await response.json()).find((item) =>
+    item.draft === false && item.prerelease === false && item.published_at &&
+    /^android\/v\d+\.\d+\.\d+$/.test(item.tag_name)
+  );
+}
+
 async function releases() {
   const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`, {
     cache: "no-store", signal: AbortSignal.timeout(4500),
@@ -197,7 +209,9 @@ async function releases() {
     $('[data-dialog="docker"]').hidden = false;
     $('[data-dialog="unraid"]').hidden = false;
   }
-  const recommendation = prepareRecommendation(await detectPlatform(), files);
+  const platform = await detectPlatform();
+  let recommendation = prepareRecommendation(platform, files);
+  let androidVersion = files.apk ? version : "";
   function render() {
     for (const [id, asset] of Object.entries(files)) {
       const mb = (asset.size / 1048576).toFixed(1);
@@ -206,8 +220,8 @@ async function releases() {
         all(".apk").forEach((link) => {
           link.href = asset.browser_download_url;
           link.hidden = false;
-          link.title = "Android · " + version + " · " + size;
-          link.setAttribute("aria-label", text("Télécharger l’APK Android", "Download Android APK") + " " + version);
+          link.title = "Android · " + androidVersion + " · " + size;
+          link.setAttribute("aria-label", text("Télécharger l’APK Android", "Download Android APK") + " " + androidVersion);
         });
       } else {
         const link = $("#" + id);
@@ -223,18 +237,30 @@ async function releases() {
       files.apk && text("Installez l’application Android sur téléphone, tablette ou TV.", "Install the Android app on your phone, tablet or TV."),
       text("Sur TV Samsung, suivez le guide pour Tizen 6.5 ou version ultérieure.", "On Samsung TVs, follow the guide for Tizen 6.5 or later."),
     ].filter(Boolean).join(" ");
-    showRecommendation(recommendation, version);
+    $("#android-version").hidden = !androidVersion;
+    $("#android-version").textContent = androidVersion;
+    showRecommendation(recommendation, recommendation?.file === "apk" ? androidVersion : version);
   }
   render();
   document.addEventListener("ferelix:language", render);
   $("#server-downloads").hidden = !server;
   $("#client-downloads").hidden = false;
   $('[data-dialog="browser"]').hidden = !server;
-  all(".products .version").forEach((el) => { el.textContent = version; });
+  $("#server-version").textContent = version;
   all('#downloads, header a[href="#downloads"], #recommended').forEach((el) => { el.hidden = false; });
+
+  if (!files.apk && release.tag_name.startsWith("server/")) {
+    const android = await stableAndroid();
+    const apk = android && releaseFiles(android).apk;
+    if (!apk) return;
+    files.apk = apk;
+    androidVersion = android.tag_name.slice("android/v".length);
+    if (platform?.file === "apk") recommendation = prepareRecommendation(platform, files);
+    render();
+  }
 }
 releases().catch(() => {
-  // Leave downloads hidden when GitHub cannot confirm Latest.
+  // Keep only downloads already verified against published releases.
 });
 all("[data-dialog]").forEach((button) => {
   const modal = document.getElementById(button.dataset.dialog);
