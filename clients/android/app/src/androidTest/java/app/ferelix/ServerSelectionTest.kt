@@ -16,7 +16,7 @@ class ServerSelectionTest {
     fun onlyConfiguredServerOpensSignIn() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val tv = isTelevision(context.resources.configuration.uiMode)
-        rule.setContent { Connect {} }
+        rule.setContent { FerelixTheme { Connect {} } }
         if (tv) rule.onNodeWithText(context.getString(R.string.manual)).performClick()
         val field = rule.onNode(hasSetTextAction())
         val connect = rule.onNode(hasClickAction() and hasText(context.getString(R.string.connect)))

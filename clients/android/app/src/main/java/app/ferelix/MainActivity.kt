@@ -153,6 +153,7 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
     var passwordMode by remember { mutableStateOf(phone && fixed != null) }
     var code by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
     var pending by remember { mutableStateOf<String?>(null) }
     var addressError by remember { mutableStateOf<Int?>(null) }
 
@@ -164,6 +165,7 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
 
     fun checkServer(value: String) {
         if (pending != null || value.isBlank()) return
+        keyboard?.hide()
         edit(value)
         try {
             pending = normalizeServer(value)
