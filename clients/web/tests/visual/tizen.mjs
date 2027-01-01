@@ -64,6 +64,25 @@ try {
             localStorage.setItem("ferelix.account.1", JSON.stringify(data));
         }, grant);
     await page.goto(server.resolvedUrls.local[0] + (packaged ? "" : "?mode=tv"));
+    // Arial lacks rating stars. Use the same fallback in Vite and the packaged widget.
+    const stars = await readFile(
+        "node_modules/@fontsource/adwaita-sans/files/adwaita-sans-extra-400-normal.woff2",
+        "base64",
+    );
+    async function loadRatingFont() {
+        await page.addStyleTag({
+            content: `
+                @font-face {
+                    font-family: FixtureStars;
+                    src: url(data:font/woff2;base64,${stars});
+                    unicode-range: U+2605-2606;
+                }
+                .rating button { font-family: FixtureStars, Arial, sans-serif; }
+            `,
+        });
+        await page.evaluate(() => document.fonts.load("36px FixtureStars", "★☆").then(() => undefined));
+    }
+    await loadRatingFont();
     const press = (key) =>
         packaged && key === "Escape"
             ? page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 10009 })))
@@ -367,6 +386,7 @@ try {
         location.hash = "fr";
     });
     await page.reload();
+    await loadRatingFont();
     await focused(".card:first-child");
     await page.waitForSelector(".preview img");
     assert.match(await page.locator(".sidebar").innerText(), /Accueil/i);
