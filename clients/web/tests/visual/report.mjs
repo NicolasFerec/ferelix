@@ -5,15 +5,16 @@ import matrix from "../../../../specs/parity.json" with { type: "json" };
 import { compare } from "./compare.mjs";
 
 const root = resolve(import.meta.dirname, "../../../..");
-const out = resolve(root, ".visual");
+const out = resolve(root, process.env.FERELIX_VISUAL_DIR || ".visual");
 mkdirSync(out, { recursive: true });
 const base = process.argv.includes("--base");
 const screens = matrix.features.flatMap((row) => (row.capture ? [row.capture] : []));
-const platforms = Object.keys(matrix.platforms);
+const webOnly = process.argv.includes("--web-only");
+const platforms = webOnly ? ["desktop", "mobile", "webtv"] : Object.keys(matrix.platforms);
 const summary = [
     "## Visual regression",
     "",
-    "| Screen | " + Object.values(matrix.platforms).join(" | ") + " |",
+    "| Screen | " + platforms.map((key) => matrix.platforms[key]).join(" | ") + " |",
     "| --- | " + platforms.map(() => "---").join(" | ") + " |",
 ];
 let failed = false;
@@ -111,5 +112,7 @@ document.addEventListener("click",event=>{
 writeFileSync(resolve(out, "index.html"), html);
 const text = summary.join("\n") + "\n";
 console.log(text);
-if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
+if (process.env.GITHUB_STEP_SUMMARY && (!webOnly || failed)) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
+}
 if (failed) process.exitCode = 1;

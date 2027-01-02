@@ -7,6 +7,7 @@ import { createServer, preview } from "vite";
 import mdns from "../../../../contracts/fixtures/ferelix-mdns.json" with { type: "json" };
 import { fixtureServer, fixtureState, grant } from "./catalogue.mjs";
 import { compare } from "./compare.mjs";
+import { installFonts } from "./fonts.mjs";
 
 const state = fixtureState();
 const api = fixtureServer(state).listen(0, "127.0.0.1");
@@ -64,36 +65,7 @@ try {
             localStorage.setItem("ferelix.account.1", JSON.stringify(data));
         }, grant);
     await page.goto(server.resolvedUrls.local[0] + (packaged ? "" : "?mode=tv"));
-    // Arial lacks rating stars and playback symbols. Use the same fallback in Vite and the packaged widget.
-    const symbols = await readFile(
-        "node_modules/@fontsource/adwaita-sans/files/adwaita-sans-extra-400-normal.woff2",
-        "base64",
-    );
-    const trackSymbols = await readFile(
-        "node_modules/@fontsource/noto-sans-math/files/noto-sans-math-math-400-normal.woff2",
-        "base64",
-    );
-    async function loadSymbolFont() {
-        await page.addStyleTag({
-            content: `
-                @font-face {
-                    font-family: FixtureSymbols;
-                    src: url(data:font/woff2;base64,${symbols});
-                    unicode-range: U+21BA, U+25B6, U+2605-2606;
-                }
-                @font-face {
-                    font-family: FixtureSymbols;
-                    src: url(data:font/woff2;base64,${trackSymbols});
-                    unicode-range: U+25AD, U+25A4;
-                }
-                .rating button, .actions button, .tracks small { font-family: FixtureSymbols, Arial, sans-serif; }
-            `,
-        });
-        await page.evaluate(async () => {
-            await document.fonts.load("36px FixtureSymbols", "★☆↺▶▭▤");
-        });
-    }
-    await loadSymbolFont();
+    await installFonts(page);
     const press = (key) =>
         packaged && key === "Escape"
             ? page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 10009 })))
@@ -397,7 +369,7 @@ try {
         location.hash = "fr";
     });
     await page.reload();
-    await loadSymbolFont();
+    await installFonts(page);
     await focused(".card:first-child");
     await page.waitForSelector(".preview img");
     assert.match(await page.locator(".sidebar").innerText(), /Accueil/i);
