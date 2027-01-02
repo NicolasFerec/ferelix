@@ -159,7 +159,13 @@ describe("Samsung TV", () => {
             AllowVideoStreamCopy: true, AllowAudioStreamCopy: false, EnableDirectPlay: false,
         });
         const fast = { ...file, video_tracks: file.video_tracks.map((track) => ({ ...track, fps: 120 })) };
-        expect((await profile(fast, 1, -1, 0, false)).AllowVideoStreamCopy).toBe(false);
+        for (const fallback of [false, true]) {
+            const request = await profile(fast, 1, -1, 0, fallback);
+            expect(request.AllowVideoStreamCopy).toBe(false);
+            expect(request.DeviceProfile.CodecProfiles[0].Conditions).toContainEqual({
+                Property: "VideoFramerate", Condition: "LessThanEqual", Value: "60", IsRequired: true,
+            });
+        }
         expect(await profile(file, 1, -1, 0, true)).toMatchObject({
             AllowVideoStreamCopy: false, AllowAudioStreamCopy: false, RequestedResolution: { height: 1080 },
         });
@@ -167,6 +173,28 @@ describe("Samsung TV", () => {
         expect(await profile(file, 2, 3, 720, false)).toMatchObject({
             AudioStreamIndex: 2, SubtitleStreamIndex: 3, RequestedResolution: { width: 1280 },
         });
+    });
+    it("probes the server's preferred audio unless an explicit track overrides it", async () => {
+        mockTV();
+        const decodingInfo = vi.fn(async () => ({ supported: true, smooth: true }));
+        vi.stubGlobal("navigator", { mediaCapabilities: { decodingInfo } });
+        const movie = {
+            ...file, default_audio_stream_index: 3,
+            audio_tracks: [
+                { ...file.audio_tracks[0], is_default: true },
+                { ...file.audio_tracks[0], stream_index: 3, is_default: false, codec: "eac3", channels: 6 },
+            ],
+        };
+        const automatic = await profile(movie, -1, -1, 0, false);
+        expect(automatic.AudioStreamIndex).toBeUndefined();
+        expect(automatic.DeviceProfile.HlsProfiles).toContainEqual(expect.objectContaining({ AudioCodec: "aac,eac3" }));
+        expect(decodingInfo).toHaveBeenCalledWith(expect.objectContaining({
+            audio: expect.objectContaining({ channels: "6", contentType: 'audio/mp4; codecs="ec-3"' }),
+        }));
+        const explicit = await profile(movie, 1, -1, 0, false);
+        expect(explicit.DeviceProfile.DirectPlayProfiles[0].AudioCodec).toBe("aac");
+        decodingInfo.mockResolvedValue({ supported: true, smooth: false });
+        expect((await profile(movie, -1, -1, 0, true)).DeviceProfile.CodecProfiles[0].Conditions[0].Value).toBe("30");
     });
     it("keeps the HDR10 base of DV 10.1 only with local AV1 support", async () => {
         mockTV();

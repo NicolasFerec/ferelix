@@ -1,6 +1,6 @@
 import type { Schema } from "../../web/src/tv/media";
 import { capabilities } from "./platform";
-import { audioSupported, videoSupported } from "./probes";
+import { audioSupported, recoveryRate, videoSupported } from "./probes";
 export type FileInfo = Schema["MediaFileSchema"];
 export async function profile(
     file: FileInfo,
@@ -19,12 +19,14 @@ export async function profile(
     // Dolby Vision 10.1 has an HDR10 base layer. Never infer HDR from the model name.
     const hdr10Base = codec === "av1" && video?.dv_profile === 10 &&
         video.dv_compatibility === 1 && video.color_transfer === "smpte2084";
-    const track = file.audio_tracks?.find((t) => t.stream_index === audio) ??
+    const audioIndex = audio < 0 ? file.default_audio_stream_index : audio;
+    const track = file.audio_tracks?.find((t) => t.stream_index === audioIndex) ??
         file.audio_tracks?.find((t) => t.is_default) ?? file.audio_tracks?.[0];
-    const [compatible, copyAudio] = await Promise.all([
+    const [compatible, copyAudio, outputRate] = await Promise.all([
         !fallback && !!video && (!uhd || caps.uhd) && (!hdr || caps.hdr) &&
             (video.dv_profile == null || hdr10Base) && videoSupported(file, video),
         !fallback && !!track && audioSupported(track),
+        recoveryRate(height || 1080),
     ]);
     const pair = (Container: string, VideoCodec: string, AudioCodec: string) => ({
         Type: "Video",
@@ -49,6 +51,14 @@ export async function profile(
             SelectEmbeddedAudio: false,
             DirectPlayProfiles: direct,
             HlsProfiles: hls,
+            CodecProfiles: [{
+                Type: "Video",
+                Codec: "h264",
+                Conditions: [{
+                    Property: "VideoFramerate", Condition: "LessThanEqual", IsRequired: true,
+                    Value: String(compatible && codec === "h264" && !height ? Math.max(video.fps || 0, outputRate) : outputRate),
+                }],
+            }],
         },
         EnableDirectPlay: direct.length > 0,
         AllowVideoStreamCopy: compatible && !fallback,

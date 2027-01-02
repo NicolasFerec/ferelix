@@ -29,6 +29,19 @@ export async function videoSupported(file: FileInfo, track: FileInfo["video_trac
     return smooth ?? !!document.createElement("video").canPlayType(contentType);
 }
 
+// Only constrain the recovery encoder. A 120 fps source can still play
+// directly if its actual codec, resolution and rate passed the source probe.
+export async function recoveryRate(height: number) {
+    const supported = await smoothDecoding({
+        type: "media-source",
+        video: {
+            contentType: height > 1080 ? 'video/mp4; codecs="avc1.640034"' : 'video/mp4; codecs="avc1.64002a"',
+            width: Math.floor(height * 16 / 9), height, framerate: 60, bitrate: 12000000,
+        },
+    });
+    return supported ? 60 : 30;
+}
+
 export async function audioSupported(track: FileInfo["audio_tracks"][number]) {
     const types: Record<string, string> = {
         aac: 'audio/mp4; codecs="mp4a.40.2"', ac3: 'audio/mp4; codecs="ac-3"',
