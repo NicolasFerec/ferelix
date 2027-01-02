@@ -113,32 +113,10 @@ internal fun MobileConnect(
     edit: (String) -> Unit,
     hosts: Map<String, String>,
     searching: Boolean,
-    server: String,
-    code: String,
-    error: Boolean,
-    temporary: Boolean,
-    retry: () -> Unit,
     connect: (String) -> Unit,
-    back: () -> Unit,
     checking: Boolean = false,
     addressError: Int? = null,
 ) {
-    val context = LocalContext.current
-    var browserError by remember(code) { mutableStateOf(false) }
-    fun browser() {
-        val link =
-            (normalizeServer(server) + "/tv")
-                .toUri()
-                .buildUpon()
-                .appendQueryParameter("code", code)
-                .build()
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, link))
-        } catch (_: android.content.ActivityNotFoundException) {
-            browserError = true
-        }
-    }
-    LaunchedEffect(code) { if (code.isNotEmpty()) browser() }
     Column(
         Modifier.fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xff10244b), Night, Night)))
@@ -154,53 +132,78 @@ internal fun MobileConnect(
             Spacer(Modifier.height(20.dp))
             Logo(Modifier.size(176.dp, 56.dp))
             Text(
-                tr(if (server.isEmpty()) R.string.server else R.string.pair),
+                tr(R.string.server),
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
             )
-            if (server.isEmpty()) {
-                OutlinedTextField(
-                    address,
-                    edit,
-                    Modifier.fillMaxWidth(),
-                    label = { Text(tr(R.string.address)) },
-                    placeholder = { Text("media.example.org") },
-                    keyboardOptions =
-                        androidx.compose.foundation.text.KeyboardOptions(
-                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri
-                        ),
-                    singleLine = true,
-                )
-                addressError?.let { Text(tr(it), color = Color(0xffffb3ae)) }
-                CatalogueButton(
-                    tr(if (checking) R.string.checking_server else R.string.connect),
-                    Modifier.fillMaxWidth(),
-                    primary = true,
-                ) {
-                    if (address.isNotBlank()) connect(address)
-                }
-                PrivacyButton()
-                HorizontalDivider(color = Panel)
-                Text(tr(R.string.nearby), color = Muted)
-                if (hosts.isEmpty()) {
-                    if (searching) LinearProgressIndicator()
-                    else Text(tr(R.string.no_nearby_servers), color = Muted)
-                }
-                for ((name, url) in hosts) CatalogueButton(name) { connect(url) }
-            } else {
-                Text(server, color = Muted)
-                if (code.isNotEmpty()) {
-                    Text(tr(if (temporary) R.string.web_temporary else R.string.web_help))
-                    Text(code.chunked(4).joinToString(" "), fontSize = 28.sp, letterSpacing = 2.sp)
-                    Text(normalizeServer(server) + "/tv", color = Muted)
-                    Text(tr(R.string.expiry), color = Muted)
-                    CatalogueButton(tr(R.string.open_browser), primary = true) { browser() }
-                } else if (!error) CircularProgressIndicator()
-                if (error) CatalogueButton(tr(R.string.retry), onClick = retry)
-                CatalogueButton(tr(R.string.cancel), onClick = back)
+            OutlinedTextField(
+                address,
+                edit,
+                Modifier.fillMaxWidth(),
+                label = { Text(tr(R.string.address)) },
+                placeholder = { Text("media.example.org") },
+                keyboardOptions =
+                    androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Go,
+                    ),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { connect(address) }),
+                singleLine = true,
+            )
+            addressError?.let { Text(tr(it), color = Color(0xffffb3ae)) }
+            CatalogueButton(
+                tr(if (checking) R.string.checking_server else R.string.connect),
+                Modifier.fillMaxWidth(),
+                primary = true,
+            ) {
+                if (address.isNotBlank()) connect(address)
             }
-            if (error || browserError) Text(tr(R.string.error), color = Color(0xffffb3ae))
+            PrivacyButton()
+            HorizontalDivider(color = Panel)
+            Text(tr(R.string.nearby), color = Muted)
+            if (hosts.isEmpty()) {
+                if (searching) LinearProgressIndicator()
+                else Text(tr(R.string.no_nearby_servers), color = Muted)
+            }
+            for ((name, url) in hosts) CatalogueButton(name) { connect(url) }
         }
+    }
+}
+
+@Composable
+internal fun PairingPanel(server: String, code: String, error: Boolean, temporary: Boolean, retry: () -> Unit) {
+    val context = LocalContext.current
+    var browserError by remember(code) { mutableStateOf(false) }
+    fun browser() {
+        val link =
+            (normalizeServer(server) + "/tv")
+                .toUri()
+                .buildUpon()
+                .appendQueryParameter("code", code)
+                .build()
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, link))
+        } catch (_: android.content.ActivityNotFoundException) {
+            browserError = true
+        }
+    }
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(tr(R.string.pair), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        if (code.isNotEmpty()) {
+            val url = normalizeServer(server) + "/tv"
+            Image(remember(url, code) { qr("$url?code=$code") }, null, Modifier.size(172.dp))
+            Text(code.chunked(4).joinToString(" "), fontSize = 26.sp, letterSpacing = 2.sp)
+            Text(tr(if (temporary && !mobile()) R.string.finish_on_web else R.string.pair_help), color = Muted)
+            Text(url)
+            Text(tr(R.string.expiry), color = Muted)
+            if (mobile()) CatalogueButton(tr(R.string.open_browser)) { browser() }
+        } else if (!error) CircularProgressIndicator()
+        if (error || browserError) Text(tr(R.string.error), color = Color(0xffffb3ae))
+        if (error) CatalogueButton(tr(R.string.retry), onClick = retry)
     }
 }
 

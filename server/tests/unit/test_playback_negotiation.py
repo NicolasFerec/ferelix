@@ -4,6 +4,7 @@ import pytest
 
 from app.models import AudioTrack, SubtitleTrack, VideoTrack
 from app.models.playback import CodecProfile, DeviceProfileCondition, PlayMethod, SubtitleProfile
+from app.services.playback_session import hls_options
 from app.services.stream_builder import StreamBuilder
 from app.services.transcoding.subtitles import shift_subtitles
 from tests.unit.test_stream_builder import create_device_profile, create_media_file
@@ -115,6 +116,31 @@ def test_hdr_is_tonemapped_when_device_only_supports_sdr(transfer):
     media.video_tracks[0].color_transfer = transfer
     plan = StreamBuilder(profile).build_stream_info(media)
     assert plan.TranscodingType == "full"
+
+
+@pytest.mark.parametrize("rate", [30, 60])
+def test_tv_recovery_limits_high_frame_rate_after_resolution_override(rate):
+    profile = create_device_profile(
+        codec_profiles=[
+            CodecProfile(
+                Type="Video",
+                Codec="h264",
+                Conditions=[
+                    DeviceProfileCondition(
+                        Condition="LessThanEqual", Property="VideoFramerate", Value=str(rate), IsRequired=True
+                    )
+                ],
+            )
+        ]
+    )
+    media = create_media_file(video_codec="av1", width=3840, height=2160)
+    media.video_tracks[0].fps = 120
+    plan = StreamBuilder(profile).build_stream_info(
+        media, allow_video_stream_copy=False, requested_resolution={"width": 1920, "height": 1080}
+    )
+    assert plan.TranscodeSettings is not None
+    assert plan.TranscodeSettings.MaxFrameRate == rate
+    assert hls_options(plan, "test", 1, 0).max_frame_rate == rate
 
 
 def test_required_output_caps_are_sent_to_the_encoder():

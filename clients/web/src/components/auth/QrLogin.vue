@@ -4,7 +4,8 @@ import { onMounted, onUnmounted, ref } from "vue";
 import { acceptAccount, publicClient } from "@/api/client";
 import { installation } from "@/services/accounts";
 
-const props = defineProps<{destination:string}>();
+const props = defineProps<{destination:string;busy:boolean}>();
+defineEmits<{ retry: [] }>();
 const code = ref("");
 const failed = ref(false);
 const controller = new AbortController();
@@ -24,9 +25,11 @@ onMounted(async () => {
     code.value = data.code;
     while (!signal.aborted) {
       await new Promise(resolve => setTimeout(resolve,2000));
+      if (props.busy || signal.aborted) continue;
       const result = await publicClient.POST("/api/v1/auth/pairing/poll",{signal,body:{code:data.code,secret:data.secret}});
       if (!result.response.ok) throw new Error();
       if (result.data && !signal.aborted) {
+        if (props.busy) throw new Error();
         await acceptAccount(result.data);
         location.replace(props.destination);
         return;
@@ -38,7 +41,10 @@ onMounted(async () => {
 
 <template>
   <div class="space-y-4 text-center">
-    <p v-if="failed" role="alert">{{ $t('tv.error') }}</p>
+    <template v-if="failed">
+      <p role="alert">{{ $t('tv.error') }}</p>
+      <button type="button" class="button-secondary" @click="$emit('retry')">{{ $t('common.retry') }}</button>
+    </template>
     <template v-else-if="code">
       <QrcodeVue :value="`${origin}/tv?code=${code}`" :size="200" class="mx-auto rounded-xl bg-white p-3" />
       <p>{{ $t('accounts.scan') }}</p>

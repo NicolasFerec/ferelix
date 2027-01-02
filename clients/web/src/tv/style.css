@@ -96,10 +96,13 @@ button:focus small {
 }
 .welcome {
     justify-content: space-between;
-    padding: 6vw 9vw;
+    padding: 3vw 7vw;
     background:
         radial-gradient(ellipse at 8% 95%, #173f7e 0%, transparent 55%),
         radial-gradient(ellipse at 94% 0%, #192e50, transparent 65%), #080e1a;
+}
+.welcome.authentication {
+    background: linear-gradient(120deg, #10244b, var(--night) 50%);
 }
 .welcome h1 {
     font-size: 4.7vw;
@@ -595,20 +598,110 @@ object {
 .skip {
     position: absolute;
 }
+.playingTitle {
+    position: absolute;
+    top: 0;
+    width: 100%;
+    padding: 2.1vw 3vw 5vw;
+    font-size: 2.3vw;
+    background: linear-gradient(#000c, transparent);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 .hud {
     bottom: 0;
-    background: linear-gradient(transparent, #050910e8 27%);
-    padding: 6vw 4vw 3vw;
+    background: linear-gradient(transparent, #000e);
+    padding: 9vw 2.5vw 1.65vw;
     width: 100%;
 }
-.hud button {
-    font-size: 1.23vw;
+.timeline {
+    position: relative;
+    height: 2.25vw;
+    display: flex;
+    align-items: center;
+    margin: 0 0.75vw 0.35vw;
 }
-.hud input[type="range"] {
+.railTrack {
+    width: 100%;
+    height: 0.33vw;
+    border-radius: 1vw;
+    background: #535c69;
+    position: relative;
+}
+.timeline:focus-within .railTrack {
+    height: 0.52vw;
+}
+.railTrack > div {
+    position: absolute;
+    height: 100%;
+    border-radius: inherit;
+}
+.railTrack .loaded {
+    width: var(--loaded);
+    background: #a4acb7;
+}
+.railTrack .played {
+    width: var(--played);
+    background: var(--blue);
+}
+.railTrack::after {
+    content: "";
+    position: absolute;
+    left: var(--played);
+    top: 50%;
+    transform: translate(-50%, -50%);
+    background: white;
+    width: 0.87vw;
+    height: 0.87vw;
+    border-radius: 50%;
+}
+.timeline:focus-within .railTrack::after {
+    width: 1.46vw;
+    height: 1.46vw;
+}
+.timeline input {
+    margin: 0;
     padding: 0;
+    position: absolute;
     width: 100%;
-    accent-color: #579aff;
-    cursor: pointer;
+    height: 100%;
+    opacity: 0;
+}
+.transport,
+.transport button {
+    display: flex;
+    align-items: center;
+}
+.transport .time {
+    margin: 0 auto 0 1vw;
+    font-size: 1.4vw;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.transport button {
+    background: #1a2231ce;
+    border-radius: 0.75vw;
+    font-size: 1.32vw;
+    height: 4.1vw;
+    padding: 0 1vw;
+}
+.transport button:focus {
+    background: white;
+}
+.transport svg {
+    width: 2.1vw;
+    height: 2.1vw;
+}
+.transport button span {
+    margin-left: 0.55vw;
+    max-width: 13vw;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.transport button:not([aria-label]) svg {
+    margin-right: 0.55vw;
 }
 .caption {
     bottom: 6%;
@@ -628,7 +721,11 @@ object {
 }
 .wait {
     top: 48%;
-    left: 44%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    padding: 1vw 1.6vw;
+    border-radius: 0.85vw;
+    text-align: center;
 }
 .choices {
     right: 4%;
@@ -640,11 +737,6 @@ object {
 }
 ::-webkit-scrollbar {
     display: none;
-}
-/* AVPlay attaches to a persistent surface, including during route changes. */
-#av-player {
-    pointer-events: none;
-    z-index: -1;
 }
 .preferences {
     padding: 2.5vw;
@@ -836,6 +928,14 @@ dialog select {
 .preferences footer button {
     height: 4.8vw;
 }
+.transport img {
+    margin-left: 0.55vw;
+}
+.choices img,
+.player p img {
+    margin-right: 0.55vw;
+}
+.player img[aria-hidden="true"],
 .tracks img {
     width: 1.75vw;
     height: 1.3vw;
@@ -877,4 +977,63 @@ dialog .panel-row input {
 .lan small {
     display: block;
     margin-top: 0.25vw;
+}
+.selectServer {
+    width: 42vw;
+    padding: 2vw 2.5vw;
+}
+.selectServer button,
+.selectServer input {
+    padding: 0.8vw;
+    margin-top: 0.75vw;
+}
+.selectServer label,
+.selectServer p {
+    margin: 0.85vw 0;
+}
+.selectServer > button:not(.primary),
+.signIn > button {
+    display: inline-block;
+    width: auto;
+    margin-right: 1vw;
+    background: transparent;
+}
+.selectServer > button:not(.primary):focus {
+    background: white;
+}
+.signIn .brand {
+    width: 10vw;
+    margin-bottom: 1vw;
+}
+.signIn button,
+.signIn input {
+    margin: 0.65vw 0 0;
+    padding: 0.8vw;
+}
+.signIn label,
+.signIn p {
+    margin: 0.9vw 0;
+}
+
+.signIn > button:focus {
+    background: white;
+}
+.pairing {
+    width: 36vw;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+.pairing .qr {
+    margin: 2vw auto 1vw;
+    width: 17vw;
+    height: 17vw;
+    border-radius: 0.75vw;
+}
+.pairing p {
+    color: var(--muted);
+    line-height: 1.5;
+}
+.pairing strong {
+    display: block;
+    color: white;
 }

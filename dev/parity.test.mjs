@@ -56,3 +56,12 @@ test("flags a new destination even if an existing component renders it", () => {
     assert.throws(() => checkRoutes(routes, web, native + ' composable("new")'), /android routes/);
     assert.throws(() => checkRoutes(routes, web + ' path: "/new", name: "new"', native), /web routes/);
 });
+
+test("requires visual references for every active player menu", () => {
+    for (const screen of ["controls-audio", "controls-subtitles", "controls-quality"]) {
+        const next = structuredClone(parity);
+        const tracks = next.features.find(row => row.id === "tracks");
+        tracks.menus = tracks.menus.filter(name => name !== screen);
+        assert.throws(() => validate(next, []), new RegExp("Missing capture for " + screen));
+    }
+});

@@ -33,7 +33,10 @@ class VisualTest {
         check(isTelevision(context.resources.configuration.uiMode) == (profile == "tv"))
         val api = Api(context, "http://127.0.0.1:19876")
         val episode = runBlocking { api.get("items/2/continuation").obj("item")!! }
-        var player by mutableStateOf(false)
+        val media = runBlocking { api.get("media/9") }
+        val source = runBlocking { api.get("playback-info/9").list("MediaSources").single() }
+        val detail = runBlocking { api.get("items/9") }
+        var screen by mutableStateOf("")
         lateinit var nav: NavHostController
         lateinit var focus: androidx.compose.ui.focus.FocusManager
         rule.setContent {
@@ -42,7 +45,27 @@ class VisualTest {
             FerelixTheme {
                 val window = if (mobile()) Modifier.safeDrawingPadding() else Modifier
                 Box(window.fillMaxSize().testTag("frame")) {
-                    if (player) NextEpisodeScreen(
+                    if (screen == "login") {
+                        val server = "https://media.example.org"
+                        PasswordLogin(server, {}, {}, {}) {
+                            PairingPanel(server, "12345678", false, false) {}
+                        }
+                    } else if (screen == "controls") {
+                        val playback = remember {
+                            createPlayback(api, Options(context), 9, 9, 1197000L, source.int("AudioStreamIndex")!!, source.int("SubtitleStreamIndex")!!, 0, true).apply {
+                                plan = source
+                                file = media
+                                paused = true
+                            }
+                        }
+                        DisposableEffect(playback) { onDispose { playback.discard() } }
+                        PlayerHeading(detail, playback.file)
+                        PlaybackControls(
+                            playback, 427500L, true, null,
+                            onScrub = {}, onAction = {}, onHeight = {}, onMenuHeight = {},
+                            indicate = {}, next = {}, report = {}, toggleInfo = {},
+                        )
+                    } else if (screen == "player") NextEpisodeScreen(
                         episode, episode.obj("series_preview")!!.str("title"),
                         api.art(episode.str("poster_url")), 7, {}, {}
                     )
@@ -58,13 +81,15 @@ class VisualTest {
                 "series" to "Tidal Lines",
                 "search" to "Midnight City",
                 "player" to "The Last Beacon",
+                "controls" to "Low Water",
+                "login" to "1234 5678",
             )) {
                 rule.runOnIdle {
                     when (name) {
                         "movie" -> nav.navigate("item/1")
                         "series" -> nav.navigate("item/2")
                         "search" -> nav.navigate("search")
-                        "player" -> player = true
+                        "player", "controls", "login" -> screen = name
                     }
                 }
                 if (name == "settings") {
@@ -88,6 +113,14 @@ class VisualTest {
                         .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
                         .assertIsFocused()
                 }
+                if (name == "controls") {
+                    rule.onNodeWithTag("track-flag-GB", useUnmergedTree = true).assertIsDisplayed()
+                    rule.onNodeWithTag("track-flag-FR", useUnmergedTree = true).assertIsDisplayed()
+                    rule.onNodeWithText(context.getString(R.string.original_quality), substring = true).assertIsDisplayed()
+                    rule.onNodeWithText(context.getString(R.string.auto), substring = true).assertDoesNotExist()
+                    rule.onNodeWithContentDescription("Stop", ignoreCase = true).assertDoesNotExist()
+                    rule.onNodeWithText("Stop", ignoreCase = true).assertDoesNotExist()
+                }
                 // Wait for Coil decoding, focus transitions and the TV preview debounce.
                 val frame = if (name == "settings") rule.onNode(isDialog()) else rule.onNodeWithTag("frame")
                 var previous: Bitmap? = null
@@ -101,6 +134,37 @@ class VisualTest {
                 }
                 File(context.cacheDir, "$name.png").outputStream().use {
                     check(previous!!.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+                if (name == "controls") {
+                    val original = context.getString(R.string.original_quality)
+                    for ((menu, selector) in listOf(
+                        "audio" to hasAnyDescendant(hasTestTag("track-flag-GB")),
+                        "subtitles" to hasAnyDescendant(hasTestTag("track-flag-FR")),
+                        "quality" to hasAnyDescendant(hasText(original, substring = true)),
+                    )) {
+                        rule.onNode(hasClickAction() and selector, useUnmergedTree = true).performClick()
+                        val popup = rule.onNode(isPopup())
+                        popup.assertIsDisplayed()
+                        val inside = hasAnyAncestor(isPopup())
+                        if (menu == "quality") {
+                            rule.onNode(inside and hasText(original, substring = true)).assertIsDisplayed()
+                            rule.onNode(inside and hasText("720p")).assertIsDisplayed()
+                        } else {
+                            for (region in listOf("GB", "FR")) {
+                                rule.onNode(inside and hasTestTag("track-flag-$region"), useUnmergedTree = true)
+                                    .assertIsDisplayed()
+                            }
+                        }
+                        if (profile == "tv") rule.waitUntil(5000) {
+                            rule.onAllNodes(inside and isFocused()).fetchSemanticsNodes().isNotEmpty()
+                        }
+                        val bitmap = popup.captureToImage().asAndroidBitmap()
+                        File(context.cacheDir, "controls-$menu.png").outputStream().use {
+                            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+                        }
+                        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                        rule.onNode(isPopup()).assertDoesNotExist()
+                    }
                 }
                 if (name == "settings") {
                     val audio = rule.onNodeWithText(context.getString(R.string.preferred_audio))

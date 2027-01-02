@@ -1,0 +1,52 @@
+#launch {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 2147483647;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: black;
+    transition: opacity 220ms ease-out;
+}
+
+#launch img {
+    width: min(66vw, 55vh);
+    height: auto;
+    animation: ferelix-reveal 1050ms both;
+}
+
+@keyframes ferelix-reveal {
+    0% {
+        opacity: 0;
+        clip-path: polygon(0 0, 24.5% 0, 24.5% 34%, 23% 34%, 23% 100%, 0 100%);
+        transform: translateX(42%) scale(1.18);
+    }
+    22% {
+        opacity: 1;
+        clip-path: polygon(0 0, 24.5% 0, 24.5% 34%, 23% 34%, 23% 100%, 0 100%);
+        transform: translateX(42%) scale(1.18);
+        animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    86%,
+    100% {
+        opacity: 1;
+        clip-path: polygon(0 0, 100% 0, 100% 34%, 100% 34%, 100% 100%, 0 100%);
+        transform: none;
+    }
+}
+
+#launch.leaving {
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #launch img {
+        animation: none;
+    }
+    #launch {
+        transition: none;
+    }
+}

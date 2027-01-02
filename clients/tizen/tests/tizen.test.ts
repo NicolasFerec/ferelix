@@ -16,7 +16,8 @@ import {
     active,
     origin,
 } from "../../web/src/services/viewerAccounts";
-import { engine, capabilities } from "../src/platform";
+import { capabilities } from "../src/platform";
+import { engine } from "../../web/src/tv/htmlVideo";
 import { parseVtt } from "../../web/src/tv/subtitles";
 import { samsung } from "../src/samsung";
 import { configure } from "../../web/src/tv/runtime";
@@ -40,30 +41,28 @@ const grant = {
 const file = {
     id: 1,
     duration: 3600,
+    file_extension: ".mkv",
     video_tracks: [
         { codec: "hevc", stream_index: 0, width: 3840, height: 2160, bit_depth: 10, hdr10_plus: true },
     ],
     audio_tracks: [{ stream_index: 1, codec: "aac" }],
 } as FileInfo;
 function mockTV() {
-    const avplay = {
-        open: vi.fn(),
-        play: vi.fn(),
-        pause: vi.fn(),
-        close: vi.fn(),
-        setDisplayRect: vi.fn(),
-        setDisplayMethod: vi.fn(),
-        setSilentSubtitle: vi.fn(),
-        setListener: vi.fn(),
-        prepareAsync: vi.fn((done: () => void) => done()),
-        seekTo: vi.fn((_: number, done: () => void) => done()),
-    };
     window.webapis = {
-        avplay,
-        productinfo: { isUdPanelSupported: () => true, getRealModel: () => "QE55S95B", getModelCode: () => "" },
+        productinfo: { isUdPanelSupported: () => true },
         avinfo: { isHdrTvSupport: () => true },
     };
-    return avplay;
+    const video = document.createElement("video");
+    video.play = vi.fn(async () => {
+        video.dispatchEvent(new Event("playing"));
+    });
+    video.pause = vi.fn();
+    video.load = vi.fn();
+    const time = (seconds: number) => {
+        video.currentTime = seconds;
+        video.dispatchEvent(new Event("timeupdate"));
+    };
+    return { video, time };
 }
 afterEach(() => {
     localStorage.clear();
@@ -149,60 +148,122 @@ describe("Samsung TV", () => {
         await expect(items.list({})).rejects.toThrow();
         expect(active.value).toBeUndefined();
     });
-    it("uses the Samsung panel and HDR APIs and forces a compatible retry", () => {
+    it("probes the actual video and audio tracks independently without a model list", async () => {
         mockTV();
-        expect(capabilities()).toEqual({ hdr: true, uhd: true, av1: true });
-        expect(profile(file, 1, -1, 0, false).AllowVideoStreamCopy).toBe(true);
-        const fast = { ...file, video_tracks: file.video_tracks!.map((track) => ({ ...track, fps: 120 })) };
-        const request = profile(fast, 1, -1, 0, false);
-        expect(request.AllowVideoStreamCopy).toBe(false);
-        expect(request.DeviceProfile.CodecProfiles[0].Codec.split(",")).toContain("h264");
-        expect(request.DeviceProfile.CodecProfiles[0].Conditions).toContainEqual({
-            Property: "VideoFramerate", Condition: "LessThanEqual", Value: "60", IsRequired: true,
+        const decodingInfo = vi.fn(async ({video}: MediaDecodingConfiguration) => ({
+            supported: !!video, smooth: (video?.framerate ?? 0) <= 60,
+        }));
+        vi.stubGlobal("navigator", {mediaCapabilities: {decodingInfo}});
+        expect(capabilities()).toEqual({ hdr: true, uhd: true });
+        expect(await profile(file, 1, -1, 0, false)).toMatchObject({
+            AllowVideoStreamCopy: true, AllowAudioStreamCopy: false, EnableDirectPlay: false,
         });
-        expect(profile(file, 1, -1, 0, true)).toMatchObject({
-            AllowVideoStreamCopy: false,
-            AllowAudioStreamCopy: false,
-            RequestedResolution: { height: 1080 },
+        const fast = { ...file, video_tracks: file.video_tracks.map((track) => ({ ...track, fps: 120 })) };
+        for (const fallback of [false, true]) {
+            const request = await profile(fast, 1, -1, 0, fallback);
+            expect(request.AllowVideoStreamCopy).toBe(false);
+            expect(request.DeviceProfile.CodecProfiles[0].Conditions).toContainEqual({
+                Property: "VideoFramerate", Condition: "LessThanEqual", Value: "60", IsRequired: true,
+            });
+        }
+        expect(await profile(file, 1, -1, 0, true)).toMatchObject({
+            AllowVideoStreamCopy: false, AllowAudioStreamCopy: false, RequestedResolution: { height: 1080 },
         });
-        expect(profile(file, 1, -1, 0, false, { hdr: false, av1: false, uhd: true }).AllowVideoStreamCopy).toBe(
-            false,
-        );
-        expect(profile(file, 2, 3, 720, false)).toMatchObject({
-            AudioStreamIndex: 2,
-            SubtitleStreamIndex: 3,
-            RequestedResolution: { width: 1280 },
+        expect((await profile(file, 1, -1, 0, false, { hdr: false, uhd: true })).AllowVideoStreamCopy).toBe(false);
+        expect(await profile(file, 2, 3, 720, false)).toMatchObject({
+            AudioStreamIndex: 2, SubtitleStreamIndex: 3, RequestedResolution: { width: 1280 },
         });
     });
-    it("parses timed text without injecting markup", () => {
-        expect(parseVtt("WEBVTT\r\n\r\n1\r\n00:01:00.500 --> 00:01:01.000\r\n<b>Hi</b>")).toEqual([
-            { start: 60.5, end: 61, text: "Hi" },
+    it("probes the server's preferred audio unless an explicit track overrides it", async () => {
+        mockTV();
+        const decodingInfo = vi.fn(async () => ({ supported: true, smooth: true }));
+        vi.stubGlobal("navigator", { mediaCapabilities: { decodingInfo } });
+        const movie = {
+            ...file, default_audio_stream_index: 3,
+            audio_tracks: [
+                { ...file.audio_tracks[0], is_default: true },
+                { ...file.audio_tracks[0], stream_index: 3, is_default: false, codec: "eac3", channels: 6 },
+            ],
+        };
+        const automatic = await profile(movie, -1, -1, 0, false);
+        expect(automatic.AudioStreamIndex).toBeUndefined();
+        expect(automatic.DeviceProfile.HlsProfiles).toContainEqual(expect.objectContaining({ AudioCodec: "aac,eac3" }));
+        expect(decodingInfo).toHaveBeenCalledWith(expect.objectContaining({
+            audio: expect.objectContaining({ channels: "6", contentType: 'audio/mp4; codecs="ec-3"' }),
+        }));
+        const explicit = await profile(movie, 1, -1, 0, false);
+        expect(explicit.DeviceProfile.DirectPlayProfiles[0].AudioCodec).toBe("aac");
+        decodingInfo.mockResolvedValue({ supported: true, smooth: false });
+        expect((await profile(movie, -1, -1, 0, true)).DeviceProfile.CodecProfiles[0].Conditions[0].Value).toBe("30");
+    });
+    it("keeps the HDR10 base of DV 10.1 only with local AV1 support", async () => {
+        mockTV();
+        const decodingInfo = vi.fn(async () => ({supported: true, smooth: true}));
+        vi.stubGlobal("navigator", {mediaCapabilities: {decodingInfo}});
+        const track = { ...file.video_tracks[0], codec: "av1", dv_profile: 10, dv_compatibility: 1, color_transfer: "smpte2084", fps: 24 };
+        const movie = { ...file, video_tracks: [track], audio_tracks: [{ ...file.audio_tracks[0], codec: "opus", channels: 6 }] };
+        const request = await profile(movie, 1, -1, 0, false);
+        expect(request.AllowVideoStreamCopy).toBe(true);
+        expect(request.RequestedResolution).toBeUndefined();
+        expect(request.EnableDirectPlay).toBe(true);
+        expect(request.DeviceProfile.DirectPlayProfiles).toEqual([
+            { Type: "Video", Container: "mkv", VideoCodec: "av1", AudioCodec: "opus" },
         ]);
+        expect(request.DeviceProfile.HlsProfiles).toContainEqual(expect.objectContaining({VideoCodec:"av1",AudioCodec:"aac"}));
+        expect(decodingInfo).toHaveBeenCalledWith(expect.objectContaining({video: expect.objectContaining({
+            width:3840,height:2160,framerate:24,transferFunction:"pq",contentType:expect.stringContaining("av01.0.12M.10"),
+        })}));
+        decodingInfo.mockResolvedValue({supported:false,smooth:false});
+        expect((await profile(movie, 1, -1, 0, false)).AllowVideoStreamCopy).toBe(false);
+        decodingInfo.mockResolvedValue({supported:true,smooth:true});
+        track.dv_compatibility = 0;
+        expect((await profile(movie, 1, -1, 0, false)).AllowVideoStreamCopy).toBe(false);
     });
-    it("resets a stale AVPlay surface before requesting a transcode", () => {
-        const av = mockTV();
-        av.open.mockImplementationOnce(() => {
-            throw new DOMException("Busy", "InvalidStateError");
-        });
+    it("bounds unresponsive local decoder queries and preserves a recovery output", async () => {
+        vi.useFakeTimers();
+        try {
+            mockTV();
+            vi.stubGlobal("navigator", {mediaCapabilities: {decodingInfo: () => new Promise(() => {})}});
+            const request = profile(file, 1, -1, 0, false);
+            await vi.advanceTimersByTimeAsync(2000);
+            expect(await request).toMatchObject({
+                EnableDirectPlay: false, AllowVideoStreamCopy: false,
+                DeviceProfile: { HlsProfiles: [{ VideoCodec: "h264", AudioCodec: "aac" }] },
+            });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+    it("starts at the requested time and ignores a rejected play promise after replacing a source", async () => {
+        const { video } = mockTV();
+        let reject!: () => void;
+        vi.mocked(video.play).mockImplementationOnce(() => new Promise<void>((_, fail) => { reject = fail; }));
         const events = { time: vi.fn(), end: vi.fn(), error: vi.fn(), buffering: vi.fn() };
-        const device = engine(document.createElement("video"));
-        device.open("a", 0, false, events);
-        expect(av.open).toHaveBeenCalledTimes(2);
-        expect(av.play).toHaveBeenCalledOnce();
+        const device = engine(video);
+        device.open("a", 10, false, events, false);
+        expect(video.currentTime).toBe(10);
+        device.open("b", 20, true, { ...events }, false);
+        reject();
+        await Promise.resolve();
         expect(events.error).not.toHaveBeenCalled();
+        expect(video.currentTime).toBe(20);
+        expect(video.play).toHaveBeenCalledOnce();
         device.close();
+        expect(video.hasAttribute("src")).toBe(false);
     });
-    it("ignores callbacks from an old AVPlay instance after restart", () => {
-        const av = mockTV();
-        const device = engine(document.createElement("video"));
-        const events = { time: vi.fn(), end: vi.fn(), error: vi.fn(), buffering: vi.fn() };
-        device.open("a", 10, false, events);
-        expect(av.seekTo).toHaveBeenCalledWith(10000, expect.any(Function), expect.any(Function));
-        device.open("b", 0, false, events);
-        av.setListener.mock.calls[0][0].onstreamcompleted();
-        expect(events.end).not.toHaveBeenCalled();
+    it("reports only the buffered interval containing the current time", () => {
+        const { video, time } = mockTV();
+        const events = { time: vi.fn(), end: vi.fn(), error: vi.fn(), buffering: vi.fn(), bufferedUntil: vi.fn() };
+        const device = engine(video);
+        device.open("a", 0, false, events, false);
+        Object.defineProperty(video, "buffered", { value: { length: 2, start: (i: number) => i * 10, end: (i: number) => i * 10 + 5 } });
+        time(2);
+        expect(events.bufferedUntil).toHaveBeenLastCalledWith(5);
+        time(8);
+        expect(events.bufferedUntil).toHaveBeenLastCalledWith(8);
+        time(11);
+        expect(events.bufferedUntil).toHaveBeenLastCalledWith(15);
         device.close();
-        expect(av.close).toHaveBeenCalledTimes(2);
     });
     it("handles Back and spatial focus across a row and down a shelf", () => {
         expect(keyName({ keyCode: 10009 } as KeyboardEvent)).toBe("Escape");
@@ -240,7 +301,8 @@ describe("Samsung TV", () => {
         await closing;
     });
     it("serializes direct playback, HLS fallback, heartbeat and shutdown", async () => {
-        const av = mockTV();
+        const { video, time } = mockTV();
+        vi.stubGlobal("navigator", {mediaCapabilities: {decodingInfo: async () => ({supported:true, smooth:true})}});
         accept(server, grant);
         const calls: { path: string; method: string; body: Record<string, unknown> }[] = [];
         vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -266,34 +328,32 @@ describe("Samsung TV", () => {
             };
             return Response.json(data[path] || {});
         });
-        const p = playback(document.createElement("video"), 2, 1, 5, vi.fn());
+        const p = playback(video, 2, 1, 5, vi.fn());
         p.pause(true);
-        await vi.waitFor(() => expect(av.play).toHaveBeenCalledOnce());
-        expect(av.pause).toHaveBeenCalledOnce();
+        await vi.waitFor(() => expect(video.currentTime).toBe(5));
+        expect(video.play).not.toHaveBeenCalled();
         p.pause(false);
-        const listener = av.setListener.mock.calls[0][0];
-        listener.onbufferingstart();
+        video.dispatchEvent(new Event("waiting"));
         p.pause(true);
         expect(p.state.paused).toBe(true);
-        expect(av.pause).toHaveBeenCalledOnce();
-        listener.onbufferingcomplete();
-        expect(av.pause).toHaveBeenCalledTimes(2);
+        expect(video.pause).not.toHaveBeenCalled();
+        video.dispatchEvent(new Event("playing"));
+        expect(video.pause).toHaveBeenCalledOnce();
         p.pause(false);
-
-        av.setListener.mock.calls[0][0].onerror();
-        await vi.waitFor(() => expect(av.play).toHaveBeenCalledTimes(4));
-        expect(av.open.mock.calls[1][0]).toContain("session_id=s&media_token=key");
-        av.setListener.mock.calls[1][0].oncurrentplaytime(4000);
+        video.dispatchEvent(new Event("error"));
+        await vi.waitFor(() => expect(video.src).toContain("playlist.m3u8"));
+        expect(video.src).toContain("session_id=s&media_token=key");
+        time(4);
         expect(p.state.position).toBe(9);
         Object.assign(p.state, { audio: 1, sub: 4, videoIndex: 0 });
-        av.setListener.mock.calls[1][0].onerror();
+        video.dispatchEvent(new Event("error"));
         await vi.waitFor(() => expect(p.state.failed).toBe(true));
         p.start(p.state.position);
-        await vi.waitFor(() => expect(av.play).toHaveBeenCalledTimes(5));
+        await vi.waitFor(() => expect(video.play).toHaveBeenCalledTimes(4));
         expect(calls.filter((c) => c.path === "playback-info/1").at(-1)?.body).toMatchObject({
             AudioStreamIndex: 1, SubtitleStreamIndex: 4, VideoStreamIndex: 0,
         });
-        av.setListener.mock.calls[2][0].oncurrentplaytime(9000);
+        time(9.0);
         await p.close();
         expect(calls.filter((c) => c.path === "start-stream/1").map((c) => c.body.PlaybackGeneration)).toEqual([
             1, 2, 1,
@@ -327,10 +387,10 @@ describe("TV parity", () => {
         expect(getAccessToken()).toBe("second-token");
         expect(accounts.value.map((a) => a.id)).toEqual(["tv", "second"]);
     });
-    it("keeps absolute track selections distinct from unresolved preferences", () => {
+    it("keeps absolute track selections distinct from unresolved preferences", async () => {
         mockTV();
-        expect(profile(file, -1, -2, 0, false).SubtitleStreamIndex).toBeUndefined();
-        expect(profile(file, 3, -1, 0, false)).toMatchObject({ AudioStreamIndex: 3, SubtitleStreamIndex: -1 });
+        expect((await profile(file, -1, -2, 0, false)).SubtitleStreamIndex).toBeUndefined();
+        expect(await profile(file, 3, -1, 0, false)).toMatchObject({ AudioStreamIndex: 3, SubtitleStreamIndex: -1 });
     });
     it("reserves five seconds for credit undo, suppresses re-entry and honors disabled or manual intro", () => {
         const segments: Schema["MediaSegment"][] = [
@@ -399,7 +459,7 @@ describe("TV playback choices", () => {
         );
     });
     it.each([0, 600])("respects intro undo and deliberate replay from %i seconds", async (at) => {
-        const av = mockTV();
+        const { video, time } = mockTV();
         accept(server, grant);
         const starts: Record<string, unknown>[] = [];
         vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -423,30 +483,30 @@ describe("TV playback choices", () => {
             };
             return Response.json(data[path] || {});
         });
-        const p = playback(document.createElement("video"), 2, 1, at, vi.fn());
+        const p = playback(video, 2, 1, at, vi.fn());
         try {
-            await vi.waitFor(() => expect(av.play).toHaveBeenCalledOnce());
+            await vi.waitFor(() => expect(video.play).toHaveBeenCalledOnce());
             if (at) {
                 p.start(3.1);
-                await vi.waitFor(() => expect(av.play).toHaveBeenCalledTimes(2));
-                av.setListener.mock.calls[1][0].oncurrentplaytime(3100);
+                await vi.waitFor(() => expect(video.play).toHaveBeenCalledTimes(2));
+                time(3.1);
                 expect(p.state.undo).toBeUndefined();
                 expect(p.state.skip).toBe(9);
                 expect(p.state.position).toBe(3.1);
                 return;
             }
-            av.setListener.mock.calls[0][0].oncurrentplaytime(3100);
-            await vi.waitFor(() => expect(av.play).toHaveBeenCalledTimes(2));
+            time(3.1);
+            await vi.waitFor(() => expect(video.play).toHaveBeenCalledTimes(2));
             expect(starts[0]).not.toHaveProperty("SubtitleStreamIndex");
             expect(starts[1]).toMatchObject({ AudioStreamIndex: 3, SubtitleStreamIndex: 5, StartTimeSeconds: 9 });
-            av.setListener.mock.calls[1][0].oncurrentplaytime(9000);
+            time(9.0);
             expect(p.state.undo).toBe(3.1);
             p.start(p.state.undo!);
-            await vi.waitFor(() => expect(av.play).toHaveBeenCalledTimes(3));
-            av.setListener.mock.calls[2][0].oncurrentplaytime(3100);
+            await vi.waitFor(() => expect(video.play).toHaveBeenCalledTimes(3));
+            time(3.1);
             expect(p.state.undo).toBeUndefined();
             expect(p.state.skip).toBe(9);
-            expect(av.close).toHaveBeenCalledTimes(2);
+            expect(video.load).toHaveBeenCalledTimes(2);
         } finally {
             await p.close();
         }

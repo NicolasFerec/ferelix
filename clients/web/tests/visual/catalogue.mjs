@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { PNG } from "pngjs";
 import library from "../../../../contracts/fixtures/catalogue.json" with { type: "json" };
+import player from "../../../../contracts/fixtures/player.json" with { type: "json" };
 import tracks from "../../../../contracts/fixtures/tracks.json" with { type: "json" };
 import preferences from "../../../../contracts/scenarios/preferences.json" with { type: "json" };
 
@@ -103,7 +104,7 @@ function response(path, query, state) {
         case "playback-sessions":
             return { id: "s", media_access_token: "offline" };
         case "playback-info/9":
-            return { MediaSources: [{ PlayMethod: "DirectPlay" }] };
+            return { MediaSources: [player] };
         case "start-stream/9":
             return { url: "/api/v1/stream/9" };
         case "playback-sessions/s/heartbeat":

@@ -18,13 +18,19 @@ export async function profile(file: FileInfo, audio: number, sub: number, height
     };
 }
 
-export function engine(video: HTMLVideoElement) {
+export function engine(video: HTMLVideoElement, options: { enableWorker?: boolean; lowLatencyMode?: boolean } = {}) {
     let hls: Hls | undefined;
     let active: Events | undefined;
     function close() {
         if (!active) return;
         active = undefined;
-        video.onended = video.onerror = video.ontimeupdate = video.onwaiting = video.onplaying = null;
+        video.onprogress =
+            video.onended =
+            video.onerror =
+            video.ontimeupdate =
+            video.onwaiting =
+            video.onplaying =
+                null;
         hls?.destroy();
         hls = undefined;
         video.removeAttribute("src");
@@ -44,16 +50,32 @@ export function engine(video: HTMLVideoElement) {
         active = events;
         video.onended = events.end;
         video.onerror = events.error;
-        video.ontimeupdate = () => events.time(video.currentTime);
+        function reportBuffer() {
+            const ranges = video.buffered;
+            for (let i = 0; i < ranges.length; i++) {
+                if (ranges.start(i) <= video.currentTime && video.currentTime <= ranges.end(i)) {
+                    events.bufferedUntil?.(ranges.end(i));
+                    return;
+                }
+            }
+            events.bufferedUntil?.(video.currentTime);
+        }
+        video.onprogress = reportBuffer;
+        video.ontimeupdate = () => {
+            events.time(video.currentTime);
+            reportBuffer();
+        };
         video.onwaiting = () => events.buffering(true);
         video.onplaying = () => events.buffering(false);
         if (playlist && Hls.isSupported()) {
-            hls = new Hls({ startPosition: at });
+            hls = new Hls({ ...options, startPosition: at });
             hls.on(Hls.Events.ERROR, (_, data) => {
                 if (active === events && data.fatal) events.error();
             });
-            hls.attachMedia(video);
             hls.loadSource(url);
+            if (active !== events) return;
+            hls.attachMedia(video);
+            if (active !== events) return;
         } else {
             video.src = url;
             video.currentTime = at;

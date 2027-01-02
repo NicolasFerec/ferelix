@@ -8,6 +8,7 @@ import mdns from "../../../../contracts/fixtures/ferelix-mdns.json" with { type:
 import { fixtureServer, fixtureState, grant } from "./catalogue.mjs";
 import { compare } from "./compare.mjs";
 import { installFonts } from "./fonts.mjs";
+import { checkPlayer } from "./player.mjs";
 
 const state = fixtureState();
 const api = fixtureServer(state).listen(0, "127.0.0.1");
@@ -35,11 +36,7 @@ try {
         await page.route("**/$WEBAPIS/webapis/webapis.js", (route) =>
             route.fulfill({
                 contentType: "text/javascript",
-                body: `window.webapis = {avplay:{
-                open(url){window.stream=url},close(){},setListener(events){this.events=events},
-                setDisplayRect(){},setDisplayMethod(){},setSilentSubtitle(){},
-                prepareAsync(ready){ready()},play(){window.started=true}
-            }};`,
+                body: "window.webapis = {};",
             }),
         );
     if (packaged)
@@ -64,8 +61,41 @@ try {
             if (location.hash === "#fr") data.user.language = "fr";
             localStorage.setItem("ferelix.account.1", JSON.stringify(data));
         }, grant);
+    let releaseHome;
+    const pending = new Promise((resolve) => {
+        releaseHome = resolve;
+    });
+    await page.route(
+        "**/homepage/rows*",
+        async (route) => {
+            await pending;
+            await route.continue();
+        },
+        { times: 1 },
+    );
     await page.goto(server.resolvedUrls.local[0] + (packaged ? "" : "?mode=tv"));
+    const launch = page.locator("#launch");
+    await launch.waitFor();
+    await launch.locator("img").evaluate(async (img) => {
+        await img.decode();
+        const [animation] = img.getAnimations();
+        if (!animation) throw Error("Missing launch animation");
+        await animation.finished;
+    });
+    await page.waitForTimeout(250);
+    assert.ok(await launch.isVisible());
+    const logo = await page.screenshot({ path: resolve(dir, "launch.png") });
+    if (packaged) assert.ok(!compare(await readFile(resolve("../../.visual/webtv/launch.png")), logo).changed);
+    await page.keyboard.press("Enter");
+    assert.ok(await launch.isVisible());
+    releaseHome();
+    await launch.waitFor({ state: "detached" });
     await installFonts(page);
+    async function reload() {
+        await page.reload();
+        await launch.waitFor();
+        await launch.waitFor({ state: "detached" });
+    }
     const press = (key) =>
         packaged && key === "Escape"
             ? page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 10009 })))
@@ -145,13 +175,12 @@ try {
     await press("Escape");
     await page.locator(".hero .primary").focus();
     // One second of silent VP8 video made with ffmpeg's solid color source.
-    if (!packaged)
-        await page.route("**/api/v1/stream/9?*", (route) =>
-            route.fulfill({
-                path: resolve("../../contracts/fixtures/silent.webm"),
-                contentType: "video/webm",
-            }),
-        );
+    await page.route("**/api/v1/stream/9?*", (route) =>
+        route.fulfill({
+            path: resolve("../../contracts/fixtures/silent.webm"),
+            contentType: "video/webm",
+        }),
+    );
 
     await press("ArrowDown");
     await focused(".tracks button:first-of-type");
@@ -167,14 +196,58 @@ try {
     await focused(".episodes .card:first-child");
     await press("Enter");
     await focused(".hero .primary");
-    await press("Enter");
     if (packaged) {
-        await page.waitForFunction(() => window.started);
-        assert.match(await page.evaluate(() => window.stream), /stream\/9\?session_id=s&media_token=offline/);
-        await page.evaluate(() => window.webapis.avplay.events.onstreamcompleted());
+        await page.keyboard.down("Enter");
+        await focused(".transport button:first-child");
+        await page.locator(".transport button:first-child").dispatchEvent("keydown", { key: "Enter", repeat: false });
+        await page.keyboard.up("Enter");
+    } else await press("Enter");
+    await page.addStyleTag({ content: ".player {background: #0b0e14} .player > video {visibility:hidden}" });
+    await page.waitForFunction(() => document.querySelector("video")?.currentTime > 0);
+    assert.match(await page.locator("video").getAttribute("src"), /stream\/9\?session_id=s&media_token=offline/);
+    await focused(".transport button:first-child");
+    await press("Enter");
+    await page.waitForSelector(".transport button[aria-label='Play']");
+    await page.evaluate(() => {
+        const video = document.querySelector("video");
+        if (!video.paused) throw Error("HTML player did not pause");
+        Object.defineProperty(video, "currentTime", { value: 1197, configurable: true });
+        video.dispatchEvent(new Event("timeupdate"));
+    });
+    await press("ArrowUp");
+    await focused(".timeline input");
+    await page.waitForFunction(() => document.querySelector(".timeline").style.getPropertyValue("--played") === "42%");
+    await capture("controls");
+    await page.evaluate(() => {
+        const video = document.querySelector("video");
+        delete video.currentTime;
+        Object.defineProperty(video, "buffered", { value: { length: 1, start: () => 0, end: () => 1624.5 } });
+        video.dispatchEvent(new Event("progress"));
+    });
+    await page.waitForFunction(
+        () => Math.round(parseFloat(document.querySelector(".timeline").style.getPropertyValue("--loaded"))) === 57,
+    );
+    await page.screenshot({ path: resolve(dir, "buffered.png") });
+
+    await press("ArrowDown");
+    await focused(".transport button:first-child");
+    await checkPlayer(page, dir, capture);
+    if (packaged) {
+        await page.getByRole("button", { name: "Playback information" }).click();
+        await page
+            .locator("dialog")
+            .getByText(/DirectPlay/)
+            .waitFor();
+        await press("Escape");
+        await page.locator("dialog").waitFor({ state: "detached" });
+        await press("ArrowUp");
+        await focused(".timeline input");
+        await press("ArrowRight");
+        await press("ArrowRight");
+        assert.equal(await page.locator(".timeline input").inputValue(), "1217");
+        await page.evaluate(() => document.querySelector("video").dispatchEvent(new Event("ended")));
     } else {
-        await page.waitForFunction(() => document.querySelector("video")?.currentTime > 0);
-        assert.match(await page.locator("video").getAttribute("src"), /stream\/9\?session_id=s&media_token=offline/);
+        await press("Space");
     }
     await focused(".next-screen .button-primary");
     await page.getByRole("timer").filter({ hasText: "7 s" }).waitFor();
@@ -368,7 +441,7 @@ try {
     await page.evaluate(() => {
         location.hash = "fr";
     });
-    await page.reload();
+    await reload();
     await installFonts(page);
     await focused(".card:first-child");
     await page.waitForSelector(".preview img");
@@ -387,7 +460,7 @@ try {
         if (url.pathname.endsWith("/auth/refresh")) return route.continue();
         return route.fulfill({ json: url.pathname.endsWith("/followed") ? { titles: [], arrivals: 0 } : [] });
     });
-    await page.reload();
+    await reload();
     await page.getByText("No titles available").waitFor();
     assert.equal(await page.locator(".card").count(), 0);
     await press("ArrowLeft");
@@ -445,12 +518,11 @@ try {
 `;
             return route.fulfill({ response, body: bindings + script });
         });
-        await page.reload();
+        await reload();
         await page.getByRole("button", { name: "Add account" }).click();
         const field = page.locator('input[type="url"]');
         await page.getByText("No servers found on the local network.").waitFor();
         await field.fill("https://typed.example");
-        await press("ArrowDown");
         await press("ArrowDown");
         await press("ArrowDown");
         await focused(".lan button");
@@ -460,42 +532,89 @@ try {
         await press("ArrowUp");
         await focused(".lan button:first-of-type");
         await page.screenshot({ path: resolve(dir, "discovery-lan.png") });
+        const path = "**/api/v1/setup/status";
+        const headers = { "access-control-allow-origin": "*" };
+        await page.route(path, (route) => route.fulfill({ headers, json: { setup_complete: false } }));
+        assert.equal(await page.locator(".qr, input[type=password]").count(), 0);
         await press("Enter");
-        await focused(".box .primary");
+        await page.locator(".error").waitFor();
         assert.equal(await field.inputValue(), "http://192.168.1.40:8659");
-        assert.equal(await page.locator(".lan button").count(), 2);
+        assert.equal(await page.locator(".qr, input[type=password]").count(), 0);
         await page.locator('.lan button[aria-disabled="false"]').click();
         await page.getByText("https://media.example.org/ferelix").waitFor();
         assert.equal(await field.inputValue(), "http://192.168.1.40:8659");
         await press("ArrowUp");
         await focused(".lan button:first-of-type");
         await page.screenshot({ path: resolve(dir, "discovery-udp.png") });
-        await press("Enter");
-        await focused(".box .primary");
-        assert.equal(await field.inputValue(), "https://media.example.org/ferelix");
-        await field.fill(server.resolvedUrls.local[0]);
-        const path = "**/api/v1/setup/status";
-        await page.route(path, (route) => route.fulfill({ json: { setup_complete: false } }));
-        await page.getByRole("button", { name: "Use a password" }).click();
-        await page.locator(".error").waitFor();
-        assert.equal(await page.locator('input[type="password"]').count(), 0);
-        await page.route(path, (route) => route.fulfill({ json: { setup_complete: true } }));
-        await page.route("**/api/v1/auth/login", (route) => route.fulfill({ status: 428, json: {} }));
-        await page.getByRole("button", { name: "Use a password" }).click();
-        await page.getByPlaceholder("Username").fill("Alex");
-        await page.locator('input[type="password"]').fill("temporary");
-        await page.getByRole("button", { name: "Sign in" }).click();
-        await page.getByText(/change your temporary password/).waitFor();
-        assert.equal(await page.locator('input[type="password"]').inputValue(), "");
+        await page.route(path, (route) => route.fulfill({ headers, json: { setup_complete: true } }));
         await page.route("**/api/v1/auth/pairing/start", (route) =>
-            route.fulfill({ json: { code: "123456", secret: "fixture" } }),
+            route.fulfill({ headers, json: { code: "12345678", secret: "fixture" } }),
         );
-        await page.getByRole("button", { name: "Pair with QR code" }).click();
-        await page.getByText("123456", { exact: true }).waitFor();
+        await page.route("**/api/v1/auth/pairing/poll", (route) => route.fulfill({ headers, json: null }));
+        await page.route("**/api/v1/auth/pairing/cancel", (route) => route.fulfill({ headers, status: 204 }));
+        let logins = 0;
+        await page.route("**/api/v1/auth/login", (route) => {
+            logins++;
+            if (logins === 1) return route.fulfill({ headers, status: 428, json: {} });
+            return route.fulfill({ headers, json: grant });
+        });
+        await press("Enter");
+        await page.locator(".code").waitFor();
+        await focused("input[autocomplete=username]");
+        await page.addStyleTag({ content: "input { caret-color: transparent; }" });
+        await installFonts(page);
+        await page.screenshot({ path: resolve(dir, "login.png") });
+        const done = () =>
+            page.evaluate(() =>
+                document.activeElement.dispatchEvent(
+                    new KeyboardEvent("keydown", { keyCode: 65376, bubbles: true, cancelable: true }),
+                ),
+            );
+        await page.locator("input[autocomplete=username]").fill("Alex");
+        await done();
+        await focused("input[type=password]");
+        await page.locator('input[type="password"]').fill("temporary");
+        await done();
+        await page.getByText(/change your temporary password/).waitFor();
+        assert.equal(logins, 1);
+        assert.equal(await page.locator('input[type="password"]').inputValue(), "");
         await press("Escape");
         await field.waitFor();
         await page.locator(".lan").waitFor({ state: "detached" });
+        await field.fill(server.resolvedUrls.local[0]);
+        await done();
+        await page.locator(".qr").waitFor();
         assert.equal(attempts, 4);
+        await page.locator("input[autocomplete=username]").fill("Alex");
+        await done();
+        await focused("input[type=password]");
+        await page.locator("input[type=password]").fill("fixture-password");
+        const cancelled = page.waitForRequest("**/api/v1/auth/pairing/cancel");
+        await done();
+        await cancelled;
+        await page.getByText("No titles available").waitFor();
+        assert.equal(logins, 2);
+
+        // A fresh device in French must be able to enter the URL without discovery.
+        await page.addInitScript(() => {
+            Object.defineProperty(navigator, "language", { value: "fr-FR" });
+            localStorage.clear();
+        });
+        await reload();
+        await field.waitFor();
+        await installFonts(page);
+        await page.getByText("Choisir un serveur").waitFor();
+        await field.fill("https://media.example.org");
+        await page.screenshot({ path: resolve(dir, "server-fr.png") });
+        await done();
+        await page.locator(".qr").waitFor();
+        await focused("input[autocomplete=username]");
+        await page.addStyleTag({ content: "input { caret-color: transparent; }" });
+        await page.screenshot({ path: resolve(dir, "login-fr.png") });
+        await page.getByRole("button", { name: "Afficher le mot de passe" }).click();
+        await focused("input[type=text][autocomplete=current-password]");
+        await page.getByRole("button", { name: "Masquer le mot de passe" }).click();
+        await focused("input[type=password]");
     }
     assert.deepEqual(errors, []);
 } catch (error) {

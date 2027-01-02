@@ -15,6 +15,9 @@ async function mount() {
             if (!account()) return (await import("./services/viewerAccounts")).switchAccount();
             configure((await import("./tv/browser")).browser);
         }
+        const { showLaunch } = await import("./tv/launch");
+        const reveal = showLaunch(runtime.wordmark);
+        document.addEventListener("ferelix:ready", reveal, { once: true });
         await import("./tv/style.css");
         const { initializeAccounts } = await import("./services/viewerAccounts");
         initializeAccounts();

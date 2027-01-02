@@ -437,136 +437,17 @@ fun PlayerScreen(
                         iconOnly = true,
                         click = exit,
                     )
-                Column(
-                    Modifier.align(Alignment.BottomCenter)
-                        .onSizeChanged { controlsHeight = it.height }
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(.88f))
-                            )
-                        )
-                        .padding(
-                            horizontal = if (touch) 12.dp else 22.dp,
-                            vertical = if (touch) 4.dp else 12.dp,
-                        )
-                        .padding(top = if (touch) 0.dp else 80.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    val duration = session.duration.coerceAtLeast(1)
-                    val progress = (session.previewPosition.toFloat() / duration).coerceIn(0f, 1f)
-                    val loaded =
-                        if (session.duration > 0)
-                            ((session.position + player.totalBufferedDuration).toFloat() / duration).coerceIn(
-                                progress,
-                                1f,
-                            )
-                        else progress
-                    val split = narrow()
-                    val current = scrub?.let { (it * duration).toLong() } ?: session.previewPosition
-                    val time = clock(current) + " / " + clock(session.duration)
-                    @Composable
-                    fun Transport() {
-                        Action(
-                            tr(if (session.paused) R.string.play else R.string.pause),
-                            Modifier.initialFocus(),
-                            icon = if (session.paused) Glyph.Play else Glyph.Pause,
-                            iconOnly = true,
-                        ) {
-                            timer++
-                            session.toggle()
-                        }
-                        if (preview != null) NextEpisodeButton { playNext(preview) }
-                        if (!split) Text(time, fontSize = 13.sp, maxLines = 1)
-                    }
-                    if (touch) {
-                        Slider(
-                            value = scrub ?: progress,
-                            enabled = session.duration > 0,
-                            onValueChange = { scrub = it },
-                            onValueChangeFinished = {
-                                scrub?.let {
-                                    val target = (it * duration).toLong()
-                                    val delta = target - session.position
-                                    session.seekTo(target)
-                                    if (delta != 0L) indicate(if (delta > 0) Glyph.Forward else Glyph.Rewind)
-                                }
-                                timer++
-                                scrub = null
-                            },
-                        )
-                    } else PlaybackTimeline(progress, loaded, timeline)
-                    @Composable
-                    fun RowScope.Tracks() {
-                        session.file?.let { file ->
-                            TrackButtons(
-                                file,
-                                session.audio,
-                                session.sub,
-                                session::changeAudio,
-                                {
-                                    session.sub = it
-                                    session.restart(session.position)
-                                },
-                                compact = true,
-                                modifier = Modifier.weight(1f),
-                                onMenuHeight = { menuHeight = it },
-                            )
-                        }
-                        if (session.file == null) Spacer(Modifier.weight(1f))
-                        val resolutions = session.plan?.list("AvailableResolutions").orEmpty()
-                        if (resolutions.isNotEmpty())
-                            QualityMenu(
-                                resolutions,
-                                session.height,
-                                session.videoSize,
-                                { menuHeight = it },
-                                session.file?.track("video")?.technologies().orEmpty(),
-                            ) {
-                                session.height = it
-                                session.restart(session.position)
-                            }
-                    }
-                    if (split) Text(time, fontSize = 13.sp, maxLines = 1)
-                    if (
-                        split &&
-                            (session.file?.let {
-                                it.list("audio_tracks").isNotEmpty() ||
-                                    it.list("subtitle_tracks").isNotEmpty()
-                            } == true ||
-                                !session.plan?.list("AvailableResolutions").isNullOrEmpty())
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Tracks()
-                        }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().graphicsLayer {
-                            alpha = if (timeline) .55f else 1f
-                        },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Transport()
-                        if (split) Spacer(Modifier.weight(1f)) else Tracks()
-                        Spacer(Modifier.width(4.dp))
-                        if (detailId != null)
-                            Action(
-                                tr(R.string.community_report),
-                                icon = Glyph.Report,
-                                iconOnly = true,
-                            ) {
-                                reporting = true
-                            }
-                        if (session.plan != null) GammaMenu(session.gamma) { menuHeight = it }
-                        Action(tr(R.string.info), icon = Glyph.Info, iconOnly = true) {
-                            info = !info
-                        }
-                    }
-                }
+                PlaybackControls(
+                    session, player.totalBufferedDuration, timeline, scrub,
+                    onScrub = { scrub = it },
+                    onAction = { timer++ },
+                    onHeight = { controlsHeight = it },
+                    onMenuHeight = { menuHeight = it },
+                    indicate = { indicate(it) },
+                    next = if (preview != null) ({ playNext(preview) }) else null,
+                    report = if (detailId != null) ({ reporting = true }) else null,
+                    toggleInfo = { info = !info },
+                )
             }
             if (!session.ended && session.failure.isEmpty())
                 TransportIndicator(feedback) { feedback = null }
@@ -586,6 +467,154 @@ fun PlayerScreen(
                 IssueSheet(api, detailId, file, session) { reporting = false }
             if (info && !session.ended && session.failure.isEmpty()) {
                 PlaybackInfoPanel(session) { info = false }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BoxScope.PlaybackControls(
+    session: Playback,
+    bufferedDuration: Long,
+    timeline: Boolean,
+    scrub: Float?,
+    onScrub: (Float?) -> Unit,
+    onAction: () -> Unit,
+    onHeight: (Int) -> Unit,
+    onMenuHeight: (Int) -> Unit,
+    indicate: (Glyph) -> Unit,
+    next: (() -> Unit)?,
+    report: (() -> Unit)?,
+    toggleInfo: () -> Unit,
+) {
+    val touch = mobile()
+    Column(
+        Modifier.align(Alignment.BottomCenter)
+            .onSizeChanged { onHeight(it.height) }
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.Transparent, Color.Black.copy(.88f))
+                )
+            )
+            .padding(
+                horizontal = if (touch) 12.dp else 22.dp,
+                vertical = if (touch) 4.dp else 12.dp,
+            )
+            .padding(top = if (touch) 0.dp else 80.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        val duration = session.duration.coerceAtLeast(1)
+        val progress = (session.previewPosition.toFloat() / duration).coerceIn(0f, 1f)
+        val loaded =
+            if (session.duration > 0)
+                ((session.position + bufferedDuration).toFloat() / duration).coerceIn(
+                    progress,
+                    1f,
+                )
+            else progress
+        val split = narrow()
+        val current = scrub?.let { (it * duration).toLong() } ?: session.previewPosition
+        val time = clock(current) + " / " + clock(session.duration)
+        @Composable
+        fun Transport() {
+            Action(
+                tr(if (session.paused) R.string.play else R.string.pause),
+                Modifier.initialFocus(),
+                icon = if (session.paused) Glyph.Play else Glyph.Pause,
+                iconOnly = true,
+            ) {
+                onAction()
+                session.toggle()
+            }
+            if (next != null) NextEpisodeButton { next() }
+            if (!split) Text(time, fontSize = 13.sp, maxLines = 1)
+        }
+        if (touch) {
+            Slider(
+                value = scrub ?: progress,
+                enabled = session.duration > 0,
+                onValueChange = { onScrub(it) },
+                onValueChangeFinished = {
+                    scrub?.let {
+                        val target = (it * duration).toLong()
+                        val delta = target - session.position
+                        session.seekTo(target)
+                        if (delta != 0L) indicate(if (delta > 0) Glyph.Forward else Glyph.Rewind)
+                    }
+                    onAction()
+                    onScrub(null)
+                },
+            )
+        } else PlaybackTimeline(progress, loaded, timeline)
+        @Composable
+        fun RowScope.Tracks() {
+            session.file?.let { file ->
+                TrackButtons(
+                    file,
+                    session.audio,
+                    session.sub,
+                    session::changeAudio,
+                    {
+                        session.sub = it
+                        session.restart(session.position)
+                    },
+                    compact = true,
+                    modifier = Modifier.weight(1f),
+                    onMenuHeight = { onMenuHeight(it) },
+                )
+            }
+            if (session.file == null) Spacer(Modifier.weight(1f))
+            val resolutions = session.plan?.list("AvailableResolutions").orEmpty()
+            if (resolutions.isNotEmpty())
+                QualityMenu(
+                    resolutions,
+                    session.height,
+                    session.videoSize,
+                    { onMenuHeight(it) },
+                    session.file?.track("video")?.technologies().orEmpty(),
+                ) {
+                    session.height = it
+                    session.restart(session.position)
+                }
+        }
+        if (split) Text(time, fontSize = 13.sp, maxLines = 1)
+        if (
+            split &&
+                (session.file?.let {
+                    it.list("audio_tracks").isNotEmpty() ||
+                        it.list("subtitle_tracks").isNotEmpty()
+                } == true ||
+                    !session.plan?.list("AvailableResolutions").isNullOrEmpty())
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Tracks()
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().graphicsLayer {
+                alpha = if (timeline) .55f else 1f
+            },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Transport()
+            if (split) Spacer(Modifier.weight(1f)) else Tracks()
+            Spacer(Modifier.width(4.dp))
+            if (report != null)
+                Action(
+                    tr(R.string.community_report),
+                    icon = Glyph.Report,
+                    iconOnly = true,
+                ) {
+                    report()
+                }
+            if (session.plan != null) GammaMenu(session.gamma) { onMenuHeight(it) }
+            Action(tr(R.string.info), icon = Glyph.Info, iconOnly = true) {
+                toggleInfo()
             }
         }
     }
@@ -686,22 +715,24 @@ internal fun QualityMenu(
     val w = original?.int("width")
     val h = original?.int("height")
     val scaled =
-        height == 0 && size.width > 0 && size.height > 0 && (w != size.width || h != size.height)
+        height == 0 && w != null && h != null && size.width > 0 && size.height > 0 &&
+            (w != size.width || h != size.height)
     val showSource = !scaled && w != null && h != null
-    val auto =
-        when {
-            scaled -> tr(R.string.auto) + " (${size.width}x${size.height})"
-            w != null && h != null -> tr(R.string.original_quality) + " (${w}x${h})"
-            else -> tr(R.string.auto)
-        }
+    val originalLabel =
+        tr(R.string.original_quality) + if (w != null && h != null) " (${w}x${h})" else ""
     val values =
-        listOf(0 to auto) +
+        listOf(0 to originalLabel) +
             resolutions
                 .filter { it.str("is_original") != "true" }
                 .mapNotNull { it.int("height") }
                 .distinct()
                 .map { it to "${it}p" }
-    val label = if (height > 0) "${height}p" else auto
+    val label =
+        when {
+            height > 0 -> "${height}p"
+            scaled -> "${size.width}x${size.height}"
+            else -> originalLabel
+        }
     if (values.size > 1)
         ChoiceMenu(
             label,

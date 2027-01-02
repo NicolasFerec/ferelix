@@ -45,6 +45,7 @@ internal val FerelixShapes = Shapes(
 @Composable fun tr(id: Int) = stringResource(id)
 
 class MainActivity : ComponentActivity() {
+    private companion object { var firstActivity = true }
     @OptIn(ExperimentalFoundationApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,8 +53,10 @@ class MainActivity : ComponentActivity() {
             val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
             enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         }
+        val cold = coldLaunch(firstActivity, savedInstanceState != null)
+        firstActivity = false
         setContent {
-            FerelixTheme { Accounts(applicationContext) }
+            FerelixTheme { LaunchHost(cold) { Accounts(applicationContext) } }
         }
     }
 }
@@ -145,16 +148,15 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
     var searching by remember { mutableStateOf(true) }
 
     var address by rememberSaveable { mutableStateOf("") }
-    var server by remember { mutableStateOf(fixed.orEmpty()) }
+    var server by remember { mutableStateOf("") }
     val phone = mobile()
     var manual by remember { mutableStateOf(false) }
     var temporary by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
-    var passwordMode by remember { mutableStateOf(phone && fixed != null) }
     var code by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
-    var pending by remember { mutableStateOf<String?>(null) }
+    var pending by remember { mutableStateOf(fixed) }
     var addressError by remember { mutableStateOf<Int?>(null) }
 
     fun edit(value: String) {
@@ -189,7 +191,6 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
         addressError = failure
         if (failure == null) {
             server = target
-            passwordMode = phone
         }
     }
 
@@ -200,37 +201,22 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
         error = false
         temporary = false
         when {
-            // Password is the first choice on phones, QR pairing on TV.
-            passwordMode != phone -> passwordMode = phone
             fixed != null -> cancel()
             server.isNotEmpty() -> {
-                passwordMode = false
                 server = ""
             }
             else -> manual = false
         }
     }
-    BackHandler(server.isNotEmpty() || manual || pending != null) {
-        if (pending != null) pending = null else back()
-    }
-    if (passwordMode) {
-        PasswordLogin(
-            server,
-            ::back,
-            connected,
-            onTemporary = {
-                temporary = true
-                passwordMode = false
-            },
-            browser = if (phone) ({ passwordMode = false }) else null,
-        )
-        return
+    BackHandler(fixed != null || server.isNotEmpty() || manual || pending != null) {
+        if (pending != null && fixed == null) pending = null else back()
     }
     LaunchedEffect(server, attempt) {
         code = ""
         if (server.isNotEmpty()) error = false
         searching = true
         if (server.isEmpty()) {
+            if (fixed != null) return@LaunchedEffect
             launch {
                 delay(6000)
                 searching = false
@@ -281,21 +267,31 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
                 if (fixed == null && runCatching { normalizeServer(server) }.isFailure) server = ""
             }
     }
+    if (server.isNotEmpty()) {
+        PasswordLogin(server, ::back, connected, onTemporary = { temporary = true }) {
+            PairingPanel(server, code, error, temporary) { attempt++ }
+        }
+        return
+    }
+    if (fixed != null) {
+        Column(
+            Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(fixed)
+            Text(tr(addressError ?: R.string.checking_server))
+            if (pending == null) CatalogueButton(tr(R.string.retry), Modifier.initialFocus()) { checkServer(fixed) }
+            CatalogueButton(tr(R.string.cancel)) { cancel() }
+        }
+        return
+    }
     if (phone) {
         MobileConnect(
-            address,
-            ::edit,
-            hosts,
-            searching,
-            server,
-            code,
-            error,
-            temporary,
-            retry = { attempt++ },
+            address, ::edit, hosts, searching,
             connect = ::checkServer,
             checking = pending != null,
             addressError = addressError,
-            back = ::back,
         )
         return
     }
@@ -312,11 +308,11 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(
-                    tr(if (server.isEmpty()) R.string.server else R.string.pair),
+                    tr(R.string.server),
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
                 )
-                if (server.isEmpty() && !manual) {
+                if (!manual) {
                     Text(tr(R.string.nearby), color = Muted)
                     if (searching) LinearProgressIndicator()
                     else if (hosts.isEmpty()) Text(tr(R.string.no_servers), color = Muted)
@@ -346,11 +342,16 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
                     if (pending != null) Text(tr(R.string.checking_server), color = Muted)
                     addressError?.let { Text(tr(it), color = Color(0xffffb3ae)) }
                     PrivacyButton()
-                } else if (server.isEmpty()) {
+                } else {
                     OutlinedTextField(
                         address,
                         ::edit,
                         label = { Text(tr(R.string.address)) },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Go,
+                        ),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { checkServer(address) }),
                         placeholder = { Text("media.example.org") },
                         shape = Corners,
                         singleLine = true,
@@ -363,44 +364,6 @@ fun Connect(fixed: String? = null, cancel: () -> Unit = {}, connected: (Api) -> 
                     ) {
                         checkServer(address)
                     }
-                } else {
-                    if (code.isNotEmpty()) {
-                        Text(
-                            tr(if (temporary) R.string.finish_on_web else R.string.pair_help),
-                            color = Muted,
-                        )
-                        Text(normalizeServer(server) + "/tv")
-                        Text(
-                            code.chunked(4).joinToString(" "),
-                            fontSize = 38.sp,
-                            letterSpacing = 3.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(tr(R.string.expiry), color = Muted)
-                    }
-                    if (error) {
-                        Text(tr(R.string.error), color = Muted)
-                    }
-                    Text(tr(R.string.shared_warning), color = Muted, fontSize = 13.sp)
-                    if (error) CatalogueButton(tr(R.string.retry)) { attempt++ }
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CatalogueButton(tr(R.string.password), Modifier.initialFocus()) {
-                            passwordMode = true
-                        }
-                        CatalogueButton(tr(R.string.cancel)) { back() }
-                    }
-                }
-            }
-            Box(Modifier.width(310.dp), contentAlignment = Alignment.Center) {
-                when {
-                    server.isEmpty() || error -> Unit
-                    code.isEmpty() -> CircularProgressIndicator()
-                    else ->
-                        Image(
-                            remember(code) { qr(normalizeServer(server) + "/tv?code=" + code) },
-                            null,
-                            Modifier.size(205.dp).clip(Corners),
-                        )
                 }
             }
         }

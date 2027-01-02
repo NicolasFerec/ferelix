@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
@@ -134,6 +136,7 @@ fun Accounts(context: Context) {
         }
     }
     val current = active
+    LaunchReady(login = loaded && (adding || users.isEmpty() || current == null))
     when {
         !loaded -> Busy()
         adding || users.isEmpty() ->
@@ -488,14 +491,20 @@ private fun ProfileActions(
 }
 
 @Composable
-private fun Secret(value: String, modifier: Modifier = Modifier, change: (String) -> Unit) {
+private fun Secret(
+    value: String,
+    modifier: Modifier = Modifier,
+    actions: KeyboardActions = KeyboardActions.Default,
+    change: (String) -> Unit,
+) {
     OutlinedTextField(
         value,
         change,
         singleLine = true,
         label = { Text(tr(R.string.password)) },
         visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+        keyboardActions = actions,
         modifier = modifier.fillMaxWidth().remoteInput(),
     )
 }
@@ -506,7 +515,7 @@ fun PasswordLogin(
     back: () -> Unit,
     connected: (Api) -> Unit,
     onTemporary: () -> Unit,
-    browser: (() -> Unit)? = null,
+    pairing: @Composable () -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -515,32 +524,74 @@ fun PasswordLogin(
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<Int?>(null) }
-    Box(
-        Modifier.fillMaxSize().then(if (mobile()) Modifier.safeDrawingPadding() else Modifier),
-        contentAlignment = Alignment.Center,
+    val passwordFocus = remember { FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    fun signIn() {
+        keyboard?.hide()
+        if (!busy && name.isNotBlank() && password.isNotEmpty()) {
+            busy = true
+            scope.launch {
+                try {
+                    val api = Api(context, normalizeServer(server))
+                    val result =
+                        api.publicPost(
+                            "auth/login",
+                            json(
+                                "username" to name.trim(),
+                                "password" to password,
+                                "device_id" to installationId(context),
+                                "device_type" to context.deviceType,
+                                "device_info" to Build.MODEL.take(64),
+                            ),
+                        )
+                    api.accept(result.jsonObject)
+                    connected(api)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: HttpFailure) {
+                    if (e.status == 428) {
+                        password = ""
+                        message = R.string.web_temporary
+                        onTemporary()
+                    } else message = R.string.error
+                } catch (_: Exception) {
+                    message = R.string.error
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+    val stacked = mobile() && windowWidthDp() < 760
+    Row(
+        Modifier.fillMaxSize()
+            .background(Brush.linearGradient(listOf(Color(0xff10244b), Night, Night)))
+            .then(if (mobile()) Modifier.safeDrawingPadding().imePadding() else Modifier)
+            .padding(horizontal = if (stacked) 20.dp else 40.dp),
+        horizontalArrangement = Arrangement.spacedBy(48.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
-            Modifier.width(420.dp)
-                .padding(horizontal = if (mobile()) 20.dp else 0.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            Logo(Modifier.size(140.dp, 44.dp))
             Text(tr(R.string.add_account), fontSize = 26.sp)
-            if (browser != null) {
-                Text(server, color = Muted)
-                CatalogueButton(tr(R.string.web_login), Modifier.fillMaxWidth()) {
-                    if (!busy) browser()
-                }
-                HorizontalDivider(color = Panel)
-            } else Text(tr(R.string.shared_warning), color = Muted)
+            Text(server, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             OutlinedTextField(
                 name,
                 { name = it },
                 label = { Text(tr(R.string.username)) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() }),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().initialFocus().remoteInput(),
             )
-            Secret(password, Modifier.focusProperties { down = submit }) { password = it }
+            Secret(
+                password,
+                Modifier.focusRequester(passwordFocus).focusProperties { down = submit },
+                KeyboardActions(onDone = { signIn() }),
+            ) { password = it }
             message?.let { Text(tr(it)) }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -551,35 +602,7 @@ fun PasswordLogin(
                     Modifier.focusRequester(submit),
                     primary = true,
                 ) {
-                    if (!busy && name.isNotBlank() && password.isNotEmpty()) {
-                        busy = true
-                        scope.launch {
-                            try {
-                                val api = Api(context, normalizeServer(server))
-                                val result =
-                                    api.publicPost(
-                                        "auth/login",
-                                        json(
-                                            "username" to name.trim(),
-                                            "password" to password,
-                                            "device_id" to installationId(context),
-                                            "device_type" to context.deviceType,
-                                            "device_info" to Build.MODEL.take(64),
-                                        ),
-                                    )
-                                api.accept(result.jsonObject)
-                                connected(api)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: HttpFailure) {
-                                if (e.status == 428) onTemporary() else message = R.string.error
-                            } catch (_: Exception) {
-                                message = R.string.error
-                            } finally {
-                                busy = false
-                            }
-                        }
-                    }
+                    signIn()
                 }
                 CatalogueButton(tr(R.string.cancel), onClick = back)
             }
@@ -608,6 +631,14 @@ fun PasswordLogin(
                     }
                 }
             }
+            Text(tr(R.string.shared_warning), color = Muted, fontSize = 13.sp)
+            if (stacked) {
+                HorizontalDivider(color = Panel)
+                pairing()
+            }
+        }
+        if (!stacked) Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            pairing()
         }
     }
 }

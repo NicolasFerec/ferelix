@@ -307,6 +307,7 @@ internal fun Shelf(
 fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Unit) {
     val model: HomeModel = viewModel()
     val (libraries, shelves, error, loaded) = model.state.collectAsState().value
+    LaunchReady(loaded = loaded, failed = error)
     var retry by remember { mutableIntStateOf(0) }
     var last by rememberSaveable { mutableStateOf("home") }
     val state = rememberLazyListState()

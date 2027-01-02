@@ -488,6 +488,16 @@ it("groups fullscreen and close in the heading and leaves info at the end of the
     expect(controls.emitted("toggle-fullscreen")).toHaveLength(1);
 });
 
+it("keeps original quality without forcing the first smaller preset when source dimensions are missing", async () => {
+    vi.mocked(media.getPlaybackInfo).mockResolvedValue({
+        MediaSources: [{ ...remuxSource, AvailableResolutions: [smaller] }],
+    } as never);
+    const player = await openPlayer();
+    const controls = player.getComponent(PlayerControls);
+    expect(controls.props("selectedResolution")).toBeNull();
+    expect(controls.props("selectedResolutionLabel")).toBe("Original");
+});
+
 it("identifies the original resolution in both the control and the quality menu", async () => {
     const player = await openPlayer({}, undefined, false, undefined, undefined, true);
     const controls = player.getComponent(PlayerControls);

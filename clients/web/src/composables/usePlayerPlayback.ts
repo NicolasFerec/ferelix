@@ -20,6 +20,7 @@ import {
     getSubtitleTrackLabel,
     type PlaybackMethod,
     type ResolutionOption,
+    reducedVideoSize,
     resolutionLabel,
     type SubtitleTrackOption,
 } from "@/services/playerUi";
@@ -250,14 +251,16 @@ export function usePlayerPlayback(
         }));
     });
 
+    const reducedSize = ref<string>();
     const selectedResolutionLabel = computed(() => {
+        if (playMethod.value === "Transcode" && !requestedResolution() && reducedSize.value) return reducedSize.value;
         if (selectedResolution.value) {
             const option = selectedResolution.value;
             return option.is_original
                 ? resolutionLabel(option, t("player.originalQuality"))
                 : option.label.split(" ")[0];
         }
-        return availableResolutions.value.length > 1 ? t("player.select") : t("player.auto");
+        return t("player.originalQuality");
     });
 
     const isHdrVideo = computed(() => {
@@ -300,7 +303,7 @@ export function usePlayerPlayback(
 
         return {
             originalResolution,
-            currentResolution,
+            currentResolution: reducedSize.value ?? currentResolution,
             duration: duration.value,
             bitrate: props.mediaFile?.bitrate,
         };
@@ -629,14 +632,14 @@ export function usePlayerPlayback(
     }
 
     function setResolutions(source: StreamSource) {
+        reducedSize.value = undefined;
         availableResolutions.value = (source.AvailableResolutions || []).map((r) => ({
             width: r.width as number,
             height: r.height as number,
             label: r.label as string,
             is_original: r.is_original as boolean,
         }));
-        selectedResolution.value ??=
-            availableResolutions.value.find((r) => r.is_original) || availableResolutions.value[0] || null;
+        selectedResolution.value ??= availableResolutions.value.find((r) => r.is_original) || null;
     }
 
     let prepared = props.prepared;
@@ -1153,6 +1156,10 @@ export function usePlayerPlayback(
 
     function onLoadedMetadata() {
         if (videoElement.value) {
+            reducedSize.value = reducedVideoSize(
+                videoElement.value,
+                availableResolutions.value.find((r) => r.is_original) ?? props.mediaFile,
+            );
             // For HLS playback, use media file duration instead of videoElement.duration
             // because event playlists only report duration of transcoded segments so far
             if (!isHlsPlayback.value || !props.mediaFile?.duration) {

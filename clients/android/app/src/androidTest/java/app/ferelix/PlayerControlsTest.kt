@@ -290,7 +290,7 @@ class PlayerControlsTest {
         rule.onNodeWithText(original).assertIsDisplayed()
         rule.onNodeWithContentDescription("Dolby Vision").assertIsDisplayed()
         rule.runOnIdle { size = VideoSize(1280, 720) }
-        rule.onNodeWithText(context.getString(R.string.auto) + " (1280x720)").assertIsDisplayed()
+        rule.onNodeWithText("1280x720").assertIsDisplayed()
         rule.onNodeWithContentDescription("Dolby Vision").assertDoesNotExist()
         rule.runOnIdle { size = VideoSize(3840, 1600) }
         key("Play", Key.DirectionRight)

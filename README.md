@@ -17,7 +17,7 @@ Ferelix is organized into four main subprojects:
 - **[Server](./server)** - The backend API and media management engine built with Python
 - **[Web](./clients/web)** - The Vue dashboard and media player, with playback orchestration split from reusable player controls and UI helpers
 - **[Android](./clients/android)** - Native Kotlin player for phones, tablets and Android TV (Android 9 or newer). See the client guide for pairing, LAN discovery and APK installation.
-- **[Samsung TV](./clients/tizen)** - The Web TV interface packaged with Samsung remote keys and AVPlay.
+- **[Samsung TV](./clients/tizen)** - The Web TV interface packaged with Samsung remote keys and the shared HTML video player.
 
 Run one API worker per installation. The process owns the scheduler, active FFmpeg processes and per-library scan coordination; multiple workers or replicas sharing a database would break those ownership rules. The Docker command explicitly selects one worker. With a custom ASGI command, use `--workers 1`. Horizontal scaling requires a shared job queue and persistent process ownership first; it is not supported by this deployment.
 

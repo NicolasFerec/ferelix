@@ -46,6 +46,7 @@ import {
 } from "./catalogue";
 import { playbackProfile, rendering } from "./delivery";
 import FileTracks from "./FileTracks.vue";
+import { launchReady } from "./launch";
 import { formatTime, type Schema } from "./media";
 import { controls, focus, keyName, move, restore } from "./navigation";
 import Panel from "./Panel.vue";
@@ -864,8 +865,10 @@ function back() {
 }
 let hold: number | undefined;
 let pressed: HTMLButtonElement | undefined;
+let launchKeyHeld = false;
 function release(e: KeyboardEvent) {
     if (keyName(e) !== "Enter") return;
+    launchKeyHeld = false;
     clearTimeout(hold);
     if (pressed?.isConnected && document.activeElement === pressed) pressed.click();
     pressed = undefined;
@@ -879,6 +882,11 @@ function key(e: KeyboardEvent) {
         return;
     }
     if (player.value) {
+        // Some Samsung remotes repeat OK without setting KeyboardEvent.repeat.
+        if (k === "Enter" && launchKeyHeld) {
+            e.preventDefault();
+            return;
+        }
         player.value.key(e);
         return;
     }
@@ -942,7 +950,10 @@ function key(e: KeyboardEvent) {
                 pressed?.dispatchEvent(new Event("contextmenu"));
                 pressed = undefined;
             }, 550);
-        } else e.target.click();
+        } else {
+            e.target.click();
+            if (runtime.native && playing.value) launchKeyHeld = true;
+        }
     }
 }
 function quit() {
@@ -951,6 +962,12 @@ function quit() {
     void restore();
 }
 onMounted(() => {
+    const stop = watch([signing, loading, failed], ([login, busy, error]) => {
+        if (launchReady(login, !busy, error)) {
+            stop();
+            document.dispatchEvent(new Event("ferelix:ready"));
+        }
+    }, { flush: "post" });
     refreshTimer = window.setInterval(refreshIndicators, 60000);
     document.addEventListener("visibilitychange", stopHiddenCountdown);
     window.addEventListener("keydown", key);

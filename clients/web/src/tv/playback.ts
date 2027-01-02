@@ -3,9 +3,9 @@ import { media as files, mediaSessionUrl, type PlaybackInfoResponse } from "../a
 import { playbackSource, usePlaybackSession } from "../composables/usePlaybackSession";
 import { account as currentAccount } from "../services/accounts";
 import { playbackMutation, waitForHlsReady } from "../services/playerPlayback";
-
 import { segmentAt } from "../services/segments";
 import { playbackProfile, rendering } from "./delivery";
+import { engine } from "./htmlVideo";
 import type { Schema } from "./media";
 import { type FileInfo, runtime } from "./runtime";
 import { parseVtt } from "./subtitles";
@@ -29,6 +29,7 @@ export function playback(
         position: at,
         paused: false,
         waiting: true,
+        buffered: 0,
         failed: false,
         caption: "",
         audio: options.audio ?? -1,
@@ -69,7 +70,8 @@ export function playback(
         resetUndo();
         start(to);
     }
-    const device = runtime.engine(video);
+    // The packaged TV app cannot create a blob worker under its content security policy.
+    const device = engine(video, runtime.native ? { enableWorker: false, lowLatencyMode: false } : {});
     const owner = currentAccount()?.session_id;
     const lease = usePlaybackSession();
     const lifetime = new AbortController();
@@ -152,7 +154,14 @@ export function playback(
         clearTimeout(deadline);
         ready = false;
         device.close();
-        Object.assign(state, { position: Math.max(0, at), failed: false, waiting: true, caption: "", skip: 0 });
+        Object.assign(state, {
+            position: Math.max(0, at),
+            failed: false,
+            waiting: true,
+            buffered: 0,
+            caption: "",
+            skip: 0,
+        });
         function retry() {
             if (!current()) return;
             if (fallback) fail();
@@ -263,6 +272,9 @@ export function playback(
                                 awaitingLanding = true;
                                 start(segment.to);
                             }
+                        },
+                        bufferedUntil: (seconds) => {
+                            if (current()) state.buffered = offset + seconds;
                         },
                         buffering: (value) => {
                             if (!current()) return;

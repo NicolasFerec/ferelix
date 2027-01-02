@@ -7,6 +7,7 @@ export interface Events {
     end(): void;
     error(): void;
     buffering(waiting: boolean): void;
+    bufferedUntil?(seconds: number): void;
 }
 export interface TvRuntime {
     discover?(signal: AbortSignal, found: (server: LocalServer) => void): Promise<boolean>;
@@ -16,11 +17,6 @@ export interface TvRuntime {
     tmdb: string;
     key(event: KeyboardEvent): string;
     exit(): void;
-    engine(video: HTMLVideoElement): {
-        open(url: string, at: number, paused: boolean, events: Events, hls: boolean): void;
-        pause(value: boolean): void;
-        close(): void;
-    };
     profile(file: FileInfo, audio: number, sub: number, height: number, fallback: boolean): object | Promise<object>;
 }
 

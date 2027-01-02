@@ -6,6 +6,13 @@ import org.junit.Test
 
 class AccountsTest {
     @Test
+    fun onlyAColdStartPlaysTheLogo() {
+        assertEquals(true, coldLaunch(true, false))
+        assertEquals(false, coldLaunch(true, true))
+        assertEquals(false, coldLaunch(false, false))
+    }
+
+    @Test
     fun customOrderKeepsNewAccountsLastAndSkipsRemovedOnes() {
         val added = listOf("a", "b", "c", "d")
         assertEquals(added, orderedAccounts(added, null) { it })

@@ -1,0 +1,6 @@
+[
+    {"name":"waiting for home", "login":false, "loaded":false, "failed":false, "ready":false},
+    {"name":"sign in or choose account", "login":true, "loaded":false, "failed":false, "ready":true},
+    {"name":"home including an empty catalogue", "login":false, "loaded":true, "failed":false, "ready":true},
+    {"name":"offer retry", "login":false, "loaded":false, "failed":true, "ready":true}
+]

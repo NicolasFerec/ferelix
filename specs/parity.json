@@ -5,10 +5,18 @@
       "id":"access","name":"Server selection, sign-in and pairing","spec":"access","status":{"desktop":"native","mobile":"native","phone":"native","tv":"native","webtv":"native"},
       "routes":{"web": ["accounts", "login", "tv"], "android": []},
       "server":["routers/v1/auth.py", "routers/v1/pairing.py", "services/accounts.py","services/discovery.py"],
-      "web":["tv/Connect.vue","tv/ServerDiscovery.vue","services/lanDiscovery.ts","tv/browser.ts","services/viewerAccounts.ts","views/LoginView.vue","views/TvPairingView.vue","views/AccountsView.vue","services/accounts.ts"],
-      "android":["MainActivity.kt","Accounts.kt","Discovery.kt","Api.kt"],
-      "tests":["web/AccountsView","web/TvPairingView","unit/Accounts","unit/Discovery"],
-      "notes":"Web authorizes a pairing code. Android and Samsung can initiate pairing and enter a server manually. Both use UDP broadcast and mDNS for discovery. Samsung requires optional worker sockets."
+      "web":["tv/Connect.vue","tv/ServerDiscovery.vue","services/lanDiscovery.ts","tv/browser.ts","services/viewerAccounts.ts","views/LoginView.vue","components/auth/AuthLayout.vue","components/auth/QrLogin.vue","views/TvPairingView.vue","views/AccountsView.vue","services/accounts.ts"],
+      "android":["MainActivity.kt","Accounts.kt","Mobile.kt","Discovery.kt","Api.kt"],
+      "tests":["web/AccountsView","web/TvPairingView","web/Recovery","unit/Accounts","unit/Discovery","device/ServerSelection","device/Visual"],"capture":"login",
+      "notes":"Verify the selected server before pairing. Web uses its own origin. Show credentials and a QR code together, stacked on narrow screens. Samsung discovery requires worker sockets."
+    },
+    {
+      "id":"launch","name":"Cold start","spec":"access","status":{"desktop":"outside","mobile":"outside","phone":"native","tv":"native","webtv":"native"},
+      "server":[],
+      "web":["main.ts","tv/TvLayout.vue","tv/launch.ts","tv/launch.css","tv/browser.ts"],
+      "android":["MainActivity.kt","Launch.kt","Accounts.kt","Catalogue.kt"],
+      "scenario":"launch","tests":["web/Launch","unit/Accounts","device/Launch"],"capture":"launch",
+      "notes":"Reveal the local wordmark once at cold start. Keep it until sign-in, account selection, home or retry is ready. Ordinary browser navigation opens directly."
     },
     {
       "id":"devices","name":"Devices and sessions","spec":"access","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"present"},
@@ -101,9 +109,9 @@
       "id":"tracks","name":"Audio, subtitles, quality and preload","spec":"playback","status":{"desktop":"native","mobile":"native","phone":"native","tv":"native","webtv":"native"},
       "server":["services/playback_preferences.py", "routers/v1/media.py"],
       "web":["tv/FileTracks.vue","tv/delivery.ts","tv/playback.ts","tv/Player.vue","components/PlaybackTrackOptions.vue","services/playerPlayback.ts","composables/usePlaybackPreload.ts"],
-      "android":["Capabilities.kt","Playback.kt","PlaybackPreload.kt","TrackLabels.kt"],
-      "scenario":"tracks","tests":["web/AudioTrackLabels","web/SubtitleTrackLabels","unit/TrackLabels","unit/PlaybackPreload"],
-      "notes":"Resolve the same absolute stream indexes. Delivery varies with device capabilities."
+      "android":["Capabilities.kt","Playback.kt","PlayerScreen.kt","PlaybackPreload.kt","TrackLabels.kt"],
+      "scenario":"tracks","capture":"controls","menus":["controls-audio","controls-subtitles","controls-quality"],"tests":["web/TvPlayerControls","web/AudioTrackLabels","web/SubtitleTrackLabels","unit/TrackLabels","unit/PlaybackPreload","device/Visual"],
+      "notes":"Check selected flags, original quality, no Stop button, timeline and focus separately from the next episode. Resolve the same absolute stream indexes. Web TV and Samsung use the buffered range containing the current playback position."
     },
     {
       "id":"segments","name":"Skip intro, credits and undo","spec":"playback","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"present"},
