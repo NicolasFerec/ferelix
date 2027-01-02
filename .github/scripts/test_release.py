@@ -28,7 +28,7 @@ class ReleaseTests(unittest.TestCase):
 
     @patch("release.git", return_value="")
     def test_publication_channel_matches_installed_updater(self, _):
-        for product in ("server", "android", "tizen"):
+        for product in ("server", "android", "tizen", "desktop"):
             for version, channel in [("0.1.0-alpha.15", "preview"), ("0.1.0", "stable")]:
                 result, _ = plan(product, version, channel=channel)
                 self.assertEqual(result["prerelease"], str(channel == "preview").lower())

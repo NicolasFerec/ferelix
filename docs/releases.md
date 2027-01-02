@@ -35,6 +35,8 @@ For Android, find the newest stable release starting with **Ferelix Android**. V
 3. Leave **version** empty. Server, Android, Desktop and Tizen each advance their own version. Release notes link to the commit and workflow run shared by products published together. Unchanged products keep their version. Previews progress through alpha, beta and RC (30 each). Stable drops the suffix. After a stable release the next cycle starts at the next patch. To change series, specify a preview series such as `0.2.0-beta` or a stable version such as `0.2.0`.
 4. Run the workflow. The summary lists the selected products and versions. Each product builds and publishes independently. Releases and previews keep package checks, release lint and signature verification. They rely on PR tests and do not wait for [nightly or manual interface checks](../design/verification.md#nightly-and-manual-interface-checks).
 
+Desktop always builds Windows and Linux for both architectures. The server distribution switches do not limit Desktop. Server and Desktop publish Linux indexes sequentially to preserve both products on the shared repository branch.
+
 Web changes affect the server, Desktop and Tizen. Markdown and test directories are excluded. To force a single build, select **server**, **android**, **desktop** or **tizen**. For a failed upload after GitHub publication, retry the relevant distribution step instead of publishing a new version. See [Google Play retries](google-play.md#subsequent-builds).
 
 To add signed Linux installers to the existing joint alpha.15 release, follow [Linux promotion](../linux/repository/README.md#promote-an-existing-preview). Do not dispatch another product release for that version.

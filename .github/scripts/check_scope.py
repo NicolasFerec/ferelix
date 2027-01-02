@@ -24,6 +24,7 @@ def product_checks(paths):
         path.startswith(("clients/", "server/app/", "design/", "contracts/", "specs/", ".agents/skills/ferelix-"))
         or path
         in {
+            ".github/actions/build-desktop/action.yml",
             ".github/workflows/ci.yml",
             ".github/workflows/android.yml",
             ".github/workflows/visuals.yml",

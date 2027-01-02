@@ -32,7 +32,7 @@ node build.mjs --fixtures
 node capture.mjs
 ```
 
-The capture uses a temporary profile and a loopback fixture server. Install webkit2gtk-driver for Linux. The Windows capture uses WebView2 remote debugging on a temporary local port. Run on a test desktop. Rebuild without the visual feature for regular use. To test the actual decoder on Linux in a graphical session, generate a silent media fixture and pass its path to the harness.
+The capture uses a temporary profile and a loopback fixture server on port 19876 to keep the sign-in QR deterministic. Leave this port free during capture. Install webkit2gtk-driver for Linux. The Windows capture uses WebView2 remote debugging on a temporary local port. Run on a test desktop. Rebuild without the visual feature for regular use. To test the actual decoder on Linux in a graphical session, generate a silent media fixture and pass its path to the harness.
 
 ```sh
 ffmpeg -f lavfi -i testsrc2=size=480x270:rate=25 -f lavfi -i anullsrc -t 15 -c:v libx265 -preset ultrafast -c:a aac direct.mkv

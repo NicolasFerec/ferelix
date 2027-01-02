@@ -13,6 +13,8 @@ See [account recovery](../docs/account-recovery.md), [community](../docs/communi
 
 ## Cold start
 
-Android, Web TV and Samsung show the bundled Ferelix wordmark on black while the interface loads in parallel. Reveal the name over 1.05 seconds and fade out over 220 ms. Skip motion when disabled. Reveal the first usable screen, including sign-in, account choice, empty home and errors. Release the cover after about eight seconds even if the server is still pending. Ignore activation during the transition. Do not replay on resume, account changes, refresh or navigation. Regular desktop and mobile browser pages open directly.
+Windows, Linux, Android, Web TV and Samsung show the bundled Ferelix wordmark on black while the interface loads in parallel. Reveal the name over 1.05 seconds and fade out over 220 ms. Skip motion when disabled. Reveal the first usable screen, including sign-in, account choice, empty home and errors. Release the cover after about eight seconds even if the server is still pending. Ignore activation during the transition. Do not replay on resume, account changes, refresh or navigation. Regular desktop and mobile browser pages open directly.
+
+## Desktop accounts
 
 Windows and Linux use the [server picker](../clients/web/src/DesktopConnect.vue) with UDP and mDNS, one remembered server and multiple Web reader accounts. Selecting a discovered server or submitting an address checks setup before saving it. Keep failed addresses editable. Once the server is ready, show credentials alongside phone pairing, stacked in narrow windows. Pair with the selected server including its base path. Changing server clears local grants. Keep the picker reachable when sign-in fails. Server setup, dashboard and metadata editing stay in the browser.

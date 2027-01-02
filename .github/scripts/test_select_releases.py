@@ -36,7 +36,8 @@ class SelectionTests(unittest.TestCase):
 
     def test_selects_shared_web_consumers_and_ignores_tests(self):
         for path in ["clients/android/README.md", "clients/android/app/src/test/Test.kt",
-                     "clients/web/tests/player.ts", "server/tests/test.py"]:
+                     "clients/web/tests/player.ts", "clients/desktop/tests/direct.mjs",
+                     "clients/desktop/windows-probe/report.py", "clients/desktop/capture.mjs", "server/tests/test.py"]:
             self.change(path)
         self.assertEqual(self.products(), {})
         self.change("clients/web/src/tv/player.ts")

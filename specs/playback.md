@@ -20,4 +20,6 @@ Negotiate video and audio independently. AV1 DV 10.1 with an HDR10 base can play
 
 [Desktop](../clients/desktop/README.md) uses the [native bridge](../clients/web/src/services/desktop.ts) for DirectPlay and keeps HLS on the browser capability profile. Advertise the decoder inventory from the installed libmpv, including software decoders. Select tracks by absolute FFmpeg stream index. An embedded subtitle should not cause a burn-in when the native player supports it. Keep audio passthrough local and opt-in. Let the output device determine HDR signalling and apply local tone mapping for SDR. A native decoder failure returns to the existing session recovery flow with the previous position.
 
+For DirectPlay, the desktop bridge exposes the duration of the contiguous libmpv cache ahead of the playback clock. Reset the range on seek and restore browser ranges when switching to HLS.
+
 The [fixture test](../clients/desktop/tests/direct.mjs) exercises the Vue player and libmpv together. Run actual HDR, audio receiver and GPU tests on appropriate hardware.

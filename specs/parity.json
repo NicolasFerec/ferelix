@@ -13,7 +13,7 @@
     {
       "id":"launch","name":"Cold start","spec":"access","status":{"desktop":"outside","mobile":"outside","phone":"native","tv":"native","webtv":"native","windows":"native","linux":"native"},
       "server":[],
-      "web":["main.ts","tv/TvLayout.vue","tv/launch.ts","tv/launch.css","tv/browser.ts"],
+      "web":["main.ts","views/LoginView.vue","views/HomeView.vue","DesktopConnect.vue","tv/TvLayout.vue","tv/launch.ts","tv/launch.css","tv/browser.ts"],
       "android":["MainActivity.kt","Launch.kt","Accounts.kt","Catalogue.kt"],
       "scenario":"launch","tests":["web/Launch","unit/Accounts","device/Launch"],"capture":"launch",
       "notes":"Reveal the local wordmark once at cold start. Keep it until sign-in, account selection, home or retry is ready. Ordinary browser navigation opens directly."

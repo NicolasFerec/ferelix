@@ -53,6 +53,8 @@ The job runs `pnpm visual:report --web-only` for desktop, mobile and Web TV/Sams
 
 ## Native desktop
 
+The native gallery includes a cold start with setup pending, sign-in with a fixed QR destination, active controls and the three track and quality menus. The harness holds the first setup response until the logo finishes animating and checks that navigation never replays it.
+
 Run the [desktop fixture harness](../clients/desktop/README.md#verify) on each OS. Inspect the reference gallery in design/references/windows or design/references/linux. Use the same architecture and rendering settings when comparing screenshots. GPU video planes, HDR and receiver output require independent playback checks.
 
 Manual **Test Suite** runs additionally build each desktop target. They use ephemeral keys for the Windows installer reconstruction and Linux repository tests. No package is published. Pull requests keep the fast tests and UI build.

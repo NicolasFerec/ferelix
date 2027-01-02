@@ -104,6 +104,14 @@ try {
     if (await page.evaluate(() => !!document.getElementById("launch")))
       throw Error("Cold start replayed during navigation");
     if (name === "controls") {
+      await page.evaluate(() => {
+        for (const [label, region] of [["Audio", "gb"], ["Subtitles", "fr"]]) {
+          const image = document.querySelector('button[aria-label^="' + label + '"] img');
+          if (!image?.src.includes("/" + region + "-")) throw Error("Wrong selected track flag");
+        }
+        if (document.querySelector('button[aria-label="Stop"],button[title="Stop"]'))
+          throw Error("Unexpected Stop button");
+      });
       for (const [label, flags] of [["Audio", 2], ["Subtitles", 2], ["Quality", 0]]) {
         const button = 'button[aria-label^="' + label + '"]';
         await page.evaluate((selector) => document.querySelector(selector).click(), button);
