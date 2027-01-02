@@ -84,6 +84,10 @@ class SelectionTests(unittest.TestCase):
         self.change("docker/Dockerfile")
         self.assertEqual(self.products(), {"server": "0.1.1-alpha.1"})
 
+    def test_shared_linux_installer_affects_both_products(self):
+        self.change("linux/installer/show-progress")
+        self.assertEqual(set(self.products()), {"desktop", "server"})
+
     def test_desktop_does_not_publish_server(self):
         self.change("clients/desktop/src-tauri/src/main.rs")
         self.assertEqual(self.products(), {"desktop": "0.1.0-alpha.17"})

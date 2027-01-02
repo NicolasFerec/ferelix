@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.nicolasferec.FerelixDesktopInstaller</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <name>Ferelix Desktop Setup</name>
+  <name xml:lang="fr">Installation de Ferelix Desktop</name>
+  <summary>Install Ferelix Desktop and enable updates</summary>
+  <summary xml:lang="fr">Installer Ferelix Desktop et activer les mises à jour</summary>
+  <description>
+    <p>Install the Ferelix player for this computer. The setup assistant selects the appropriate packages and configures automatic update checks through your system package manager.</p>
+    <p xml:lang="fr">Installez le lecteur Ferelix sur cet ordinateur. L’assistant sélectionne les paquets adaptés et configure le dépôt pour les mises à jour via votre gestionnaire de paquets.</p>
+  </description>
+  <developer id="io.github.nicolasferec"><name>Ferelix</name></developer>
+  <url type="homepage">https://ferelix.app</url>
+  <launchable type="desktop-id">io.github.nicolasferec.FerelixDesktopInstaller.desktop</launchable>
+  <pkgname>ferelix-desktop-installer</pkgname>
+  <content_rating type="oars-1.1"/>
+  <categories><category>System</category><category>PackageManager</category></categories>
+  <icon type="stock">io.github.nicolasferec.FerelixDesktopInstaller</icon>
+</component>

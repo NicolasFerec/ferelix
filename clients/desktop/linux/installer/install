@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+# All distribution dependencies arrived with the installer. Only consult the
+# desktop repository here, even when Ferelix Server is installed locally.
+case @FORMAT@ in
+    deb)
+        case $(dpkg --print-architecture) in amd64|arm64) ;; *) exit 1 ;; esac
+        opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ferelix-desktop.list
+              -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false
+              -o DPkg::Lock::Timeout=180)
+        apt-get "${opts[@]}" update --error-on=any
+        apt-get "${opts[@]}" -y --no-remove install ferelix-desktop
+        ;;
+    rpm)
+        case $(uname -m) in x86_64|aarch64) ;; *) exit 1 ;; esac
+        dnf -y --refresh --repo=ferelix-desktop install ferelix-desktop
+        ;;
+esac
+test -x /opt/ferelix-desktop/ferelix-desktop
+test -s /opt/ferelix-desktop/ui/index.html

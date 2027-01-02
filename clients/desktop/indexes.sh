@@ -48,4 +48,17 @@ for arch in x86_64 aarch64; do
  mergerepo_c --omit-baseurl --no-database -o "$repo" -r "$PWD/$parts/ferelix-desktop" -r "$PWD/$parts/ferelix-desktop-host"
  gpg --batch -u "$key" --armor --detach-sign "$repo/repodata/repomd.xml"
 done
+# The bootstrap is downloaded once from the release, never from the update index.
+channel=stable
+if [[ $VERSION == *-* ]]; then channel=preview; fi
+installer="packages/ferelix-desktop-installer-$channel"
+test "$(dpkg-deb -f "$installer.deb" Package)" = ferelix-desktop-installer
+test "$(dpkg-deb -f "$installer.deb" Architecture)" = all
+test "$(rpm -qp --qf '%{NAME}.%{ARCH}' "$installer.rpm")" = ferelix-desktop-installer.noarch
+rpmsign --define "_gpg_name $key" --define '__gpg /usr/bin/gpg' --addsign "$installer.rpm"
+rpmkeys --dbpath "$GNUPGHOME/rpm" --checksig "$installer.rpm" | grep 'signatures OK'
+for file in "$installer".{deb,rpm}; do
+    gpg --batch -u "$key" --armor --detach-sign "$file"
+    gpg --batch --verify "$file.asc" "$file"
+done
 (cd packages && sha256sum ./*.deb ./*.rpm > desktop-linux.sha256)

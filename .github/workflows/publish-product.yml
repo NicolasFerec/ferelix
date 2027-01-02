@@ -449,7 +449,9 @@ jobs:
               fi
             fi
           elif [[ "$PRODUCT" == desktop ]]; then
+            channel="${{ inputs.channel }}"
             printf 'Ferelix Desktop · Windows and Linux (x64, ARM64)\n\n' > notes.md
+            printf 'Linux users need only one installer. Choose `ferelix-desktop-installer-%s.deb` for Debian/Ubuntu or `ferelix-desktop-installer-%s.rpm` for Fedora.\n' "$channel" "$channel" >> notes.md
             args+=(signed/*.exe signed/*.bin signed/*.json signed/*.sig packages/*)
           elif [[ "$PRODUCT" == tizen ]]; then
             printf 'Samsung TV · Tizen 6.5+\n\n[Installation et signature locale](https://github.com/%s/blob/%s/docs/tizen/README.md)\n\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" > notes.md

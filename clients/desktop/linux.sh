@@ -86,3 +86,5 @@ CONFIG
   dist/nfpm package --config dist/package.yml --packager "$format" --target "dist/$name-$VERSION-$arch.$format"
  done
 done
+
+if [[ $arch == x86_64 ]]; then bash linux/installer/build.sh; fi

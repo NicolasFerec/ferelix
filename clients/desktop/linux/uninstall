@@ -23,7 +23,11 @@ zenity --question --default-cancel --title="$title" --text="$confirm" \
     --ok-label="$remove" --cancel-label="$cancel" || exit 0
 
 # linux.sh selects the native tool at packaging time. Never autoremove dependencies.
-if pkexec @REMOVE@ ferelix-desktop ferelix-desktop-host; then
+packages=(ferelix-desktop ferelix-desktop-host)
+if [[ -f /usr/libexec/ferelix-desktop-installer/install ]]; then
+    packages+=(ferelix-desktop-installer)
+fi
+if pkexec @REMOVE@ "${packages[@]}"; then
     zenity --info --title="$title" --text="$done_text"
 else
     if [[ $? == 126 ]]; then exit 0; fi

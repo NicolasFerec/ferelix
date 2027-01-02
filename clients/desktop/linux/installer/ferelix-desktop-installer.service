@@ -1,0 +1,11 @@
+[Unit]
+Description=Install Ferelix Desktop from its signed repository
+After=network.target
+
+[Service]
+Type=oneshot
+Environment=DEBIAN_FRONTEND=noninteractive
+ExecStartPre=-/usr/bin/timeout 4 /usr/libexec/ferelix-desktop-installer/show-progress --desktop-client
+ExecStartPre=/bin/sleep 3
+ExecStart=/usr/libexec/ferelix-desktop-installer/install
+TimeoutStartSec=infinity

@@ -47,33 +47,23 @@ Use **Publish release** with product **desktop**. The first release requires the
 
 Windows uses a per-user EXE. The updater checks at startup, reuses matching blocks of the cached installer, verifies the signed manifest and reconstructed installer, and installs on exit. The EXE and manifests belong to a separate desktop release. The assets ending in .bin are internal to the updater.
 
-Linux uses the existing repository public key and separate client indexes. After the first desktop publication, choose stable or preview. Verify the key against the repository before configuring APT or DNF. Use a recent distribution providing libmpv ABI 2 and WebKitGTK 4.1.
+### Linux installation
+
+Download **one** file from the stable desktop release and open it in the software center. Use `ferelix-desktop-installer-stable.deb` on Debian or Ubuntu and `ferelix-desktop-installer-stable.rpm` on Fedora. Both support x64 and ARM64. For a preview release choose the corresponding `-preview` installer. Use a recent systemd distribution with WebKitGTK 4.1 and libmpv ABI 2. Available codecs depend on the distribution.
+
+For a terminal installation run the command for your distribution in the download directory.
 
 ```sh
-# Debian / Ubuntu, from a trusted checkout
-sudo install -m 644 linux/repository/ferelix.asc /usr/share/keyrings/ferelix-desktop.asc
-echo "deb [signed-by=/usr/share/keyrings/ferelix-desktop.asc] https://repo.ferelix.app/apt/desktop/stable/$(dpkg --print-architecture)/ ./" | sudo tee /etc/apt/sources.list.d/ferelix-desktop.list
-sudo apt update
-sudo apt install ferelix-desktop
+sudo apt install ./ferelix-desktop-installer-stable.deb
+sudo dnf install ./ferelix-desktop-installer-stable.rpm
 ```
 
-For Fedora, copy linux/repository/ferelix.asc into /etc/pki/rpm-gpg/RPM-GPG-KEY-ferelix-desktop and put the following in /etc/yum.repos.d/ferelix-desktop.repo. Install with `sudo dnf install ferelix-desktop`.
+The installer pulls system dependencies, registers the signed client repository and starts a systemd job to install the UI and Tauri host. The server repository and service are independent. Follow progress from **Ferelix Desktop Setup** in the application menu. Closing the dialog leaves installation running. When it finishes you can launch the player or retry a failed installation. For diagnostics use `journalctl -u ferelix-desktop-installer.service`.
 
-```ini
-[ferelix-desktop]
-name=Ferelix Desktop
-baseurl=https://repo.ferelix.app/rpm/desktop/stable/$basearch/
-enabled=1
-gpgcheck=1
-repo_gpgcheck=1
-gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-ferelix-desktop
-includepkgs=ferelix-desktop,ferelix-desktop-host
-```
-
-Replace stable with preview to opt in. APT and DNF resolve the Vue interface and the Tauri host separately. Distribution packages provide libmpv and determine the available codecs.
+Use APT or DNF for updates. UI-only releases reuse the existing host package. The installer and its detached signatures are release assets and stay outside both component indexes.
 
 ## Remove the Linux client
 
-Close the player and choose **Uninstall Ferelix Desktop** in the applications menu. Confirm and authenticate to remove the UI and native host. Accounts, preferences and the server are kept. **Uninstall Ferelix Server** is a separate action that leaves the player installed.
+Close the player and choose **Uninstall Ferelix Desktop** in the applications menu. Confirm and authenticate to remove the UI, native host, installer and client repository. Accounts, preferences and the server are kept. **Uninstall Ferelix Server** is a separate action that leaves the player installed.
 
-From a terminal, use `sudo apt remove ferelix-desktop ferelix-desktop-host` or `sudo dnf remove ferelix-desktop ferelix-desktop-host`.
+From a terminal, use `sudo apt remove ferelix-desktop ferelix-desktop-host ferelix-desktop-installer` or `sudo dnf remove ferelix-desktop ferelix-desktop-host ferelix-desktop-installer`.
