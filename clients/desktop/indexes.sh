@@ -14,29 +14,38 @@ for arch in x86_64 aarch64; do
  if [[ $arch == aarch64 ]]; then deb=arm64; fi
  dir="indexes/apt/desktop/$deb"
  repo="indexes/rpm/desktop/$arch"
- mkdir -p "$dir" "$repo"
+ parts="indexes/apt/desktop/parts/$arch"
+ mkdir -p "$dir" "$repo" "$parts"
  for name in ferelix-desktop{,-host,-engine}; do
    pkg="packages/$name-$VERSION-$arch"
    test "$(dpkg-deb -f "$pkg.deb" Architecture)" = "$deb"
    test "$(dpkg-deb -f "$pkg.deb" Package)" = "$name"
    test "$(rpm -qp --qf '%{NAME}.%{ARCH}' "$pkg.rpm")" = "$name.$arch"
+   part="$parts/$name"
+   revision=$(dpkg-deb -f "$pkg.deb" Version)
+   if [[ $name != ferelix-desktop && -f previous/$arch/$name/revision && $(cat "previous/$arch/$name/revision") == "$revision" ]]; then
+     cp -r "previous/$arch/$name" "$part"
+     rm "$pkg.deb" "$pkg.rpm"
+     continue
+   fi
+   mkdir "$part"
+   echo "$revision" > "$part/revision"
    rpmsign --define "_gpg_name $key" --define '__gpg /usr/bin/gpg' --addsign "$pkg.rpm"
    rpmkeys --dbpath "$GNUPGHOME/rpm" --checksig "$pkg.rpm" | grep 'signatures OK'
-   ln -s "$PWD/$pkg.deb" "$dir/"
-   ln -s "$PWD/$pkg.rpm" "$repo/"
+   ln -s "$PWD/$pkg.deb" "$PWD/$pkg.rpm" "$part/"
+   (cd "$part" && apt-ftparchive packages . > Packages && createrepo_c --no-database .)
+   rm "$part"/*.deb "$part"/*.rpm
  done
+ cat "$parts"/*/Packages > "$dir/Packages"
  (
   cd "$dir"
-  apt-ftparchive packages . > Packages
   test "$(grep -c '^Package: ferelix-desktop' Packages)" = 3
-  rm ./*.deb
   gzip -kn Packages
   apt-ftparchive -o APT::FTPArchive::Release::Origin=Ferelix release . > "$GNUPGHOME/Release"
   mv "$GNUPGHOME/Release" .
   gpg --batch -u "$key" --clearsign -o InRelease Release
  )
- createrepo_c --no-database "$repo"
- rm "$repo"/*.rpm
+ mergerepo_c --omit-baseurl --no-database -o "$repo" -r "$PWD/$parts/ferelix-desktop" -r "$PWD/$parts/ferelix-desktop-host" -r "$PWD/$parts/ferelix-desktop-engine"
  gpg --batch -u "$key" --armor --detach-sign "$repo/repodata/repomd.xml"
 done
 (cd packages && sha256sum ./*.deb ./*.rpm > desktop-linux.sha256)

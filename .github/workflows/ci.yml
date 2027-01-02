@@ -137,8 +137,38 @@ jobs:
           $env:PATH += ";C:\Program Files (x86)\Inno Setup 6"
           $env:WINDOWS_UPDATE_KEY = [System.Security.Cryptography.RSA]::Create(3072).ExportPkcs8PrivateKeyPem()
           node package.cjs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $env:VERSION = '0.1.0-alpha.2'
+          Add-Content ui/index.html '<!-- fixture -->'
+          node package.cjs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          node tests/transfer.cjs
       - if: runner.os == 'Linux'
         run: bash linux.sh
+      - uses: actions/upload-artifact@v6
+        if: runner.os == 'Linux'
+        with:
+          name: desktop-test-${{ matrix.os }}
+          retention-days: 1
+          path: |
+            clients/desktop/dist/*.deb
+            clients/desktop/dist/*.rpm
+
+  desktop-indexes:
+    needs: desktop-packages
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: desktop-test-*
+          merge-multiple: true
+          path: packages
+      - run: sudo apt-get update && sudo apt-get install -y rpm apt-utils createrepo-c gnupg
+      - run: VERSION=0.1.0-alpha.1 bash clients/desktop/tests/indexes.sh
 
   desktop:
     needs: changes

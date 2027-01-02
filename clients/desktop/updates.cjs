@@ -17,6 +17,29 @@ function verified(data, digest) {
   if (hash(data) !== digest) throw Error("Corrupt desktop update");
   return data;
 }
+function previousBlocks(releases, version, parts) {
+  const sources = {};
+  for (const release of releases) {
+    if (
+      release.draft ||
+      !release.tag_name.startsWith("desktop/v") ||
+      release.prerelease !== !!semver.prerelease(version)
+    )
+      continue;
+    const source = release.tag_name.slice(9);
+    if (!semver.valid(source) || !semver.lt(source, version)) continue;
+    for (const asset of release.assets) {
+      const digest = asset.name.replace(/\.bin$/, "");
+      if (
+        asset.name === digest + ".bin" &&
+        parts.includes(digest) &&
+        asset.digest === "sha256:" + digest
+      )
+        sources[digest] ??= source;
+    }
+  }
+  return sources;
+}
 async function assemble(manifest, base, read) {
   let previous = [];
   try {
@@ -25,7 +48,9 @@ async function assemble(manifest, base, read) {
   const cached = new Map(previous.map((bytes) => [hash(bytes), bytes]));
   const output = [];
   for (const digest of manifest.parts) {
-    const bytes = cached.get(digest) ?? (await read(digest + ".bin"));
+    const bytes =
+      cached.get(digest) ??
+      (await read(digest + ".bin", manifest.sources?.[digest]));
     if (!bytes) return verified(await read(manifest.name), manifest.sha256);
     output.push(verified(bytes, digest));
   }
@@ -52,10 +77,10 @@ async function check(app) {
     .filter((v) => semver.valid(v) && semver.gt(v, current));
   const version = versions.sort(semver.rcompare)[0];
   if (!version) return;
-  async function read(name) {
+  async function read(name, source = version) {
     const response = await fetch(
       "https://github.com/NicolasFerec/ferelix/releases/download/desktop/v" +
-        version +
+        source +
         "/" +
         name,
       { signal: AbortSignal.timeout(180000) },
@@ -100,4 +125,4 @@ async function check(app) {
     }).unref();
   });
 }
-module.exports = { hash, markers, blocks, assemble, check };
+module.exports = { previousBlocks, hash, markers, blocks, assemble, check };

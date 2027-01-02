@@ -7,6 +7,7 @@ import AccountOptions from "@/components/AccountOptions.vue";
 import ModalDialog from "@/components/ModalDialog.vue";
 import { account, accounts, type Grant, MAX_ACCOUNTS, moveAccount, observeAccounts, selectAccount, selected } from "@/services/accounts";
 import { safeReturnTo } from "@/services/authNavigation";
+import {changeDesktopServer, desktop} from "@/services/desktop";
 
 const { t } = useI18n();
 const route = useRoute();
@@ -181,6 +182,7 @@ async function choose(entry: Grant) {
         <RouterLink :to="{ name: 'login', query: { redirect: route.query.redirect } }" class="py-2 text-primary-300 underline-offset-4 hover:underline focus-visible:underline">{{ $t('accounts.add') }}</RouterLink>
         <span aria-hidden="true" class="hidden h-5 w-px bg-white/20 min-[380px]:block"></span>
       </template>
+    <button v-if="desktop" type="button" class="button-secondary mt-4" @click="changeDesktopServer(t('desktop.confirm'))">{{t('desktop.change')}}</button>
       <AccountOptions compact />
     </footer>
     <ModalDialog v-if="menu && !moving" :label="menu.user.username" width="sm" :busy="busy" @close="close">

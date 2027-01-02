@@ -24,7 +24,38 @@ on:
       linux:
         type: boolean
         required: true
-      desktop:
+      windows:
+        type: boolean
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check product version
+        id: plan
+        env:
+          PRODUCT: ${{ inputs.product }}
+          VERSION: ${{ inputs.version }}
+          PREVIOUS: ${{ inputs.previous }}
+          CHANNEL: ${{ inputs.channel }}
+          DOCKER: ${{ inputs.docker }}
+          LINUX_PACKAGES: ${{ inputs.linux }}
+          WINDOWS: ${{ inputs.windows }}
+        run: python3 .github/scripts/release.py
+      - run: echo "## ${{ steps.plan.outputs.title }}" >> "$GITHUB_STEP_SUMMARY"
+
+  desktop:
     needs: version
     if: github.ref == 'refs/heads/main' && inputs.product == 'desktop'
     strategy:
@@ -53,6 +84,13 @@ on:
         run: |
           ./windows-mpv.ps1
           Add-Content $env:GITHUB_PATH "C:\Program Files (x86)\Inno Setup 6"
+      - if: runner.os == 'Windows'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force dist
+          gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" > dist/prior.txt
+          if ($LASTEXITCODE -ne 0) { '[]' | Set-Content dist/prior.txt }
       - if: runner.os == 'Windows'
         env:
           WINDOWS_UPDATE_KEY: ${{ secrets.WINDOWS_UPDATE_KEY }}
@@ -84,6 +122,13 @@ on:
           merge-multiple: true
           path: packages
       - run: sudo apt-get update && sudo apt-get install -y rpm apt-utils createrepo-c gnupg
+      - name: Load published desktop component metadata
+        run: |
+          git fetch origin linux-repository
+          if git cat-file -e FETCH_HEAD:apt/desktop/${{ inputs.channel }}/parts; then
+            mkdir previous
+            git archive FETCH_HEAD:apt/desktop/${{ inputs.channel }}/parts | tar -x -C previous
+          fi
       - env:
           SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
           VERSION: ${{ needs.version.outputs.version }}
@@ -98,37 +143,6 @@ on:
             packages/
             indexes/
           retention-days: 1
-
-  windows:
-        type: boolean
-        required: true
-
-permissions:
-  contents: read
-
-jobs:
-  version:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.plan.outputs.version }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Check product version
-        id: plan
-        env:
-          PRODUCT: ${{ inputs.product }}
-          VERSION: ${{ inputs.version }}
-          PREVIOUS: ${{ inputs.previous }}
-          CHANNEL: ${{ inputs.channel }}
-          DOCKER: ${{ inputs.docker }}
-          LINUX_PACKAGES: ${{ inputs.linux }}
-          WINDOWS: ${{ inputs.windows }}
-        run: python3 .github/scripts/release.py
-      - run: echo "## ${{ steps.plan.outputs.title }}" >> "$GITHUB_STEP_SUMMARY"
 
   windows:
     needs: version

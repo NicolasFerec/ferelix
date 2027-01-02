@@ -36,6 +36,8 @@ function player(options = {}) {
     ...options,
   })) {
     if (option(ctx, key, String(value)) < 0) {
+      // Older gpu-next builds accept a boolean rather than "auto".
+      if (key === "target-colorspace-hint") continue;
       destroy(ctx);
       throw Error(key);
     }
@@ -78,7 +80,11 @@ function player(options = {}) {
       if (event.id === 7) {
         const reason = ffi.decode(event.data, "int");
         if (reason === 0) events.push("ended");
-        if (reason === 4) events.push("error");
+        if (reason === 4) {
+          // mpv_event_end_file starts with reason and mpv_error.
+          const code = ffi.decode(event.data, 4, "int");
+          events.push(code === -13 ? "network" : "error");
+        }
       }
     }
     return events;

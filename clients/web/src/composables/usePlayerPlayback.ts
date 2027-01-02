@@ -734,8 +734,10 @@ export function usePlayerPlayback(
                         video: selectedVideoTrack.value?.stream_index,
                         subtitle: selectedSubtitleTrack.value?.stream_index ?? -1,
                     },
-                    () => {
-                        if (!signal.aborted && canRetryWithTranscoding()) void retryWithTranscoding();
+                    (network) => {
+                        if (signal.aborted) return;
+                        if (network) reconnect();
+                        else if (canRetryWithTranscoding()) void retryWithTranscoding();
                     },
                 );
             }

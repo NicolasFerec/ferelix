@@ -560,7 +560,7 @@ export async function buildPlaybackProfile(track?: Track, fileBitrate?: number |
         const { nativeProfile } = await import("./desktop");
         return {
             profile: nativeProfile(profile, capabilities, platform),
-            allowVideoStreamCopy: capabilities.includes(codec) || !rejectCopy,
+            allowVideoStreamCopy: capabilities.includes(codec ?? "") || !rejectCopy,
         };
     }
     return { profile, allowVideoStreamCopy: !rejectCopy };

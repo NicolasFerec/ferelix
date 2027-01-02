@@ -15,8 +15,10 @@ echo "$digest  dist/nfpm.tar.gz" | sha256sum -c
 tar xf dist/nfpm.tar.gz -C dist nfpm
 node package.cjs
 engine=$(cat node_modules/electron/dist/version)
-host=$(git log -1 --format=%ct -- main.cjs mpv.cjs preload.cjs worker.cjs package-lock.json linux.sh)
-rm -f node_modules/electron/dist/resources/default_app.asar
+host=$(git log -1 --format=%ct -- main.cjs mpv.cjs preload.cjs worker.cjs updates.cjs package.cjs package-lock.json linux.sh)
+rm -rf dist/runtime
+cp -a node_modules/electron/dist dist/runtime
+rm -f dist/runtime/resources/default_app.asar
 cat >dist/ferelix.desktop <<DESKTOP
 [Desktop Entry]
 Type=Application
@@ -30,7 +32,7 @@ for format in deb rpm; do
  for part in engine host ui; do
   name=ferelix-desktop-$part
   case $part in
-    engine) src=node_modules/electron/dist; dest=/opt/ferelix-desktop; revision=$engine ;;
+    engine) src=dist/runtime; dest=/opt/ferelix-desktop; revision=$engine ;;
     host) src=dist/app; dest=/opt/ferelix-desktop/resources/app; revision=$host ;;
     ui) src=ui; dest=/opt/ferelix-desktop/resources/app/ui; revision=${VERSION/-/\~}; name=ferelix-desktop ;;
   esac

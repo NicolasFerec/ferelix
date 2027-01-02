@@ -46,3 +46,25 @@ for (const [part, next] of [
     );
   });
 }
+test("reuse only a physical block with a matching digest on the same release channel", () => {
+  const { previousBlocks } = require("../updates.cjs");
+  const asset = { name: "abc.bin", digest: "sha256:abc" };
+  const release = {
+    draft: false,
+    prerelease: false,
+    tag_name: "desktop/v1.0.0",
+    assets: [asset],
+  };
+  assert.deepEqual(previousBlocks([release], "1.1.0", ["abc"]), {
+    abc: "1.0.0",
+  });
+  assert.deepEqual(previousBlocks([release], "1.1.0-alpha.1", ["abc"]), {});
+  assert.deepEqual(
+    previousBlocks(
+      [{ ...release, assets: [{ ...asset, digest: "sha256:def" }] }],
+      "1.1.0",
+      ["abc"],
+    ),
+    {},
+  );
+});

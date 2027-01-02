@@ -12,6 +12,12 @@ import { installFonts } from "../web/tests/visual/fonts.mjs";
 const require = createRequire(import.meta.url);
 const { _electron } = require("../web/node_modules/playwright");
 const api = fixtureServer(fixtureState()).listen(0, "127.0.0.1");
+const playback = process.env.FERELIX_TEST_MEDIA
+  ? (await import("./tests/direct.mjs")).serve(
+      api,
+      process.env.FERELIX_TEST_MEDIA,
+    )
+  : null;
 await once(api, "listening");
 const profile = await mkdtemp(resolve(tmpdir(), "ferelix-"));
 const platform = process.platform === "win32" ? "windows" : "linux";
@@ -95,6 +101,7 @@ try {
       if (await box.isChecked()) throw Error("Passthrough pointer interaction");
     }
   }
+  if (playback) await playback(page);
 } finally {
   await app?.close();
   api.close();

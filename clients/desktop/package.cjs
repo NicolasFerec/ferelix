@@ -1,4 +1,10 @@
-const { hash, markers, blocks, assemble } = require("./updates.cjs");
+const {
+  previousBlocks,
+  hash,
+  markers,
+  blocks,
+  assemble,
+} = require("./updates.cjs");
 const fs = require("node:fs");
 const crypto = require("node:crypto");
 const { execFileSync } = require("node:child_process");
@@ -46,7 +52,11 @@ if (process.platform === "win32") {
     fs.writeFileSync("dist/" + digest + ".bin", bytes);
     return digest;
   });
-  const manifest = { name, parts, sha256: hash(data) };
+  const releases = fs.existsSync("dist/prior.txt")
+    ? JSON.parse(fs.readFileSync("dist/prior.txt", "utf8"))
+    : [];
+  const sources = previousBlocks(releases, version, parts);
+  const manifest = { name, parts, sources, sha256: hash(data) };
   const json = Buffer.from(JSON.stringify(manifest));
   const output = "dist/desktop-" + process.arch + ".json";
   fs.writeFileSync(output, json);
@@ -55,5 +65,7 @@ if (process.platform === "win32") {
     fs.readFileSync("dist/" + file),
   ).then((bytes) => {
     if (!bytes.equals(data)) throw Error("Reconstruction failed");
+    for (const digest of Object.keys(sources))
+      fs.unlinkSync("dist/" + digest + ".bin");
   });
 }

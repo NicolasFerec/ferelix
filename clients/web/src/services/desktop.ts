@@ -17,6 +17,14 @@ declare global {
 export const desktop = window.ferelixDesktop;
 export const passthroughKey = "ferelix.desktop.passthrough";
 
+export async function changeDesktopServer(message: string) {
+    if (!desktop || !confirm(message)) return;
+    await desktop.connect("");
+    sessionStorage.clear();
+    localStorage.clear();
+    location.replace("/");
+}
+
 export function nativeProfile(web: DeviceProfile, decoders: string[], platform: string) {
     const codecs = decoders.join(",");
     return {
@@ -54,7 +62,12 @@ export function nativeProfile(web: DeviceProfile, decoders: string[], platform: 
 
 // Adapt only the active DirectPlay surface. Restore the original DOM methods
 // before hls.js takes over, including on an aborted transition.
-export function attachNative(video: HTMLVideoElement, source: Record<string, unknown>, failed: () => void) {
+export function attachNative(
+    video: HTMLVideoElement,
+    source: Record<string, unknown>,
+    failed: (network?: boolean) => void,
+) {
+    if (!desktop) throw Error("Native player unavailable");
     const id = crypto.randomUUID();
     const control = (key: string, value?: number | boolean) => desktop.control(id, key, value);
     let time = Number(source.position),
@@ -96,6 +109,10 @@ export function attachNative(video: HTMLVideoElement, source: Record<string, unk
     document.documentElement.classList.add("native-video");
     const off = desktop.listen((state) => {
         if (state.id !== id) return;
+        if (state.events.includes("network")) {
+            failed(true);
+            return;
+        }
         if (state.events.includes("error")) {
             failed();
             return;

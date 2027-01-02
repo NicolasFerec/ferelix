@@ -174,7 +174,10 @@ function start({
 function control(id, key, value) {
   if (id !== playing?.id || !playing) return;
   if (key === "stop") return stop();
-  if (["seek", "volume", "pause", "mute", "audio", "sub"].includes(key))
+  if (
+    worker.connected &&
+    ["seek", "volume", "pause", "mute", "audio", "sub"].includes(key)
+  )
     worker.send({ id, key, value });
 }
 app.whenReady().then(() => {
@@ -260,6 +263,11 @@ app.whenReady().then(() => {
   win.webContents.on("will-navigate", (e, url) => {
     if (!url.startsWith(root + "/") || url.startsWith(root + "/api/"))
       e.preventDefault();
+  });
+  win.on("minimize", () => screen?.hide());
+  win.on("restore", () => {
+    screen?.showInactive();
+    sync();
   });
   win.on("move", sync).on("resize", sync).on("close", stop);
   win.webContents.on("did-start-navigation", (_e, _url, inPlace, main) => {
