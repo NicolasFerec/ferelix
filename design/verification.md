@@ -42,6 +42,8 @@ Automatic PR checks skip the browser captures and Android emulators. For UI chan
 
 Report each affected profile, its changed behavior or reason for no change, actual test results, visual evidence, known deviations and any skipped checks. A successful image comparison alone does not establish feature completeness. Use the cross-platform skill for a separate review of intent and behavior.
 
-## Releases and pre-releases
+## Nightly and manual interface checks
 
-[Publish release](../.github/workflows/release.yml) requires [Interface checks](../.github/workflows/visuals.yml) on the selected commit for every product and both channels. The job runs `pnpm visual:report --web-only` for desktop, mobile and Web TV/Samsung before Android setup. If this fails, the job uploads the partial report and stops. Otherwise it runs the phone and TV interaction tests and compares all five profiles. The **ferelix-interfaces** artifact contains the report and available captures even when comparison fails. A failed, cancelled or skipped check blocks publication. The manual workflow runs the same checks without publishing.
+[Interface checks](../.github/workflows/visuals.yml) run at 02:17 UTC on the head of `main` unless that commit already passed on `main`. A failed or cancelled run is retried the next night if the commit is still current. Manual runs always capture the selected ref. Releases and pre-releases can proceed independently, even if a visual regression is still under investigation.
+
+The job runs `pnpm visual:report --web-only` for desktop, mobile and Web TV/Samsung before Android setup. If this fails, the job uploads the partial report and stops. Otherwise it runs the phone and TV interaction tests and compares all five profiles. The **ferelix-interfaces** artifact contains the report and available captures even when comparison fails.

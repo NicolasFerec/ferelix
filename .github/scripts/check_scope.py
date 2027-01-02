@@ -1,4 +1,4 @@
-"""Select fast PR suites. The release workflow schedules interface checks separately."""
+"""Select fast PR suites. Interface checks run separately."""
 
 import subprocess
 

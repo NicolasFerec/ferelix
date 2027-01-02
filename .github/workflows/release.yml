@@ -70,13 +70,9 @@ jobs:
             --jq '.[] | select(.draft == false) | [.tag_name, .prerelease] | @tsv' > "$RUNNER_TEMP/releases.tsv"
           python3 .github/scripts/select_releases.py < "$RUNNER_TEMP/releases.tsv"
 
-  visuals:
+  publish:
     needs: select
     if: needs.select.outputs.products != '[]'
-    uses: ./.github/workflows/visuals.yml
-
-  publish:
-    needs: [select, visuals]
     strategy:
       fail-fast: false
       matrix:
