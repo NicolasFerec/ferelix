@@ -223,6 +223,9 @@ importers:
       '@fontsource/adwaita-sans':
         specifier: 6.0.0
         version: 6.0.0
+      '@fontsource/noto-sans-math':
+        specifier: 6.0.0
+        version: 6.0.0
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.3(jiti@2.7.0))
@@ -525,6 +528,9 @@ packages:
 
   '@fontsource/adwaita-sans@6.0.0':
     resolution: {integrity: sha512-tn6tyGbfLpAuWMQ8JT6T3FeCChJCkfLzGntMxS0J5D6HPj+R5GoWN5k0ptyE+72oWnhw87TaJB38Z6EtkdGiJw==}
+
+  '@fontsource/noto-sans-math@6.0.0':
+    resolution: {integrity: sha512-D40pDBgJgZseb7CD4gMwsqi1YxQVrVoU7EaYp/fbRIbmld0JmQeMlYdV2lBmw/WxD5M05GJlGS38QvN1vZtfIg==}
 
   '@intlify/core-base@11.5.0':
     resolution: {integrity: sha512-c1Z4BVkS1Hd8rmm0TQxpzJ5gn/h4ast1OUD4Va2VRFxsZuqbmoTWu4wpDPO9lTlu0FB2HZj8S3jLiBFXJdbSfw==}
@@ -2455,6 +2461,8 @@ snapshots:
   '@fontsource/adwaita-mono@6.0.0': {}
 
   '@fontsource/adwaita-sans@6.0.0': {}
+
+  '@fontsource/noto-sans-math@6.0.0': {}
 
   '@intlify/core-base@11.5.0':
     dependencies:
