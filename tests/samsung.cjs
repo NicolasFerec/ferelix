@@ -34,6 +34,9 @@ function tizen(version, options = {}) {
     await page.goto(site, { waitUntil: "networkidle" });
     const button = page.locator(".tizen");
     assert.equal(await button.getAttribute("href"), zip.browser_download_url);
+    assert.equal((await button.textContent()).trim(), "Samsung");
+    assert.equal(await button.locator("svg").getAttribute("fill"), "currentColor");
+    assert.equal(await button.locator("svg image").getAttribute("href"), "assets/samsung.svg");
     assert.equal(await page.getAttribute("#client-description a", "href"), "samsung.html");
     assert.equal((await button.textContent()).trim(), "Samsung");
     assert.match(await button.getAttribute("aria-label"), /Samsung.*1\.2\.3/);

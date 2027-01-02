@@ -27,12 +27,10 @@ async function check(browser, width, response) {
     assert.equal(await page.locator("#server-version").textContent(), alpha);
     assert.ok(await page.locator(".products .apk").isVisible());
     const guide = page.locator("#client-downloads .tizen");
-    assert.ok(await guide.isVisible());
-    assert.equal(await guide.getAttribute("download"), null);
-    assert.equal(await guide.getAttribute("href"), "samsung.html");
-    assert.equal((await guide.textContent()).trim(), "Samsung");
-    assert.equal(await guide.locator("svg").getAttribute("fill"), "currentColor");
-    assert.equal(await guide.locator("svg image").getAttribute("href"), "assets/samsung.svg");
+    assert.ok(await guide.isHidden());
+    assert.equal(await guide.getAttribute("href"), null);
+    assert.ok(await page.locator("#client-linux").isHidden());
+    assert.ok(await page.locator("#client-windows").isHidden());
     assert.equal(await page.locator('[data-dialog="browser"]').innerText(), "Web");
     assert.equal(await page.locator(".apk").innerText(), "Android");
     for (const link of await page.locator(".apk").all()) {
@@ -85,12 +83,13 @@ function latest(tag = "v" + alpha) {
     for (const response of [
       { status: 403, body: "" },
       { status: 404, body: "" },
+      { json: latest("any-public-name") },
       { json: { ...latest(), draft: true } },
       { json: { ...latest(), prerelease: true } },
       { json: { ...latest(), body: "", assets: [] } },
     ]) {
       const page = await browser.newPage();
-      await page.route(endpoint, route => route.fulfill(response));
+      await page.route("https://api.github.com/**", route => route.fulfill(response));
       await page.goto(site, { waitUntil: "networkidle" });
       assert.ok(await page.locator("#downloads").isHidden());
       assert.ok(await page.locator(".actions a").isHidden());
@@ -110,7 +109,8 @@ function latest(tag = "v" + alpha) {
         json: [{ ...android, prerelease: true }, { ...android, draft: true }, server, ...(available ? [android] : [])],
       }));
       await split.goto(site, { waitUntil: "networkidle" });
-      assert.ok(await split.locator(".tizen").isVisible());
+      assert.ok(await split.locator(".tizen").isHidden());
+      assert.ok(await split.locator("#windows").isHidden());
       assert.equal(await split.textContent("#server-version"), "0.1.0");
       assert.equal(await split.locator(".products .apk").isVisible(), available);
       assert.equal(await split.textContent("#android-version"), available ? "0.2.0" : "");
@@ -121,12 +121,12 @@ function latest(tag = "v" + alpha) {
       await split.close();
     }
     const page = await browser.newPage({ userAgent: "Ubuntu Linux" });
-    const release = latest("any-public-name");
+    const release = latest();
     release.assets = release.assets.filter(a => !a.name.includes("installer"));
     await page.route("https://api.github.com/**", route => route.fulfill({ json: release }));
     await page.goto(site);
     await page.waitForSelector(".actions a");
-    assert.equal(await page.textContent("#android-version"), "any-public-name");
+    assert.equal(await page.textContent("#android-version"), alpha);
     assert.ok(await page.locator("#linux").isHidden());
     await page.click('[data-dialog="docker"]');
     assert.ok(await page.locator("#docker").isVisible());

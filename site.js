@@ -42,7 +42,7 @@ all(".platform").forEach((platform) => {
     }
   };
   document.addEventListener("click", (event) => {
-    if (!platform.contains(event.target) || packages.contains(event.target))
+    if (!platform.contains(event.target) || (packages.contains(event.target) && platform.id !== "client-linux"))
       showPackages(false);
   });
   platform.onfocusout = (event) => {
@@ -50,93 +50,139 @@ all(".platform").forEach((platform) => {
   };
 });
 
-// GitHub owns the Latest designation. Never infer it from a version or release date.
-async function releases() {
-  const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`, {
-    cache: "no-store", signal: AbortSignal.timeout(4500),
-  });
-  if (!response.ok) return;
-  const release = await response.json();
-  if (release.draft !== false || release.prerelease !== false || !release.published_at) return;
-  const version = release.tag_name.replace(/^(?:(?:server|android)\/)?v(?=\d)/, "");
-  const files = releaseFiles(release);
+// The server owns GitHub Latest. Client releases are independent.
+async function latestServer() {
+  const release = await releaseJSON(api + "/latest", AbortSignal.timeout(4500));
+  if (!published(release)) return;
+  const match = /^(server\/)?v(\d+\.\d+\.\d+(?:-[\w.-]+)?)$/.exec(release.tag_name);
+  if (!match) return;
+  const version = match[2];
+  if (match[1] && version.includes("-")) return;
+  const files = {
+    x64: assetFor(release, `Ferelix-Server-${version}-win-x64.exe`),
+    arm64: assetFor(release, `Ferelix-Server-${version}-win-arm64.exe`),
+    deb: assetFor(release, "ferelix-installer-stable.deb"),
+    rpm: assetFor(release, "ferelix-installer-stable.rpm"),
+  };
   const image = release.body?.match(/docker pull ghcr\.io\/nicolasferec\/ferelix-server:([\w.-]+)(?=`|\s|$)/)?.[1];
-  const docker = image && !["latest", "dev", "preview", "rolling"].includes(image);
-  const server = Boolean(docker || files.x64 || files.arm64 || files.deb || files.rpm);
-  if (!server && !files.apk) return;
+  // Legacy combined releases also carried the Android APK.
+  const apk = !match[1] && assetFor(release, `ferelix-android-${version}.apk`);
+  return { version, files, docker: image === version, apk };
+}
 
+function sizeOf(file) {
+  const mb = (file.size / 1048576).toFixed(1);
+  return text(mb.replace(".", ",") + " Mo", mb + " MB");
+}
+
+function packageLink(file, title, detail) {
+  const link = document.createElement("a");
+  link.href = file.browser_download_url;
+  link.download = file.name;
+  link.textContent = title;
+  const small = document.createElement("small");
+  small.textContent = detail;
+  link.append(small);
+  return link;
+}
+
+function renderDesktop({ windows, linux, version }) {
+  const cpu = arch => arch === "x64" ? "x64" : "ARM64";
+  $("#client-windows").hidden = !windows.length;
+  $("#client-linux").hidden = !linux.length;
+  $("#client-installers").replaceChildren(...windows.map(({ arch, file }) =>
+    packageLink(file, "Windows " + cpu(arch), version + " · " + sizeOf(file))));
+  const menu = $("#client-packages");
+  const hint = document.createElement("small");
+  hint.textContent = text("Téléchargez et installez les deux paquets de votre système.",
+    "Download and install both packages for your system.");
+  hint.textContent = version + " · " + hint.textContent;
+  menu.replaceChildren(hint);
+  for (const { arch, format, host, ui } of linux) {
+    const row = document.createElement("div");
+    row.className = "package-pair";
+    const title = document.createElement("strong");
+    title.textContent = (format === "deb" ? "DEB · Debian / Ubuntu" : "RPM · Fedora") + " · " + cpu(arch);
+    row.append(title, packageLink(host, text("1. Lecteur", "1. Player"), sizeOf(host)),
+      packageLink(ui, "2. Interface", sizeOf(ui)));
+    menu.append(row);
+  }
+}
+
+let latest, android, tizen, desktop;
+function renderDownloads() {
+  const { files = {}, version, docker, apk } = latest || {};
+  const server = docker || Object.values(files).some(Boolean);
+  const mobile = android || (apk && { file: apk, version });
+  const windows = desktop?.windows.length;
+  const linux = desktop?.linux.length;
+  const available = server || mobile || tizen || windows || linux;
+  all('#downloads, a[href="#downloads"]').forEach(el => { el.hidden = !available; });
+  $("#server-downloads").hidden = !server;
+  $("#server-version").textContent = version || "";
   $("#windows").hidden = !files.x64 && !files.arm64;
   $("#linux").hidden = !files.deb && !files.rpm;
   if (docker) {
-    all(".image-version").forEach((el) => { el.textContent = image; });
+    all(".image-version").forEach(el => { el.textContent = version; });
     $('[data-dialog="docker"]').hidden = false;
     $('[data-dialog="unraid"]').hidden = false;
   }
-  let tizenVersion;
-  let androidVersion = files.apk ? version : "";
-  function render() {
-    for (const [id, asset] of Object.entries(files)) {
-      const mb = (asset.size / 1048576).toFixed(1);
-      const size = text(mb.replace(".", ",") + " Mo", mb + " MB");
-      if (id === "apk") {
-        all(".apk").forEach((link) => {
-          link.href = asset.browser_download_url;
-          link.hidden = false;
-          link.title = "Android · " + androidVersion + " · " + size;
-          link.setAttribute("aria-label", text("Télécharger l’APK Android", "Download Android APK") + " " + androidVersion);
-        });
-      } else {
-        const link = $("#" + id);
-        link.href = asset.browser_download_url;
-        link.hidden = false;
-        link.querySelector("small").textContent = id === "deb" || id === "rpm"
-          ? "x64 / ARM64 · " + text("Installation en ligne", "Online setup")
-          : version + " · " + size;
-      }
-    }
-    $("#client-description").textContent = [
-      server && text("Le lecteur web est inclus avec le serveur.", "The web player is included with the server."),
-      files.apk && text("Installez l’application Android sur téléphone, tablette ou TV.", "Install the Android app on your phone, tablet or TV."),
-      text("Compatible avec les TV Samsung sous Tizen 6.5 ou plus récent.", "Supports Samsung TVs running Tizen 6.5 or later."),
-    ].filter(Boolean).join(" ");
-    if (tizenVersion) {
-      const guide = document.createElement("a");
-      guide.href = "samsung.html";
-      guide.textContent = text("Guide d’installation Samsung", "Samsung installation guide");
-      $("#client-description").append(" ", guide);
-      $(".tizen").setAttribute("aria-label", text("Samsung · Télécharger le ZIP et ouvrir le guide", "Samsung · Download ZIP and open the guide") + " " + tizenVersion);
-      $(".tizen").title = text("Télécharger le ZIP et ouvrir le guide", "Download ZIP and open the guide");
-    }
-    $("#android-version").hidden = !androidVersion;
-    $("#android-version").textContent = androidVersion;
+  for (const [id, file] of Object.entries(files)) {
+    if (!file) continue;
+    const link = $("#" + id);
+    link.href = file.browser_download_url;
+    link.hidden = false;
+    link.querySelector("small").textContent = id === "deb" || id === "rpm"
+      ? "x64 / ARM64 · " + text("Installation en ligne", "Online setup")
+      : version + " · " + sizeOf(file);
   }
-  render();
-  document.addEventListener("ferelix:language", render);
-  $("#server-downloads").hidden = !server;
-  $("#client-downloads").hidden = false;
-  $('[data-dialog="browser"]').hidden = !server;
-  $("#server-version").textContent = version;
-  all('#downloads, a[href="#downloads"]').forEach((el) => { el.hidden = false; });
 
-  const { android, tizen } = await stableClients(["android", "tizen"]);
-  if (android) {
-    files.apk = android.file;
-    androidVersion = android.version;
+  $("#client-downloads").hidden = !available;
+  $('[data-dialog="browser"]').hidden = !server;
+  $("#client-description").textContent = [
+    server && text("Le lecteur web est inclus avec le serveur.", "The web player is included with the server."),
+    mobile && text("Installez l’application Android sur téléphone, tablette ou TV.", "Install the Android app on your phone, tablet or TV."),
+    tizen && text("Compatible avec les TV Samsung sous Tizen 6.5 ou plus récent.", "Supports Samsung TVs running Tizen 6.5 or later."),
+    (windows || linux) && text("Ferelix Desktop décode vos vidéos sur votre ordinateur.", "Ferelix Desktop decodes videos on your computer."),
+  ].filter(Boolean).join(" ");
+  $("#android-version").hidden = !mobile;
+  $("#android-version").textContent = mobile?.version || "";
+  if (mobile) {
+    const link = $(".apk");
+    link.href = mobile.file.browser_download_url;
+    link.hidden = false;
+    link.title = "Android · " + mobile.version + " · " + sizeOf(mobile.file);
+    link.setAttribute("aria-label", text("Télécharger l’APK Android", "Download Android APK") + " " + mobile.version);
   }
   if (tizen) {
-    tizenVersion = tizen.version;
+    const guide = document.createElement("a");
+    guide.href = "samsung.html";
+    guide.textContent = text("Guide d’installation Samsung", "Samsung installation guide");
+    $("#client-description").append(" ", guide);
     const button = $(".tizen");
+    button.hidden = false;
     button.href = tizen.file.browser_download_url;
     button.download = tizen.file.name;
-    button.addEventListener("click", (event) => {
+    button.title = text("Télécharger le ZIP et ouvrir le guide", "Download ZIP and open the guide");
+    button.setAttribute("aria-label", "Samsung · " + button.title + " " + tizen.version);
+    button.onclick = event => {
       if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey)
         window.open("samsung.html", "_blank", "noopener");
-    });
+    };
   }
-  render();
+  if (desktop) renderDesktop(desktop);
 }
-releases().catch(() => {
-  // Keep only downloads already verified against published releases.
+
+document.addEventListener("ferelix:language", renderDownloads);
+latestServer().then(server => {
+  latest = server;
+  renderDownloads();
+});
+stableClients(["android", "tizen", "desktop"]).then(async clients => {
+  ({ android, tizen } = clients);
+  renderDownloads();
+  desktop = await clients.desktop;
+  if (desktop) renderDownloads();
 });
 all("[data-dialog]").forEach((button) => {
   const modal = document.getElementById(button.dataset.dialog);

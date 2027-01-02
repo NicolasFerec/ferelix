@@ -9,7 +9,7 @@
     />
     <title data-en-text="Ferelix · Your home cinema">Ferelix · Votre cinéma, chez vous</title>
     <link rel="icon" href="assets/ferelix-icon.svg" />
-    <link rel="stylesheet" href="style.css?v=13" />
+    <link rel="stylesheet" href="style.css?v=14" />
     <link rel="stylesheet" href="language.css" />
     <script src="language.js"></script>
   </head>
@@ -479,7 +479,7 @@
               <rect x="2" y="3" width="20" height="14" rx="2" />
             </svg>
             <h3>Clients</h3>
-            <small class="version" id="android-version"></small>
+            <small class="version" id="android-version" hidden></small>
             <p id="client-description"></p>
             <div class="choices">
               <button class="btn" data-dialog="browser" hidden>
@@ -507,7 +507,7 @@
                 </svg>
                 <span>Android</span></a
               >
-              <a class="btn tizen" href="samsung.html">
+              <a class="btn tizen" download hidden>
                 <svg aria-hidden="true" viewBox="0 0 36 20" fill="currentColor">
                   <mask id="samsung-mark">
                     <rect width="36" height="20" fill="white" />
@@ -519,6 +519,31 @@
                 </svg>
                 <span>Samsung</span>
               </a>
+              <div class="platform" id="client-windows" hidden>
+                <button class="btn" aria-expanded="false" aria-controls="client-installers">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M1 1h10v10H1zM13 1h10v10H13zM1 13h10v10H1zM13 13h10v10H13z"/>
+                  </svg>
+                  Windows
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="m6 9 6 6 6-6"/>
+                  </svg>
+                </button>
+                <div class="packages" id="client-installers" hidden></div>
+              </div>
+              <div class="platform" id="client-linux" hidden>
+                <button class="btn" aria-expanded="false" aria-controls="client-packages">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="2" y="3" width="20" height="18" rx="3"/>
+                    <path d="m6 8 4 4-4 4m6 0h6"/>
+                  </svg>
+                  Linux
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="m6 9 6 6 6-6"/>
+                  </svg>
+                </button>
+                <div class="packages" id="client-packages" hidden></div>
+              </div>
             </div>
           </article>
         </div>
@@ -714,7 +739,7 @@ sed -i 's|ferelix-server:[a-z0-9.-]*&lt;|ferelix-server:<span class="image-versi
         <strong>WebUI</strong>.</p>
       <p class="translation" lang="en">On Unraid, open the Ferelix container menu and select <strong>WebUI</strong>.</p>
     </dialog>
-    <script src="clients.js"></script>
-    <script src="site.js?v=11"></script>
+    <script src="clients.js?v=2"></script>
+    <script src="site.js?v=12"></script>
   </body>
 </html>
