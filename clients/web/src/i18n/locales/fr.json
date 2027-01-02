@@ -1,11 +1,15 @@
 {
     "desktop": {
-        "title": "Connexion à Ferelix",
+        "title": "Choisir un serveur",
+        "help": "Sélectionnez un serveur sur votre réseau ou saisissez son adresse.",
+        "nearby": "Sur votre réseau",
+        "empty": "Aucun serveur détecté.",
+        "checking": "Vérification du serveur…",
         "scan": "Relancer la recherche",
         "searching": "Recherche sur le réseau…",
         "address": "Adresse du serveur",
         "failed": "Serveur indisponible ou non configuré. Vérifiez l’adresse et réessayez.",
-        "connect": "Se connecter",
+        "connect": "Continuer",
         "passthrough": "Transmettre le son à un ampli compatible (passthrough)",
         "change": "Changer de serveur",
         "confirm": "Supprimer les comptes enregistrés sur cet ordinateur et changer de serveur ?"

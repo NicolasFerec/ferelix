@@ -5,13 +5,13 @@
       "id":"access","name":"Server selection, sign-in and pairing","spec":"access","status":{"desktop":"native","mobile":"native","phone":"native","tv":"native","webtv":"native","windows":"native","linux":"native"},
       "routes":{"web": ["accounts", "login", "tv"], "android": []},
       "server":["routers/v1/auth.py", "routers/v1/pairing.py", "services/accounts.py","services/discovery.py"],
-      "web":["tv/Connect.vue","tv/ServerDiscovery.vue","services/lanDiscovery.ts","tv/browser.ts","services/viewerAccounts.ts","views/LoginView.vue","components/auth/AuthLayout.vue","components/auth/QrLogin.vue","views/TvPairingView.vue","views/AccountsView.vue","services/accounts.ts"],
+      "web":["DesktopConnect.vue","tv/Connect.vue","tv/ServerDiscovery.vue","services/lanDiscovery.ts","tv/browser.ts","services/viewerAccounts.ts","views/LoginView.vue","components/auth/AuthLayout.vue","components/auth/QrLogin.vue","views/TvPairingView.vue","views/AccountsView.vue","services/accounts.ts"],
       "android":["MainActivity.kt","Accounts.kt","Mobile.kt","Discovery.kt","Api.kt"],
-      "tests":["web/AccountsView","web/TvPairingView","web/Recovery","unit/Accounts","unit/Discovery","device/ServerSelection","device/Visual"],"capture":"login",
+      "tests":["web/DesktopLogin","web/DesktopPairing","web/AccountsView","web/TvPairingView","web/Recovery","unit/Accounts","unit/Discovery","device/ServerSelection","device/Visual"],"capture":"login",
       "notes":"Verify the selected server before pairing. Web uses its own origin. Show credentials and a QR code together, stacked on narrow screens. Samsung discovery requires worker sockets."
     },
     {
-      "id":"launch","name":"Cold start","spec":"access","status":{"desktop":"outside","mobile":"outside","phone":"native","tv":"native","webtv":"native"},
+      "id":"launch","name":"Cold start","spec":"access","status":{"desktop":"outside","mobile":"outside","phone":"native","tv":"native","webtv":"native","windows":"native","linux":"native"},
       "server":[],
       "web":["main.ts","tv/TvLayout.vue","tv/launch.ts","tv/launch.css","tv/browser.ts"],
       "android":["MainActivity.kt","Launch.kt","Accounts.kt","Catalogue.kt"],

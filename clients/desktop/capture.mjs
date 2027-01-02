@@ -50,6 +50,7 @@ try {
     ["movie", "items/1", "#audio-stream"],
     ["series", "items/2", ".item-card"],
     ["search", "search?q=night", ".item-card"],
+    ["login-native", "login", "aside canvas"],
     ["player", "tests/visual/player.html", "[role=timer]"],
   ];
   for (const [name, path, selector] of screens) {
