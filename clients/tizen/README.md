@@ -1,7 +1,7 @@
 # Ferelix for Samsung TV
 
 See [Compiler, signer et installer Ferelix sur une TV Samsung](../../docs/tizen/README.md) for the Windows and Linux user guide.
-The widget targets Samsung TV 6.5+ (Chromium 85) and uses the public AVPlay API.
+The widget targets Samsung TV 6.5+ (Chromium 85) and uses the Web TV HTML player for both direct files and HLS.
 The JS and CSS bundle is local. No hosted web client is required for password sign-in.
 
 Run these commands from the repository root with the Node and pnpm versions pinned by the monorepo.
@@ -24,9 +24,9 @@ Set `TIZEN_VERSION` when testing an upgrade. Only the release workflow publishes
 
 ## TV navigation
 
-The widget mounts [Web TV](../web/src/main.ts). Keep screens, shared state, account flows, playback sessions and translations under `clients/web`. Only the entry point, remote key mapping, AVPlay implementation, device profile and packaging belong here. Press Left at the first tile to expand the sidebar. Right or Back restores the original tile.
+The widget mounts [Web TV](../web/src/main.ts). Keep screens, shared state, account flows, playback sessions and translations under `clients/web`. Only the entry point, remote key mapping, device profile and packaging belong here. Press Left at the first tile to expand the sidebar. Right or Back restores the original tile.
 
-With both dependency sets installed, run `pnpm --dir clients/web exec playwright install chromium --only-shell` and `pnpm visual:tizen`. This checks the Web mode and built widget against the offline catalogue. The wrapper test simulates Samsung key codes and AVPlay events. See [visual verification](../../design/verification.md) for scope.
+With both dependency sets installed, run `pnpm --dir clients/web exec playwright install chromium --only-shell` and `pnpm visual:tizen`. This checks the Web mode and built widget against the offline catalogue. The wrapper test simulates Samsung key codes and plays a silent video in Chromium. See [visual verification](../../design/verification.md) for scope.
 
 ## Experimental LAN discovery
 
@@ -34,7 +34,7 @@ The widget probes the worker bindings used by Samsung’s [Tizen Sockets Extensi
 
 ## Samsung tests
 
-- In TV Web Simulator, open the compiled `dist/index.html`. Use the simulator remote. For SDK 10.0.6 on Linux, if the simulator itself reports `Cannot find module 'hls'`, expose the repository's installed hls.js package under the simulator’s `node_modules/hls`. The real AVPlay player does not depend on this module.
+- In TV Web Simulator, open the compiled `dist/index.html`. Use the simulator remote. For SDK 10.0.6 on Linux, if the simulator itself reports `Cannot find module 'hls'`, expose the repository's installed hls.js package under the simulator’s `node_modules/hls`. The packaged app bundles HLS.js from the Web client.
 - Use Emulator Manager to create a Samsung TV VM. Run `sdb devices` to identify its serial. In the VM use the host alias `10.0.2.2` instead of localhost. The [Samsung certificate policy](https://developer.samsung.com/smarttv/develop/getting-started/using-sdk/tv-emulator/application-install-policy.html) also applies to the emulator. Include the emulator DUID in your Samsung TV profile.
 - For a real TV, follow the user guide and run `pnpm install:tizen --tv 192.168.1.50 --profile Ferelix` after building. This signs, installs and launches the widget on the specified device.
 

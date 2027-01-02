@@ -18,7 +18,7 @@ export async function profile(file: FileInfo, audio: number, sub: number, height
     };
 }
 
-export function engine(video: HTMLVideoElement) {
+export function engine(video: HTMLVideoElement, options: { enableWorker?: boolean; lowLatencyMode?: boolean } = {}) {
     let hls: Hls | undefined;
     let active: Events | undefined;
     function close() {
@@ -68,12 +68,14 @@ export function engine(video: HTMLVideoElement) {
         video.onwaiting = () => events.buffering(true);
         video.onplaying = () => events.buffering(false);
         if (playlist && Hls.isSupported()) {
-            hls = new Hls({ startPosition: at });
+            hls = new Hls({ ...options, startPosition: at });
             hls.on(Hls.Events.ERROR, (_, data) => {
                 if (active === events && data.fatal) events.error();
             });
-            hls.attachMedia(video);
             hls.loadSource(url);
+            if (active !== events) return;
+            hls.attachMedia(video);
+            if (active !== events) return;
         } else {
             video.src = url;
             video.currentTime = at;

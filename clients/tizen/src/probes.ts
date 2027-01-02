@@ -17,8 +17,7 @@ export async function videoSupported(file: FileInfo, track: FileInfo["video_trac
     if (!contentType || ![8, 10].includes(depth) || (codec === "h264" && depth > 8)) return false;
     const transferFunction = track.color_transfer === "arib-std-b67" ? "hlg"
         : track.color_transfer === "smpte2084" || track.hdr10_plus ? "pq" : undefined;
-    // AVPlay can reject file:// widget assets even when the same stream plays
-    // over HTTP. Probe decoding here and let prepareAsync validate the real URL.
+    // Probe the source format. The actual network URL is verified by the shared player.
     const smooth = await smoothDecoding({
         type: "file",
         video: {

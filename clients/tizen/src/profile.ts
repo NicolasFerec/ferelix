@@ -34,7 +34,7 @@ export async function profile(
     });
     const audioCodec = copyAudio ? track.codec.toLowerCase() : "aac";
     const container = file.file_extension?.replace(/^\./, "").toLowerCase();
-    // AVPlay can decode Opus in Matroska without an HLS remux.
+    // The HTML player can decode Opus in Matroska without an HLS remux.
     const direct = compatible && copyAudio && ["mp4", "m4v", "mkv", "ts", "m2ts"].includes(container) &&
         (audioCodec !== "opus" || container === "mp4" || container === "mkv")
         ? [pair(container, codec, audioCodec)] : [];

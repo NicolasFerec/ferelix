@@ -103,7 +103,7 @@
       "web":["tv/FileTracks.vue","tv/delivery.ts","tv/playback.ts","tv/Player.vue","components/PlaybackTrackOptions.vue","services/playerPlayback.ts","composables/usePlaybackPreload.ts"],
       "android":["Capabilities.kt","Playback.kt","PlayerScreen.kt","PlaybackPreload.kt","TrackLabels.kt"],
       "scenario":"tracks","capture":"controls","tests":["web/AudioTrackLabels","web/SubtitleTrackLabels","unit/TrackLabels","unit/PlaybackPreload","device/Visual"],
-      "notes":"Check the active timeline, focus and transport actions separately from the next episode. Resolve the same absolute stream indexes. AVPlay reports buffering progress instead of a buffered time range."
+      "notes":"Check the active timeline, focus and transport actions separately from the next episode. Resolve the same absolute stream indexes. Web TV and Samsung use the buffered range containing the current playback position."
     },
     {
       "id":"segments","name":"Skip intro, credits and undo","spec":"playback","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"present"},

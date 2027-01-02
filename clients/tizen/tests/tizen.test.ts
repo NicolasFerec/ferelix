@@ -16,7 +16,8 @@ import {
     active,
     origin,
 } from "../../web/src/services/viewerAccounts";
-import { engine, capabilities } from "../src/platform";
+import { capabilities } from "../src/platform";
+import { engine } from "../../web/src/tv/htmlVideo";
 import { parseVtt } from "../../web/src/tv/subtitles";
 import { samsung } from "../src/samsung";
 import { configure } from "../../web/src/tv/runtime";
@@ -47,24 +48,21 @@ const file = {
     audio_tracks: [{ stream_index: 1, codec: "aac" }],
 } as FileInfo;
 function mockTV() {
-    const avplay = {
-        open: vi.fn(),
-        play: vi.fn(),
-        pause: vi.fn(),
-        close: vi.fn(),
-        setDisplayRect: vi.fn(),
-        setDisplayMethod: vi.fn(),
-        setSilentSubtitle: vi.fn(),
-        setListener: vi.fn(),
-        prepareAsync: vi.fn((done: () => void) => done()),
-        seekTo: vi.fn((_: number, done: () => void) => done()),
-    };
     window.webapis = {
-        avplay,
         productinfo: { isUdPanelSupported: () => true },
         avinfo: { isHdrTvSupport: () => true },
     };
-    return avplay;
+    const video = document.createElement("video");
+    video.play = vi.fn(async () => {
+        video.dispatchEvent(new Event("playing"));
+    });
+    video.pause = vi.fn();
+    video.load = vi.fn();
+    const time = (seconds: number) => {
+        video.currentTime = seconds;
+        video.dispatchEvent(new Event("timeupdate"));
+    };
+    return { video, time };
 }
 afterEach(() => {
     localStorage.clear();
@@ -208,89 +206,36 @@ describe("Samsung TV", () => {
             vi.useRealTimers();
         }
     });
-    it("recovers a late PAUSED state until the HLS clock advances", () => {
-        vi.useFakeTimers();
-        try {
-            const av = mockTV();
-            const getState = vi.fn().mockReturnValueOnce("PLAYING").mockReturnValue("PAUSED");
-            const setBufferingParam = vi.fn();
-            Object.assign(av, {getState, setBufferingParam});
-            const events = { time: vi.fn(), end: vi.fn(), error: vi.fn(), buffering: vi.fn() };
-            const device = engine(document.createElement("video"));
-            device.open("playlist", 0, false, events, true);
-            expect(setBufferingParam).toHaveBeenCalledWith("PLAYER_BUFFER_FOR_RESUME", "PLAYER_BUFFER_SIZE_IN_SECOND", 12);
-            const listener = av.setListener.mock.calls[0][0];
-            listener.oncurrentplaytime(0);
-            vi.advanceTimersByTime(2100);
-            expect(av.play).toHaveBeenCalledTimes(2);
-            listener.oncurrentplaytime(250);
-            vi.advanceTimersByTime(20000);
-            expect(av.play).toHaveBeenCalledTimes(2);
-            expect(events.error).not.toHaveBeenCalled();
-            device.close();
-        } finally {
-            vi.useRealTimers();
-        }
-    });
-    it("parses timed text without injecting markup", () => {
-        expect(parseVtt("WEBVTT\r\n\r\n1\r\n00:01:00.500 --> 00:01:01.000\r\n<b>Hi</b>")).toEqual([
-            { start: 60.5, end: 61, text: "Hi" },
-        ]);
-    });
-    it("recovers a stalled AVPlay start after seeking without overriding pause or close", () => {
-        vi.useFakeTimers();
-        try {
-            const av = mockTV();
-            const getState = vi.fn(() => "READY");
-            Object.assign(av, { getState });
-            const events = { time: vi.fn(), end: vi.fn(), error: vi.fn(), buffering: vi.fn(), bufferProgress: vi.fn() };
-            const device = engine(document.createElement("video"));
-            device.open("a", 15, false, events);
-            expect(av.play).toHaveBeenCalledOnce();
-            const listener = av.setListener.mock.calls[0][0];
-            listener.onbufferingprogress(47);
-            expect(events.bufferProgress).toHaveBeenCalledWith(47);
-            vi.advanceTimersByTime(1100);
-            expect(av.play).toHaveBeenCalledTimes(2);
-            device.open("b", 0, false, events);
-            listener.onbufferingprogress(83);
-            expect(events.bufferProgress).toHaveBeenCalledOnce();
-            device.pause(true);
-            vi.advanceTimersByTime(1100);
-            expect(av.play).toHaveBeenCalledTimes(3);
-            device.open("c", 0, false, events);
-            device.close();
-            vi.advanceTimersByTime(1100);
-            expect(av.play).toHaveBeenCalledTimes(4);
-            expect(getState).toHaveBeenCalledOnce();
-        } finally {
-            vi.useRealTimers();
-        }
-    });
-    it("resets a stale AVPlay surface before requesting a transcode", () => {
-        const av = mockTV();
-        av.open.mockImplementationOnce(() => {
-            throw new DOMException("Busy", "InvalidStateError");
-        });
+    it("starts at the requested time and ignores a rejected play promise after replacing a source", async () => {
+        const { video } = mockTV();
+        let reject!: () => void;
+        vi.mocked(video.play).mockImplementationOnce(() => new Promise<void>((_, fail) => { reject = fail; }));
         const events = { time: vi.fn(), end: vi.fn(), error: vi.fn(), buffering: vi.fn() };
-        const device = engine(document.createElement("video"));
-        device.open("a", 0, false, events);
-        expect(av.open).toHaveBeenCalledTimes(2);
-        expect(av.play).toHaveBeenCalledOnce();
+        const device = engine(video);
+        device.open("a", 10, false, events, false);
+        expect(video.currentTime).toBe(10);
+        device.open("b", 20, true, { ...events }, false);
+        reject();
+        await Promise.resolve();
         expect(events.error).not.toHaveBeenCalled();
+        expect(video.currentTime).toBe(20);
+        expect(video.play).toHaveBeenCalledOnce();
         device.close();
+        expect(video.hasAttribute("src")).toBe(false);
     });
-    it("ignores callbacks from an old AVPlay instance after restart", () => {
-        const av = mockTV();
-        const device = engine(document.createElement("video"));
-        const events = { time: vi.fn(), end: vi.fn(), error: vi.fn(), buffering: vi.fn() };
-        device.open("a", 10, false, events);
-        expect(av.seekTo).toHaveBeenCalledWith(10000, expect.any(Function), expect.any(Function));
-        device.open("b", 0, false, events);
-        av.setListener.mock.calls[0][0].onstreamcompleted();
-        expect(events.end).not.toHaveBeenCalled();
+    it("reports only the buffered interval containing the current time", () => {
+        const { video, time } = mockTV();
+        const events = { time: vi.fn(), end: vi.fn(), error: vi.fn(), buffering: vi.fn(), bufferedUntil: vi.fn() };
+        const device = engine(video);
+        device.open("a", 0, false, events, false);
+        Object.defineProperty(video, "buffered", { value: { length: 2, start: (i: number) => i * 10, end: (i: number) => i * 10 + 5 } });
+        time(2);
+        expect(events.bufferedUntil).toHaveBeenLastCalledWith(5);
+        time(8);
+        expect(events.bufferedUntil).toHaveBeenLastCalledWith(8);
+        time(11);
+        expect(events.bufferedUntil).toHaveBeenLastCalledWith(15);
         device.close();
-        expect(av.close).toHaveBeenCalledTimes(2);
     });
     it("handles Back and spatial focus across a row and down a shelf", () => {
         expect(keyName({ keyCode: 10009 } as KeyboardEvent)).toBe("Escape");
@@ -328,7 +273,7 @@ describe("Samsung TV", () => {
         await closing;
     });
     it("serializes direct playback, HLS fallback, heartbeat and shutdown", async () => {
-        const av = mockTV();
+        const { video, time } = mockTV();
         vi.stubGlobal("navigator", {mediaCapabilities: {decodingInfo: async () => ({supported:true, smooth:true})}});
         accept(server, grant);
         const calls: { path: string; method: string; body: Record<string, unknown> }[] = [];
@@ -355,34 +300,32 @@ describe("Samsung TV", () => {
             };
             return Response.json(data[path] || {});
         });
-        const p = playback(document.createElement("video"), 2, 1, 5, vi.fn());
+        const p = playback(video, 2, 1, 5, vi.fn());
         p.pause(true);
-        await vi.waitFor(() => expect(av.play).toHaveBeenCalledOnce());
-        expect(av.pause).toHaveBeenCalledOnce();
+        await vi.waitFor(() => expect(video.currentTime).toBe(5));
+        expect(video.play).not.toHaveBeenCalled();
         p.pause(false);
-        const listener = av.setListener.mock.calls[0][0];
-        listener.onbufferingstart();
+        video.dispatchEvent(new Event("waiting"));
         p.pause(true);
         expect(p.state.paused).toBe(true);
-        expect(av.pause).toHaveBeenCalledOnce();
-        listener.onbufferingcomplete();
-        expect(av.pause).toHaveBeenCalledTimes(2);
+        expect(video.pause).not.toHaveBeenCalled();
+        video.dispatchEvent(new Event("playing"));
+        expect(video.pause).toHaveBeenCalledOnce();
         p.pause(false);
-
-        av.setListener.mock.calls[0][0].onerror();
-        await vi.waitFor(() => expect(av.play).toHaveBeenCalledTimes(4));
-        expect(av.open.mock.calls[1][0]).toContain("session_id=s&media_token=key");
-        av.setListener.mock.calls[1][0].oncurrentplaytime(4000);
+        video.dispatchEvent(new Event("error"));
+        await vi.waitFor(() => expect(video.src).toContain("playlist.m3u8"));
+        expect(video.src).toContain("session_id=s&media_token=key");
+        time(4);
         expect(p.state.position).toBe(9);
         Object.assign(p.state, { audio: 1, sub: 4, videoIndex: 0 });
-        av.setListener.mock.calls[1][0].onerror();
+        video.dispatchEvent(new Event("error"));
         await vi.waitFor(() => expect(p.state.failed).toBe(true));
         p.start(p.state.position);
-        await vi.waitFor(() => expect(av.play).toHaveBeenCalledTimes(5));
+        await vi.waitFor(() => expect(video.play).toHaveBeenCalledTimes(4));
         expect(calls.filter((c) => c.path === "playback-info/1").at(-1)?.body).toMatchObject({
             AudioStreamIndex: 1, SubtitleStreamIndex: 4, VideoStreamIndex: 0,
         });
-        av.setListener.mock.calls[2][0].oncurrentplaytime(9000);
+        time(9.0);
         await p.close();
         expect(calls.filter((c) => c.path === "start-stream/1").map((c) => c.body.PlaybackGeneration)).toEqual([
             1, 2, 1,
@@ -488,7 +431,7 @@ describe("TV playback choices", () => {
         );
     });
     it.each([0, 600])("respects intro undo and deliberate replay from %i seconds", async (at) => {
-        const av = mockTV();
+        const { video, time } = mockTV();
         accept(server, grant);
         const starts: Record<string, unknown>[] = [];
         vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -512,30 +455,30 @@ describe("TV playback choices", () => {
             };
             return Response.json(data[path] || {});
         });
-        const p = playback(document.createElement("video"), 2, 1, at, vi.fn());
+        const p = playback(video, 2, 1, at, vi.fn());
         try {
-            await vi.waitFor(() => expect(av.play).toHaveBeenCalledOnce());
+            await vi.waitFor(() => expect(video.play).toHaveBeenCalledOnce());
             if (at) {
                 p.start(3.1);
-                await vi.waitFor(() => expect(av.play).toHaveBeenCalledTimes(2));
-                av.setListener.mock.calls[1][0].oncurrentplaytime(3100);
+                await vi.waitFor(() => expect(video.play).toHaveBeenCalledTimes(2));
+                time(3.1);
                 expect(p.state.undo).toBeUndefined();
                 expect(p.state.skip).toBe(9);
                 expect(p.state.position).toBe(3.1);
                 return;
             }
-            av.setListener.mock.calls[0][0].oncurrentplaytime(3100);
-            await vi.waitFor(() => expect(av.play).toHaveBeenCalledTimes(2));
+            time(3.1);
+            await vi.waitFor(() => expect(video.play).toHaveBeenCalledTimes(2));
             expect(starts[0]).not.toHaveProperty("SubtitleStreamIndex");
             expect(starts[1]).toMatchObject({ AudioStreamIndex: 3, SubtitleStreamIndex: 5, StartTimeSeconds: 9 });
-            av.setListener.mock.calls[1][0].oncurrentplaytime(9000);
+            time(9.0);
             expect(p.state.undo).toBe(3.1);
             p.start(p.state.undo!);
-            await vi.waitFor(() => expect(av.play).toHaveBeenCalledTimes(3));
-            av.setListener.mock.calls[2][0].oncurrentplaytime(3100);
+            await vi.waitFor(() => expect(video.play).toHaveBeenCalledTimes(3));
+            time(3.1);
             expect(p.state.undo).toBeUndefined();
             expect(p.state.skip).toBe(9);
-            expect(av.close).toHaveBeenCalledTimes(2);
+            expect(video.load).toHaveBeenCalledTimes(2);
         } finally {
             await p.close();
         }

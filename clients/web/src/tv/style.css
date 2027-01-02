@@ -727,12 +727,6 @@ object {
     border-radius: 0.85vw;
     text-align: center;
 }
-.wait progress {
-    display: block;
-    margin-top: 0.6vw;
-    accent-color: var(--blue);
-    height: 0.6vw;
-}
 .choices {
     right: 4%;
     bottom: 6%;
@@ -743,11 +737,6 @@ object {
 }
 ::-webkit-scrollbar {
     display: none;
-}
-/* AVPlay attaches to a persistent surface, including during route changes. */
-#av-player {
-    pointer-events: none;
-    z-index: -1;
 }
 .preferences {
     padding: 2.5vw;

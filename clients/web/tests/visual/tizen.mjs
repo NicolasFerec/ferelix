@@ -35,11 +35,7 @@ try {
         await page.route("**/$WEBAPIS/webapis/webapis.js", (route) =>
             route.fulfill({
                 contentType: "text/javascript",
-                body: `window.webapis = {avplay:{
-                open(url){window.stream=url},close(){},setListener(events){this.events=events},
-                setDisplayRect(){},setDisplayMethod(){},setSilentSubtitle(){},
-                prepareAsync(ready){ready()},play(){window.started=true},pause(){window.paused=true}
-            }};`,
+                body: "window.webapis = {};",
             }),
         );
     if (packaged)
@@ -145,13 +141,12 @@ try {
     await press("Escape");
     await page.locator(".hero .primary").focus();
     // One second of silent VP8 video made with ffmpeg's solid color source.
-    if (!packaged)
-        await page.route("**/api/v1/stream/9?*", (route) =>
-            route.fulfill({
-                path: resolve("../../contracts/fixtures/silent.webm"),
-                contentType: "video/webm",
-            }),
-        );
+    await page.route("**/api/v1/stream/9?*", (route) =>
+        route.fulfill({
+            path: resolve("../../contracts/fixtures/silent.webm"),
+            contentType: "video/webm",
+        }),
+    );
 
     await press("ArrowDown");
     await focused(".tracks button:first-of-type");
@@ -172,44 +167,33 @@ try {
         await focused(".transport button:first-child");
         await page.locator(".transport button:first-child").dispatchEvent("keydown", { key: "Enter", repeat: false });
         await page.keyboard.up("Enter");
-        await page.waitForFunction(() => window.started);
-        assert.equal(await page.evaluate(() => !!window.paused), false);
     } else await press("Enter");
-    // Chromium cannot paint Samsung's hardware plane. Compare controls over the same frame.
     await page.addStyleTag({ content: ".player {background: #0b0e14} .player > video {visibility:hidden}" });
-    if (packaged) {
-        await page.waitForFunction(() => window.started);
-        assert.match(await page.evaluate(() => window.stream), /stream\/9\?session_id=s&media_token=offline/);
-        await page.evaluate(() => {
-            const events = window.webapis.avplay.events;
-            events.onbufferingstart();
-            events.onbufferingprogress(63);
-        });
-        await page.locator(".wait progress[value='63']").waitFor();
-        await page.screenshot({ path: resolve(dir, "buffering.png") });
-        await page.evaluate(() => window.webapis.avplay.events.onbufferingcomplete());
-    } else {
-        await page.waitForFunction(() => document.querySelector("video")?.currentTime > 0);
-        assert.match(await page.locator("video").getAttribute("src"), /stream\/9\?session_id=s&media_token=offline/);
-    }
+    await page.waitForFunction(() => document.querySelector("video")?.currentTime > 0);
+    assert.match(await page.locator("video").getAttribute("src"), /stream\/9\?session_id=s&media_token=offline/);
     await focused(".transport button:first-child");
     await press("Enter");
     await page.waitForSelector(".transport button[aria-label='Play']");
     await page.evaluate(() => {
-        if (window.webapis) {
-            if (!window.paused) throw Error("AVPlay did not pause");
-            window.webapis.avplay.events.oncurrentplaytime(1197000);
-        } else {
-            const video = document.querySelector("video");
-            if (!video.paused) throw Error("HTML player did not pause");
-            Object.defineProperty(video, "currentTime", { value: 1197, configurable: true });
-            video.dispatchEvent(new Event("timeupdate"));
-        }
+        const video = document.querySelector("video");
+        if (!video.paused) throw Error("HTML player did not pause");
+        Object.defineProperty(video, "currentTime", { value: 1197, configurable: true });
+        video.dispatchEvent(new Event("timeupdate"));
     });
     await press("ArrowUp");
     await focused(".timeline input");
     await page.waitForFunction(() => document.querySelector(".timeline").style.getPropertyValue("--played") === "42%");
     await capture("controls");
+    await page.evaluate(() => {
+        const video = document.querySelector("video");
+        delete video.currentTime;
+        Object.defineProperty(video, "buffered", { value: { length: 1, start: () => 0, end: () => 1624.5 } });
+        video.dispatchEvent(new Event("progress"));
+    });
+    await page.waitForFunction(
+        () => Math.round(parseFloat(document.querySelector(".timeline").style.getPropertyValue("--loaded"))) === 57,
+    );
+    await page.screenshot({ path: resolve(dir, "buffered.png") });
 
     await press("ArrowDown");
     await focused(".transport button:first-child");
@@ -230,18 +214,8 @@ try {
         await press("ArrowRight");
         await press("ArrowRight");
         assert.equal(await page.locator(".timeline input").inputValue(), "1217");
-        await page.evaluate(() => window.webapis.avplay.events.onstreamcompleted());
+        await page.evaluate(() => document.querySelector("video").dispatchEvent(new Event("ended")));
     } else {
-        await page.evaluate(() => {
-            const video = document.querySelector("video");
-            delete video.currentTime;
-            Object.defineProperty(video, "buffered", { value: { length: 1, start: () => 0, end: () => 1624.5 } });
-            video.dispatchEvent(new Event("progress"));
-        });
-        await page.waitForFunction(
-            () => Math.round(parseFloat(document.querySelector(".timeline").style.getPropertyValue("--loaded"))) === 57,
-        );
-        await page.screenshot({ path: resolve(dir, "buffered.png") });
         await press("Space");
     }
     await focused(".next-screen .button-primary");

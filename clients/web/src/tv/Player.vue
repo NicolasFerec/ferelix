@@ -10,7 +10,6 @@ import { formatTime, type Schema } from "./media";
 import { focus, keyName, move, restore } from "./navigation";
 import Panel from "./Panel.vue";
 import { playback } from "./playback";
-import { runtime } from "./runtime";
 
 const props = defineProps<{
     id: number;
@@ -35,7 +34,6 @@ function report() {
     session.value?.pause(true);
     reporting.value = true;
 }
-const native = runtime.native;
 const video = ref<HTMLVideoElement>();
 const session = shallowRef<ReturnType<typeof playback>>();
 const state = computed(() => session.value?.state);
@@ -199,15 +197,11 @@ onUnmounted(() => {
 </script>
 <template>
     <div class="player">
-        <!-- biome-ignore lint/a11y/useMediaCaption: WebVTT is rendered in the synchronized caption layer for both engines. -->
-        <video v-show="!native" ref="video"></video>
+        <!-- biome-ignore lint/a11y/useMediaCaption: WebVTT is rendered in the synchronized caption layer on every TV. -->
+        <video ref="video"></video>
         <template v-if="state">
             <div v-if="state.waiting" class="wait" role="status">
                 {{ t("loading") }}
-                <template v-if="state.bufferProgress != null">
-                    {{ state.bufferProgress }} %
-                    <progress :value="state.bufferProgress" max="100"></progress>
-                </template>
             </div>
             <div
                 v-if="state.caption"

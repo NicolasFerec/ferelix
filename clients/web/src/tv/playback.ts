@@ -3,9 +3,9 @@ import { media as files, mediaSessionUrl, type PlaybackInfoResponse } from "../a
 import { playbackSource, usePlaybackSession } from "../composables/usePlaybackSession";
 import { account as currentAccount } from "../services/accounts";
 import { playbackMutation, waitForHlsReady } from "../services/playerPlayback";
-
 import { segmentAt } from "../services/segments";
 import { playbackProfile, rendering } from "./delivery";
+import { engine } from "./htmlVideo";
 import type { Schema } from "./media";
 import { type FileInfo, runtime } from "./runtime";
 import { parseVtt } from "./subtitles";
@@ -30,7 +30,6 @@ export function playback(
         paused: false,
         waiting: true,
         buffered: 0,
-        bufferProgress: undefined as number | undefined,
         failed: false,
         caption: "",
         audio: options.audio ?? -1,
@@ -71,7 +70,8 @@ export function playback(
         resetUndo();
         start(to);
     }
-    const device = runtime.engine(video);
+    // The packaged TV app cannot create a blob worker under its content security policy.
+    const device = engine(video, runtime.native ? { enableWorker: false, lowLatencyMode: false } : {});
     const owner = currentAccount()?.session_id;
     const lease = usePlaybackSession();
     const lifetime = new AbortController();
@@ -159,7 +159,6 @@ export function playback(
             failed: false,
             waiting: true,
             buffered: 0,
-            bufferProgress: undefined,
             caption: "",
             skip: 0,
         });
@@ -277,13 +276,9 @@ export function playback(
                         bufferedUntil: (seconds) => {
                             if (current()) state.buffered = offset + seconds;
                         },
-                        bufferProgress: (percent) => {
-                            if (current()) state.bufferProgress = Math.max(0, Math.min(100, percent));
-                        },
                         buffering: (value) => {
                             if (!current()) return;
                             state.waiting = value;
-                            state.bufferProgress = undefined;
                             clearTimeout(deadline);
                             if (value) deadline = window.setTimeout(retry, 30000);
                             else pause(state.paused);
