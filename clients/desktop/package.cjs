@@ -13,6 +13,7 @@ if (!require("semver").valid(version)) throw Error("Missing version");
 fs.mkdirSync("dist/app", { recursive: true });
 for (const file of [
   "main.cjs",
+  "links.cjs",
   "preload.cjs",
   "worker.cjs",
   "mpv.cjs",

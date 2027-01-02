@@ -5,6 +5,7 @@ const {
   ipcMain,
   net,
   session,
+  shell,
 } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
@@ -130,6 +131,7 @@ function start({
   url,
   id,
   passthrough,
+  gamma,
   audio,
   subtitle,
   video,
@@ -164,6 +166,7 @@ function start({
     wid: String(wid),
     id,
     passthrough,
+    gamma,
     audio,
     subtitle,
     video,
@@ -177,7 +180,7 @@ function control(id, key, value) {
   if (key === "stop") return stop();
   if (
     worker.connected &&
-    ["seek", "volume", "pause", "mute", "audio", "sub"].includes(key)
+    ["seek", "gamma", "volume", "pause", "mute", "audio", "sub"].includes(key)
   )
     worker.send({ id, key, value });
 }
@@ -260,7 +263,14 @@ app.whenReady().then(() => {
       nodeIntegration: false,
     },
   });
-  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    const link = require("./links.cjs").externalLink(url);
+    if (link)
+      void shell
+        .openExternal(link)
+        .catch(() => console.warn("Cannot open link"));
+    return { action: "deny" };
+  });
   win.webContents.on("will-navigate", (e, url) => {
     if (!url.startsWith(root + "/") || url.startsWith(root + "/api/"))
       e.preventDefault();

@@ -175,6 +175,11 @@ export function usePlayerPlayback(
 
     const videoSrc = ref("");
     let native: ReturnType<typeof attachNative> | undefined;
+    let nativeGamma = 1;
+    function setNativeGamma(value: number) {
+        nativeGamma = value;
+        void native?.control("gamma", value);
+    }
     function detachNative() {
         native?.dispose();
         native = undefined;
@@ -729,6 +734,7 @@ export function usePlayerPlayback(
                     videoElement.value,
                     {
                         url: directUrl,
+                        gamma: nativeGamma,
                         position,
                         audio: selectedAudioStreamIndex(),
                         video: selectedVideoTrack.value?.stream_index,
@@ -1537,6 +1543,7 @@ export function usePlayerPlayback(
         selectedVideoTrack,
         playbackInfo,
         isHdrVideo,
+        setNativeGamma,
         mediaInfo,
         codecInfo,
         transcodeReasons,

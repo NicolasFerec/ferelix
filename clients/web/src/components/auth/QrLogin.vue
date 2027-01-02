@@ -15,9 +15,11 @@ onUnmounted(() => {
   controller.abort();
   if (ticket) void publicClient.POST("/api/v1/auth/pairing/cancel", { body: ticket }).catch(() => {});
 });
-const origin = location.origin;
+const origin = ref(location.origin);
 onMounted(async () => {
   try {
+    if (window.ferelixDesktop) origin.value = (await window.ferelixDesktop.info()).server;
+    if (signal.aborted) return;
     const device = installation();
     const {data} = await publicClient.POST("/api/v1/auth/pairing/start",{signal,body:{...device,name:device.device_info}});
     if (!data) throw new Error();

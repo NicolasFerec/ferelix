@@ -442,7 +442,7 @@ class StreamBuilder:
 
         # Check codec profile constraints
         overrides = {"VideoCodecTag": "hvc1"} if remux and codec in {"hevc", "h265"} else {}
-        constraint_result = self._check_codec_constraints(video_track, codec, "Video", overrides)
+        constraint_result = self._check_codec_constraints(video_track, codec, "Video", overrides, remux=remux)
         if not constraint_result.can_play:
             reasons.extend(constraint_result.reasons)
             return PlaybackResult(False, reasons)
@@ -480,7 +480,7 @@ class StreamBuilder:
             return PlaybackResult(False, reasons)
 
         # Check codec profile constraints
-        constraint_result = self._check_codec_constraints(audio_track, codec, "Audio")
+        constraint_result = self._check_codec_constraints(audio_track, codec, "Audio", remux=remux)
         if not constraint_result.can_play:
             reasons.extend(constraint_result.reasons)
             return PlaybackResult(False, reasons)
@@ -488,17 +488,17 @@ class StreamBuilder:
         return PlaybackResult(True, reasons)
 
     def _check_codec_constraints(
-        self, track: Any, codec: str, track_type: str, overrides: dict | None = None
+        self, track: Any, codec: str, track_type: str, overrides: dict | None = None, *, remux: bool = False
     ) -> PlaybackResult:
         """Check codec profile constraints (level, bitrate, resolution, etc.)."""
 
         reasons = []
 
-        # Find matching codec profiles
+        profiles = self.device_profile.DirectPlayCodecProfiles
+        if remux or profiles is None:
+            profiles = self.codec_profiles
         matching_profiles = [
-            p
-            for p in self.codec_profiles
-            if p.Type in {track_type, "VideoAudio"} and codec in self._codec_list(p.Codec)
+            p for p in profiles if p.Type in {track_type, "VideoAudio"} and codec in self._codec_list(p.Codec)
         ]
 
         for profile in matching_profiles:

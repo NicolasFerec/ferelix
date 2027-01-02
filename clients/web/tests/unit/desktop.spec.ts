@@ -4,12 +4,17 @@ import type { DeviceProfile } from "@/services/deviceProfile";
 
 describe("desktop playback", () => {
     it("keeps the browser HLS profile separate from native DirectPlay", () => {
-        const web = { HlsProfiles: [{ Container: "mp4", Type: "Video", VideoCodec: "h264" }] } as DeviceProfile;
+        const web = {
+            CodecProfiles: [{ Type: "Video", Codec: "hevc", Conditions: [] }],
+            HlsProfiles: [{ Container: "mp4", Type: "Video", VideoCodec: "h264" }],
+        } as DeviceProfile;
         const result = nativeProfile(web, ["hevc", "dts"], "linux");
         expect(result.SelectEmbeddedAudio).toBe(true);
         expect(result.DirectPlayProfiles[0].Container.split(",")).toContain("mkv");
         expect(result.DirectPlayProfiles[0].VideoCodec).toContain("hevc");
         expect(result.SubtitleProfiles).toContainEqual({ Format: "hdmv_pgs_subtitle", Method: "Embed" });
+        expect(result.DirectPlayCodecProfiles).toEqual([]);
+        expect(result.CodecProfiles).toBe(web.CodecProfiles);
         expect(result.HlsProfiles).toBe(web.HlsProfiles);
         expect(web.DirectPlayProfiles).toBeUndefined();
     });
@@ -39,7 +44,12 @@ describe("desktop playback", () => {
             receive({ id, events: ["loaded"], paused: true, time: 9, duration: 20, videoWidth: 480 });
             expect(video.duration).toBe(20);
             expect(video.videoWidth).toBe(480);
+            receive({ id, events: ["ended"], paused: true, time: 20, duration: 20 });
+            expect(video.ended).toBe(true);
             video.currentTime = 14;
+            expect(video.ended).toBe(false);
+            receive({ id, events: [], paused: false, time: 15, duration: 20 });
+            expect(video.currentTime).toBe(15);
             expect(control).toHaveBeenCalledWith(id, "seek", 14);
             receive({ id, events: ["error"] });
             expect(failure).toHaveBeenCalledOnce();

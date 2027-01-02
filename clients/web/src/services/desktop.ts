@@ -41,7 +41,7 @@ export function nativeProfile(web: DeviceProfile, decoders: string[], platform: 
                 AudioCodec: codecs,
             },
         ],
-        CodecProfiles: [],
+        DirectPlayCodecProfiles: [],
         SubtitleProfiles: [
             "srt",
             "subrip",
@@ -81,6 +81,7 @@ export function attachNative(
         currentTime: {
             get: () => time,
             set: (next: number) => {
+                if (next < duration) ended = false;
                 time = next;
                 void control("seek", next);
             },
@@ -127,14 +128,17 @@ export function attachNative(
             emit("canplay");
         }
         if (!ready) return;
+        const completed = state.events.includes("ended");
+        if (completed) {
+            ended = true;
+            time = duration;
+        }
         if (paused !== state.paused) {
             paused = state.paused;
             emit(paused ? "pause" : "play");
             if (!paused) emit("playing");
         }
-        if (state.events.includes("ended")) {
-            ended = true;
-            time = duration;
+        if (completed) {
             emit("ended");
         } else if (!ended && time !== state.time) {
             time = state.time;

@@ -4292,6 +4292,8 @@ export interface components {
              * @default []
              */
             CodecProfiles: components["schemas"]["CodecProfile"][];
+            /** Directplaycodecprofiles */
+            DirectPlayCodecProfiles?: components["schemas"]["CodecProfile"][] | null;
             /**
              * Transcodingprofiles
              * @default []

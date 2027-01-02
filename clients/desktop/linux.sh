@@ -15,7 +15,7 @@ echo "$digest  dist/nfpm.tar.gz" | sha256sum -c
 tar xf dist/nfpm.tar.gz -C dist nfpm
 node package.cjs
 engine=$(cat node_modules/electron/dist/version)
-host=$(git log -1 --format=%ct -- main.cjs mpv.cjs preload.cjs worker.cjs updates.cjs package.cjs package-lock.json linux.sh)
+host=$(git log -1 --format=%ct -- main.cjs links.cjs mpv.cjs preload.cjs worker.cjs updates.cjs package.cjs package-lock.json linux.sh)
 rm -rf dist/runtime
 cp -a node_modules/electron/dist dist/runtime
 rm -f dist/runtime/resources/default_app.asar

@@ -16777,6 +16777,20 @@
             "title": "Codecprofiles",
             "default": []
           },
+          "DirectPlayCodecProfiles": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CodecProfile"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Directplaycodecprofiles"
+          },
           "TranscodingProfiles": {
             "items": {
               "$ref": "#/components/schemas/TranscodingProfile"

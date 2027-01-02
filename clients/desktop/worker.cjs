@@ -11,11 +11,18 @@ const capabilities = [
 ];
 probe.close();
 process.send({ capabilities });
+// Vue uses an exponent, mpv exposes the inverse on a logarithmic scale.
+function gammaLevel(exponent) {
+  return Number.isFinite(exponent) && exponent >= 0.7 && exponent <= 1.3
+    ? Math.round((-100 * Math.log(exponent)) / Math.log(8))
+    : 0;
+}
 function start({
   source,
   wid,
   id,
   passthrough,
+  gamma,
   audio,
   subtitle,
   video,
@@ -31,6 +38,8 @@ function start({
     hwdec: "auto-safe",
     "target-colorspace-hint": "auto",
     pause: "yes",
+    "keep-open": "yes",
+    gamma: gammaLevel(gamma),
     start: Number(position),
     volume: 100 * volume,
     mute: muted ? "yes" : "no",
@@ -42,6 +51,7 @@ function start({
 
   let ready = false;
   let missingVideo = 0;
+  let atEnd = false;
   playing.timer = setInterval(() => {
     const events = mpv.poll();
     if (events.includes("loaded")) {
@@ -54,6 +64,9 @@ function start({
         if (index != null && !mpv.track(type, index)) events.push("error");
     }
     if (!ready && !events.length) return;
+    const eof = ready && mpv.get("eof-reached") === "yes";
+    if (eof && !atEnd && !events.includes("ended")) events.push("ended");
+    atEnd = eof;
     const paused = mpv.get("pause") === "yes";
     const time = Number(mpv.get("time-pos"));
     const videoWidth = mpv.get("current-vo")
@@ -83,6 +96,7 @@ function control(id, key, value) {
 
   if (key === "seek" && Number.isFinite(value))
     return m.send("seek", value, "absolute+exact");
+  if (key === "gamma") return m.send("set", "gamma", gammaLevel(value));
   if (key === "volume" && Number.isFinite(value))
     return m.send("set", "volume", Math.min(100, Math.max(0, value * 100)));
   if (key === "pause" || key === "mute")
