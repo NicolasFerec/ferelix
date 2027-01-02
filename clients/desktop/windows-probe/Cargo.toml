@@ -1,0 +1,19 @@
+[package]
+name = "ferelix-windows-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+tauri = { version = "2", features = ["custom-protocol"] }
+anyhow = "1"
+serde_json = "1"
+libloading = "0.9"
+windows = { version = "0.62", features = ["Media_Playback", "Media_Core", "Foundation", "Win32_System_WinRT", "Win32_Media_MediaFoundation", "Win32_System_Com"] }
+
+[profile.release]
+opt-level = "s"
+strip = true

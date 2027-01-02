@@ -108,6 +108,65 @@ jobs:
       - run: uv run --locked --directory server pytest
       - run: uv run --locked --directory server ty check
 
+  windows-signals:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          cd clients/desktop/windows-probe
+          bash signals.sh signals
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-signals
+          path: clients/desktop/windows-probe/signals
+          retention-days: 1
+
+  windows-playback:
+    needs: windows-signals
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+    defaults:
+      run:
+        working-directory: clients/desktop/windows-probe
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-deps
+        with:
+          component: web
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-signals
+          path: clients/desktop/windows-probe/signals
+      - uses: actions/cache@v5
+        with:
+          path: clients/desktop/windows-probe/target/release
+          key: probe-${{ matrix.os }}-${{ hashFiles('clients/desktop/windows-probe/Cargo.lock') }}
+      - run: node build.mjs
+        working-directory: clients/desktop
+      - run: rustup toolchain install stable --profile minimal
+      - run: cargo +stable build --release --locked --bins
+      - run: |
+          ../windows-mpv.ps1
+          Move-Item -Force libmpv-2.dll target/release/
+          ./measure.ps1
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: playback-${{ matrix.os }}
+          path: clients/desktop/windows-probe/reports
+          retention-days: 7
+
   rust-prototype:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
