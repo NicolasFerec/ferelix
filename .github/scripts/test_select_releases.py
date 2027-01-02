@@ -85,7 +85,7 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(self.products(), {"server": "0.1.1-alpha.1"})
 
     def test_desktop_does_not_publish_server(self):
-        self.change("clients/desktop/main.cjs")
+        self.change("clients/desktop/src-tauri/src/main.rs")
         self.assertEqual(self.products(), {"desktop": "0.1.0-alpha.17"})
 
     def test_new_patch_after_stable(self):

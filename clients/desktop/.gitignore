@@ -2,3 +2,5 @@ ui/
 dist/
 *.dll
 *.7z
+/src-tauri/target/
+/src-tauri/gen/

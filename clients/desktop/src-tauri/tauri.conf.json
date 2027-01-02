@@ -1,0 +1,8 @@
+{
+  "productName": "Ferelix Desktop",
+  "version": "0.1.0",
+  "identifier": "app.ferelix.desktop",
+  "build": {"frontendDist": []},
+  "bundle": {"icon":["../../../windows/Ferelix.ico","../../../docker/icon.png"]},
+  "app": {"windows":[]}
+}

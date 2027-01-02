@@ -1,0 +1,28 @@
+name: Build the Tauri host
+description: Compile the native host separately from Vue
+inputs:
+  visual:
+    description: Use an isolated profile and the fixture UI
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libmpv2
+    - shell: bash
+      run: rustup toolchain install stable --profile minimal
+    - uses: actions/cache@v5
+      with:
+        path: clients/desktop/src-tauri/target
+        key: tauri-${{ runner.os }}-${{ runner.arch }}-${{ inputs.visual }}-${{ hashFiles('clients/desktop/src-tauri/Cargo.lock') }}
+    - if: inputs.visual == 'true'
+      shell: bash
+      working-directory: clients/desktop/src-tauri
+      run: cargo +stable build --locked --features visual
+    - if: inputs.visual != 'true'
+      shell: bash
+      working-directory: clients/desktop/src-tauri
+      run: cargo +stable build --release --locked

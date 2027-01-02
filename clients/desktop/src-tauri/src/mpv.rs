@@ -20,6 +20,8 @@ pub enum Status {
     Done,
     Eof,
     Failed,
+    Loaded,
+    Network,
 }
 
 pub struct Player {
@@ -43,6 +45,9 @@ impl Drop for Player {
 
 impl Player {
     pub fn new(probe: bool, pq: bool, passthrough: bool) -> Result<Self> {
+        Self::create(probe, pq, passthrough, None)
+    }
+    pub fn create(probe: bool, pq: bool, passthrough: bool, wid: Option<u64>) -> Result<Self> {
         #[cfg(windows)]
         let file = std::env::current_exe()?.with_file_name("libmpv-2.dll");
         #[cfg(all(windows, target_arch = "x86_64"))]
@@ -125,6 +130,15 @@ impl Player {
         } else if std::env::var_os("WAYLAND_DISPLAY").is_some() {
             set("gpu-context", "waylandvk")?;
         }
+        if let Some(id) = wid {
+            set("wid", &id.to_string())?;
+            set("osc", "no")?;
+            set("input-default-bindings", "no")?;
+            set("input-vo-keyboard", "no")?;
+            set("gpu-sw", "yes")?;
+            #[cfg(target_os = "linux")]
+            set("gpu-context", "x11egl")?;
+        }
         if passthrough {
             set("audio-spdif", "ac3,eac3,dts,dts-hd,truehd")?;
         }
@@ -175,13 +189,18 @@ impl Player {
         );
         Ok(())
     }
-    pub fn wait(&self) -> Status {
+    pub fn poll(&self, timeout: f64) -> Status {
         // SAFETY: returned memory remains valid until the next wait. Only
         // MPV_EVENT_END_FILE carries mpv_event_end_file, starting with reason.
         unsafe {
-            let event = &*(self.wait)(self.handle, 0.5);
+            let event = &*(self.wait)(self.handle, timeout);
             match event.kind {
                 1 => Status::Done,
+                8 => Status::Loaded,
+                // reason and error are the first two ints of mpv_event_end_file.
+                7 if !event.data.is_null() && *event.data == 4 && *event.data.add(1) == -13 => {
+                    Status::Network
+                }
                 7 if !event.data.is_null() && *event.data == 4 => Status::Failed,
                 7 if !event.data.is_null() && *event.data == 0 => Status::Eof,
                 7 => Status::Done,

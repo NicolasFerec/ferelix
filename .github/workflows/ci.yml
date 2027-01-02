@@ -167,45 +167,6 @@ jobs:
           path: clients/desktop/windows-probe/reports
           retention-days: 7
 
-  rust-prototype:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2025, windows-11-arm, ubuntu-24.04, ubuntu-24.04-arm]
-    defaults:
-      run:
-        working-directory: clients/desktop/rust
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        if: runner.os == 'Windows'
-        with:
-          node-version-file: .nvmrc
-      - run: rustup toolchain install stable --profile minimal
-      - run: cargo +stable build --release --locked
-      - run: cargo +stable test --release --locked
-      - if: runner.os == 'Windows'
-        run: |
-          ../windows-mpv.ps1 -Destination target/release
-          $exe = Get-Item target/release/ferelix-native.exe
-          $dlls = Get-Item target/release/libmpv*.dll
-          $dlls | Select-Object Name,Length
-          "Client bytes $($exe.Length), decoder bytes $(($dlls | Measure-Object Length -Sum).Sum)"
-          if ($exe.Length -gt 20000000) { throw 'Client exceeds 20 MB' }
-          $check = Start-Process $exe.FullName -ArgumentList '--check-player' -PassThru -Wait
-          if ($check.ExitCode -ne 0) { throw 'Native decoder unavailable' }
-      - if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libmpv2
-          stat -c 'Client bytes %s' target/release/ferelix-native
-          test "$(stat -c %s target/release/ferelix-native)" -le 20000000
-          target/release/ferelix-native --check-player
-
   desktop-packages:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
@@ -227,13 +188,14 @@ jobs:
         with:
           component: web
       - run: npm ci
-      - run: node node_modules/electron/install.js
+      - uses: ./.github/actions/build-desktop
       - run: node build.mjs
       - if: runner.os == 'Windows'
         run: |
           ./windows-mpv.ps1
-          node --test tests/windows-decoder.test.cjs
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item libmpv*.dll src-tauri/target/release/
+          $check = Start-Process src-tauri/target/release/ferelix-desktop.exe -ArgumentList '--check-player' -PassThru -Wait
+          if ($check.ExitCode -ne 0) { throw 'Native decoder unavailable' }
           $env:PATH += ";C:\Program Files (x86)\Inno Setup 6"
           $env:WINDOWS_UPDATE_KEY = [System.Security.Cryptography.RSA]::Create(3072).ExportPkcs8PrivateKeyPem()
           node package.cjs
@@ -243,8 +205,14 @@ jobs:
           node package.cjs
           if ($LASTEXITCODE -ne 0) { exit 1 }
           node tests/transfer.cjs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $env:FERELIX_INSTALLERS = (Resolve-Path dist).Path
+          cargo +stable test --manifest-path src-tauri/Cargo.toml --release --locked
       - if: runner.os == 'Linux'
-        run: bash linux.sh
+        run: |
+          cargo +stable test --manifest-path src-tauri/Cargo.toml --release --locked
+          src-tauri/target/release/ferelix-desktop --check-player
+          bash linux.sh
       - uses: actions/upload-artifact@v6
         if: runner.os == 'Linux'
         with:

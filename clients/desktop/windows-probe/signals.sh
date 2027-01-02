@@ -4,7 +4,7 @@ set -euo pipefail
 out=${1:?output directory}
 mkdir -p "$out"
 out=$(realpath "$out")
-FERELIX_TEST_4K=1 bash ../prototype/hdr10.sh "$out/hdr10.mkv"
+FERELIX_TEST_4K=1 bash ./hdr10.sh "$out/hdr10.mkv"
 cd "$out"
 encode() { ffmpeg -y -nostdin -loglevel error "$@"; }
 encode -f lavfi -i testsrc2=size=1920x1080:rate=24 -f lavfi -i anullsrc=r=48000:cl=stereo -t 10 -c:v libx264 -preset ultrafast -c:a aac baseline.mp4

@@ -12,14 +12,14 @@ assert(
   crypto.verify(
     "sha256",
     data,
-    fs.readFileSync("dist/app/updates.pem"),
+    { key: fs.readFileSync("dist/updates.der"), format: "der", type: "pkcs1" },
     fs.readFileSync(file + ".sig"),
   ),
 );
 const manifest = JSON.parse(data);
 const old = blocks(base).map(hash);
 assert.deepEqual(manifest.parts.slice(1, 3), old.slice(1, 3));
-assert.notEqual(manifest.parts[4], old[4]);
+assert.notEqual(manifest.parts[3], old[3]);
 let transferred = 0;
 assemble(manifest, base, async (name) => {
   const part = fs.readFileSync("dist/" + name);

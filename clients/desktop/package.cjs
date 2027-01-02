@@ -10,40 +10,17 @@ const crypto = require("node:crypto");
 const { execFileSync } = require("node:child_process");
 const version = process.env.VERSION;
 if (!require("semver").valid(version)) throw Error("Missing version");
-fs.mkdirSync("dist/app", { recursive: true });
-for (const file of [
-  "main.cjs",
-  "links.cjs",
-  "preload.cjs",
-  "worker.cjs",
-  "mpv.cjs",
-  "windows-decoder.cjs",
-  "updates.cjs",
-  "package-lock.json",
-  "package.json",
-])
-  fs.copyFileSync(file, "dist/app/" + file);
-execFileSync(
-  process.platform === "win32" ? "npm.cmd" : "npm",
-  ["ci", "--omit=dev", "--ignore-scripts"],
-  { cwd: "dist/app", shell: process.platform === "win32" },
-);
-fs.writeFileSync(
-  "dist/app/package.json",
-  JSON.stringify({ ...require("./package.json"), version }),
-);
+fs.mkdirSync("dist", { recursive: true });
+fs.writeFileSync("dist/version.txt", version);
 if (process.platform === "win32") {
   const key = crypto.createPrivateKey(process.env.WINDOWS_UPDATE_KEY);
   delete process.env.WINDOWS_UPDATE_KEY;
   fs.writeFileSync(
-    "dist/app/updates.pem",
-    crypto.createPublicKey(key).export({ format: "pem", type: "spki" }),
+    "dist/updates.der",
+    crypto.createPublicKey(key).export({ format: "der", type: "pkcs1" }),
   );
   markers.forEach((value, i) =>
-    fs.writeFileSync(
-      "dist/" + ["engine", "decoder", "host", "ui"][i] + ".marker",
-      value,
-    ),
+    fs.writeFileSync("dist/" + ["decoder", "host", "ui"][i] + ".marker", value),
   );
   process.env.DESKTOP_ARCH = process.arch;
   execFileSync("iscc", ["setup.iss"], { stdio: "inherit" });

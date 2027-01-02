@@ -112,13 +112,16 @@ jobs:
           component: web
       - run: npm ci
         working-directory: clients/desktop
+      - uses: ./.github/actions/build-desktop
+        with:
+          visual: "true"
       - run: node build.mjs --fixtures
         working-directory: clients/desktop
       - if: runner.os == 'Linux'
         working-directory: clients/desktop
         run: |
           sudo apt-get update
-          sudo apt-get install -y libmpv2 xvfb fonts-liberation ffmpeg
+          sudo apt-get install -y webkit2gtk-driver xvfb fonts-liberation ffmpeg
           export FERELIX_TEST_MEDIA="$RUNNER_TEMP/direct.mkv" XDG_SESSION_TYPE=x11
           ffmpeg -loglevel error -f lavfi -i testsrc2=size=480x270:rate=25 -f lavfi -i anullsrc \
             -t 15 -c:v libx265 -preset ultrafast -c:a aac "$FERELIX_TEST_MEDIA"
@@ -126,7 +129,7 @@ jobs:
       - if: runner.os == 'Windows'
         working-directory: clients/desktop
         run: |
-          ./windows-mpv.ps1
+          ./windows-mpv.ps1 -Destination src-tauri/target/debug
           node capture.mjs
       - uses: actions/upload-artifact@v6
         if: '!cancelled()'

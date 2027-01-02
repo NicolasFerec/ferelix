@@ -16,7 +16,7 @@ for arch in x86_64 aarch64; do
  repo="indexes/rpm/desktop/$arch"
  parts="indexes/apt/desktop/parts/$arch"
  mkdir -p "$dir" "$repo" "$parts"
- for name in ferelix-desktop{,-host,-engine}; do
+ for name in ferelix-desktop{,-host}; do
    pkg="packages/$name-$VERSION-$arch"
    test "$(dpkg-deb -f "$pkg.deb" Architecture)" = "$deb"
    test "$(dpkg-deb -f "$pkg.deb" Package)" = "$name"
@@ -39,13 +39,13 @@ for arch in x86_64 aarch64; do
  cat "$parts"/*/Packages > "$dir/Packages"
  (
   cd "$dir"
-  test "$(grep -c '^Package: ferelix-desktop' Packages)" = 3
+  test "$(grep -c '^Package: ferelix-desktop' Packages)" = 2
   gzip -kn Packages
   apt-ftparchive -o APT::FTPArchive::Release::Origin=Ferelix release . > "$GNUPGHOME/Release"
   mv "$GNUPGHOME/Release" .
   gpg --batch -u "$key" --clearsign -o InRelease Release
  )
- mergerepo_c --omit-baseurl --no-database -o "$repo" -r "$PWD/$parts/ferelix-desktop" -r "$PWD/$parts/ferelix-desktop-host" -r "$PWD/$parts/ferelix-desktop-engine"
+ mergerepo_c --omit-baseurl --no-database -o "$repo" -r "$PWD/$parts/ferelix-desktop" -r "$PWD/$parts/ferelix-desktop-host"
  gpg --batch -u "$key" --armor --detach-sign "$repo/repodata/repomd.xml"
 done
 (cd packages && sha256sum ./*.deb ./*.rpm > desktop-linux.sha256)

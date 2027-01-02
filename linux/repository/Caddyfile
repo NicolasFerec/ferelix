@@ -3,7 +3,7 @@
 	redir / https://github.com/NicolasFerec/ferelix/releases 302
 
 	# APT and DNF resolve relative package paths against the configured repository.
-	@desktop path_regexp desktop ^/(?:apt|rpm)/desktop/(?:stable|preview)/(?:amd64|arm64|x86_64|aarch64)/(ferelix-desktop(?:-engine|-host)?-([0-9]+[.][0-9]+[.][0-9]+(?:-(?:alpha|beta|rc)[.][0-9]+)?)-(?:x86_64|aarch64)[.](?:deb|rpm))$
+	@desktop path_regexp desktop ^/(?:apt|rpm)/desktop/(?:stable|preview)/(?:amd64|arm64|x86_64|aarch64)/(ferelix-desktop(?:-host)?-([0-9]+[.][0-9]+[.][0-9]+(?:-(?:alpha|beta|rc)[.][0-9]+)?)-(?:x86_64|aarch64)[.](?:deb|rpm))$
 	redir @desktop https://github.com/NicolasFerec/ferelix/releases/download/desktop/v{re.desktop.2}/{re.desktop.1} 302
 
 	@asset path_regexp asset ^/(?:packages|apt/(?:preview|stable)/(?:amd64|arm64)|rpm/(?:preview|stable)/(?:x86_64|aarch64))/(ferelix-server-([0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc)\.[0-9]+)?)-(?:linux-(?:arm64|x86_64)\.sha256|(?:arm64|x86_64)\.(?:deb|rpm)))$

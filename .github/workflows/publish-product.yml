@@ -78,7 +78,7 @@ jobs:
         with:
           component: web
       - run: npm ci
-      - run: node node_modules/electron/install.js
+      - uses: ./.github/actions/build-desktop
       - run: node build.mjs
       - if: runner.os == 'Windows'
         run: |

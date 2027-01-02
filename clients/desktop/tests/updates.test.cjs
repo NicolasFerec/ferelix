@@ -6,7 +6,7 @@ const installer = (ui, decoder = "libmpv") =>
     Buffer.from("setup"),
     ...markers.flatMap((m, i) => [
       m,
-      Buffer.from(["engine", decoder, "host", ui][i]),
+      Buffer.from([decoder, "host", ui][i]),
     ]),
   ]);
 const base = installer("v1");
@@ -32,7 +32,7 @@ for (const [part, next] of [
     assert.equal(downloads.length, 1);
     assert.equal(
       downloads[0],
-      hash(blocks(next)[part === "ui" ? 4 : 2]) + ".bin",
+      hash(blocks(next)[part === "ui" ? 3 : 1]) + ".bin",
     );
     assert.deepEqual(
       await assemble(manifest, base, async (name) =>

@@ -1,4 +1,4 @@
-import { createRequire } from "node:module";
+import { launch } from "./tests/webview.mjs";
 import { once } from "node:events";
 import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,18 +8,6 @@ import {
   fixtureState,
   grant,
 } from "../web/tests/visual/catalogue.mjs";
-import { installFonts } from "../web/tests/visual/fonts.mjs";
-const require = createRequire(import.meta.url);
-const { _electron } = require("../web/node_modules/playwright");
-const probe = process.argv.includes("--wayland-probe");
-if (
-  probe &&
-  (process.platform !== "linux" ||
-    !process.env.WAYLAND_DISPLAY ||
-    process.env.DISPLAY ||
-    !process.env.FERELIX_TEST_MEDIA)
-)
-  throw Error("Run on Wayland with DISPLAY unset and FERELIX_TEST_MEDIA set");
 const api = fixtureServer(fixtureState()).listen(0, "127.0.0.1");
 const playback = process.env.FERELIX_TEST_MEDIA
   ? (await import("./tests/direct.mjs")).serve(
@@ -30,7 +18,7 @@ const playback = process.env.FERELIX_TEST_MEDIA
 await once(api, "listening");
 const profile = await mkdtemp(resolve(tmpdir(), "ferelix-"));
 const platform = process.platform === "win32" ? "windows" : "linux";
-const dir = resolve("../../.visual", probe ? "wayland" : platform);
+const dir = resolve("../../.visual", platform);
 await mkdir(dir, { recursive: true });
 await writeFile(
   resolve(profile, "server.txt"),
@@ -38,34 +26,20 @@ await writeFile(
 );
 let app;
 try {
-  app = await _electron.launch({
-    executablePath: require("electron"),
-    args: [
-      ".",
-      ...(probe
-        ? ["--wayland-probe", "--ozone-platform=wayland", "--hide-scrollbars"]
-        : []),
-      "--user-data-dir=" + profile,
-      ...(probe ? [] : ["--disable-gpu"]),
-      "--no-sandbox",
-      "--lang=en-US",
-      "--force-device-scale-factor=1",
-      "--font-render-hinting=none",
-    ],
-  });
-
-  const page = await app.firstWindow();
+  app = await launch(profile);
+  const { page } = app;
+  await page.waitForFunction(() => !!window.ferelixDesktop);
   if (
     !(await page.evaluate(() => window.ferelixDesktop.info())).capabilities
       .length
   )
     throw Error("libmpv unavailable");
-  await app.evaluate(
-    ({ BrowserWindow }, { width, height }) =>
-      BrowserWindow.getAllWindows()[0].setContentSize(width, height),
-    probe ? require("./prototype/size.cjs") : { width: 1280, height: 800 },
+  const base = await page.evaluate(() => location.href);
+  console.log(
+    "WebView",
+    base,
+    await page.evaluate(() => [location.origin, innerWidth, innerHeight]),
   );
-  page.on("pageerror", (error) => console.error(error.message));
   await page.evaluate(
     (data) => localStorage.setItem("ferelix.account.1", JSON.stringify(data)),
     grant,
@@ -78,19 +52,22 @@ try {
     ["search", "search?q=night", ".item-card"],
     ["player", "tests/visual/player.html", "[role=timer]"],
   ];
-  for (const [name, path, selector] of probe ? [] : screens) {
+  for (const [name, path, selector] of screens) {
     console.log(platform, name);
-    await page.goto("ferelix://app/" + path);
-    if (platform === "linux") await installFonts(page);
-    else
-      await page.addStyleTag({
-        content: "html,body{font-family:Arial,sans-serif!important}",
-      });
-    await page.addStyleTag({
-      content:
-        "*{animation:none!important;transition:none!important;caret-color:transparent}",
-    });
-    await page.locator(selector).first().waitFor({ timeout: 10000 });
+    await page.goto(new URL(path, base).href);
+    await page.evaluate((windows) => {
+      const style = document.createElement("style");
+      style.textContent =
+        (windows
+          ? "html,body{font-family:Arial,sans-serif!important}"
+          : "html,body{font-family:Liberation Sans,sans-serif!important}") +
+        "*{animation:none!important;transition:none!important;caret-color:transparent}";
+      document.head.append(style);
+    }, platform === "windows");
+    await page.waitForFunction(
+      (selector) => !!document.querySelector(selector),
+      selector,
+    );
     await page.evaluate(async () => {
       await document.fonts.ready;
       await Promise.all(
@@ -100,33 +77,50 @@ try {
         }),
       );
     });
+    await page.evaluate(
+      () =>
+        new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => r(true))),
+        ),
+    );
     await page.screenshot({
       path: resolve(dir, name + ".png"),
       animations: "disabled",
     });
     if (name === "settings") {
-      const box = page
-        .locator("label")
-        .filter({ hasText: /passthrough/i })
-        .locator("input");
-      await box.focus();
+      const selector = await page.evaluate(() => {
+        const input = [...document.querySelectorAll("label")]
+          .find((el) => /passthrough/i.test(el.textContent))
+          ?.querySelector("input");
+        if (!input) throw Error("passthrough absent");
+        input.id = "check-passthrough";
+        input.focus();
+        return "#check-passthrough";
+      });
       await page.keyboard.press("Space");
-      if (!(await box.isChecked()))
-        throw Error("Passthrough keyboard interaction");
-      await box.click();
-      if (await box.isChecked()) throw Error("Passthrough pointer interaction");
+      await page.waitForFunction(
+        (s) => document.querySelector(s).checked,
+        selector,
+      );
+      await page.click(selector);
+      await page.waitForFunction(
+        (s) => !document.querySelector(s).checked,
+        selector,
+      );
     }
   }
-  if (playback) await playback(page, probe);
-  if (probe) {
-    const report = await app.evaluate(() => globalThis.waylandReport);
-    console.log(JSON.stringify(report, null, 2));
-    require("./prototype/verify.cjs")(report, dir);
-    await writeFile(
-      resolve(dir, report.force ? "pq.json" : "auto.json"),
-      JSON.stringify(report, null, 2),
+  if (playback) await playback(page, base);
+} catch (error) {
+  if (app)
+    console.error(
+      await app.page
+        .evaluate(() => [
+          location.pathname,
+          document.body.innerText.slice(0, 350),
+        ])
+        .catch(() => null),
     );
-  }
+  throw error;
 } finally {
   await app?.close();
   api.close();

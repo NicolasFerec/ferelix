@@ -1,4 +1,4 @@
-#[path = "../../rust/src/mpv.rs"]
+#[path = "../../src-tauri/src/mpv.rs"]
 mod mpv;
 
 use anyhow::{Result, bail, ensure};
@@ -90,7 +90,7 @@ fn libmpv(path: &Path, seconds: f64, null: bool) -> Result<Value> {
     let start = Instant::now();
     p.send(&["loadfile", path.to_str().unwrap()])?;
     loop {
-        match p.wait() {
+        match p.poll(0.5) {
             mpv::Status::Done | mpv::Status::Eof | mpv::Status::Failed => bail!("playback stopped"),
             _ => {}
         }

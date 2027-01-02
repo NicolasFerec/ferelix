@@ -36,8 +36,8 @@ export function serve(api, path) {
     }
     return fallback(req, res);
   });
-  return async (page, probe = false) => {
-    await page.goto("ferelix://app/play/9");
+  return async (page, base) => {
+    await page.goto(new URL("/play/9", base).href);
     try {
       await page.waitForFunction(
         () => document.querySelector("video")?.currentTime > 0.3,
@@ -45,22 +45,24 @@ export function serve(api, path) {
         { timeout: 10000 },
       );
       assert(
-        (await page.locator("video").evaluate((video) => video.videoWidth)) > 0,
+        (await page.evaluate(
+          () => document.querySelector("video").videoWidth,
+        )) > 0,
         "Missing native video output",
       );
       const stream = calls.find((u) => u.pathname.endsWith("/stream/9"));
       assert.equal(stream.searchParams.get("media_token"), "offline");
       assert.equal(stream.searchParams.get("session_id"), "s");
-      if (!probe) await page.keyboard.press("Space");
+      await page.keyboard.press("Space");
       await page.waitForFunction(
         () => document.querySelector("video").paused,
         null,
-        { timeout: probe ? 10000 : 3000 },
+        { timeout: 5000 },
       );
       await page.evaluate(() => {
         document.querySelector("video").currentTime = 6;
       });
-      if (!probe) await page.keyboard.press("Space");
+      await page.keyboard.press("Space");
       await page.waitForFunction(
         () => document.querySelector("video").currentTime > 6.1,
         null,
@@ -73,7 +75,7 @@ export function serve(api, path) {
     } catch (e) {
       console.error(
         calls.map((x) => x.pathname),
-        await page.locator("body").innerText(),
+        await page.evaluate(() => document.body.innerText),
       );
       throw e;
     }
