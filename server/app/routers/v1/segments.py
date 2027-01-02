@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.dependencies import get_current_active_user, require_admin
-from app.models import Library, MediaItem, User
+from app.models import Library, MediaFile, MediaItem, User
 from app.models.segments import (
     KINDS,
     Analysis,
@@ -103,7 +103,8 @@ async def status(session: DB, _: Admin) -> AnalysisStatus:
             func.max(Analysis.error),
             func.sum(case((Analysis.priority == queue.MANUAL, 1), else_=0)),
         )
-        .where(queue.eligible(cfg))
+        .join(MediaFile, MediaFile.id == Analysis.file_id)
+        .where(queue.visible_analyses(cfg))
         .group_by(Analysis.kind, Analysis.state)
     )
     for kind, state, count, elapsed, found, error, manual in totals:
