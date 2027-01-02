@@ -8,7 +8,7 @@ import re
 import socket
 import time
 from ipaddress import IPv4Address
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import ifaddr
 from zeroconf import IPVersion, ServiceInfo
@@ -62,31 +62,49 @@ def destination(config: RemoteConfig, hostname: str = "") -> dict[str, str | int
     return {"url": f"https://{host.lower()}{port}"}
 
 
+class _DiscoveryProtocol(asyncio.DatagramProtocol):
+    def __init__(self, service: RemoteAccess, config: RemoteConfig):
+        self.service = service
+        self.config = config
+        self.window = time.monotonic()
+        self.remaining = 20
+        self.closed = asyncio.get_running_loop().create_future()
+
+    def connection_made(self, transport: asyncio.BaseTransport) -> None:
+        self.transport = cast("asyncio.DatagramTransport", transport)
+
+    def connection_lost(self, exc: Exception | None) -> None:
+        if not self.closed.done():
+            if exc:
+                self.closed.set_exception(exc)
+            else:
+                self.closed.set_result(None)
+
+    def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
+        match = QUERY.fullmatch(data)
+        if not match or not IPv4Address(addr[0]).is_private or addr[1] < 1024:
+            return
+        now = time.monotonic()
+        if now - self.window >= 1:
+            self.window, self.remaining = now, 20
+        if not self.remaining or self.service.discovery_changed.is_set():
+            return
+        target = destination(self.config, self.service.snapshot().hostname)
+        if target:
+            self.remaining -= 1
+            reply = json.dumps({"ferelix": 1, "nonce": match[1].decode(), **target}).encode()
+            self.transport.sendto(reply, addr)
+
+
 async def respond(service: RemoteAccess, config: RemoteConfig):
-    loop = asyncio.get_running_loop()
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.setblocking(False)
-        sock.bind(("", UDP_PORT))
-        window = time.monotonic()
-        remaining = 20
-        while True:
-            # A busy UDP socket can complete reads synchronously. Yield
-            # so untrusted traffic cannot starve the API worker.
-            data, peer = await loop.sock_recvfrom(sock, 128)
-            await asyncio.sleep(0)
-            match = QUERY.fullmatch(data)
-            if not match or not IPv4Address(peer[0]).is_private or peer[1] < 1024:
-                continue
-            now = time.monotonic()
-            if now - window >= 1:
-                window, remaining = now, 20
-            if not remaining or service.discovery_changed.is_set():
-                continue
-            target = destination(config, service.snapshot().hostname)
-            if target:
-                remaining -= 1
-                reply = json.dumps({"ferelix": 1, "nonce": match[1].decode(), **target}).encode()
-                await loop.sock_sendto(sock, reply, peer)
+    # uvloop supports datagram transports but not loop.sock_recvfrom.
+    transport, protocol = await asyncio.get_running_loop().create_datagram_endpoint(
+        lambda: _DiscoveryProtocol(service, config), local_addr=("0.0.0.0", UDP_PORT)
+    )
+    try:
+        await protocol.closed
+    finally:
+        transport.close()
 
 
 def native_discovery_gate(port: int | None) -> asyncio.Event:

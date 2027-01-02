@@ -36,7 +36,13 @@ def test_invalid_public_url(value):
         RemoteConfig(public_url=value)
 
 
-async def test_udp_discovery_respects_live_config(monkeypatch, unused_udp_port):
+@pytest.mark.parametrize("backend", ["asyncio", "uvloop"])
+def test_udp_discovery_respects_live_config(monkeypatch, unused_udp_port, backend):
+    factory = pytest.importorskip("uvloop").new_event_loop if backend == "uvloop" else None
+    asyncio.run(_check_udp_discovery(monkeypatch, unused_udp_port), loop_factory=factory)
+
+
+async def _check_udp_discovery(monkeypatch, unused_udp_port):
     monkeypatch.setattr(discovery, "UDP_PORT", unused_udp_port)
     service = RemoteAccess()
     config = RemoteConfig(
@@ -44,36 +50,37 @@ async def test_udp_discovery_respects_live_config(monkeypatch, unused_udp_port):
     )
     service.configure_discovery(config)
     task = asyncio.create_task(discovery.discoverable(service))
-    loop = asyncio.get_running_loop()
     nonce = "01" * 16
     query = f"FERELIX/1 {nonce}".encode()
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
-        client.setblocking(False)
+        client.settimeout(0.2)
         endpoint = ("127.0.0.1", unused_udp_port)
 
         async def receive():
-            data, peer = await asyncio.wait_for(loop.sock_recvfrom(client, 1024), 0.2)
+            data, peer = await asyncio.to_thread(client.recvfrom, 1024)
             assert peer == endpoint
             return json.loads(data)
 
-        try:
+        async def probe():
             for _ in range(10):
-                await loop.sock_sendto(client, query, endpoint)
+                client.sendto(query, endpoint)
                 try:
-                    reply = await receive()
-                    break
+                    return await receive()
                 except TimeoutError:
                     pass
-            else:
-                pytest.fail("No reply from discovery service")
-            assert reply == {"ferelix": 1, "nonce": nonce, "url": "https://media.example.org:8443/path"}
-            await loop.sock_sendto(client, b"FERELIX/1 invalid", endpoint)
+            pytest.fail("No reply from discovery service")
+
+        try:
+            assert await probe() == {"ferelix": 1, "nonce": nonce, "url": "https://media.example.org:8443/path"}
+            client.sendto(b"FERELIX/1 invalid", endpoint)
             with pytest.raises(TimeoutError):
                 await receive()
             service.configure_discovery(RemoteConfig(discovery_enabled=False))
-            await loop.sock_sendto(client, query, endpoint)
+            client.sendto(query, endpoint)
             with pytest.raises(TimeoutError):
                 await receive()
+            service.configure_discovery(config.model_copy(update={"public_url": "https://new.example.org"}))
+            assert await probe() == {"ferelix": 1, "nonce": nonce, "url": "https://new.example.org"}
         finally:
             task.cancel()
             with suppress(asyncio.CancelledError):
