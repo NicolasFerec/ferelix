@@ -1,14 +1,39 @@
 name: Interface checks
 
 on:
-  workflow_call:
+  schedule:
+    - cron: '17 2 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      capture: ${{ steps.select.outputs.capture }}
+    steps:
+      - name: Check for a successful run on this commit
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/visuals.yml/runs?branch=main&head_sha=$GITHUB_SHA&status=success&per_page=1" --jq '.total_count')
+            if [[ "$runs" -gt 0 ]]; then
+              echo "Already checked $GITHUB_SHA on main. Skipping captures." >> "$GITHUB_STEP_SUMMARY"
+              echo "capture=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "capture=true" >> "$GITHUB_OUTPUT"
+
   visuals:
+    needs: plan
+    if: needs.plan.outputs.capture == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

@@ -1,7 +1,6 @@
 name: Test Suite
 
 on:
-  workflow_call:
   workflow_dispatch:
   pull_request:
   # Seed the default-branch cache for other PRs when the pinned build changes.
@@ -137,7 +136,7 @@ jobs:
           | Server | ${{ needs.server.result }} |
           | Android unit tests, translations and lint | ${{ needs.android.result }} |
 
-          Full visual and device checks run before every release and pre-release. Run Interface checks manually for earlier feedback.
+          Interface checks run nightly on new main commits. Run them manually on this branch for earlier feedback.
           REPORT
           [[ "${{ needs.web.result }}" == success && "${{ needs.android.result }}" == success &&
              "${{ needs.server.result }}" =~ ^(success|skipped)$ ]]
