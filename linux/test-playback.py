@@ -73,6 +73,12 @@ else:
             for _ in socket:
                 pass
         sys.exit()
+    if sys.argv[1] == "startup":
+        assert call("/dashboard/startup") == {"enabled": True}
+        for enabled in (False, True):
+            assert call("/dashboard/startup", {"enabled": enabled}, "PUT") == {"enabled": enabled}
+            assert call("/dashboard/startup") == {"enabled": enabled}
+        sys.exit()
     if sys.argv[1] == "verify":
         assert call("/dashboard/libraries")[0]["title_count"] == 1
         sys.exit()

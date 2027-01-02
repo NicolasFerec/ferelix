@@ -1,0 +1,10 @@
+[Unit]
+Description=Ferelix startup preference
+PartOf=ferelix.service
+
+[Socket]
+ListenStream=/run/ferelix-startup.sock
+SocketUser=ferelix
+SocketMode=0600
+Accept=yes
+RemoveOnStop=yes

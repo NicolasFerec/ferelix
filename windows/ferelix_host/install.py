@@ -44,8 +44,33 @@ def clear_firewall():
         )
 
 
+def register_startup_tasks():
+    # Grant the service only read/execute on these two fixed operations, never
+    # SERVICE_CHANGE_CONFIG (which could also replace the executable).
+    import win32security
+    from win32com.client import Dispatch
+
+    sid = win32security.LookupAccountName(None, r"NT SERVICE\Ferelix")[0]
+    account = win32security.ConvertSidToStringSid(sid)
+    acl = f"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGX;;;{account})"
+    scheduler = Dispatch("Schedule.Service")
+    scheduler.Connect()
+    folder = scheduler.GetFolder("\\")
+    for mode in ("auto", "demand"):
+        task = scheduler.NewTask(0)
+        task.Settings.DisallowStartIfOnBatteries = False
+        task.Settings.StopIfGoingOnBatteries = False
+        task.Settings.ExecutionTimeLimit = "PT1M"
+        action = task.Actions.Create(0)  # TASK_ACTION_EXEC
+        action.Path = str(host.SYSTEM / "sc.exe")
+        action.Arguments = f"config Ferelix start= {mode}"
+        # TASK_CREATE_OR_UPDATE, TASK_LOGON_SERVICE_ACCOUNT
+        folder.RegisterTaskDefinition(f"Ferelix {mode}", task, 6, "SYSTEM", None, 5, acl)
+
+
 def configure(exe):
-    run("sc", "config", host.NAME, "binPath=", service_command(exe), "start=", "auto")
+    # Preserve the existing start mode on updates and rollback.
+    run("sc", "config", host.NAME, "binPath=", service_command(exe))
     clear_firewall()
     if host.read("Lan", 1):
         python = Path(exe).parent.parent / "python/python.exe"
@@ -176,7 +201,7 @@ def apply(port, lan, preview=False):
                 "binPath=",
                 service_command(host.CURRENT),
                 "start=",
-                "demand",
+                "auto",
                 "obj=",
                 r"NT SERVICE\Ferelix",
                 "DisplayName=",
@@ -228,6 +253,7 @@ def apply(port, lan, preview=False):
                 marker.touch()
             else:
                 marker.unlink(missing_ok=True)
+            register_startup_tasks()
             configure(host.CURRENT)
             start()
             activate(host.CURRENT)
@@ -246,7 +272,8 @@ def remove():
     if host.state() is not None:
         host.change_service(False)
         run("sc", "delete", host.NAME)
-    run("schtasks", "/Delete", "/TN", TASK, "/F", required=False)
+    for task in (TASK, "Ferelix auto", "Ferelix demand"):
+        run("schtasks", "/Delete", "/TN", task, "/F", required=False)
     clear_firewall()
     try:
         with winreg.OpenKey(

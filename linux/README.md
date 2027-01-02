@@ -34,6 +34,8 @@ The standalone server DEB or RPM requires its two dependencies to be available a
 
 The service starts on installation and at boot. Create the first administrator at <http://127.0.0.1:8659> on the server. For a headless server, run `ssh -L 8659:127.0.0.1:8659 user@server` and open that URL on your PC. Other clients are refused until setup completes. By default the service listens on IPv4 and supports local discovery after setup. Allow UDP 45821 for discovery and UDP 5353 for local HTTP mDNS on trusted networks only. Ferelix makes no firewall or router changes. Restrict HTTP to trusted networks. See [HTTPS access](../docs/remote-access.md) for remote access.
 
+In **Administration → General**, turn **Start Ferelix when the computer starts** on or off. The desktop tray exposes the same systemd setting and may prompt for administrator authorization. Changes leave the running server and playback untouched. If startup is off, use the tray or `sudo systemctl start ferelix` after reboot. The tray comes from the desktop installer package, so update that package too if an older tray lacks the option.
+
 Configure the address, port and discovery in `/etc/ferelix.conf`, then run `sudo systemctl restart ferelix`. Check startup with `systemctl status ferelix` and `journalctl -u ferelix`. Give the dedicated `ferelix` user read and directory traversal permissions for libraries. Grant write access only where needed for NFO export. Mount NAS shares on the host. The installer adds the account to existing video and render groups. After changing group membership, restart the service.
 
 ## Desktop integration

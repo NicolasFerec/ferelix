@@ -125,6 +125,12 @@
         "approve": "Account used for pairing",
         "pair": "Pair a device"
     },
+    "startup": {
+        "title": "Server startup",
+        "auto": "Start Ferelix when the computer starts",
+        "hint": "The server starts even if nobody signs in. Changing this setting does not interrupt playback.",
+        "error": "Could not verify the startup setting. Please try again."
+    },
     "windows": {
         "title": "Server updates",
         "version": "Installed version · {version}",

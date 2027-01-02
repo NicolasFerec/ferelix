@@ -1,6 +1,7 @@
 [Unit]
 Description=Ferelix media server
 After=network.target
+Wants=ferelix-startup.socket
 
 [Service]
 User=ferelix

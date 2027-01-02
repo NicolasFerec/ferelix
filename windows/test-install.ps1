@@ -42,6 +42,11 @@ try {
     $body = @{ username = 'test'; password = [guid]::NewGuid().ToString() } | ConvertTo-Json
     $login = Invoke-RestMethod "$api/setup/admin" -Method Post -ContentType application/json -Body $body
     $auth = @{Authorization = "Bearer $($login.access_token)"}
+    $startup = "$api/dashboard/startup"
+    if ((Invoke-RestMethod $startup -Headers $auth).enabled -ne $true) { throw 'Startup unavailable' }
+    Invoke-RestMethod $startup -Headers $auth -Method Put -ContentType application/json -Body '{"enabled":false}'
+    $manual = Get-CimInstance Win32_Service -Filter "Name='Ferelix'"
+    if ($manual.StartMode -ne 'Manual' -or $manual.ProcessId -ne $service.ProcessId) { throw 'Startup change interrupted service' }
     # Exercise the setup wizard against the installed service and its real storage paths.
     $remote = Invoke-RestMethod "$api/remote" -Headers $auth
     if ($remote.config.enabled -or $remote.config.automatic -or $remote.status.state -ne 'disabled') {
@@ -123,6 +128,9 @@ try {
     if ((Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active -ne $candidate) { throw 'Wrong version' }
     if (!(Test-Path "$root\versions\$nextVersion\preview")) { throw 'Preview subscription lost on stable update' }
     $preferences = Invoke-RestMethod "$api/dashboard/windows" -Headers $auth
+    if ((Invoke-RestMethod $startup -Headers $auth).enabled -ne $false) { throw 'Startup preference lost during upgrade' }
+    Invoke-RestMethod $startup -Headers $auth -Method Put -ContentType application/json -Body '{"enabled":true}'
+    if ((Get-CimInstance Win32_Service -Filter "Name='Ferelix'").StartMode -ne 'Auto') { throw 'Startup not restored' }
     if ($preferences.automatic -ne $false) { throw 'Preference lost' }
     if (!(Test-Path "$env:ProgramData\Ferelix\backups\pre-update.db")) { throw 'Missing backup' }
     # Force startup failure after a real schema backup.
