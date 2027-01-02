@@ -122,6 +122,8 @@ jobs:
           merge-multiple: true
           path: packages
       - run: sudo apt-get update && sudo apt-get install -y rpm apt-utils createrepo-c gnupg
+      - name: Check that the Linux repository routes Desktop downloads to release assets
+        run: bash linux/repository/test.sh https://repo.ferelix.app desktop
       - name: Load published desktop component metadata
         run: |
           git fetch origin linux-repository

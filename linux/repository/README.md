@@ -2,6 +2,10 @@
 
 The Static application `ferelix-packages` on Clever Cloud runs the Caddyfile at its deployment root with `CC_HEALTH_CHECK_PATH=/health`. It only redirects downloads. Versioned binaries live in GitHub Releases. Signed metadata lives on the `linux-repository` branch of this repository. No Clever credential is needed in Actions.
 
+## Desktop releases
+
+Before the first Desktop publication, deploy this [Caddyfile](Caddyfile) and check `bash linux/repository/test.sh https://repo.ferelix.app desktop`. Both Linux package managers need the Desktop paths to redirect to GitHub release assets. The metadata branch only hosts indexes. The desktop signing job checks these redirects before publishing. The manual Test Suite also runs all redirects against an isolated Caddy container.
+
 ## Release flow
 
 Run **Publish release** from `main` for the server with Linux enabled. First deploy the updated Caddyfile and run `linux/repository/test.sh`. The native builders run package lifecycle tests. The `linux-sign` job uses the OpenPGP signing subkey from the `LINUX_SIGNING_KEY` secret in the main-only `linux-release` environment. It signs RPMs, recomputes checksums, signs flat APT and RPM indexes and checks them with APT and DNF. Standalone package builds are unsigned.

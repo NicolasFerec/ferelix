@@ -12,6 +12,21 @@ check() {
         exit 1
     fi
 }
+# Only the redirect target is needed before a release. None of these assets need to exist yet.
+for channel in stable preview; do
+    v=1.2.3
+    if [[ $channel == preview ]]; then v=1.2.3-rc.4; fi
+    for arch in x86_64 aarch64; do
+        debarch=amd64
+        if [[ $arch == aarch64 ]]; then debarch=arm64; fi
+        for name in ferelix-desktop ferelix-desktop-host; do
+            file=$name-$v-$arch
+            check "/apt/desktop/$channel/$debarch/$file.deb" 302 "$releases/download/desktop/v$v/$file.deb"
+            check "/rpm/desktop/$channel/$arch/$file.rpm" 302 "$releases/download/desktop/v$v/$file.rpm"
+        done
+    done
+done
+if [[ ${2:-} == desktop ]]; then exit 0; fi
 check /health 200
 check / 302 "$releases"
 for arch in arm64 x86_64; do

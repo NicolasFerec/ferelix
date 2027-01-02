@@ -241,6 +241,12 @@ jobs:
           merge-multiple: true
           path: packages
       - run: sudo apt-get update && sudo apt-get install -y rpm apt-utils createrepo-c gnupg appstream desktop-file-utils rpm2cpio cpio
+      - name: Test server and Desktop repository redirects in isolation
+        run: |
+          id=$(docker run --rm -d -p 127.0.0.1:19877:8080 -v "$PWD/linux/repository/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine)
+          trap 'docker stop "$id"' EXIT
+          curl -fsS --retry 8 --retry-all-errors --retry-delay 1 http://127.0.0.1:19877/health
+          bash linux/repository/test.sh http://127.0.0.1:19877
       - run: bash clients/desktop/tests/linux.sh packages
       - run: VERSION=0.1.0-alpha.1 bash clients/desktop/tests/indexes.sh
 
