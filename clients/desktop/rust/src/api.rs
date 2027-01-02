@@ -242,6 +242,9 @@ impl Lease<'_> {
                 );
                 std::thread::sleep(Duration::from_millis(300));
             }
+            // Only Ferelix-generated HLS needs references to network segments.
+            p.send(&["set", "access-references", "yes"])?;
+            p.send(&["set", "demuxer-lavf-format", "hls"])?;
             path = format!("/hls/{key}/playlist.m3u8");
             job = Some(key);
         }

@@ -92,6 +92,7 @@ impl Player {
             ("sub-auto", "no"),
             ("audio-file-auto", "no"),
             ("access-references", "no"),
+            ("tls-verify", "yes"),
             (
                 "demuxer-lavf-o",
                 "protocol_whitelist=[http,https,tcp,tls,crypto]",

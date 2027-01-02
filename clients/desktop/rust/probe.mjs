@@ -12,13 +12,44 @@ import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import assert from "node:assert/strict";
 
+import verify from "../prototype/verify.cjs";
+const pq = process.env.FERELIX_TEST_PQ === "1";
+const fallback = process.env.FERELIX_TEST_FALLBACK === "1";
+assert(!(pq && fallback));
 const file = resolve(process.argv[2]);
 const size = statSync(file).size;
-const dir = resolve(
-  "target/probe",
-  process.env.FERELIX_TEST_PQ === "1" ? "pq" : "auto",
-);
+const dir = resolve("target/probe", fallback ? "fallback" : pq ? "pq" : "auto");
 mkdirSync(dir, { recursive: true });
+let generation = 0;
+if (fallback)
+  execFileSync(
+    "ffmpeg",
+    [
+      "-nostdin",
+      "-loglevel",
+      "error",
+      "-y",
+      "-i",
+      file,
+      "-t",
+      "10",
+      "-vf",
+      "scale=640:360",
+      "-pix_fmt",
+      "yuv420p",
+      "-c:v",
+      "libx264",
+      "-preset",
+      "ultrafast",
+      "-g",
+      "48",
+      "-an",
+      "-f",
+      "hls",
+      "index.m3u8",
+    ],
+    { cwd: dir },
+  );
 const api = fixtureServer();
 const [catalogue] = api.listeners("request");
 api.removeListener("request", catalogue);
@@ -37,11 +68,28 @@ api.on("request", async (req, res) => {
     authenticated = true;
     return json(grant);
   }
-  if (path === "/stream/9") {
+  if (
+    path === "/stream/9" ||
+    (fallback && /^\/hls\/j\/(playlist\.m3u8|index\d+\.ts)$/.test(path))
+  ) {
     assert.equal(url.searchParams.get("media_token"), "scoped");
     assert.equal(url.searchParams.get("session_id"), "s");
     assert(!req.headers.authorization);
+    if (fallback && path === "/stream/9") return res.end("corrupt");
+    if (fallback && path.endsWith(".m3u8")) {
+      res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
+      return res.end(
+        readFileSync(resolve(dir, "index.m3u8"), "utf8").replace(
+          /index\d+\.ts/g,
+          "$&?session_id=s&media_token=scoped",
+        ),
+      );
+    }
     streamed = true;
+    if (fallback) {
+      res.setHeader("Content-Type", "video/mp2t");
+      return res.end(readFileSync(resolve(dir, path.split("/").at(-1))));
+    }
     const start = Number(req.headers.range?.match(/^bytes=(\d+)-/)?.[1] ?? 0);
     if (start >= size) {
       res.writeHead(416);
@@ -60,6 +108,8 @@ api.on("request", async (req, res) => {
     res.writeHead(204);
     return res.end();
   }
+  if (fallback && path === "/hls/j/status")
+    return json({ playlist_ready: true, start_time: 0 });
   if (req.method === "GET") return catalogue(req, res);
   if (req.method === "DELETE" && path === "/playback-sessions/s") {
     closed = true;
@@ -75,7 +125,18 @@ api.on("request", async (req, res) => {
   }
   if (path === "/start-stream/9") {
     assert.equal(body.PlaybackSessionId, "s");
-    assert.equal(body.PlaybackGeneration, 1);
+    assert.equal(body.PlaybackGeneration, ++generation);
+    if (fallback && generation === 2) {
+      for (const key of [
+        "EnableDirectPlay",
+        "EnableDirectStream",
+        "AllowVideoStreamCopy",
+        "AllowAudioStreamCopy",
+      ])
+        assert.equal(body[key], false);
+      return json({ method: "hls_transcode", job_id: "j" });
+    }
+    assert.equal(generation, 1);
     assert(
       body.DeviceProfile.DirectPlayProfiles[0].VideoCodec.split(",").includes(
         "hevc",
@@ -87,7 +148,7 @@ api.on("request", async (req, res) => {
     });
   }
   if (path === "/playback-sessions/s/heartbeat") {
-    assert.equal(body.playback_generation, 1);
+    assert.equal(body.playback_generation, generation);
     positions.push(body.position_seconds);
     return json({ kicked: false });
   }
@@ -99,8 +160,17 @@ const program = resolve("target/release/ferelix-native");
 const hz = Number(execFileSync("getconf", ["CLK_TCK"]));
 const child = spawn(program, ["--probe", String(api.address().port)], {
   cwd: dir,
-  stdio: ["ignore", "pipe", "inherit"],
+  env: pq ? { ...process.env, WAYLAND_DEBUG: "client" } : process.env,
+  stdio: ["ignore", "pipe", pq ? "pipe" : "inherit"],
 });
+const protocol = [];
+if (pq)
+  createInterface({ input: child.stderr }).on("line", (line) => {
+    const request = line.match(
+      /-> (wp_(?:image_description_creator_params|color_management_surface)_v1[#@]\d+\.(?:set_primaries_named|set_tf_named|create|set_image_description)\(.*\))/,
+    );
+    if (request && protocol.length < 64) protocol.push(request[1]);
+  });
 const start = performance.now();
 const stats = [];
 const samples = { idle: [], playing: [] };
@@ -138,6 +208,18 @@ try {
   assert.equal(code, 0);
   assert(authenticated && closed && streamed && positions.some((t) => t > 3));
   assert(stats.some((s) => s["current-vo"] === "gpu-next"));
+  assert.equal(generation, fallback ? 2 : 1);
+  if (pq) {
+    assert(verify.hasPQSurface(protocol));
+    assert(
+      stats.some(
+        (s) =>
+          s["video-target-params/gamma"] === "pq" &&
+          s["video-target-params/primaries"] === "bt.2020" &&
+          /10|16/.test(s["video-target-params/pixelformat"]),
+      ),
+    );
+  }
   const summary = { binaryBytes: statSync(program).size };
   for (const [name, points] of Object.entries(samples)) {
     const window = points.filter(
@@ -164,7 +246,7 @@ try {
   console.log(summary);
   writeFileSync(
     resolve(dir, "results.json"),
-    JSON.stringify({ summary, stats, samples }, null, 2),
+    JSON.stringify({ summary, stats, samples, protocol, positions }, null, 2),
   );
 } finally {
   clearTimeout(timeout);
