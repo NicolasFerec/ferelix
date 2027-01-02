@@ -34,7 +34,8 @@ try {
       .length
   )
     throw Error("libmpv unavailable");
-  const base = await page.evaluate(() => location.href);
+  // The router may already have redirected the empty profile to /login.
+  const base = await page.evaluate(() => new URL("/", location.href).href);
   console.log(
     "WebView",
     base,
