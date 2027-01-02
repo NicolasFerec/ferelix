@@ -1,14 +1,14 @@
-Date: Sat, 02 Jan 2027 00:46:00 +0000
+Date: Sat, 02 Jan 2027 18:05:08 +0000
 Origin: Ferelix
 MD5Sum:
- f87dff5fbc5ef734cdb680faa6f3e062             2247 Packages
- 740dd59603868a97d34c4d7ac7dbe682             1024 Packages.gz
+ 42b5f03bc8391a6c64aa86e7fbbd6545             2247 Packages
+ f71dfc5759dbdc334e8151b727cc3d4e             1025 Packages.gz
 SHA1:
- 46aebfc5f6080d0539ad2e63f092d0ecc91f9424             2247 Packages
- f2202073f9bb8e70527a1d9372e46303968c47fa             1024 Packages.gz
+ fa13d71abf46de17f4c28247be5f12f26fadae3a             2247 Packages
+ cbe2639e7705ee99560060a7af73f908faed2da7             1025 Packages.gz
 SHA256:
- 89808db09ad20d23360fbdd0eec5d22a50bcb8253028ad94db693f828ed5bb5c             2247 Packages
- a1ec1778613a1814c8e7a31cc3640392303e9d5deff948efcda57c089dbde6ee             1024 Packages.gz
+ 68de4eff7aaf63f76de7554a9b11455928a315108e47b8aa0b81098d4fb2fc45             2247 Packages
+ fef3ad8fa3391011e1d3be371fa0a2ad92f0b09fddab769f3de6dbba2831d99d             1025 Packages.gz
 SHA512:
- 1ee000d00f8c3b7f25d705e74eee1f1838e222a446207da0f8f680f50c5b374e3df148edce27cd580e833eed5110b624b9d4b0e5c23fbdea71fc952ed22547b2             2247 Packages
- 9660ae66541fbcec7decfe4e69336d808585b00d352827b062a47bce4a749b001d39ce9a9da1b873c00d60032d76532847475489b0ec50d8091a0df5b6b192c0             1024 Packages.gz
+ e4ca7083428d43e7011ef9d55023c3dbfbefb6c4e0bf6c350190f45b7233f4dc4d017fbf87cf8e1df2c1c7b7b8dde340f4e7e68f6df19c08c405b227bc141186             2247 Packages
+ 5fee5165d8eb3efdd337f55cd81149b7ed8c73bc58b8465103739c1309821f9018830a66075447343ec2a1e46dda641b61d1f5472049faa462b969febf2547d5             1025 Packages.gz
