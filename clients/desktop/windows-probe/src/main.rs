@@ -79,6 +79,8 @@ fn native(path: &Path, seconds: f64) -> Result<Value> {
 
 fn libmpv(path: &Path, seconds: f64, null: bool) -> Result<Value> {
     let p = mpv::Player::new(true, false, false)?;
+    static INVENTORY: std::sync::Once = std::sync::Once::new();
+    INVENTORY.call_once(|| eprintln!("libmpv decoders {}", p.codecs()));
     if null {
         p.send(&["set", "vo", "null"])?;
         p.send(&["set", "hwdec", "no"])?;

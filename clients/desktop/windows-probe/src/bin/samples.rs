@@ -1,6 +1,10 @@
 // Isolate the system decoder check from presentation, sound devices and WebView2.
 use anyhow::{Result, bail};
-use serde_json::json;
+use serde_json::{Value, json};
+use std::{
+    process::{Command, Stdio},
+    time::{Duration, Instant},
+};
 use windows::{
     Win32::{
         Media::MediaFoundation::*,
@@ -56,10 +60,47 @@ fn sample(path: &HSTRING, audio: bool) -> Result<u32> {
     }
     bail!("no decoded sample")
 }
+
+// A synchronous reader can stall on a single stream. Give each stream its
+// own MF lifetime and preserve the other measurements on timeout.
+fn isolated(name: &str, key: &str) -> Result<Value> {
+    let mut child = Command::new(std::env::current_exe()?)
+        .args(["track", name, key])
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let start = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            anyhow::ensure!(status.success(), "sample worker failed: {status}");
+            return Ok(serde_json::from_slice(&child.wait_with_output()?.stdout)?);
+        }
+        if start.elapsed() > Duration::from_secs(5) {
+            child.kill()?;
+            child.wait()?;
+            return Ok(json!("timeout"));
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
 fn main() -> Result<()> {
-    unsafe {
-        RoInitialize(RO_INIT_MULTITHREADED)?;
-        MFStartup(MF_VERSION, MFSTARTUP_FULL)?;
+    let args: Vec<_> = std::env::args().collect();
+    if args.get(1).is_some_and(|s| s == "track") {
+        let path = std::env::current_dir()?.join("signals").join(&args[2]);
+        // SAFETY: this worker owns the MTA and shuts down MF after sample drops its reader.
+        unsafe {
+            RoInitialize(RO_INIT_MULTITHREADED)?;
+            MFStartup(MF_VERSION, MFSTARTUP_FULL)?;
+        }
+        let result = match sample(&HSTRING::from(path.as_os_str()), args[3] == "audio") {
+            Ok(n) => json!(n),
+            Err(e) => json!(e.to_string()),
+        };
+        println!("{result}");
+        unsafe {
+            MFShutdown()?;
+        }
+        return Ok(());
     }
     for entry in std::fs::read_dir("signals")? {
         let entry = entry?;
@@ -67,18 +108,11 @@ fn main() -> Result<()> {
         if name == "SHA256SUMS" {
             continue;
         }
-        let path = HSTRING::from(std::env::current_dir()?.join(entry.path()).as_os_str());
         let mut row = json!({"file":name});
         for key in ["audio", "video"] {
-            row[key] = match sample(&path, key == "audio") {
-                Ok(n) => json!(n),
-                Err(e) => json!(e.to_string()),
-            };
+            row[key] = isolated(&name, key)?;
         }
         println!("{row}");
-    }
-    unsafe {
-        MFShutdown()?;
     }
     Ok(())
 }
