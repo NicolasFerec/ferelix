@@ -22,6 +22,15 @@ def block(data):
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_preview_survives_stable_install(self):
+        old = {"version": "1.0.0-rc.1", "sequence": 1}
+        stable = {"version": "1.0.0", "sequence": 2}
+        upcoming = {"version": "1.0.1-alpha.1", "sequence": 3}
+        self.assertTrue(is_upgrade(old, stable))
+        self.assertFalse(is_upgrade(stable, upcoming))
+        self.assertTrue(is_upgrade(dict(stable, preview=True), upcoming))
+        self.assertFalse(is_upgrade(dict(stable, preview=True), old))
+
     def test_channels(self):
         for current, preview, versions in [
             ("1.0.0", False, ["1.1.0"]),
@@ -30,11 +39,11 @@ class ReleaseTests(unittest.TestCase):
             build = {"version": current, "sequence": 42}
             for version in versions:
                 tag = "server/v" + version
-                self.assertEqual(match_release(tag, preview, current), version)
-                self.assertIsNone(match_release(tag, not preview, current))
-                self.assertIsNone(
-                    match_release(tag, preview, "1.0.0" if preview else "1.0.0-beta.1")
-                )
+                self.assertEqual(match_release(tag, preview, preview), version)
+                self.assertIsNone(match_release(tag, not preview, preview))
+                self.assertEqual(match_release(tag, preview, True), version)
+                if preview:
+                    self.assertIsNone(match_release(tag, preview, False))
                 self.assertFalse(
                     is_upgrade(build, {"version": version, "sequence": 41})
                 )
@@ -42,9 +51,9 @@ class ReleaseTests(unittest.TestCase):
             self.assertFalse(is_upgrade(build, {"version": current, "sequence": 43}))
         for suffix in ["dev.1", "alpha.0", "beta.01", "rc.1+build", "alpha.1/other"]:
             self.assertIsNone(
-                match_release("server/v1.1.0-" + suffix, True, "1.0.0-alpha.1")
+                match_release("server/v1.1.0-" + suffix, True, True)
             )
-        self.assertIsNone(match_release("android-tv/v1.2.0", False, "1.0.0"))
+        self.assertIsNone(match_release("android-tv/v1.2.0", False, False))
         self.assertFalse(
             is_upgrade({"version": "1.0.0"}, {"version": "0.9.0", "sequence": 44})
         )

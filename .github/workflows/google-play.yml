@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Existing Android GitHub pre-release version without v
+        description: Existing Android GitHub release version without v
         required: true
         type: string
       publish:
@@ -48,7 +48,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 .github/scripts/google_play.py --check-inputs
-          gh release view "android/v$VERSION" --json isDraft,isPrerelease | jq -e '.isPrerelease and (.isDraft | not)'
+          gh release view "android/v$VERSION" --json isDraft,isPrerelease | jq -e --arg version "$VERSION" '.isDraft == false and .isPrerelease == ($version | contains("-"))'
           bundle="ferelix-android-$VERSION.aab"
           gh release download "android/v$VERSION" -p "$bundle" -p "$bundle.sha256"
           sha256sum "$bundle" | cmp - "$bundle.sha256"

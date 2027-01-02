@@ -63,6 +63,7 @@ if [[ $reuse_server == false ]]; then
 fi
 find dist -type d -name __pycache__ -prune -exec rm -rf {} +
 chmod -R a+rX dist
+cat preinstall.sh remember-channel.sh > cache/server-preinstall.sh
 channel=$(jq -er '.channel | select(. == "preview" or . == "stable")' cache/plan.json)
 for file in ferelix.sources ferelix.repo; do
     sed -e 's/${CHANNEL}/'"$channel"'/g' -e 's/${PACKAGE_ARCH}/'"$PACKAGE_ARCH"'/g' "repository/$file" > "cache/$file"

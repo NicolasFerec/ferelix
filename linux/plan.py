@@ -234,6 +234,10 @@ def main():
     plan = {"server": server, "stamp": stamp, "maintenance": maintenance, "previous": old.get("stamp", 0)}
     plan["channel"] = channel
     plan["server_channel"] = old.get("server_channel", channel) if maintenance else channel
+    # Both repositories will serve the same signed packages for a stable release.
+    preview = published("preview") if channel == "stable" and not maintenance else {}
+    if channel == "stable" and not maintenance:
+        plan["preview_previous"] = preview.get("stamp", 0)
     for name in COMPONENTS:
         item = upstream(name, policy[name], python)
         # A packaging fix can require a new revision even at the same upstream version.
@@ -244,6 +248,12 @@ def main():
         if name == "runtime":
             item["requirements"] = requirements()
         plan[name] = revision(old.get(name), item, stamp)
+        if preview:
+            # A preview maintenance build may be newer than the stable baseline.
+            # Rebuild in that case, since reuse requires the stable channel's hashes.
+            candidate = revision(preview[name], item, stamp)
+            if candidate["revision"] > plan[name]["revision"]:
+                plan[name] = dict(item, revision=stamp)
     if maintenance and all(plan[n]["revision"] != stamp for n in COMPONENTS):
         print("No changes")
         return

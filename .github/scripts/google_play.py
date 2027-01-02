@@ -1,4 +1,4 @@
-"""Publish a Ferelix preview to the default Google Play closed test."""
+"""Publish a Ferelix release to the default Google Play closed test."""
 
 import hashlib
 import json
@@ -17,8 +17,8 @@ CLOSED_TRACK = "alpha"
 
 def inputs(version, publish):
     key = version_key(version)
-    if "-" not in version or publish not in ("true", "false"):
-        raise ValueError("Expected a preview version and explicit publication mode")
+    if publish not in ("true", "false"):
+        raise ValueError("Expected an explicit publication mode")
     return android_code(key)
 
 

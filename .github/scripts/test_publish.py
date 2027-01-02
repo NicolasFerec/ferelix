@@ -39,7 +39,7 @@ class PublishTests(unittest.TestCase):
         draft, promote, publish = self.publish()
         self.assertTrue(draft.startswith("gh release create server/v1.0.0 "))
         self.assertIn("asset.zip --draft", draft)
-        self.assertEqual(promote, "docker buildx imagetools create -t server:latest server@sha256:abc")
+        self.assertEqual(promote, "docker buildx imagetools create -t server:latest -t server:preview server@sha256:abc")
         self.assertEqual(publish, "gh release edit server/v1.0.0 --draft=false --latest")
 
     def test_failed_promotion_leaves_draft(self):

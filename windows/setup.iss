@@ -142,7 +142,8 @@ begin
   if Step = ssPostInstall then begin
     Failure := 1;
     if not Exec(ExpandConstant('{app}\{#Host}'), '{#Args} apply ' + IntToStr(StrToInt(Network.Values[0])) +
-        ' ' + IntToStr(Ord(Allow.Checked)), '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then begin
+        ' ' + IntToStr(Ord(Allow.Checked)) + ' ' +
+        IntToStr(Ord(ExpandConstant('{param:Preview|0}') = '1')), '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then begin
       if Code = 2 then Failure := 2;
       RaiseException(CustomMessage('Error'));
     end;

@@ -76,6 +76,14 @@ class SelectionTests(unittest.TestCase):
         self.releases.append(("server/v0.1.0", False))
         self.assertEqual(select("android", "stable", self.releases)[0]["version"], "0.1.0")
 
+    def test_stable_is_also_the_preview_baseline(self):
+        self.change("server/app/main.py")
+        self.git("tag", "server/v0.1.0")
+        self.releases.append(("server/v0.1.0", False))
+        self.assertEqual(self.products(), {})
+        self.change("docker/Dockerfile")
+        self.assertEqual(self.products(), {"server": "0.1.1-alpha.1"})
+
     def test_new_patch_after_stable(self):
         self.git("tag", "server/v0.1.0")
         self.releases.append(("server/v0.1.0", False))

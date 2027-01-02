@@ -56,6 +56,16 @@ else
     inside "${install[@]}" "/tmp/server.$1" "/tmp/runtime.$1" "/tmp/ffmpeg.$1"
 fi
 check
+# Exercise an existing preview subscription upgrading to the shared stable build.
+preview_upgrade=false
+if jq -e 'has("preview_previous")' cache/plan.json >/dev/null; then
+    preview_upgrade=true
+    if [[ $1 == deb ]]; then
+        inside sed -i 's|/apt/stable/|/apt/preview/|' /etc/apt/sources.list.d/ferelix.sources
+    else
+        inside sed -i 's|/rpm/stable/|/rpm/preview/|' /etc/yum.repos.d/ferelix.repo
+    fi
+fi
 inside sh -c 'echo "# keep me" >> /etc/ferelix.conf'
 play start
 for name in runtime ffmpeg server; do
@@ -90,6 +100,7 @@ inside grep 'keep me' /etc/ferelix.conf
 channel=$(jq -er '.channel | select(. == "preview" or . == "stable")' cache/plan.json)
 # Maintenance tests install the original server package directly, bypassing setup.
 if [[ $desktop == false ]]; then channel=$(jq -er .server_channel cache/plan.json); fi
+if [[ $preview_upgrade == true ]]; then channel=preview; fi
 if [[ $1 == deb ]]; then
     source_path=/etc/apt/sources.list.d/ferelix.sources
     key_path=/usr/share/keyrings/ferelix.asc

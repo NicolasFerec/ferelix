@@ -17,7 +17,7 @@ on:
         default: preview
         required: true
       google_play:
-        description: Android only. Auto sends previews to closed testing. Stable releases stay on GitHub
+        description: Android only. Auto sends stable and preview releases to closed testing
         type: choice
         options: [auto, disabled, bundle]
         default: auto

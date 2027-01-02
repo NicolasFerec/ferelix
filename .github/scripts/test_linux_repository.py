@@ -35,9 +35,9 @@ class LinuxRepositoryTests(unittest.TestCase):
         for arch in ("x86_64", "aarch64"):
             self.write(f"rpm/{channel}/{arch}/repodata/repomd.xml.asc")
 
-    def publish(self, version, success=True, previous=0, stamp=1, channel="preview"):
+    def publish(self, version, success=True, previous=0, stamp=1, channel="preview", **extra):
         (self.indexes / f"{channel}.json").write_text(
-            json.dumps({"channel": channel, "server": version, "previous": previous, "stamp": stamp})
+            json.dumps({"channel": channel, "server": version, "previous": previous, "stamp": stamp, **extra})
         )
         result = subprocess.run([PUBLISH, version, channel], cwd=self.root, capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode == 0, success, result.stderr)
@@ -72,6 +72,19 @@ esac
             self.publish("0.1.0-alpha.15", channel=channel)
         self.publish("0.1.0-alpha.16", previous=1, stamp=2)
         self.assertEqual(self.git("show", "origin/linux-repository:stable.version"), "0.1.0-alpha.15")
+
+    def test_stable_replaces_both_indexes_and_preview_can_advance(self):
+        self.prepare("preview")
+        self.publish("0.1.0-alpha.3")
+        self.prepare("stable")
+        self.publish("0.1.0", channel="stable", stamp=2, preview_previous=1)
+        for channel in ("stable", "preview"):
+            state = json.loads(self.git("show", f"origin/linux-repository:{channel}.json"))
+            self.assertEqual((state["server"], state["channel"]), ("0.1.0", channel))
+        self.publish("0.1.1-alpha.1", previous=2, stamp=3)
+        self.assertEqual(self.git("show", "origin/linux-repository:stable.version"), "0.1.0")
+        self.publish("0.1.1", channel="stable", stamp=4, previous=2, preview_previous=2, success=False)
+        self.assertEqual(self.git("show", "origin/linux-repository:stable.version"), "0.1.0")
 
     def test_channels_preserved_without_changing_checkout(self):
         self.prepare("preview")

@@ -6,7 +6,7 @@ The Static application `ferelix-packages` on Clever Cloud runs the Caddyfile at 
 
 Run **Publish release** from `main` for the server with Linux enabled. First deploy the updated Caddyfile and run `linux/repository/test.sh`. The native builders run package lifecycle tests. The `linux-sign` job uses the OpenPGP signing subkey from the `LINUX_SIGNING_KEY` secret in the main-only `linux-release` environment. It signs RPMs, recomputes checksums, signs flat APT and RPM indexes and checks them with APT and DNF. Standalone package builds are unsigned.
 
-Only after publishing the GitHub release does `linux-repository` push metadata for the selected channel. The first run creates the metadata branch. A failed metadata push can be retried by rerunning that job while its seven-day artifact is available. Older releases cannot replace a newer index. Cached metadata may take several minutes to refresh. Never replace published binaries in place.
+Only after publishing the GitHub release does `linux-repository` push metadata. For a stable server release it updates stable and preview in one commit using the same signed indexes and binaries. Pre-releases update preview only. Maintenance updates the selected channel only. The first run creates the metadata branch. A failed metadata push can be retried by rerunning that job while its seven-day artifact is available. Older releases cannot replace a newer index. Cached metadata may take several minutes to refresh. Never replace published binaries in place.
 
 ## Promote an existing preview
 

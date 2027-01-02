@@ -106,7 +106,7 @@ try {
     if ((Start-Process $exe -Wait -PassThru -ArgumentList '-I -B -m ferelix_host drain').ExitCode) { throw 'Cannot drain' }
     if ((Start-Process $exe -Wait -PassThru -ArgumentList '-I -B -m ferelix_host cancel').ExitCode) { throw 'Cannot cancel drain' }
     # Build a second test installer outside the release assets directory.
-    $nextVersion = '999.0.0-beta.2'
+    $nextVersion = '999.0.0'
     $candidate = "$root\versions\$nextVersion\python\pythonw.exe"
     $build = Get-Content "$PSScriptRoot\dist\build.json" | ConvertFrom-Json
     Set-Content "$PSScriptRoot\dist\server\app\static\incremental-test.txt" 'Updated web client'
@@ -121,6 +121,7 @@ try {
     & "$installed\python\python.exe" -I -B "$PSScriptRoot\verify_host.py" "$root\updates\base.bin" $upgrade $recipe
     if ($LASTEXITCODE) { throw 'Signed incremental update failed' }
     if ((Get-ItemProperty HKLM:\SOFTWARE\Ferelix).Active -ne $candidate) { throw 'Wrong version' }
+    if (!(Test-Path "$root\versions\$nextVersion\preview")) { throw 'Preview subscription lost on stable update' }
     $preferences = Invoke-RestMethod "$api/dashboard/windows" -Headers $auth
     if ($preferences.automatic -ne $false) { throw 'Preference lost' }
     if (!(Test-Path "$env:ProgramData\Ferelix\backups\pre-update.db")) { throw 'Missing backup' }

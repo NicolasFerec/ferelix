@@ -66,7 +66,7 @@ class PlayTests(unittest.TestCase):
 
     def test_reject_unsafe_inputs_before_contacting_play(self):
         for args in [
-            ("0.1.0", "true"),
+            ("0.1.0-dev.1", "true"),
             ("../bad", "true"),
             (VERSION, "yes"),
         ]:
@@ -89,6 +89,15 @@ class PlayTests(unittest.TestCase):
         update = self.request.call_args_list[4]
         self.assertEqual(update.args[:2], ("PUT", PATH + "/tracks/alpha"))
         self.assertEqual(update.args[2]["track"], "alpha")
+        self.request.assert_called_with("POST", PATH + ":commit")
+
+    def test_stable_is_committed_to_closed_testing(self):
+        bundle = dict(BUNDLE, versionCode=100093)
+        self.request.side_effect = [{"id": "edit"}, TRACKS, {}, bundle, {}, {}, {}]
+        distribute("0.1.0", "true", DATA)
+        update = self.request.call_args_list[4]
+        self.assertEqual(update.args[:2], ("PUT", PATH + "/tracks/alpha"))
+        self.assertEqual(update.args[2]["releases"][0]["versionCodes"], ["100093"])
         self.request.assert_called_with("POST", PATH + ":commit")
 
     def test_reject_conflicting_track(self):
