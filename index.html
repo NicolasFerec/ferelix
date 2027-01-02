@@ -508,9 +508,15 @@
                 <span>Android</span></a
               >
               <a class="btn tizen" href="samsung.html">
-                <!-- Tizen Logo by Simo99, unchanged. https://commons.wikimedia.org/wiki/File:Tizen_Logo.png
-                     CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/ -->
-                <img src="assets/tizen.png" width="20" height="20" alt="" />
+                <svg aria-hidden="true" viewBox="0 0 36 20" fill="currentColor">
+                  <mask id="samsung-mark">
+                    <rect width="36" height="20" fill="white" />
+                    <image href="assets/samsung.svg" x="5" y="-3" width="26" height="26" />
+                  </mask>
+                  <g mask="url(#samsung-mark)">
+                    <ellipse cx="18" cy="10" rx="18" ry="7" transform="rotate(-10 18 10)" />
+                  </g>
+                </svg>
                 <span>Samsung</span>
               </a>
             </div>

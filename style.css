@@ -303,6 +303,9 @@ p {
   gap: 7px;
   width: 100%;
 }
+.choices .tizen svg {
+  width: 34px;
+}
 #client-description a {
   color: #a7ccff;
   text-decoration: underline;
