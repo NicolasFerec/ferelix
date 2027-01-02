@@ -36,14 +36,16 @@ describe("desktop playback", () => {
             const { id } = play.mock.calls[0][0];
             receive({ id: "old", events: ["error"] });
             expect(failure).not.toHaveBeenCalled();
-            receive({ id, events: ["loaded"], paused: true, time: 9, duration: 20 });
+            receive({ id, events: ["loaded"], paused: true, time: 9, duration: 20, videoWidth: 480 });
             expect(video.duration).toBe(20);
+            expect(video.videoWidth).toBe(480);
             video.currentTime = 14;
             expect(control).toHaveBeenCalledWith(id, "seek", 14);
             receive({ id, events: ["error"] });
             expect(failure).toHaveBeenCalledOnce();
             native.dispose();
             expect(video.play).toBe(original);
+            expect(video.videoWidth).toBe(0);
             expect(control).toHaveBeenCalledWith(id, "stop", undefined);
             expect(off).toHaveBeenCalledOnce();
         } finally {

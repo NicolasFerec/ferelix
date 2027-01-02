@@ -26,6 +26,8 @@ function start({
   const mpv = player({
     wid,
     vo: "gpu-next",
+    "gpu-sw": "yes",
+    "gpu-context": process.platform === "linux" ? "x11egl" : "d3d11",
     hwdec: "auto-safe",
     "target-colorspace-hint": "auto",
     pause: "yes",
@@ -39,6 +41,7 @@ function start({
   playing = { mpv, id };
 
   let ready = false;
+  let missingVideo = 0;
   playing.timer = setInterval(() => {
     const events = mpv.poll();
     if (events.includes("loaded")) {
@@ -51,12 +54,22 @@ function start({
         if (index != null && !mpv.track(type, index)) events.push("error");
     }
     if (!ready && !events.length) return;
+    const paused = mpv.get("pause") === "yes";
+    const time = Number(mpv.get("time-pos"));
+    const videoWidth = mpv.get("current-vo")
+      ? Number(mpv.get("video-out-params/w"))
+      : 0;
+    // mpv can keep playing audio after the video output failed to initialize.
+    if (ready && !paused && time > 0 && !videoWidth && !events.length) {
+      if (++missingVideo === 10) events.push("error");
+    } else missingVideo = 0;
     process.send({
       id,
+      videoWidth,
       events,
-      time: Number(mpv.get("time-pos")),
+      time,
       duration: Number(mpv.get("duration")),
-      paused: mpv.get("pause") === "yes",
+      paused,
     });
   }, 150);
   if (!mpv.send("loadfile", source)) {
@@ -75,7 +88,7 @@ function control(id, key, value) {
   if (key === "pause" || key === "mute")
     return m.send("set", key, value ? "yes" : "no");
   if (["audio", "sub"].includes(key) && Number.isInteger(value))
-    return m.track(key, value);
+    if (!m.track(key, value)) process.send({ id, events: ["error"] });
 }
 
 function stop() {

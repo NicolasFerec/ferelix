@@ -1,6 +1,6 @@
 import type { DeviceProfile } from "./deviceProfile";
 
-type Status = { id: string; time: number; duration: number; events: string[]; paused: boolean };
+type Status = { videoWidth: number; id: string; time: number; duration: number; events: string[]; paused: boolean };
 interface Desktop {
     info(): Promise<{ server: string; platform: string; capabilities: string[] }>;
     connect(base: string): Promise<void>;
@@ -71,6 +71,7 @@ export function attachNative(
     const id = crypto.randomUUID();
     const control = (key: string, value?: number | boolean) => desktop.control(id, key, value);
     let time = Number(source.position),
+        videoWidth = 0,
         duration = 0,
         ended = false,
         paused = true,
@@ -84,6 +85,7 @@ export function attachNative(
                 void control("seek", next);
             },
         },
+        videoWidth: { get: () => videoWidth },
         duration: { get: () => duration },
         paused: { get: () => paused },
         ended: { get: () => ended },
@@ -117,6 +119,7 @@ export function attachNative(
             failed();
             return;
         }
+        videoWidth = state.videoWidth;
         duration = state.duration || duration;
         if (state.events.includes("loaded")) {
             ready = true;

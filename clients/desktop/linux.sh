@@ -23,7 +23,7 @@ cat >dist/ferelix.desktop <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Ferelix Desktop
-Exec=/opt/ferelix-desktop/electron
+Exec=/opt/ferelix-desktop/electron --ozone-platform=x11
 Icon=ferelix-desktop
 Categories=AudioVideo;Player;
 Terminal=false

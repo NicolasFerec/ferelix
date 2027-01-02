@@ -44,6 +44,10 @@ export function serve(api, path) {
         null,
         { timeout: 10000 },
       );
+      assert(
+        (await page.locator("video").evaluate((video) => video.videoWidth)) > 0,
+        "Missing native video output",
+      );
       const stream = calls.find((u) => u.pathname.endsWith("/stream/9"));
       assert.equal(stream.searchParams.get("media_token"), "offline");
       assert.equal(stream.searchParams.get("session_id"), "s");

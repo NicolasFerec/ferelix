@@ -146,7 +146,7 @@ function start({
     ...win.getContentBounds(),
     show: false,
     frame: false,
-    focusable: false,
+    focusable: true,
     skipTaskbar: true,
     backgroundColor: "#000",
   });
@@ -157,6 +157,7 @@ function start({
   playing = { id };
   win.setParentWindow(screen);
   screen.showInactive();
+  win.moveTop();
   win.focus();
   worker.send({
     source,
