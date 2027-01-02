@@ -60,25 +60,31 @@ export function usePlaybackPreload(target: () => Target | undefined, serverOnly?
                 if (signal.aborted || document.hidden) return;
                 sent = true;
                 const owner = account()?.session_id;
-                const grant = await media.prepare(id, token, {
-                    DeviceProfile: profile as unknown as Parameters<typeof media.getPlaybackInfo>[1],
-                    EnableDirectStream: true,
-                    EnableTranscoding: true,
-                    AllowAudioStreamCopy: true,
-                    PlaybackGeneration: 1,
-                    IsPlayback: false,
-                    AllowVideoStreamCopy: allowVideoStreamCopy,
-                    EnableDirectPlay:
-                        selected === defaultVideo &&
-                        (tracks?.audio == null ||
-                            tracks.audio === defaultAudio?.stream_index ||
-                            "audioTracks" in document.createElement("video")),
-                    AudioStreamIndex: tracks?.audio,
-                    VideoStreamIndex: selected?.stream_index,
-                    SubtitleStreamIndex: tracks?.subtitle,
-                    StartTimeSeconds: position,
-                });
-                if (!grant || !owner || signal.aborted) return;
+                const grant = await media.prepare(
+                    id,
+                    token,
+                    {
+                        DeviceProfile: profile as unknown as Parameters<typeof media.getPlaybackInfo>[1],
+                        EnableDirectStream: true,
+                        EnableTranscoding: true,
+                        AllowAudioStreamCopy: true,
+                        PlaybackGeneration: 1,
+                        IsPlayback: false,
+                        AllowVideoStreamCopy: allowVideoStreamCopy,
+                        EnableDirectPlay:
+                            selected === defaultVideo &&
+                            (window.ferelixDesktop != null ||
+                                tracks?.audio == null ||
+                                tracks.audio === defaultAudio?.stream_index ||
+                                "audioTracks" in document.createElement("video")),
+                        AudioStreamIndex: tracks?.audio,
+                        VideoStreamIndex: selected?.stream_index,
+                        SubtitleStreamIndex: tracks?.subtitle,
+                        StartTimeSeconds: position,
+                    },
+                    ...(window.ferelixDesktop ? ([false] as const) : ([] as const)),
+                );
+                if (window.ferelixDesktop || !grant || !owner || signal.aborted) return;
                 warmPlayer?.();
                 const item = itemId ?? source.item_id;
                 const detail = cached ?? (item ? await items.get(item, signal) : await items.forFile(id, signal));

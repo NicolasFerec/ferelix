@@ -9,6 +9,7 @@ import QrLogin from "@/components/auth/QrLogin.vue";
 import { useUser } from "@/composables/useUser";
 import {accounts} from "@/services/accounts";
 import { safeReturnTo } from "@/services/authNavigation";
+import {changeDesktopServer, desktop} from "@/services/desktop";
 
 const { t, locale } = useI18n();
 const { updateUser } = useUser();
@@ -30,13 +31,23 @@ const loading = ref(false);
 const error = ref("");
 const notice = computed(() => route.query.reason === "expired" ? t("auth.sessionExpired") : route.query.reason === "password-changed" ? t("auth.passwordChanged") : "");
 
-onMounted(async () => {
+const checking = ref(true);
+async function checkServer() {
+  checking.value = true;
   try {
     const status = await auth.checkSetupStatus();
     configured.value = status?.setup_complete === true;
-    if (status && !status.setup_complete) await router.replace("/setup");
-  } catch { /* A temporary status failure must not prevent login. */ }
-});
+    if (!desktop && status && !status.setup_complete) await router.replace("/setup");
+  } catch { /* A temporary status failure must not prevent Web login. */ }
+  finally {
+    checking.value = false;
+    if (desktop) {
+      await nextTick();
+      document.dispatchEvent(new Event("ferelix:ready"));
+    }
+  }
+}
+onMounted(checkServer);
 
 async function handleLogin() {
   if (loading.value) return;
@@ -72,7 +83,18 @@ async function handleLogin() {
 </script>
 
 <template>
-  <AuthLayout :title="mode === 'change' ? t('recovery.welcome', { name: username.trim() }) : mode === 'login' ? t('login.title') : t('recovery.forgot')"
+  <main v-if="desktop && !configured" class="auth-layout grid min-h-dvh place-items-center p-6">
+    <section class="surface-panel grid w-full max-w-md gap-5 p-8">
+      <img src="/assets/brand/ferelix-wordmark.svg" alt="Ferelix" width="156" height="50" />
+      <p v-if="checking" role="status">{{ t('desktop.checking') }}</p>
+      <template v-else>
+        <p role="alert">{{ t('desktop.failed') }}</p>
+        <button type="button" class="button-primary" @click="checkServer">{{ t('common.retry') }}</button>
+        <button type="button" class="button-secondary" @click="changeDesktopServer(t('desktop.confirm'))">{{ t('desktop.change') }}</button>
+      </template>
+    </section>
+  </main>
+  <AuthLayout v-else :title="mode === 'change' ? t('recovery.welcome', { name: username.trim() }) : mode === 'login' ? t('login.title') : t('recovery.forgot')"
     :subtitle="mode === 'login' ? t('auth.accountHelp') : mode === 'change' ? t('recovery.choose') : undefined">
     <p v-if="notice" role="status" class="mb-6 rounded-xl border border-primary-400/20 bg-primary-500/10 p-4 text-sm leading-6 text-primary-200">{{ notice }}</p>
     <p v-if="mode === 'login'" class="mb-5 text-sm text-muted">{{ $t('accounts.warning') }}</p>
@@ -93,6 +115,7 @@ async function handleLogin() {
         {{ $t(mode === 'forgot' ? 'recovery.send' : mode === 'change' ? 'recovery.continue' : loading ? 'login.signingIn' : 'login.signIn') }}
       </button>
     </form>
+    <button v-if="desktop" type="button" :disabled="loading" class="button-secondary mt-4" @click="changeDesktopServer(t('desktop.confirm'))">{{t('desktop.change')}}</button>
     <button type="button" class="mt-4 w-full text-sm text-primary-300" :disabled="loading" @click="reset(mode === 'login' ? 'forgot' : 'login')">{{ $t(mode === 'login' ? 'recovery.forgot' : 'recovery.back') }}</button>
     <template v-if="pairing" #aside>
       <h2 class="mb-6 text-center text-xl font-semibold">{{ t('accounts.qr') }}</h2>

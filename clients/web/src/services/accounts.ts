@@ -56,7 +56,10 @@ export function installation() {
     return {
         device_id: id,
         device_type: "web" as const,
-        device_info: [browser, navigator.platform].filter(Boolean).join(" · ").slice(0, 64),
+        device_info: [window.ferelixDesktop ? "Ferelix Desktop" : browser, navigator.platform]
+            .filter(Boolean)
+            .join(" · ")
+            .slice(0, 64),
     };
 }
 

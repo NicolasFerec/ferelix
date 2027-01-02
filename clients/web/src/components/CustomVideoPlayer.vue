@@ -21,7 +21,7 @@ const { t } = useI18n();
 const videoElement = ref<HTMLVideoElement | null>(null);
 const volume = ref(props.restoreState?.volume ?? 1);
 const isMuted = ref(props.restoreState?.muted ?? false);
-const { skipInfo, playbackSessionId,togglePlay, canRetry, videoSrc, currentJobId, isPlaying, currentTime, duration, isLoading, loadingMessage, errorMessage, audioTracks, subtitleTracks, progressPercent, displayCurrentTime, bufferedPercentages, selectedResolutionLabel, selectedVideoTrack, isHdrVideo, playbackInfo, mediaInfo, codecInfo, transcodeReasons, selectedAudioTrack, selectedSubtitleTrack, selectedResolution, availableResolutions, isHlsPlayback, initializePlayback, applyInitialTrackSelection, selectAudioTrack, selectSubtitleTrack, selectResolution, seek, absolutePosition, onLoadedMetadata, onTimeUpdate, onProgress, onPlay, onEnded, onPause, onError, onCanPlay, onWaiting, onPlaying } = usePlayerPlayback(props, videoElement, volume, isMuted, showControls, { onSuspend: suspendControls, onRestore: state => emit("restore", state) });
+const { setNativeGamma, skipInfo, playbackSessionId,togglePlay, canRetry, videoSrc, currentJobId, isPlaying, currentTime, duration, isLoading, loadingMessage, errorMessage, audioTracks, subtitleTracks, progressPercent, displayCurrentTime, bufferedPercentages, selectedResolutionLabel, selectedVideoTrack, isHdrVideo, playbackInfo, mediaInfo, codecInfo, transcodeReasons, selectedAudioTrack, selectedSubtitleTrack, selectedResolution, availableResolutions, isHlsPlayback, initializePlayback, applyInitialTrackSelection, selectAudioTrack, selectSubtitleTrack, selectResolution, seek, absolutePosition, onLoadedMetadata, onTimeUpdate, onProgress, onPlay, onEnded, onPause, onError, onCanPlay, onWaiting, onPlaying } = usePlayerPlayback(props, videoElement, volume, isMuted, showControls, { onSuspend: suspendControls, onRestore: state => emit("restore", state) });
 
 import { preloadWindow, usePlaybackPreload } from "@/composables/usePlaybackPreload";
 
@@ -34,6 +34,7 @@ usePlaybackPreload(() => props.nextFile && approachingEnd.value ? {
 } : undefined);
 
 const { gamma, gammaProfile, setGamma } = usePlayerGamma(isHdrVideo);
+watch(gamma, value => setNativeGamma(value), { immediate: true });
 const filterId = useId();
 const controlsVisible = ref(true);
 
@@ -363,6 +364,7 @@ function toggleInfoPanel() {
       @play="playbackActivity(); onPlay()"
       @seeking="playbackActivity()"
       @ended="handleEnded"
+      @native-close="$emit('close')"
       @pause="onPause"
       @volumechange="onVolumeChange"
       @error="playbackActivity(); onError($event)"

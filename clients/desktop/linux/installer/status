@@ -1,0 +1,63 @@
+#!/bin/bash
+# This helper runs as the desktop user, never as the package manager.
+set -eu
+unit=ferelix-desktop-installer.service
+player=/opt/ferelix-desktop/ferelix-desktop
+if [[ -n ${XDG_RUNTIME_DIR:-} ]]; then
+    exec 9>"$XDG_RUNTIME_DIR/ferelix-desktop-installer.lock"
+    flock -n 9 || exit 0
+fi
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}" in
+    fr*)
+        title="Installation de Ferelix Desktop"
+        preparing="Préparation de l’installation…"
+        download="Téléchargement et installation du lecteur et de l’interface…"
+        hint="Vous pouvez fermer cette fenêtre sans interrompre l’installation."
+        success="Ferelix Desktop est prêt. Voulez-vous ouvrir le lecteur ?"
+        open="Ouvrir le lecteur"
+        close="Fermer"
+        retry="Réessayer"
+        failed="L’installation n’a pas abouti. Vérifiez votre connexion et fermez la logithèque avant de réessayer."
+        denied="Impossible de relancer l’installation. Une autorisation administrateur est nécessaire."
+        ;;
+    *)
+        title="Ferelix Desktop Setup"
+        preparing="Preparing installation…"
+        download="Downloading and installing the player and interface…"
+        hint="You can close this window without interrupting installation."
+        success="Ferelix Desktop is ready. Open the player?"
+        open="Open player"
+        close="Close"
+        retry="Retry"
+        failed="Installation did not finish. Check your connection and close the software center before retrying."
+        denied="Could not restart installation. Administrator authorization is required."
+        ;;
+esac
+progress() {
+    local state
+    while true; do
+        state=$(systemctl show --property=SubState --value "$unit") || return 1
+        case "$state" in
+            start-pre|condition) printf '# %s\n' "$preparing" ;;
+            start|start-post|running) printf '# %s\n' "$download" ;;
+            failed) return 1 ;;
+            *) break ;;
+        esac
+        sleep 1
+    done
+    [[ -x $player && -s /opt/ferelix-desktop/ui/index.html ]]
+}
+while true; do
+    progress | zenity --progress --pulsate --auto-close --title="$title" --width=480 \
+        --text="$hint" --cancel-label="$close" || exit 0
+    if [[ ${PIPESTATUS[0]} == 0 ]]; then
+        zenity --question --title="$title" --text="$success" --ok-label="$open" --cancel-label="$close" || exit 0
+        exec "$player" 9>&-
+    fi
+    zenity --question --title="$title" --text="$failed" --ok-label="$retry" --cancel-label="$close" || exit 0
+    if ! systemctl --no-block start "$unit"; then
+        zenity --error --title="$title" --text="$denied"
+        exit 1
+    fi
+    sleep 1
+done

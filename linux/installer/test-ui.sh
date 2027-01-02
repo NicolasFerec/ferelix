@@ -6,7 +6,7 @@ test -x "$dir/show-progress"
 test -x "$dir/tray"
 test -x "$dir/uninstall"
 test -f /etc/xdg/autostart/ferelix-tray.desktop
-test -f /usr/share/applications/io.github.nicolasferec.FerelixUninstall.desktop
+grep -Fxq "Name=Uninstall Ferelix Server" /usr/share/applications/io.github.nicolasferec.FerelixUninstall.desktop
 timeout 45 bash -c 'until /usr/libexec/ferelix-installer/ready; do sleep 1; done'
 
 # Exercise GTK with the installed distribution bindings and a private bus.
@@ -18,6 +18,7 @@ assert app.register()
 assert app.state == "active" and app.open_item.get_sensitive()
 assert all(app.lookup_action(name) for name in ("open", "start", "remove"))
 assert app.indicator.get_menu()
+assert "Ferelix Server" in app.remove_label
 assert app.autostart.get_sensitive() and app.autostart.get_active()
 app.autostart.set_active(False)
 assert not app.autostart.get_active()

@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import type { PlaybackInfoResponse } from "@/api/client";
 import { type MediaFile, media, mediaSessionUrl } from "@/api/client";
 import { fileResumePosition } from "@/services/cardState";
+import { attachNative, desktop } from "@/services/desktop";
 import { buildPlaybackProfile } from "@/services/deviceProfile";
 import type { BufferedVideo } from "@/services/playbackBuffer";
 import {
@@ -173,6 +174,16 @@ export function usePlayerPlayback(
     const pendingInitialSeek = ref<number | null>(null);
 
     const videoSrc = ref("");
+    let native: ReturnType<typeof attachNative> | undefined;
+    let nativeGamma = 1;
+    function setNativeGamma(value: number) {
+        nativeGamma = value;
+        void native?.control("gamma", value);
+    }
+    function detachNative() {
+        native?.dispose();
+        native = undefined;
+    }
 
     const isPlaying = ref(false);
 
@@ -550,7 +561,7 @@ export function usePlayerPlayback(
     }
 
     function sourceWithBurnedSubtitle(source: StreamSource): StreamSource {
-        if (selectedBurnedSubtitleStreamIndex() === undefined) {
+        if ((desktop && source.PlayMethod === "DirectPlay") || selectedBurnedSubtitleStreamIndex() === undefined) {
             return source;
         }
 
@@ -566,6 +577,7 @@ export function usePlayerPlayback(
     }
 
     async function loadSelectedTextSubtitle() {
+        if (native) return;
         clearExternalSubtitles();
         if (selectedSubtitleTrack.value && isTextSubtitleCodec(selectedSubtitleTrack.value.codec)) {
             await loadExternalSubtitle(selectedSubtitleTrack.value);
@@ -579,7 +591,7 @@ export function usePlayerPlayback(
         const { profile: deviceProfile, allowVideoStreamCopy } = await playbackProfile.value;
         signal.throwIfAborted();
         const video = videoElement.value;
-        const canSelectNativeAudio = !!video && "audioTracks" in video && video.audioTracks != null;
+        const canSelectNativeAudio = !!desktop || (!!video && "audioTracks" in video && video.audioTracks != null);
         const response = await lease.negotiate(
             props.mediaFile.id,
             deviceProfile as unknown as Parameters<typeof media.getPlaybackInfo>[1],
@@ -708,7 +720,8 @@ export function usePlayerPlayback(
         currentTime.value = position;
         pendingInitialSeek.value = position;
         resumeDirectPlayback = true;
-        videoSrc.value = mediaSessionUrl(url, mediaAccess.value);
+        const directUrl = mediaSessionUrl(url, mediaAccess.value);
+        videoSrc.value = desktop ? "" : directUrl;
         hasSourceSet.value = true;
         await nextTick();
         signal.throwIfAborted();
@@ -716,12 +729,31 @@ export function usePlayerPlayback(
             videoElement.value.volume = volume.value;
             videoElement.value.muted = isMuted.value;
             videoElement.value.load();
+            if (desktop) {
+                native = attachNative(
+                    videoElement.value,
+                    {
+                        url: directUrl,
+                        gamma: nativeGamma,
+                        position,
+                        audio: selectedAudioStreamIndex(),
+                        video: selectedVideoTrack.value?.stream_index,
+                        subtitle: selectedSubtitleTrack.value?.stream_index ?? -1,
+                    },
+                    (network) => {
+                        if (signal.aborted) return;
+                        if (network) reconnect();
+                        else if (canRetryWithTranscoding()) void retryWithTranscoding();
+                    },
+                );
+            }
         }
     }
 
     async function replacePlayback(baseSource: StreamSource, position: number, signal: AbortSignal) {
         signal.throwIfAborted();
         mediaSourceRevision++;
+        detachNative();
         const sourceKey = sourceSettingsKey();
         const playbackKey = playbackSettingsKey();
         const previousJob = currentJobId.value;
@@ -945,6 +977,7 @@ export function usePlayerPlayback(
     }
 
     function cleanup(stopCurrentJob = true) {
+        detachNative();
         mediaSourceRevision++;
         cancelReconnect();
         clearExternalSubtitles();
@@ -994,6 +1027,10 @@ export function usePlayerPlayback(
     }
 
     function selectNativeAudioTrack(track: AudioTrackOption): boolean {
+        if (native) {
+            void native.control("audio", track.stream_index);
+            return true;
+        }
         const video = videoElement.value as
             | (HTMLVideoElement & { audioTracks?: { length: number; [index: number]: { enabled: boolean } } })
             | null;
@@ -1020,6 +1057,11 @@ export function usePlayerPlayback(
     async function selectSubtitleTrack(track: SubtitleTrackOption | null) {
         subtitleSelectionExplicit = true;
         selectedSubtitleTrack.value = track;
+        if (native) {
+            void native.control("sub", track?.stream_index ?? -1);
+            activePlaybackKey = playbackSettingsKey();
+            return;
+        }
         clearExternalSubtitles();
         if (!initialTracksResolved || selectedBurnedSubtitleStreamIndex() !== appliedBurnedSubtitle) {
             const position = absolutePosition();
@@ -1501,6 +1543,7 @@ export function usePlayerPlayback(
         selectedVideoTrack,
         playbackInfo,
         isHdrVideo,
+        setNativeGamma,
         mediaInfo,
         codecInfo,
         transcodeReasons,

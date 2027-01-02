@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.nicolasferec.FerelixDesktop</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only AND MIT</project_license>
+  <name>Ferelix Desktop</name>
+  <summary>Watch movies and series from your Ferelix server</summary>
+  <summary xml:lang="fr">Regardez les films et séries de votre serveur Ferelix</summary>
+  <description>
+    <p>Connect to a Ferelix server on your network or enter its address. Switch between accounts, browse your libraries and resume playback where you left off.</p>
+    <p xml:lang="fr">Connectez-vous à un serveur Ferelix sur votre réseau ou saisissez son adresse. Changez de compte, parcourez vos bibliothèques et reprenez la lecture où vous l’avez laissée.</p>
+    <p>The player uses mpv to decode video locally and can request transcoding from the server when needed.</p>
+    <p xml:lang="fr">Le lecteur utilise mpv pour décoder la vidéo sur votre appareil et peut demander un transcodage au serveur si nécessaire.</p>
+  </description>
+  <developer id="io.github.nicolasferec"><name>Ferelix</name></developer>
+  <url type="homepage">https://ferelix.app</url>
+  <url type="bugtracker">https://github.com/NicolasFerec/ferelix/issues</url>
+  <launchable type="desktop-id">ferelix-desktop.desktop</launchable>
+  <pkgname>ferelix-desktop</pkgname>
+  <content_rating type="oars-1.1"/>
+  <categories><category>AudioVideo</category><category>Video</category></categories>
+  <icon type="stock">ferelix-desktop</icon>
+</component>

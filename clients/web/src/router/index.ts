@@ -109,6 +109,8 @@ const router = createRouter({
 // Global navigation guard for authentication and admin routes
 router.beforeEach(async (to) => {
     if (runtime?.native) return;
+    if (window.ferelixDesktop && (to.path.startsWith("/dashboard") || to.name === "setup" || to.query.mode === "tv"))
+        return "/";
     if (to.path === "/" && to.query.mode === "tv") {
         location.replace("/?mode=tv");
         return false;

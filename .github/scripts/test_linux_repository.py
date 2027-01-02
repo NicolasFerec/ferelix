@@ -16,7 +16,7 @@ class LinuxRepositoryTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.git("init", "-q", "-b", "main")
         self.git("init", "--bare", "-q", "remote.git")
-        self.git("remote", "add", "origin", "remote.git")
+        self.git("remote", "add", "origin", str(self.root / "remote.git"))
         self.indexes = self.root / "indexes"
         self.write("keys/ferelix.asc")
 
@@ -41,6 +41,29 @@ class LinuxRepositoryTests(unittest.TestCase):
         )
         result = subprocess.run([PUBLISH, version, channel], cwd=self.root, capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode == 0, success, result.stderr)
+
+    def test_desktop_channels_preserve_server_and_each_other(self):
+        self.prepare("preview")
+        self.publish("1.0.0-alpha.1")
+        script = PUBLISH.parents[2] / "clients/desktop/publish-indexes.sh"
+        for version in ("1.0.0", "1.0.1-alpha.1"):
+            for name in ("apt/desktop/amd64/InRelease", "rpm/desktop/aarch64/repodata/repomd.xml.asc"):
+                self.write(name)
+                (self.indexes / name).write_text(version)
+            result = subprocess.run(
+                ["bash", script], cwd=self.root, env=dict(os.environ, VERSION=version, TMPDIR=str(self.root)),
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.publish("1.0.0-alpha.2", previous=1, stamp=2)
+
+        def read(path):
+            return self.git("--git-dir=remote.git", "show", f"linux-repository:{path}")
+
+        self.assertEqual(read("preview.version"), "1.0.0-alpha.2")
+        for channel, expected in (("stable", "1.0.0"), ("preview", "1.0.1-alpha.1")):
+            self.assertEqual(read(f"apt/desktop/{channel}/amd64/InRelease"), expected)
+            self.assertEqual(read(f"rpm/desktop/{channel}/aarch64/repodata/repomd.xml.asc"), expected)
 
     def test_latest_guard_requires_matching_public_and_server_tags(self):
         gh = self.root / "gh"

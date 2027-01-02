@@ -23,6 +23,13 @@ function evidence(row) {
         ...row.server.map(file => "server/app/" + file),
         ...row.web.map(file => web + file),
         ...row.android.map(file => compose + file),
+        ...(row.capture ? ["clients/desktop/capture.mjs"] : []),
+        ...(["access","launch"].includes(row.id) ? ["clients/desktop/src-tauri/src/server.rs"] : []),
+        ...(["player","tracks"].includes(row.id) ? [
+            "clients/web/src/services/desktop.ts", "clients/web/tests/unit/desktop.spec.ts",
+            "clients/desktop/src-tauri/src/player.rs", "clients/desktop/src-tauri/src/mpv.rs",
+            "clients/desktop/tests/direct.mjs",
+        ] : []),
         ...(row.capture || ["access","devices","library","people","state","watchlist","community","profile"].includes(row.id)
             ? ["clients/web/tests/visual/tizen.mjs"] : []),
         ...(["access","library","people","tracks","segments"].includes(row.id) ? ["clients/tizen/tests/tizen.test.ts"] : []),
@@ -61,7 +68,7 @@ export function checkRoutes(features, vue, kotlin) {
 }
 
 export function validate({features, platforms}, views) {
-    for (const id of ["desktop", "mobile", "phone", "tv", "webtv"]) assert.ok(platforms[id], id);
+    for (const id of ["desktop", "mobile", "phone", "tv", "webtv", "windows", "linux"]) assert.ok(platforms[id], id);
     assert.equal(new Set(features.map(row => row.id)).size, features.length, "Duplicate feature");
     const captures = new Set();
     for (const row of features) {

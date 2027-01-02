@@ -54,7 +54,7 @@ class Tray(Gtk.Application):
 
         self.status = item("Ferelix Server")
         self.open_label = label("Open Ferelix", "Ouvrir Ferelix")
-        self.remove_label = label("Uninstall Ferelix…", "Désinstaller Ferelix…")
+        self.remove_label = label("Uninstall Ferelix Server…", "Désinstaller Ferelix Server…")
         self.open_item = item(self.open_label, self.open_server)
         self.control = item("", self.toggle)
         self.autostart = Gtk.CheckMenuItem.new_with_label(

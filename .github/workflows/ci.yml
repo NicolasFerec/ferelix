@@ -108,13 +108,171 @@ jobs:
       - run: uv run --locked --directory server pytest
       - run: uv run --locked --directory server ty check
 
+  windows-signals:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          cd clients/desktop/windows-probe
+          bash signals.sh signals
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-signals
+          path: clients/desktop/windows-probe/signals
+          retention-days: 1
+
+  windows-playback:
+    needs: windows-signals
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+    defaults:
+      run:
+        working-directory: clients/desktop/windows-probe
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-deps
+        with:
+          component: web
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-signals
+          path: clients/desktop/windows-probe/signals
+      - uses: actions/cache@v5
+        with:
+          path: clients/desktop/windows-probe/target/release
+          key: probe-${{ matrix.os }}-${{ hashFiles('clients/desktop/windows-probe/Cargo.lock') }}
+      - run: node build.mjs
+        working-directory: clients/desktop
+      - run: rustup toolchain install stable --profile minimal
+      - run: cargo +stable build --release --locked --bins
+      - run: |
+          ../windows-mpv.ps1 -Destination target/release
+          ./measure.ps1
+      - run: python report.py reports
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: playback-${{ matrix.os }}
+          path: clients/desktop/windows-probe/reports
+          retention-days: 7
+
+  desktop-packages:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm, ubuntu-24.04, ubuntu-24.04-arm]
+    env:
+      VERSION: 0.1.0-alpha.1
+    defaults:
+      run:
+        working-directory: clients/desktop
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-deps
+        with:
+          component: web
+      - run: npm ci
+      - uses: ./.github/actions/build-desktop
+      - run: node build.mjs
+      - if: runner.os == 'Windows'
+        run: |
+          ./windows-mpv.ps1
+          Copy-Item libmpv*.dll src-tauri/target/release/
+          $check = Start-Process src-tauri/target/release/ferelix-desktop.exe -ArgumentList '--check-player' -PassThru -Wait
+          if ($check.ExitCode -ne 0) { throw 'Native decoder unavailable' }
+          $env:PATH += ";C:\Program Files (x86)\Inno Setup 6"
+          $env:WINDOWS_UPDATE_KEY = [System.Security.Cryptography.RSA]::Create(3072).ExportPkcs8PrivateKeyPem()
+          node package.cjs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $env:VERSION = '0.1.0-alpha.2'
+          Add-Content ui/index.html '<!-- fixture -->'
+          node package.cjs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          node tests/transfer.cjs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $env:FERELIX_INSTALLERS = (Resolve-Path dist).Path
+          cargo +stable test --manifest-path src-tauri/Cargo.toml --release --locked
+      - if: runner.os == 'Linux'
+        run: |
+          cargo +stable test --manifest-path src-tauri/Cargo.toml --release --locked
+          src-tauri/target/release/ferelix-desktop --check-player
+          # GTK must not reset libmpv's decimal separator, even when LC_ALL wins over LC_NUMERIC.
+          sudo apt-get install -y locales xvfb xauth
+          sudo localedef -i fr_FR -f UTF-8 fr_FR.UTF-8
+          test "$(LC_ALL=fr_FR.UTF-8 locale decimal_point)" = ","
+          LC_ALL=fr_FR.UTF-8 xvfb-run -a src-tauri/target/release/ferelix-desktop --check-player
+          bash linux.sh
+      - uses: actions/upload-artifact@v6
+        if: runner.os == 'Linux'
+        with:
+          name: desktop-test-${{ matrix.os }}
+          retention-days: 1
+          path: |
+            clients/desktop/dist/*.deb
+            clients/desktop/dist/*.rpm
+
+  desktop-indexes:
+    needs: desktop-packages
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: desktop-test-*
+          merge-multiple: true
+          path: packages
+      - run: sudo apt-get update && sudo apt-get install -y rpm apt-utils createrepo-c gnupg appstream desktop-file-utils rpm2cpio cpio
+      - name: Test server and Desktop repository redirects in isolation
+        run: |
+          id=$(docker run --rm -d -p 127.0.0.1:19877:8080 -v "$PWD/linux/repository/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine)
+          trap 'docker stop "$id"' EXIT
+          curl -fsS --retry 8 --retry-all-errors --retry-delay 1 http://127.0.0.1:19877/health
+          bash linux/repository/test.sh http://127.0.0.1:19877
+      - run: bash clients/desktop/tests/linux.sh packages
+      - run: VERSION=0.1.0-alpha.1 bash clients/desktop/tests/indexes.sh
+
+  desktop:
+    needs: changes
+    if: always() && !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.product == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-deps
+        with:
+          component: web
+      - working-directory: clients/desktop
+        run: |
+          npm ci --ignore-scripts
+          node --test tests/*.test.cjs
+          node build.mjs
+          test -s ui/index.html
+
   android:
     needs: changes
     if: needs.changes.outputs.product == 'true'
     uses: ./.github/workflows/android.yml
 
   review:
-    needs: [changes, web, server, android]
+    needs: [changes, web, server, android, desktop]
     if: "!cancelled() && needs.changes.outputs.product == 'true'"
     runs-on: ubuntu-latest
     steps:
@@ -133,10 +291,11 @@ jobs:
           | Check | Result |
           | --- | --- |
           | Web, tokens, coverage and translations | ${{ needs.web.result }} |
+          | Desktop | ${{ needs.desktop.result }} |
           | Server | ${{ needs.server.result }} |
           | Android unit tests, translations and lint | ${{ needs.android.result }} |
 
           Interface checks run nightly on new main commits. Run them manually on this branch for earlier feedback.
           REPORT
-          [[ "${{ needs.web.result }}" == success && "${{ needs.android.result }}" == success &&
+          [[ "${{ needs.desktop.result }}" == success && "${{ needs.web.result }}" == success && "${{ needs.android.result }}" == success &&
              "${{ needs.server.result }}" =~ ^(success|skipped)$ ]]

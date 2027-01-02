@@ -1,0 +1,52 @@
+name: ferelix-desktop-installer
+arch: all
+platform: linux
+version: "${REVISION}"
+version_schema: none
+release: "1"
+maintainer: Ferelix <noreply@github.com>
+homepage: https://ferelix.app
+description: Install Ferelix Desktop and enable updates from the signed ${CHANNEL} repository
+license: AGPL-3.0-only
+section: video
+contents:
+  - src: ../../linux/repository/ferelix.asc
+    dst: /usr/share/keyrings/ferelix-desktop.asc
+    packager: deb
+  - src: dist/ferelix-desktop.list
+    dst: /etc/apt/sources.list.d/ferelix-desktop.list
+    packager: deb
+  - src: ../../linux/repository/ferelix.asc
+    dst: /etc/pki/rpm-gpg/RPM-GPG-KEY-ferelix-desktop
+    packager: rpm
+  - src: dist/ferelix-desktop.repo
+    dst: /etc/yum.repos.d/ferelix-desktop.repo
+    packager: rpm
+  - src: dist/desktop-install
+    dst: /usr/libexec/ferelix-desktop-installer/install
+    file_info:
+      mode: 0755
+  - src: ../../linux/installer/show-progress
+    dst: /usr/libexec/ferelix-desktop-installer/show-progress
+    file_info:
+      mode: 0755
+  - src: linux/installer/status
+    dst: /usr/libexec/ferelix-desktop-installer/status
+    file_info:
+      mode: 0755
+  - src: linux/installer/ferelix-desktop-installer.service
+    dst: /usr/lib/systemd/system/ferelix-desktop-installer.service
+  - src: linux/installer/io.github.nicolasferec.FerelixDesktopInstaller.desktop
+    dst: /usr/share/applications/io.github.nicolasferec.FerelixDesktopInstaller.desktop
+  - src: linux/installer/io.github.nicolasferec.FerelixDesktopInstaller.metainfo.xml
+    dst: /usr/share/metainfo/io.github.nicolasferec.FerelixDesktopInstaller.metainfo.xml
+  - src: ui/assets/brand/ferelix-icon.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/io.github.nicolasferec.FerelixDesktopInstaller.svg
+scripts:
+  postinstall: linux/installer/postinstall.sh
+  postremove: ../../linux/installer/postremove.sh
+overrides:
+  deb:
+    depends: [apt, systemd, bash, util-linux, zenity, "pkexec | policykit-1", libmpv2, libwebkit2gtk-4.1-0, libgtk-3-0, ca-certificates, xdg-utils]
+  rpm:
+    depends: [dnf, systemd, bash, /usr/bin/flock, zenity, polkit, mpv-libs, webkit2gtk4.1, gtk3, ca-certificates, xdg-utils]

@@ -12,6 +12,9 @@ grep -Eq '^Type=(wayland|x11)$' <<<"$properties" || exit 0
 uid=$(sed -n 's/^User=//p' <<<"$properties")
 [[ $uid =~ ^[1-9][0-9]*$ ]] || exit 0
 run=(systemd-run --user --machine="$uid@.host" --collect --no-block)
+if [[ ${1:-} == --desktop-client ]]; then
+    exec "${run[@]}" /usr/libexec/ferelix-desktop-installer/status
+fi
 if [[ ! -x /opt/ferelix/bin/open-ferelix ]]; then
     "${run[@]}" /usr/libexec/ferelix-installer/status
 fi

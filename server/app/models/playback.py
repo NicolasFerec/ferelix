@@ -112,6 +112,8 @@ class DeviceProfile(BaseModel):
     # Omitted by legacy clients. An explicit empty list disables HLS.
     HlsProfiles: list[DirectPlayProfile] | None = None
     CodecProfiles: list[CodecProfile] = []
+    # Native DirectPlay may use a different decoder from the HLS player.
+    DirectPlayCodecProfiles: list[CodecProfile] | None = None
     TranscodingProfiles: list[TranscodingProfile] = []
     SubtitleProfiles: list[SubtitleProfile] = []
 

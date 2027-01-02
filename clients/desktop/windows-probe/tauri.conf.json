@@ -1,0 +1,8 @@
+{
+  "productName": "Ferelix Probe",
+  "version": "0.1.0",
+  "identifier": "app.ferelix.probe",
+  "build": { "frontendDist": "../ui" },
+  "bundle": { "icon": ["../../../windows/Ferelix.ico"] },
+  "app": { "windows": [] }
+}

@@ -18,7 +18,7 @@ Baseline **1072ce3**. The [matrix](coverage.md) inventories the Web views and An
 
 ## Evidence limits
 
-A source or test link identifies where to verify a feature. It does not certify every action. The fixture gallery covers English sign-in, home, search, movie, direct series, playback preferences, active player controls and next-episode states for five profiles. Unit suites check both translation catalogues. Physical remotes, tablets, accessibility services, live accounts, full media delivery and external integrations are separate test environments. Record uncovered paths in the PR and extend the scenarios when fixing a divergence.
+A source or test link identifies where to verify a feature. It does not certify every action. The fixture gallery covers English sign-in, home, search, movie, direct series, playback preferences, active player controls and next-episode states for seven profiles. Windows and Linux use their own WebViews for every capture. The logo is exercised on all installed clients and Web TV. Unit suites check both translation catalogues. Physical remotes, tablets, accessibility services, live accounts, full media delivery and external integrations are separate test environments. Record uncovered paths in the PR and extend the scenarios when fixing a divergence.
 
 ## Web TV and Samsung
 

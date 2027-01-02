@@ -379,3 +379,11 @@
 .admin-switch:is(:checked, [aria-checked="true"])::before {
     transform: translateX(100%);
 }
+
+/* The native surface sits under the transparent controls window. */
+html.native-video,
+.native-video body,
+.native-video :has(.custom-video-player),
+.native-video .custom-video-player {
+    background: transparent !important;
+}

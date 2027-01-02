@@ -1,4 +1,19 @@
 {
+    "desktop": {
+        "title": "Choose a server",
+        "help": "Select a server on your network or enter its address.",
+        "nearby": "On your network",
+        "empty": "No servers found.",
+        "checking": "Checking server…",
+        "scan": "Search again",
+        "searching": "Searching the network…",
+        "address": "Server address",
+        "failed": "Unable to reach a configured server. Check the address and retry.",
+        "connect": "Continue",
+        "passthrough": "Audio passthrough to a compatible receiver",
+        "change": "Change server",
+        "confirm": "Remove all saved accounts on this computer and change server?"
+    },
     "segments": {
         "found": "Analyses with matches",
         "overrideHint": "These choices override the defaults when local analysis is enabled on the server.",

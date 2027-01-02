@@ -6,6 +6,21 @@ import { account, startAccount } from "./services/accounts";
 import { configure, runtime, television } from "./tv/runtime";
 
 async function mount() {
+    let reveal: (() => Promise<void>) | undefined;
+    if (!import.meta.env.VITE_WIDGET && window.ferelixDesktop && !sessionStorage.getItem("ferelix.launched")) {
+        sessionStorage.setItem("ferelix.launched", "1");
+        const [{ showLaunch }] = await Promise.all([import("./tv/launch"), import("./tv/launch.css")]);
+        reveal = showLaunch("/assets/brand/ferelix-wordmark.svg");
+        document.addEventListener("ferelix:ready", reveal, { once: true });
+    }
+    if (!import.meta.env.VITE_WIDGET && window.ferelixDesktop && !(await window.ferelixDesktop.info()).server) {
+        await import("./style.css");
+        createApp((await import("./DesktopConnect.vue")).default)
+            .use(i18n)
+            .mount("#app");
+        void reveal?.();
+        return;
+    }
     if (!runtime?.native) {
         await restoreLegacyAccount();
         startAccount();
@@ -43,11 +58,16 @@ async function mount() {
         await import("./style.css");
         if (import.meta.env.DEV) void import("./services/deviceProfileTest");
     }
-    if (!runtime && "serviceWorker" in navigator && typeof AbortSignal.any === "function")
+    if (!window.ferelixDesktop && !runtime && "serviceWorker" in navigator && typeof AbortSignal.any === "function")
         void navigator.serviceWorker
             .register("/playback-worker.js")
             .catch((error) => console.warn("Native video range recovery unavailable", error));
     const { default: router } = await import("./router");
     createApp(App).use(router).use(i18n).mount("#app");
+    if (reveal) {
+        await router.isReady();
+        const name = router.currentRoute.value.name;
+        if (name !== "home" && name !== "login") void reveal();
+    }
 }
 void mount();

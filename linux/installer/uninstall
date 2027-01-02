@@ -3,22 +3,22 @@
 set -eu
 case "${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}" in
     fr*)
-        title="Désinstaller Ferelix"
+        title="Désinstaller Ferelix Server"
         confirm="Désinstaller Ferelix Server et son assistant ? Les lectures en cours seront interrompues. Vos médias, comptes et données resteront sur cet ordinateur."
         remove="Désinstaller"
         cancel="Annuler"
         busy="L’installation est en cours. Attendez la fin avant de désinstaller Ferelix."
         failed="La désinstallation a échoué. Fermez la logithèque et vérifiez vos droits administrateur."
-        done_text="Ferelix a été désinstallé. Vos données sont conservées."
+        done_text="Ferelix Server a été désinstallé. Vos données sont conservées."
         ;;
     *)
-        title="Uninstall Ferelix"
+        title="Uninstall Ferelix Server"
         confirm="Uninstall Ferelix Server and its setup assistant? Active playback will stop. Your media, accounts and data will remain on this computer."
         remove="Uninstall"
         cancel="Cancel"
         busy="Installation is in progress. Wait for it to finish before uninstalling Ferelix."
         failed="Uninstallation failed. Close the software center and check your administrator permissions."
-        done_text="Ferelix was uninstalled. Your data has been kept."
+        done_text="Ferelix Server was uninstalled. Your data has been kept."
         ;;
 esac
 case $(systemctl show -p ActiveState --value ferelix-installer.service) in

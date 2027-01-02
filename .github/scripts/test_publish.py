@@ -1,4 +1,7 @@
+import hashlib
+import json
 import os
+import tempfile
 import subprocess
 import unittest
 from pathlib import Path
@@ -54,9 +57,51 @@ class PublishTests(unittest.TestCase):
         (release,) = self.publish(prerelease=True, digest="")
         self.assertTrue(release.endswith("--prerelease"))
 
+    def test_desktop_keeps_latest_for_server(self):
+        for preview in (False, True):
+            (command,) = self.publish(product="desktop", prerelease=preview)
+            self.assertTrue(command.startswith("gh release create desktop/v"))
+            self.assertIn("--latest=false", command)
+            self.assertEqual("--prerelease" in command, preview)
+
     def test_android_never_promotes_docker(self):
         (preview,) = self.publish(product="android", prerelease=True)
         self.assertTrue(preview.endswith("--latest=false --prerelease"))
         (android,) = self.publish(product="android")
         self.assertNotIn("--draft", android)
         self.assertTrue(android.endswith("--latest=false"))
+
+    def test_desktop_assets_require_both_architectures_and_verified_packages(self):
+        workflow = (Path(__file__).parent.parent / "workflows/publish-product.yml").read_text()
+        branch = workflow.split('elif [[ "$PRODUCT" == desktop ]]; then', 1)[1].split('elif [[', 1)[0]
+        branch = branch.replace("${{ inputs.channel }}", "preview")
+        script = 'VERSION=1.0.0-alpha.1; args=()\n' + branch + '\nprintf "%s\\n" "${args[@]}"'
+        with tempfile.TemporaryDirectory() as directory:
+            signed = Path(directory, "signed")
+            packages = Path(directory, "packages")
+            signed.mkdir()
+            packages.mkdir()
+            digest = hashlib.sha256(b"fixture").hexdigest()
+            for arch in ("x64", "arm64"):
+                name = f"Ferelix-Desktop-1.0.0-alpha.1-{arch}.exe"
+                (signed / name).write_bytes(b"fixture")
+                (signed / f"desktop-{arch}.json").write_text(json.dumps({
+                    "name": name, "parts": [digest] * 4, "sha256": digest,
+                }))
+                (signed / f"desktop-{arch}.json.sig").write_text("fixture")
+            package = packages / "installer.deb"
+            package.write_bytes(b"fixture")
+            (packages / "desktop-linux.sha256").write_text(f"{digest}  installer.deb\n")
+
+            def collect():
+                return subprocess.run(["bash", "-eu", "-c", script], cwd=directory, text=True, capture_output=True)
+
+            result = collect()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("signed/desktop-arm64.json.sig", result.stdout)
+            self.assertNotIn("*.bin", result.stdout)
+            package.write_bytes(b"damaged")
+            self.assertNotEqual(collect().returncode, 0)
+            package.write_bytes(b"fixture")
+            (signed / "desktop-arm64.json.sig").unlink()
+            self.assertNotEqual(collect().returncode, 0)

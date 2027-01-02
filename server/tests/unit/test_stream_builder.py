@@ -8,6 +8,7 @@ from app.models.media_file import AudioTrack, MediaFile, SubtitleTrack, VideoTra
 from app.models.playback import (
     CodecProfile,
     DeviceProfile,
+    DeviceProfileCondition,
     DirectPlayProfile,
     PlayMethod,
     TranscodeReason,
@@ -487,3 +488,15 @@ def test_hevc_audio_only_does_not_require_h264_support():
     assert builder.build_stream_info(media, allow_video_stream_copy=False).PlayMethod == PlayMethod.NONE
     profile.HlsProfiles = []
     assert StreamBuilder(profile).build_stream_info(media).PlayMethod == PlayMethod.NONE
+
+
+def test_native_decoder_can_play_main10_without_loosening_hls_limits() -> None:
+    limit = DeviceProfileCondition(Condition="LessThanEqual", Property="VideoBitDepth", Value="8", IsRequired=True)
+    profile = create_device_profile(codec_profiles=[CodecProfile(Type="Video", Codec="hevc", Conditions=[limit])])
+    media = create_media_file("hevc")
+    media.video_tracks[0].bit_depth = 10
+    assert StreamBuilder(profile).build_stream_info(media).TranscodingType == "full"
+    profile.DirectPlayCodecProfiles = []
+    builder = StreamBuilder(profile)
+    assert builder.build_stream_info(media).PlayMethod == PlayMethod.DIRECT_PLAY
+    assert builder.build_stream_info(media, enable_direct_play=False).TranscodingType == "full"

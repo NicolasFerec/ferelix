@@ -32,10 +32,11 @@ class ProductVersionTests(unittest.TestCase):
         self.git("tag", outputs["tag"])
         return outputs
 
-    def test_one_commit_can_have_three_versions(self):
+    def test_one_commit_can_have_four_versions(self):
         self.publish("server", "0.1.0-alpha.10")
         self.assertEqual(self.publish("android", "0.1.0-alpha.15")["code"], 100017)
         self.publish("tizen", "0.1.0-alpha.1")
+        self.publish("desktop", "0.1.0-alpha.1")
 
     def test_android_only_does_not_consume_other_versions(self):
         self.publish("android", "0.1.0-alpha.15")
@@ -44,6 +45,7 @@ class ProductVersionTests(unittest.TestCase):
         self.commit()
         self.publish("server", "0.1.0-alpha.10")
         self.publish("tizen", "0.1.0-alpha.1")
+        self.publish("desktop", "0.1.0-alpha.1")
 
     def test_rejects_manual_gaps_old_numbers_and_stale_builds(self):
         for number in [9, 14, 16]:

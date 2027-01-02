@@ -163,7 +163,8 @@ class VisualTest {
                             check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
                         }
                         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
-                        rule.onNode(isPopup()).assertDoesNotExist()
+                        // Back is dispatched through Android before Compose removes the popup window.
+                        rule.waitUntil(5000) { rule.onAllNodes(isPopup()).fetchSemanticsNodes().isEmpty() }
                     }
                 }
                 if (name == "settings") {

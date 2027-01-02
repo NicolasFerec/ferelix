@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Ferelix Desktop Setup
+Name[fr]=Installation de Ferelix Desktop
+Comment=Check installation progress or retry
+Comment[fr]=Suivre ou relancer l’installation du lecteur
+Exec=/usr/libexec/ferelix-desktop-installer/status
+Icon=io.github.nicolasferec.FerelixDesktopInstaller
+Terminal=false
+Categories=System;PackageManager;

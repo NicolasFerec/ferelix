@@ -7,7 +7,7 @@ on:
       product:
         description: Products to publish
         type: choice
-        options: [changed, server, android, tizen]
+        options: [changed, server, android, tizen, desktop]
         default: changed
         required: true
       channel:

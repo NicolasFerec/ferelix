@@ -174,6 +174,15 @@ describe("source-specific decoder limits", () => {
         );
     });
 
+    it("allows native HEVC even when the browser rejects 4K", async () => {
+        setup(({ video }) => video?.width === 1920);
+        vi.stubGlobal("ferelixDesktop", { info: async () => ({ platform: "linux", capabilities: ["hevc", "dts"] }) });
+        const result = await buildPlaybackProfile(track);
+        expect(result.allowVideoStreamCopy).toBe(true);
+        expect(result.profile.DirectPlayProfiles[0].VideoCodec).toContain("hevc");
+        expect(result.profile.HlsProfiles.some((p) => p.VideoCodec?.includes("hevc"))).toBe(false);
+    });
+
     it("does not reuse a 1080p result for an unsupported 4K source", async () => {
         setup(({ video }) => video?.width === 1920);
         const hd = await buildPlaybackProfile({ ...track, width: 1920, height: 1080, level: "120" });

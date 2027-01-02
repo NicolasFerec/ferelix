@@ -84,11 +84,78 @@ jobs:
         run: |
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           bash dev/capture-android.sh tv
-      - name: Compare all platforms with checked-in references
-        if: "!cancelled() && steps.images.outcome != 'skipped'"
+      - uses: actions/upload-artifact@v6
+        if: '!cancelled()'
+        with:
+          name: captures-existing
+          include-hidden-files: true
+          path: .visual/
+          retention-days: 1
+
+  native:
+    needs: plan
+    if: needs.plan.outputs.capture == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, profile: linux }
+          - { os: windows-2025, profile: windows }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-deps
+        with:
+          component: web
+      - run: npm ci
+        working-directory: clients/desktop
+      - uses: ./.github/actions/build-desktop
+        with:
+          visual: "true"
+      - run: node build.mjs --fixtures
+        working-directory: clients/desktop
+      - if: runner.os == 'Linux'
+        working-directory: clients/desktop
         run: |
-          echo 'Capture jobs — Web ${{ steps.web.outcome }}, phone ${{ steps.phone.outcome }}, TV ${{ steps.tv.outcome }}' >> "$GITHUB_STEP_SUMMARY"
-          pnpm visual:report
+          sudo apt-get update
+          sudo apt-get install -y webkit2gtk-driver xvfb fonts-liberation ffmpeg
+          export FERELIX_TEST_MEDIA="$RUNNER_TEMP/direct.mkv" XDG_SESSION_TYPE=x11
+          ffmpeg -loglevel error -f lavfi -i testsrc2=size=480x270:rate=25 -f lavfi -i anullsrc \
+            -t 15 -c:v libx265 -preset ultrafast -c:a aac "$FERELIX_TEST_MEDIA"
+          export GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1440x960x24' node capture.mjs
+      - if: runner.os == 'Windows'
+        working-directory: clients/desktop
+        run: |
+          ./windows-mpv.ps1 -Destination src-tauri/target/debug
+          node capture.mjs
+      - uses: actions/upload-artifact@v6
+        if: '!cancelled()'
+        with:
+          name: captures-${{ matrix.profile }}
+          path: .visual/*/*.png
+          retention-days: 1
+          include-hidden-files: true
+          if-no-files-found: error
+
+  report:
+    needs: [plan, visuals, native]
+    if: "!cancelled() && needs.plan.outputs.capture == 'true'"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-deps
+        with:
+          component: web
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: captures-*
+          merge-multiple: true
+          path: .visual
+      - run: pnpm visual:report
       - name: Publish comparison even on a regression
         if: '!cancelled()'
         uses: actions/upload-artifact@v6

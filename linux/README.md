@@ -64,7 +64,7 @@ E37F B99A 3621 FDCE 45F2  101F 80D8 4039 7454 BE70
 
 APT verifies the signed index and package checksums. DNF verifies both metadata and RPM signatures. Unattended installation depends on your system policy. Ferelix does not change it. See [repository publication](repository/README.md).
 
-Select **Uninstall Ferelix** in the applications menu or tray to remove the assistant, server, runtime and FFmpeg. Confirm and authenticate when prompted. This stops active sessions and preserves the database, accounts and media.
+Select **Uninstall Ferelix Server** in the applications menu or tray to remove the assistant, server, runtime and FFmpeg. Confirm and authenticate when prompted. This stops active sessions and preserves the database, accounts and media.
 
 For a headless installation, remove with `sudo apt remove ferelix-server ferelix-runtime ferelix-ffmpeg` or `sudo dnf remove ferelix-server ferelix-runtime ferelix-ffmpeg`. The service stops and the account and application state remain. RPM can save edited configuration as `/etc/ferelix.conf.rpmsave`.
 

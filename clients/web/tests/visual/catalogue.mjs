@@ -101,6 +101,13 @@ function response(path, query, state) {
             return query.has("parent_id")
                 ? cards.slice(8)
                 : cards.slice(0, 8).filter((c) => c.title.toLowerCase().includes(query.get("q")?.toLowerCase() ?? ""));
+        case "setup/status":
+            return { setup_complete: true };
+        case "auth/pairing/start":
+            return { code: "12345678", secret: "fixture" };
+        case "auth/pairing/poll":
+        case "auth/pairing/cancel":
+            return null;
         case "playback-sessions":
             return { id: "s", media_access_token: "offline" };
         case "playback-info/9":
@@ -164,6 +171,7 @@ export const fixtureState = () => ({ fresh: true, playback: { ...preferences[0].
 export function fixtureServer(state = fixtureState()) {
     return createServer(async (req, res) => {
         const { pathname, searchParams } = new URL(req.url, "http://localhost");
+        if (pathname === "/api/v1/setup/status" && state.beforeSetup) await state.beforeSetup;
         if (req.method === "PUT" && pathname === "/api/v1/users/me/followed/movie/501/seen") state.fresh = false;
         if (req.method === "PATCH" && pathname === "/api/v1/users/me/playback") {
             let body = "";

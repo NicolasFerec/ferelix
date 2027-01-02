@@ -22,6 +22,8 @@ class CheckScopeTests(unittest.TestCase):
         for path in [
             "clients/android/a.kt",
             "clients/web/a.vue",
+            "clients/desktop/src-tauri/src/player.rs",
+            ".github/actions/build-desktop/action.yml",
             "clients/future/a.swift",
             "server/app/services/viewing.py",
             "contracts/scenarios/test.json",
