@@ -1408,6 +1408,8 @@ async def test_manual_analysis_is_scoped_during_pause(
         return response.json()
 
     assert (await client.post(f"{url}/items/{series.id}", headers=auth_headers)).status_code == 403
+    files[1].file_identity = "125:123456"
+    await db.commit()
     assert await request(seasons[0]) == {"intro": 1, "credits": 1}
     assert not await db.get(Analysis, (files[2].id, "intro"))
     [(job, _)] = await queue.next_jobs(db, cfg)
@@ -1415,6 +1417,9 @@ async def test_manual_analysis_is_scoped_during_pause(
     job.state = "done"
     job.segments = [{"kind": "intro", "start_ms": 0, "end_ms": 35000}]
     await db.commit()
+    files[1].file_identity = "123:123456"
+    await db.commit()
+    assert await queue.next_jobs(db, cfg)
     assert await request(series) == {"intro": 2, "credits": 2}
     await db.refresh(job)
     assert job.state == "pending" and len(await queue.read_segments(db, files[1])) == 1
@@ -1515,3 +1520,91 @@ async def test_refill_free_slot_during_slow_season(monkeypatch):
     await asyncio.wait_for(queue.batch(rows, AnalysisConfig(workers=2), 1, {}), 2)
     assert started == [1, 2, 4]
     assert queue.video_budget.active == 0
+
+
+async def test_remount_preserves_deployed_results(db_session, test_library, client, admin_auth_headers, monkeypatch):
+    from datetime import datetime
+
+    db = db_session
+    monkeypatch.setattr(activity, "segment_progress", {})
+    test_library.library_type = "tv_show"
+    cfg = AnalysisConfig()
+    settings = DetectionSettings(id=1, activated=0, config=cfg.model_dump())
+    series = MediaItem(kind="series", metadata_library_id=test_library.id)
+    file = MediaFile(
+        file_name="episode",
+        file_path=f"{test_library.path}/episode.mkv",
+        file_size=5000,
+        file_extension="mkv",
+        duration=1800,
+        file_identity="123:10000000000000000001",
+        file_modified_at=datetime(2026, 1, 1, 10, 0, 0, 123452),
+    )
+    db.add_all([settings, series, file])
+    await db.flush()
+    episode = MediaItem(
+        kind="episode", series_id=series.id, season_number=1, episode_number=2, metadata_library_id=test_library.id
+    )
+    db.add(episode)
+    await db.flush()
+    db.add(MediaItemFile(item_id=episode.id, media_file_id=file.id))
+    # Persist the actual pre-upgrade format independently of the current stamp builder.
+    for kind, version, start in (("intro", 23, 1000), ("credits", 22, 1750000)):
+        db.add(
+            Analysis(
+                file_id=file.id,
+                kind=kind,
+                season=f"{series.id}/1",
+                episode=2,
+                priority=0,
+                version=f"{version}:125:10000000000000000001:5000:2026-01-01 10:00:00.123452:1800.0",
+                state="done",
+                elapsed=6.5,
+                device="GPU",
+                fingerprint=b"saved",
+                segments=[{"kind": kind, "start_ms": start, "end_ms": start + 30000, "automatic": True}],
+            )
+        )
+    await db.commit()
+    assert len(await queue.read_segments(db, file)) == 2
+    file.deleted_at = datetime(2027, 1, 1)
+    await db.commit()
+    await queue.discover(db, settings, cfg)
+    await queue.sample_progress(db, cfg)
+    assert not activity.segment_progress
+    tasks = (await client.get("/api/v1/dashboard/segments", headers=admin_auth_headers)).json()["tasks"]
+    assert tasks["intro"]["done"] == tasks["credits"]["done"] == 0
+    file.deleted_at = None
+    await db.commit()
+    await queue.discover(db, settings, cfg)
+    await queue.sample_progress(db, cfg)
+    assert activity.segment_progress == {"segment_intro": (1, 1), "segment_credits": (1, 1)}
+    assert not await queue.next_jobs(db, cfg)
+    markers = await queue.read_segments(db, file)
+    assert [s.kind for s in markers if s.automatic] == ["intro", "credits"]
+    for kind in ("intro", "credits"):
+        job = await db.get_one(Analysis, (file.id, kind))
+        assert (job.state, job.elapsed, job.device, job.fingerprint) == ("done", 6.5, "GPU", b"saved")
+        assert len(await queue.group(db, job, cfg)) == 1
+    file.file_identity = "123:10000000000000000002"
+    await db.commit()
+    assert not await queue.read_segments(db, file)
+    db.expunge_all()
+    await queue.discover(db, settings, cfg)
+    for kind in ("intro", "credits"):
+        assert (await db.get_one(Analysis, (file.id, kind))).state == "pending"
+
+
+def test_remount_requires_matching_detector_inode_size_mtime_and_duration():
+    saved = "23:125:42:5000:2026-01-01 10:00:00.123452:1800.0"
+    current = saved.replace(":125:", ":123:")
+    assert queue.same_version(saved, current)
+    for changed in (
+        current.replace("23:", "24:", 1),
+        current.replace(":42:", ":43:"),
+        current.replace(":5000:", ":5001:"),
+        current.replace("123452", "123453"),
+        current.replace("1800.0", "1800.1"),
+    ):
+        assert not queue.same_version(saved, changed)
+    assert not queue.same_version("23:disk:42:5000:None:1800.0", "23:other:42:5000:None:1800.0")

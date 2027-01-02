@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections import Counter
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,6 +24,7 @@ from app.services.transcoder import get_transcoder
 
 from . import engine
 from .skipper14 import timing
+from .version import same_version
 
 # The player still requires explicit opt-in for each kind.
 AUTOMATIC_KINDS = frozenset({"intro", "credits"})
@@ -125,7 +127,7 @@ async def read_segments(db: AsyncSession, file: MediaFile) -> list[MediaSegment]
     )
     result = {}
     for kind, segments, version, unchecked in rows:
-        if version != stamp(file, kind):
+        if not same_version(version, stamp(file, kind)):
             continue
         for raw in segments:
             segment = MediaSegment.model_validate(raw)
@@ -223,7 +225,8 @@ async def enqueue_item(db: AsyncSession, item: MediaItem, cfg: AnalysisConfig) -
                     "recovery_only": False,
                     "fingerprint": None,
                     "segments": case(
-                        (Analysis.version == stmt.excluded.version, Analysis.segments), else_=stmt.excluded.segments
+                        (func.ferelix_same_segment_version(Analysis.version, stmt.excluded.version), Analysis.segments),
+                        else_=stmt.excluded.segments,
                     ),
                 },
             ),
@@ -233,6 +236,14 @@ async def enqueue_item(db: AsyncSession, item: MediaItem, cfg: AnalysisConfig) -
 
 
 async def discover(db: AsyncSession, settings: DetectionSettings, cfg: AnalysisConfig):
+    invalidated: Counter[str] = Counter()
+
+    async def commit_batch():
+        await db.commit()
+        if invalidated:
+            log.info("Segment analyses invalidated by discovery: %s", dict(invalidated))
+            invalidated.clear()
+
     # No fingerprint or media payloads in the inventory pass.
     existing = {
         (i, k): (v, s, e)
@@ -243,7 +254,7 @@ async def discover(db: AsyncSession, settings: DetectionSettings, cfg: AnalysisC
     query = inventory_query(cfg)
     async for file, kind, intros, credits, series, season_number, episode in inventory(db, query):
         if video_budget.playing:
-            await db.commit()
+            await commit_batch()
             return
         group = f"{series}/{season_number}" if series and kind == "episode" and season_number is not None else ""
         for feature, allowed in (("intro", intros), ("credits", credits)):
@@ -252,9 +263,17 @@ async def discover(db: AsyncSession, settings: DetectionSettings, cfg: AnalysisC
             key = (file.id, feature)
             version = stamp(file, feature)
             prior = existing.pop(key, None)
-            if prior == (version, group, episode or 0):
-                continue
             if prior:
+                previous, season, number = prior
+                if (season, number) != (group, episode or 0):
+                    reason = "episode mapping"
+                elif previous.partition(":")[0] != version.partition(":")[0]:
+                    reason = "detector version"
+                elif not same_version(previous, version):
+                    reason = "file changed"
+                else:
+                    continue
+                invalidated[f"{feature}: {reason}"] += 1
                 await db.execute(delete(Analysis).where(Analysis.file_id == file.id, Analysis.kind == feature))
             db.add(
                 Analysis(
@@ -277,7 +296,7 @@ async def discover(db: AsyncSession, settings: DetectionSettings, cfg: AnalysisC
                 )
             )
         if len(db.new) >= 500:
-            await db.commit()
+            await commit_batch()
             if wake.is_set():
                 return
     # Disabled features keep their cache. File deletion cascades to analysis rows.
@@ -287,7 +306,7 @@ async def discover(db: AsyncSession, settings: DetectionSettings, cfg: AnalysisC
             .where(DetectionSettings.id == 1, DetectionSettings.generation == settings.generation)
             .values(expedite=False, expedite_kind=None)
         )
-    await db.commit()
+    await commit_batch()
 
 
 async def capacity(cfg):
@@ -306,7 +325,9 @@ async def group(db: AsyncSession, row: Analysis, cfg: AnalysisConfig | None = No
     )
     if row.priority == MANUAL:
         query = query.where(Analysis.priority == MANUAL)
-    return [(job, source) for job, source in await db.execute(query) if job.version == stamp(source, job.kind)]
+    return [
+        (job, source) for job, source in await db.execute(query) if same_version(job.version, stamp(source, job.kind))
+    ]
 
 
 async def neighbours(db, season, cfg):
@@ -327,7 +348,9 @@ async def neighbours(db, season, cfg):
         )
         .order_by(Analysis.episode, Analysis.season, Analysis.file_id)
     )
-    return [(job, f) for job, f in await db.execute(query) if job.segments and job.version == stamp(f, "intro")]
+    return [
+        (job, f) for job, f in await db.execute(query) if job.segments and same_version(job.version, stamp(f, "intro"))
+    ]
 
 
 async def fill_gaps(batch_rows, results, device, cfg):
@@ -407,11 +430,17 @@ async def legacy_chapter(job: Analysis, file: MediaFile) -> bool:
     return abs(marker["start_ms"] - part.start * 1000) <= 10000 and abs(marker["end_ms"] - part.end * 1000) <= 2000
 
 
+def visible_analyses(cfg: AnalysisConfig):
+    """Count only files the worker can dispatch, retaining dormant results."""
+    return and_(eligible(cfg), visible_media_filter())
+
+
 async def sample_progress(db: AsyncSession, cfg: AnalysisConfig) -> None:
     # Same scope as the detection dashboard. Errors are terminal attempts too.
     rows = await db.execute(
         select(Analysis.kind, func.sum(case((Analysis.state != "pending", 1), else_=0)), func.count())
-        .where(eligible(cfg))
+        .join(MediaFile, MediaFile.id == Analysis.file_id)
+        .where(visible_analyses(cfg))
         .group_by(Analysis.kind)
     )
     activity.segment_progress.clear()
@@ -503,7 +532,7 @@ async def analysis_target(db, row, file, rows):
 async def process(row: Analysis, file: MediaFile, cfg: AnalysisConfig, generation: int):
     async with async_session_maker() as db:
         settings = await db.get(DetectionSettings, 1)
-        if not settings or settings.generation != generation or stamp(file, row.kind) != row.version:
+        if not settings or settings.generation != generation or not same_version(row.version, stamp(file, row.kind)):
             return
         batch_rows = await group(db, row, cfg)
         if not any(
@@ -579,7 +608,7 @@ async def next_jobs(db: AsyncSession, cfg: AnalysisConfig, first: str = "intro",
     query = (
         select(Analysis, MediaFile)
         .join(MediaFile, MediaFile.id == Analysis.file_id)
-        .where(Analysis.state == "pending", visible_media_filter(), eligible(cfg))
+        .where(Analysis.state == "pending", visible_analyses(cfg))
     )
     if not at_night(cfg, datetime.now().hour):
         query = query.where(Analysis.priority > 0)
@@ -605,7 +634,7 @@ async def next_jobs(db: AsyncSession, cfg: AnalysisConfig, first: str = "intro",
         result = await db.stream(candidates_query.execution_options(yield_per=64))
         try:
             async for row, file in result:
-                if stamp(file, row.kind) != row.version or row.season in seasons:
+                if not same_version(row.version, stamp(file, row.kind)) or row.season in seasons:
                     continue
                 if row.season and kind == "intro":
                     seasons.add(row.season)
