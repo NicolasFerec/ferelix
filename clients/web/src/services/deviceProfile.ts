@@ -558,7 +558,10 @@ export async function buildPlaybackProfile(track?: Track, fileBitrate?: number |
     if (window.ferelixDesktop) {
         const { capabilities, platform } = await window.ferelixDesktop.info();
         const { nativeProfile } = await import("./desktop");
-        return { profile: nativeProfile(profile, capabilities, platform), allowVideoStreamCopy: !rejectCopy };
+        return {
+            profile: nativeProfile(profile, capabilities, platform),
+            allowVideoStreamCopy: capabilities.includes(codec) || !rejectCopy,
+        };
     }
     return { profile, allowVideoStreamCopy: !rejectCopy };
 }

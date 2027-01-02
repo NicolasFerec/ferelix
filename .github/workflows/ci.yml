@@ -108,13 +108,61 @@ jobs:
       - run: uv run --locked --directory server pytest
       - run: uv run --locked --directory server ty check
 
+  desktop-packages:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm, ubuntu-24.04, ubuntu-24.04-arm]
+    env:
+      VERSION: 0.1.0-alpha.1
+    defaults:
+      run:
+        working-directory: clients/desktop
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-deps
+        with:
+          component: web
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: node build.mjs
+      - if: runner.os == 'Windows'
+        run: |
+          ./windows-mpv.ps1
+          $env:PATH += ";C:\Program Files (x86)\Inno Setup 6"
+          $env:WINDOWS_UPDATE_KEY = [System.Security.Cryptography.RSA]::Create(3072).ExportPkcs8PrivateKeyPem()
+          node package.cjs
+      - if: runner.os == 'Linux'
+        run: bash linux.sh
+
+  desktop:
+    needs: changes
+    if: always() && !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.product == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-deps
+        with:
+          component: web
+      - working-directory: clients/desktop
+        run: |
+          npm ci --ignore-scripts
+          node --test tests/*.test.cjs
+          node build.mjs
+          test -s ui/index.html
+
   android:
     needs: changes
     if: needs.changes.outputs.product == 'true'
     uses: ./.github/workflows/android.yml
 
   review:
-    needs: [changes, web, server, android]
+    needs: [changes, web, server, android, desktop]
     if: "!cancelled() && needs.changes.outputs.product == 'true'"
     runs-on: ubuntu-latest
     steps:
@@ -133,10 +181,11 @@ jobs:
           | Check | Result |
           | --- | --- |
           | Web, tokens, coverage and translations | ${{ needs.web.result }} |
+          | Desktop | ${{ needs.desktop.result }} |
           | Server | ${{ needs.server.result }} |
           | Android unit tests, translations and lint | ${{ needs.android.result }} |
 
           Interface checks run nightly on new main commits. Run them manually on this branch for earlier feedback.
           REPORT
-          [[ "${{ needs.web.result }}" == success && "${{ needs.android.result }}" == success &&
+          [[ "${{ needs.desktop.result }}" == success && "${{ needs.web.result }}" == success && "${{ needs.android.result }}" == success &&
              "${{ needs.server.result }}" =~ ^(success|skipped)$ ]]

@@ -137,6 +137,7 @@ function start({
   muted,
   position,
 }) {
+  if (!worker.connected) throw Error("Decoder unavailable");
   const source = target(url);
   if (!/^\/api\/v1\/stream\/\d+$/.test(new URL(url, root).pathname))
     throw Error("Invalid stream");
@@ -180,7 +181,13 @@ app.whenReady().then(() => {
   file = path.join(app.getPath("userData"), "server.txt");
   if (fs.existsSync(file)) server = fs.readFileSync(file, "utf8");
   worker = fork(path.join(__dirname, "worker.cjs"), [], {
-    execPath: process.platform === "linux" ? "/usr/bin/node" : process.execPath,
+    execPath:
+      process.platform === "linux"
+        ? app.isPackaged
+          ? "/usr/bin/node"
+          : "node"
+        : process.execPath,
+    execArgv: [],
     env: {
       ...process.env,
       ELECTRON_RUN_AS_NODE: "1",
@@ -192,6 +199,7 @@ app.whenReady().then(() => {
       if (state.capabilities) resolve(state.capabilities);
       else if (playing?.id === state.id) win.webContents.send("state", state);
     });
+    worker.on("error", () => resolve([]));
     worker.on("exit", () => {
       resolve([]);
       if (playing)
@@ -257,6 +265,10 @@ app.whenReady().then(() => {
   win.webContents.on("did-start-navigation", (_e, _url, inPlace, main) => {
     if (main && !inPlace) stop();
   });
+  if (process.platform === "win32" && app.isPackaged)
+    require("./updates.cjs")
+      .check(app)
+      .catch(() => console.warn("Desktop update unavailable"));
   win.loadURL(root + "/");
 });
 app.on("window-all-closed", () => app.quit());

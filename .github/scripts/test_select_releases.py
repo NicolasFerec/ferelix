@@ -26,7 +26,7 @@ class SelectionTests(unittest.TestCase):
         self.git("config", "commit.gpgsign", "false")
         self.change("README.md")
         self.releases = []
-        for product in ("server", "android", "tizen"):
+        for product in ("server", "android", "desktop", "tizen"):
             tag = f"{product}/v0.1.0-alpha.16"
             self.git("tag", tag)
             self.releases.append((tag, True))
@@ -40,7 +40,7 @@ class SelectionTests(unittest.TestCase):
             self.change(path)
         self.assertEqual(self.products(), {})
         self.change("clients/web/src/tv/player.ts")
-        self.assertEqual(self.products(), {"server": "0.1.0-alpha.17", "tizen": "0.1.0-alpha.17"})
+        self.assertEqual(self.products(), {"server": "0.1.0-alpha.17", "desktop": "0.1.0-alpha.17", "tizen": "0.1.0-alpha.17"})
 
     def test_independent_changes_and_first_publication(self):
         self.change("clients/android/app/src/main/Player.kt")
@@ -58,7 +58,7 @@ class SelectionTests(unittest.TestCase):
         self.releases.append(("server/v0.1.0-alpha.17", True))
         self.assertEqual(self.products(), {})
         stable = select("changed", "stable", self.releases)
-        self.assertEqual(stable[0], dict(product="server", version="0.1.0", previous="v0.1.0-alpha.15"))
+        self.assertIn(dict(product="server", version="0.1.0", previous="v0.1.0-alpha.15"), stable)
         self.assertEqual(baseline("tizen", "stable", self.releases), "")
 
     def test_rollover_and_channel_validation(self):
@@ -83,6 +83,10 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(self.products(), {})
         self.change("docker/Dockerfile")
         self.assertEqual(self.products(), {"server": "0.1.1-alpha.1"})
+
+    def test_desktop_does_not_publish_server(self):
+        self.change("clients/desktop/main.cjs")
+        self.assertEqual(self.products(), {"desktop": "0.1.0-alpha.17"})
 
     def test_new_patch_after_stable(self):
         self.git("tag", "server/v0.1.0")

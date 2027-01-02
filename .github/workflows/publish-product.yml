@@ -24,7 +24,82 @@ on:
       linux:
         type: boolean
         required: true
-      windows:
+      desktop:
+    needs: version
+    if: github.ref == 'refs/heads/main' && inputs.product == 'desktop'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    environment: ${{ startsWith(matrix.os, 'windows') && 'windows-release' || 'linux-release' }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    defaults:
+      run:
+        working-directory: clients/desktop
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-deps
+        with:
+          component: web
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: node build.mjs
+      - if: runner.os == 'Windows'
+        run: |
+          ./windows-mpv.ps1
+          Add-Content $env:GITHUB_PATH "C:\Program Files (x86)\Inno Setup 6"
+      - if: runner.os == 'Windows'
+        env:
+          WINDOWS_UPDATE_KEY: ${{ secrets.WINDOWS_UPDATE_KEY }}
+        run: node package.cjs
+      - if: runner.os == 'Linux'
+        run: bash linux.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: desktop-build-${{ matrix.os }}
+          path: |
+            clients/desktop/dist/*.deb
+            clients/desktop/dist/*.rpm
+            clients/desktop/dist/*.exe
+            clients/desktop/dist/*.bin
+            clients/desktop/dist/*.json*
+          if-no-files-found: error
+          retention-days: 1
+
+  desktop-sign:
+    needs: [version, desktop]
+    if: inputs.product == 'desktop'
+    runs-on: ubuntu-24.04
+    environment: linux-release
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: desktop-build-ubuntu*
+          merge-multiple: true
+          path: packages
+      - run: sudo apt-get update && sudo apt-get install -y rpm apt-utils createrepo-c gnupg
+      - env:
+          SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          key=${SIGNING_KEY:?Missing signing key}
+          unset SIGNING_KEY
+          printf '%s' "$key" | bash clients/desktop/indexes.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: desktop-signed
+          path: |
+            packages/
+            indexes/
+          retention-days: 1
+
+  windows:
         type: boolean
         required: true
 
@@ -178,11 +253,11 @@ jobs:
           retention-days: 1
 
   publish:
-    needs: [version, windows, linux-sign, docker]
+    needs: [version, windows, linux-sign, docker, desktop-sign]
     if: >-
       always() && !cancelled() && github.ref == 'refs/heads/main' &&
       needs.version.result == 'success' &&
-      (inputs.product == 'android' || inputs.product == 'tizen' || (inputs.product == 'server' &&
+      ((inputs.product == 'desktop' && needs.desktop-sign.result == 'success') || inputs.product == 'android' || inputs.product == 'tizen' || (inputs.product == 'server' &&
       (!inputs.docker || needs.docker.result == 'success') &&
       (!inputs.windows || needs.windows.result == 'success') &&
       (!inputs.linux || needs.linux-sign.result == 'success')))
@@ -312,6 +387,16 @@ jobs:
           pnpm --dir clients/tizen install --frozen-lockfile
           TIZEN_VERSION="$VERSION" pnpm build:tizen
           unzip -t "clients/tizen/build/ferelix-tizen-$VERSION.zip"
+      - uses: actions/download-artifact@v7
+        if: inputs.product == 'desktop'
+        with:
+          pattern: desktop-build-windows*
+          merge-multiple: true
+          path: signed
+      - uses: actions/download-artifact@v7
+        if: inputs.product == 'desktop'
+        with:
+          name: desktop-signed
       - name: Create product tag and GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -349,6 +434,9 @@ jobs:
                 printf 'This preview includes native installers only. No Docker image was published.\n\n' > notes.md
               fi
             fi
+          elif [[ "$PRODUCT" == desktop ]]; then
+            printf 'Ferelix Desktop · Windows and Linux (x64, ARM64)\n\n' > notes.md
+            args+=(signed/*.exe signed/*.bin signed/*.json signed/*.sig packages/*)
           elif [[ "$PRODUCT" == tizen ]]; then
             printf 'Samsung TV · Tizen 6.5+\n\n[Installation et signature locale](https://github.com/%s/blob/%s/docs/tizen/README.md)\n\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" > notes.md
             args+=(clients/tizen/build/ferelix-tizen-"$VERSION".zip{,.sha256})
@@ -386,6 +474,21 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}
       publish: true
+
+  desktop-repository:
+    needs: [version, publish]
+    if: always() && !cancelled() && needs.publish.result == 'success' && inputs.product == 'desktop'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: desktop-signed
+      - run: bash clients/desktop/publish-indexes.sh
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
 
   linux-repository:
     needs: [version, publish]

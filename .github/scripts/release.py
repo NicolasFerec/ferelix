@@ -8,6 +8,7 @@ from pathlib import Path
 WEB = ["clients/web", "clients/shared"]
 EXCLUDE = [":(exclude,glob)**/*.md", ":(exclude,glob)**/tests/**"]
 PRODUCTS = {
+    "desktop": ("Ferelix Desktop", ["clients/desktop", *WEB, *EXCLUDE]),
     "server": ("Ferelix Server", ["server", *WEB, "windows", "linux", "docker", ".dockerignore", *EXCLUDE]),
     "tizen": ("Ferelix Tizen", ["clients/tizen", *WEB, *EXCLUDE]),
     "android": ("Ferelix Android", ["clients/android", *EXCLUDE, ":(exclude)clients/android/app/src/test", ":(exclude)clients/android/app/src/androidTest"]),
