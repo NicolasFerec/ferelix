@@ -8,6 +8,7 @@ import mdns from "../../../../contracts/fixtures/ferelix-mdns.json" with { type:
 import { fixtureServer, fixtureState, grant } from "./catalogue.mjs";
 import { compare } from "./compare.mjs";
 import { installFonts } from "./fonts.mjs";
+import { checkPlayer } from "./player.mjs";
 
 const state = fixtureState();
 const api = fixtureServer(state).listen(0, "127.0.0.1");
@@ -197,10 +198,7 @@ try {
 
     await press("ArrowDown");
     await focused(".transport button:first-child");
-    await page.getByRole("button", { name: "Subtitles" }).click();
-    await focused(".choices button");
-    await press("Escape");
-    assert.ok(await page.getByRole("button", { name: "Subtitles" }).evaluate((el) => el === document.activeElement));
+    await checkPlayer(page, dir, capture);
     if (packaged) {
         await page.getByRole("button", { name: "Playback information" }).click();
         await page

@@ -3,7 +3,9 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } fr
 import { useI18n } from "vue-i18n";
 import Icon from "../components/AdminIcon.vue";
 import TrackIcon from "../components/player/TrackIcon.vue";
-import { getAudioTrackLabel, getSubtitleTrackLabel } from "../services/playerUi";
+import TrackFlag from "../components/TrackFlag.vue";
+import { getAudioTrackLabel, getSubtitleTrackLabel, reducedVideoSize } from "../services/playerUi";
+import { audioFlag, subtitleFlag } from "../services/trackFlags";
 import Community from "./Community.vue";
 import { rendering } from "./delivery";
 import { formatTime, type Schema } from "./media";
@@ -39,6 +41,16 @@ const session = shallowRef<ReturnType<typeof playback>>();
 const state = computed(() => session.value?.state);
 const info = computed(() => session.value?.file.value);
 const visible = ref(true);
+const reducedSize = ref<string>();
+function updateVideoSize() {
+    const source = info.value?.video_tracks?.find(track => track.stream_index === state.value?.videoIndex);
+    reducedSize.value = video.value ? reducedVideoSize(video.value, source ?? info.value) : undefined;
+}
+const qualityLabel = computed(() => {
+    if (state.value?.height) return state.value.height + "p";
+    if (state.value?.method === "Transcode" && reducedSize.value) return reducedSize.value;
+    return t("web.player.originalQuality");
+});
 let timer: number,
     seekTimer: number,
     ending = false;
@@ -59,22 +71,25 @@ function openMenu(kind: NonNullable<typeof menu.value>) {
     void restore(Math.max(0, choices.value.findIndex(c => c.id === state.value?.[kind])));
 }
 const menu = ref<"videoIndex" | "audio" | "sub" | "height">();
-const audioChoices = computed(() => (info.value?.audio_tracks ?? []).map(track => ({
+type Choice = { id: number; name: string; flag?: string };
+const audioChoices = computed<Choice[]>(() => (info.value?.audio_tracks ?? []).map(track => ({
     id: track.stream_index,
+    flag: audioFlag(track),
     name: getAudioTrackLabel(track, locale.value, t("audio")),
 })));
-const subtitleChoices = computed(() => [
+const subtitleChoices = computed<Choice[]>(() => [
     { id: -1, name: t("off") },
-    ...(info.value?.subtitle_tracks ?? []).map(track => ({
-        id: track.stream_index,
-        name: getSubtitleTrackLabel({ ...track, language: track.language ?? undefined, title: track.title ?? undefined }, locale.value, t),
-    })),
+    ...(info.value?.subtitle_tracks ?? []).map(track => {
+        const option = { ...track, language: track.language ?? undefined, title: track.title ?? undefined };
+        return { id: track.stream_index, name: getSubtitleTrackLabel(option, locale.value, t), flag: subtitleFlag(option) };
+    }),
 ]);
-const selectedAudio = computed(() => audioChoices.value.find(c => c.id === state.value?.audio)?.name ?? audioChoices.value[0]?.name);
-const selectedSub = computed(() => subtitleChoices.value.find(c => c.id === state.value?.sub)?.name ?? t("off"));
-const choices = computed(() => {
+const selectedAudio = computed(() => audioChoices.value.find(c => c.id === state.value?.audio)
+    ?? audioChoices.value.find(c => c.id === info.value?.default_audio_stream_index) ?? audioChoices.value[0]);
+const selectedSub = computed(() => subtitleChoices.value.find(c => c.id === state.value?.sub) ?? subtitleChoices.value[0]);
+const choices = computed<Choice[]>(() => {
     if (menu.value === "height")
-        return [0, ...(state.value?.heights || [])].map((n) => ({ id: n, name: n ? n + "p" : t("auto") }));
+        return [0, ...(state.value?.heights || [])].map((n) => ({ id: n, name: n ? n + "p" : t("web.player.originalQuality") }));
     if (menu.value === "audio") return audioChoices.value;
     if (menu.value === "sub") return subtitleChoices.value;
     return (info.value?.video_tracks ?? []).map(track => ({
@@ -198,7 +213,7 @@ onUnmounted(() => {
 <template>
     <div class="player">
         <!-- biome-ignore lint/a11y/useMediaCaption: WebVTT is rendered in the synchronized caption layer on every TV. -->
-        <video ref="video"></video>
+        <video ref="video" @resize="updateVideoSize" @loadedmetadata="updateVideoSize" @emptied="reducedSize = undefined"></video>
         <template v-if="state">
             <div v-if="state.waiting" class="wait" role="status">
                 {{ t("loading") }}
@@ -220,7 +235,7 @@ onUnmounted(() => {
             </div>
             <div v-else-if="menu" class="choices box">
                 <button type="button" v-for="c in choices" :key="c.id" @click="choose(c.id)">
-                    {{ state[menu] === c.id ? "✓ " : "" }}{{ c.name }}
+                    {{ state[menu] === c.id ? "✓ " : "" }}<TrackFlag v-if="c.flag" :region="c.flag" />{{ c.name }}
                 </button>
             </div>
             <template v-else-if="visible || state.paused">
@@ -246,20 +261,17 @@ onUnmounted(() => {
                             <TrackIcon kind="video" />{{ t("video") }}
                         </button>
                         <button type="button" v-if="audioChoices.length" :aria-label="t('audio')" @click="openMenu('audio')">
-                            <TrackIcon kind="audio" /><span>{{ selectedAudio }}</span>
+                            <TrackIcon kind="audio" /><TrackFlag v-if="selectedAudio?.flag" :region="selectedAudio.flag" /><span>{{ selectedAudio?.name }}</span>
                         </button>
-                        <button v-if="subtitleChoices.length > 1" type="button" :aria-label="t('subs')" @click="openMenu('sub')"><TrackIcon kind="subtitle" /><span>{{ selectedSub }}</span></button>
+                        <button v-if="subtitleChoices.length > 1" type="button" :aria-label="t('subs')" @click="openMenu('sub')"><TrackIcon kind="subtitle" /><TrackFlag v-if="selectedSub?.flag" :region="selectedSub.flag" /><span>{{ selectedSub?.name }}</span></button>
                         <button v-if="state.heights.length || state.height" type="button" @click="openMenu('height')">
-                            <Icon name="settings" />{{ state.height ? state.height + "p" : t("quality") }}
+                            <Icon name="settings" />{{ qualityLabel }}
                         </button>
                         <button type="button" v-if="id" :aria-label="t('web.community.report')" @click="report"><Icon name="issues" /></button>
                         <button type="button" :aria-label="t('playbackInfo')" @click="details = true">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                 <circle cx="12" cy="12" r="9"/><path d="M12 11V17M12 7V9"/>
                             </svg>
-                        </button>
-                        <button type="button" :aria-label="t('stop')" @click="finish()">
-                            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" /></svg>
                         </button>
                     </div>
                 </div>
@@ -276,8 +288,8 @@ onUnmounted(() => {
                 <h2>{{ t("playbackInfo") }}</h2>
                 <p>{{ title }} · {{ state.method }}</p>
                 <p v-if="info?.width && info.height">{{ t("video") }} · {{ info.width }}×{{ info.height }} {{ info.codec?.toUpperCase() }}</p>
-                <p v-if="selectedAudio">{{ t("audio") }} · {{ selectedAudio }}</p>
-                <p>{{ t("subs") }} · {{ selectedSub }}</p>
+                <p v-if="selectedAudio">{{ t("audio") }} · <TrackFlag v-if="selectedAudio?.flag" :region="selectedAudio.flag" />{{ selectedAudio?.name }}</p>
+                <p>{{ t("subs") }} · <TrackFlag v-if="selectedSub?.flag" :region="selectedSub.flag" />{{ selectedSub?.name }}</p>
             </Panel>
             <Community
                 v-if="reporting"

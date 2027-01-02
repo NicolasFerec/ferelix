@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 import { createServer } from "vite";
 import { fixtureServer, fixtureState, grant } from "./catalogue.mjs";
 import { installFonts } from "./fonts.mjs";
+import { checkPlayer } from "./player.mjs";
 
 const state = fixtureState();
 const api = fixtureServer(state).listen(0, "127.0.0.1");
@@ -103,6 +104,7 @@ async function capture() {
                         animations: "disabled",
                         fullPage: name === "login",
                     });
+                    if (name === "controls") await checkPlayer(page, dir);
                     if (name === "settings") {
                         const form = page.locator("form").filter({ has: page.locator("#preferred-audio") });
                         await form.locator('input[type="checkbox"]:not(#prefer-sdh)').uncheck();

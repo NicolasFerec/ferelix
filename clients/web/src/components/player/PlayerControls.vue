@@ -302,13 +302,13 @@ function onProgressHover(event: MouseEvent) {
       <div class="z-50 shrink-0 min-[960px]:relative">
         <button type="button"
           class="flex items-center text-white hover:text-primary-400 transition-colors py-1 text-sm"
-          :aria-label="[$t('player.quality'), selectedResolutionLabel, ...(selectedResolution?.is_original ? videoTechnologies ?? [] : [])].join(' · ')"
+          :aria-label="[$t('player.quality'), selectedResolutionLabel || $t('player.originalQuality'), ...(selectedResolution?.is_original ? videoTechnologies ?? [] : [])].join(' · ')"
           :disabled="availableResolutions.length <= 1"
           :class="{ 'opacity-50 cursor-not-allowed': availableResolutions.length <= 1 }"
           :aria-expanded="showResolutionMenu" @click.stop="$emit('toggle-resolution-menu')"
         >
           <TrackIcon kind="video" class="mr-1.5 size-4 shrink-0" />
-          <span class="max-[480px]:max-w-24 max-[480px]:text-xs">{{ selectedResolutionLabel || $t('player.quality') }}</span>
+          <span class="max-[480px]:max-w-24 max-[480px]:text-xs">{{ selectedResolutionLabel || $t('player.originalQuality') }}</span>
           <TrackBadges v-if="selectedResolution?.is_original" :technologies="videoTechnologies" />
         </button>
         <fieldset :aria-label="$t('player.quality')"

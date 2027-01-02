@@ -715,22 +715,24 @@ internal fun QualityMenu(
     val w = original?.int("width")
     val h = original?.int("height")
     val scaled =
-        height == 0 && size.width > 0 && size.height > 0 && (w != size.width || h != size.height)
+        height == 0 && w != null && h != null && size.width > 0 && size.height > 0 &&
+            (w != size.width || h != size.height)
     val showSource = !scaled && w != null && h != null
-    val auto =
-        when {
-            scaled -> tr(R.string.auto) + " (${size.width}x${size.height})"
-            w != null && h != null -> tr(R.string.original_quality) + " (${w}x${h})"
-            else -> tr(R.string.auto)
-        }
+    val originalLabel =
+        tr(R.string.original_quality) + if (w != null && h != null) " (${w}x${h})" else ""
     val values =
-        listOf(0 to auto) +
+        listOf(0 to originalLabel) +
             resolutions
                 .filter { it.str("is_original") != "true" }
                 .mapNotNull { it.int("height") }
                 .distinct()
                 .map { it to "${it}p" }
-    val label = if (height > 0) "${height}p" else auto
+    val label =
+        when {
+            height > 0 -> "${height}p"
+            scaled -> "${size.width}x${size.height}"
+            else -> originalLabel
+        }
     if (values.size > 1)
         ChoiceMenu(
             label,

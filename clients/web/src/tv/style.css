@@ -928,6 +928,14 @@ dialog select {
 .preferences footer button {
     height: 4.8vw;
 }
+.transport img {
+    margin-left: 0.55vw;
+}
+.choices img,
+.player p img {
+    margin-right: 0.55vw;
+}
+.player img[aria-hidden="true"],
 .tracks img {
     width: 1.75vw;
     height: 1.3vw;

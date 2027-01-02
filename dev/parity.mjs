@@ -14,6 +14,10 @@ const web = "clients/web/src/";
 const compose = android + "/main/java/app/ferelix/";
 const states = ["present", "native", "partial", "outside", "planned"];
 
+function screens(row) {
+    return row.capture ? [row.capture, ...(row.menus ?? [])] : [];
+}
+
 function evidence(row) {
     return [
         ...row.server.map(file => "server/app/" + file),
@@ -23,7 +27,7 @@ function evidence(row) {
             ? ["clients/web/tests/visual/tizen.mjs"] : []),
         ...(["access","library","people","tracks","segments"].includes(row.id) ? ["clients/tizen/tests/tizen.test.ts"] : []),
         ...(row.id === "access" ? ["clients/tizen/src/discovery.ts", "clients/tizen/src/discovery.worker.ts", "clients/tizen/tests/discovery.test.ts", "contracts/fixtures/ferelix-mdns.json"] : []),
-        ...(row.id === "tracks" ? ["clients/web/tests/visual/controls.html"] : []),
+        ...(row.id === "tracks" ? ["clients/web/tests/visual/controls.html", "clients/web/tests/visual/player.mjs", "contracts/fixtures/player.json"] : []),
         ...(row.id === "player" ? ["clients/web/tests/unit/services/sharedPlayback.spec.ts","clients/tizen/src/samsung.ts", "clients/tizen/src/platform.ts", "clients/tizen/tests/tizen.test.ts"] : []),
         ...(row.tests ?? []).map(test => {
             const [type, name] = test.split("/");
@@ -70,12 +74,12 @@ export function validate({features, platforms}, views) {
                 assert.ok(sources.length, `Missing implementation for ${row.id}/${platform}`);
             }
         }
-        if (row.capture) {
-            assert.match(row.capture, /^[a-z-]+$/);
-            assert.ok(!captures.has(row.capture), row.capture);
-            captures.add(row.capture);
+        for (const capture of screens(row)) {
+            assert.match(capture, /^[a-z-]+$/);
+            assert.ok(!captures.has(capture), capture);
+            captures.add(capture);
             for (const profile of Object.keys(platforms)) {
-                const path = `design/references/${profile}/${row.capture}.png`;
+                const path = `design/references/${profile}/${capture}.png`;
                 assert.ok(existsSync(path), path);
             }
         }
@@ -83,7 +87,7 @@ export function validate({features, platforms}, views) {
         for (const path of evidence(row)) assert.ok(existsSync(path), path);
         if (row.scenario) assert.ok(JSON.parse(readFileSync(`contracts/scenarios/${row.scenario}.json`)).length);
     }
-    for (const screen of ["home", "movie", "series", "search", "settings", "player", "controls", "login"]) {
+    for (const screen of ["home", "movie", "series", "search", "settings", "player", "controls", "controls-audio", "controls-subtitles", "controls-quality", "login"]) {
         assert.ok(captures.has(screen), `Missing capture for ${screen}`);
     }
     for (const view of views) assert.ok(features.some(row => row.web.includes("views/" + view)), `Unmapped view ${view}`);
@@ -110,8 +114,8 @@ function markdown({features, platforms}) {
             lines.push("");
         }
         lines.push(evidence(row).map(link).join(" · "), "");
-        if (row.capture) lines.push(columns.map(key =>
-            `[${platforms[key]}](../design/references/${key}/${row.capture}.png)`).join(" · "), "");
+        for (const capture of screens(row)) lines.push((capture === row.capture ? "" : `**${capture}** · `) + columns.map(key =>
+            `[${platforms[key]}](../design/references/${key}/${capture}.png)`).join(" · "), "");
     }
     return lines.join("\n");
 }

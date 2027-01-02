@@ -33,6 +33,15 @@ export interface ResolutionOption {
     is_original: boolean;
 }
 
+export function reducedVideoSize(
+    video: HTMLVideoElement,
+    source?: { width?: number | null; height?: number | null } | null,
+) {
+    const { videoWidth: width, videoHeight: height } = video;
+    if (!width || !height || !source?.width || !source.height) return;
+    if (width < source.width || height < source.height) return `${width}x${height}`;
+}
+
 export function resolutionLabel(option: ResolutionOption, original: string): string {
     return option.is_original ? `${original} (${option.width}x${option.height})` : option.label;
 }

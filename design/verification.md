@@ -2,6 +2,8 @@
 
 Use the repository root, pinned tools, `nvm use` in each shell and the Android environment in [AGENTS.md](../AGENTS.md). Install project dependencies with `pnpm bootstrap`. Use JDK 21, Linux x86_64 with KVM and an Android SDK with platform 36, platform tools, emulator and command-line tools for instrumented tests.
 
+The active player has four visual checks per profile. `controls` covers the transport bar, and `controls-audio`, `controls-subtitles` and `controls-quality` open the real menus. Android captures each popup in its own window. All layouts use the same playback plan and track fixtures. Tests also check the selected flags, the original resolution option, a smaller size and the absence of a Stop button independently of the pixel threshold. The next episode screen has a separate `player` reference.
+
 ## Fast checks
 
 | Command | What it checks |

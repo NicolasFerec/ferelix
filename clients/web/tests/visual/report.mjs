@@ -8,7 +8,7 @@ const root = resolve(import.meta.dirname, "../../../..");
 const out = resolve(root, process.env.FERELIX_VISUAL_DIR || ".visual");
 mkdirSync(out, { recursive: true });
 const base = process.argv.includes("--base");
-const screens = matrix.features.flatMap((row) => (row.capture ? [row.capture] : []));
+const screens = matrix.features.flatMap((row) => (row.capture ? [row.capture, ...(row.menus ?? [])] : []));
 const webOnly = process.argv.includes("--web-only");
 const platforms = webOnly ? ["desktop", "mobile", "webtv"] : Object.keys(matrix.platforms);
 const summary = [

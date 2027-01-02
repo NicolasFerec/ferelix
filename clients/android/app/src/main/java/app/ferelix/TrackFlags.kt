@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -74,7 +75,7 @@ class FlagSheet(private val sheet: ImageBitmap, private val regions: List<String
         val index = regions.binarySearch(region)
         if (index < 0) return
         Canvas(
-            Modifier.padding(end = endPadding)
+            Modifier.testTag("track-flag-$region").padding(end = endPadding)
                 .size(16.dp, 12.dp)
                 .clip(Corners)
                 .border(0.5.dp, Color.White.copy(.15f), Corners)
