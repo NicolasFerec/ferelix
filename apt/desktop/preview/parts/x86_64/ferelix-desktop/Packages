@@ -1,0 +1,16 @@
+Package: ferelix-desktop
+Architecture: amd64
+Version: 0.1.0-1
+Priority: optional
+Section: video
+Maintainer: Ferelix <noreply@github.com>
+Installed-Size: 3531
+Depends: ferelix-desktop-host (>= 1798908185), bash, zenity, pkexec | policykit-1
+Filename: /home/runner/work/ferelix/ferelix/packages/ferelix-desktop-0.1.0-x86_64.deb
+Size: 1142634
+MD5sum: 6451eb2b168356629d4b3856fa512e6a
+SHA1: 5b997ab2169a9356c34818f349c3543b7dac53d1
+SHA256: 65236b0e14911a2b85b44c7ef442a18220121bc14a838725fa36d842474ba58f
+SHA512: c6191030c0516c0303463c0492f935987fe4cf3287eae67aaecf4a2eb0d6542189d8bc36ffe34bb4338cb77f4e5f8a9606af4235abca2bb0e6bc74f9b1e95fcf
+Description: Ferelix Desktop ui
+

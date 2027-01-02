@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<repomd xmlns="http://linux.duke.edu/metadata/repo" xmlns:rpm="http://linux.duke.edu/metadata/rpm">
+  <revision>1798908680</revision>
+  <data type="primary">
+    <checksum type="sha256">998af3575d103cd799fe0cd8a0bc2667289b02ea1725ee464756150cbd9b49b4</checksum>
+    <open-checksum type="sha256">aae7c34655a4f40b91ae2c604b740d81bbee0b89dee359def0d53ec788030e64</open-checksum>
+    <location href="repodata/998af3575d103cd799fe0cd8a0bc2667289b02ea1725ee464756150cbd9b49b4-primary.xml.gz"/>
+    <timestamp>1798908680</timestamp>
+    <size>855</size>
+    <open-size>2827</open-size>
+  </data>
+  <data type="filelists">
+    <checksum type="sha256">ab69cf3a417bee6a3936263f240f2cece42df4fa5e843e3396ad68fc49f5487a</checksum>
+    <open-checksum type="sha256">d545a3acb6c6d6e7399db25e4bb3ad4e675506ddf0f210a8b78acf4068c909c0</open-checksum>
+    <location href="repodata/ab69cf3a417bee6a3936263f240f2cece42df4fa5e843e3396ad68fc49f5487a-filelists.xml.gz"/>
+    <timestamp>1798908680</timestamp>
+    <size>4710</size>
+    <open-size>24730</open-size>
+  </data>
+  <data type="other">
+    <checksum type="sha256">683eb3bed81c215f346932c4458cd674688d8837f8ba3ada461089ce8f258268</checksum>
+    <open-checksum type="sha256">f6381949179a70391e63bb0cb8b23fdad56c748ede92e33bd97f03484c687a14</open-checksum>
+    <location href="repodata/683eb3bed81c215f346932c4458cd674688d8837f8ba3ada461089ce8f258268-other.xml.gz"/>
+    <timestamp>1798908680</timestamp>
+    <size>299</size>
+    <open-size>481</open-size>
+  </data>
+  <data type="updateinfo">
+    <checksum type="sha256">65c4f66e2808d328890505c3c2f13bb35a96f457d1c21a6346191c4dc07e6080</checksum>
+    <open-checksum type="sha256">ded9c95e1b88197c906603b5d9693c579cb0afeade3bc7f8ec6cae06b962477d</open-checksum>
+    <location href="repodata/65c4f66e2808d328890505c3c2f13bb35a96f457d1c21a6346191c4dc07e6080-updateinfo.xml.gz"/>
+    <timestamp>1798908680</timestamp>
+    <size>55</size>
+    <open-size>42</open-size>
+  </data>
+</repomd>

@@ -1,0 +1,16 @@
+Package: ferelix-desktop-host
+Architecture: amd64
+Version: 1798908185-1
+Priority: optional
+Section: video
+Maintainer: Ferelix <noreply@github.com>
+Installed-Size: 9218
+Depends: libmpv2, libwebkit2gtk-4.1-0, libgtk-3-0, ca-certificates, xdg-utils
+Filename: /home/runner/work/ferelix/ferelix/packages/ferelix-desktop-host-0.1.0-x86_64.deb
+Size: 3492998
+MD5sum: a54eda4b84e4123c196720c686822cb8
+SHA1: 6478900e31a575124bcf086985e644aebbdf6b7a
+SHA256: 53a8bdd98b7106d69af9899ded63783d4ccc2d61f143943110a0ea1385f53ddf
+SHA512: 71beb9d7cb0e0de79cd6f09f887efa2bb0fa03c3a64132f8fbafff568f51d4c55dfab7f7923700aa4bb0c3bda3021a9d5211767cbc9752682d3bbc7fa4071ce6
+Description: Ferelix Desktop host
+
