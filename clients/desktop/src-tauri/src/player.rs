@@ -174,7 +174,7 @@ impl Session {
         }
         self.ended = eof;
         Ok(Some(
-            json!({"id":self.source.id,"videoWidth":width,"time":time,"duration":number("duration"),"paused":paused,"events":events}),
+            json!({"id":self.source.id,"videoWidth":width,"time":time,"duration":number("duration"),"cacheSeconds":number("demuxer-cache-duration"),"paused":paused,"events":events}),
         ))
     }
 }

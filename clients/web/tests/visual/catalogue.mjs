@@ -171,6 +171,7 @@ export const fixtureState = () => ({ fresh: true, playback: { ...preferences[0].
 export function fixtureServer(state = fixtureState()) {
     return createServer(async (req, res) => {
         const { pathname, searchParams } = new URL(req.url, "http://localhost");
+        if (pathname === "/api/v1/setup/status" && state.beforeSetup) await state.beforeSetup;
         if (req.method === "PUT" && pathname === "/api/v1/users/me/followed/movie/501/seen") state.fresh = false;
         if (req.method === "PATCH" && pathname === "/api/v1/users/me/playback") {
             let body = "";

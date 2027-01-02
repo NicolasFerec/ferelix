@@ -42,11 +42,20 @@ describe("desktop playback", () => {
             receive({ id: "old", events: ["error"] });
             expect(failure).not.toHaveBeenCalled();
             receive({ id, events: ["loaded"], paused: true, time: 9, duration: 20, videoWidth: 480 });
+            const progress = vi.fn();
+            video.addEventListener("progress", progress);
+            receive({ id, events: [], paused: true, time: 9, duration: 20, videoWidth: 480, cacheSeconds: 4 });
+            expect(progress).toHaveBeenCalledOnce();
+            expect(video.buffered.start(0)).toBe(9);
+            expect(video.buffered.end(0)).toBe(13);
+            receive({ id, events: [], paused: true, time: 9, duration: 20, videoWidth: 480, cacheSeconds: 99 });
+            expect(video.buffered.end(0)).toBe(20);
             expect(video.duration).toBe(20);
             expect(video.videoWidth).toBe(480);
             receive({ id, events: ["ended"], paused: true, time: 20, duration: 20 });
             expect(video.ended).toBe(true);
             video.currentTime = 14;
+            expect(video.buffered.length).toBe(0);
             expect(video.ended).toBe(false);
             receive({ id, events: [], paused: false, time: 15, duration: 20 });
             expect(video.currentTime).toBe(15);
@@ -61,6 +70,7 @@ describe("desktop playback", () => {
             receive({ id, events: ["error"] });
             expect(failure).toHaveBeenCalledOnce();
             native.dispose();
+            expect(Object.hasOwn(video, "buffered")).toBe(false);
             expect(video.play).toBe(original);
             expect(video.videoWidth).toBe(0);
             expect(control).toHaveBeenCalledWith(id, "stop", undefined);

@@ -39,7 +39,13 @@ async function checkServer() {
     configured.value = status?.setup_complete === true;
     if (!desktop && status && !status.setup_complete) await router.replace("/setup");
   } catch { /* A temporary status failure must not prevent Web login. */ }
-  finally { checking.value = false; }
+  finally {
+    checking.value = false;
+    if (desktop) {
+      await nextTick();
+      document.dispatchEvent(new Event("ferelix:ready"));
+    }
+  }
 }
 onMounted(checkServer);
 

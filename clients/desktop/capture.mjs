@@ -8,7 +8,9 @@ import {
   fixtureState,
   grant,
 } from "../web/tests/visual/catalogue.mjs";
-const api = fixtureServer(fixtureState()).listen(0, "127.0.0.1");
+// Keep the QR payload stable and hold the initial setup check until we capture the logo.
+const { promise: beforeSetup, resolve: ready } = Promise.withResolvers();
+const api = fixtureServer({ ...fixtureState(), beforeSetup }).listen(19876, "127.0.0.1");
 const playback = process.env.FERELIX_TEST_MEDIA
   ? (await import("./tests/direct.mjs")).serve(
       api,
@@ -34,6 +36,15 @@ try {
       .length
   )
     throw Error("libmpv unavailable");
+  await page.waitForFunction(() => !!document.querySelector("#launch img"));
+  await page.evaluate(async () => {
+    const logo = document.querySelector("#launch img");
+    await logo.decode();
+    await Promise.all(logo.getAnimations().map((animation) => animation.finished));
+  });
+  await page.screenshot({ path: resolve(dir, "launch.png") });
+  ready();
+  await page.waitForFunction(() => !document.getElementById("launch") && !!document.querySelector("aside canvas"));
   // The router may already have redirected the empty profile to /login.
   const base = await page.evaluate(() => new URL("/", location.href).href);
   console.log(
@@ -51,7 +62,8 @@ try {
     ["movie", "items/1", "#audio-stream"],
     ["series", "items/2", ".item-card"],
     ["search", "search?q=night", ".item-card"],
-    ["login-native", "login", "aside canvas"],
+    ["login", "login", "aside canvas"],
+    ["controls", "tests/visual/controls.html", ".progress-fill"],
     ["player", "tests/visual/player.html", "[role=timer]"],
   ];
   for (const [name, path, selector] of screens) {
@@ -89,6 +101,27 @@ try {
       path: resolve(dir, name + ".png"),
       animations: "disabled",
     });
+    if (await page.evaluate(() => !!document.getElementById("launch")))
+      throw Error("Cold start replayed during navigation");
+    if (name === "controls") {
+      for (const [label, flags] of [["Audio", 2], ["Subtitles", 2], ["Quality", 0]]) {
+        const button = 'button[aria-label^="' + label + '"]';
+        await page.evaluate((selector) => document.querySelector(selector).click(), button);
+        await page.waitForFunction(() => !!document.querySelector("fieldset"));
+        await page.evaluate(async (expected) => {
+          const menu = document.querySelector("fieldset");
+          const images = [...menu.querySelectorAll("img")];
+          if (images.length !== expected) throw Error("Missing track flags");
+          await Promise.all(images.map((image) => image.decode()));
+          if (!expected && (!menu.innerText.includes("Original") || !menu.innerText.includes("720p")))
+            throw Error("Missing quality choices");
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))));
+        }, flags);
+        await page.screenshot({ path: resolve(dir, "controls-" + label.toLowerCase() + ".png") });
+        await page.evaluate((selector) => document.querySelector(selector).click(), button);
+        await page.waitForFunction(() => !document.querySelector("fieldset"));
+      }
+    }
     if (name === "settings") {
       const selector = await page.evaluate(() => {
         const input = [...document.querySelectorAll("label")]
@@ -124,6 +157,7 @@ try {
     );
   throw error;
 } finally {
+  ready();
   await app?.close();
   api.close();
   await rm(profile, {

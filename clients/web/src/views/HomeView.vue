@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, watchPostEffect } from "vue";
 import { useI18n } from "vue-i18n";
 import type { HomepageRow } from "@/api/client";
 import ActivityTasks from "@/components/ActivityTasks.vue";
@@ -21,6 +21,12 @@ const { t } = useI18n();
 const { isAdmin } = useUser();
 const scanning = computed(() => runningTasks.value?.some(task => task.id.startsWith("scan_library_")));
 const { rows, followed, watchlistItems, continueWatchingItems, loading, error, loadRows } = useHomeRows();
+
+if (window.ferelixDesktop) {
+  watchPostEffect(() => {
+    if (!loading.value && document.getElementById("launch")) document.dispatchEvent(new Event("ferelix:ready"));
+  });
+}
 
 function getDisplayName(row: HomepageRow): string {
   if (row.name === "Recently Released in %LIBRARY_NAME%") {

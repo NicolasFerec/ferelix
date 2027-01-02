@@ -1,6 +1,14 @@
 import type { DeviceProfile } from "./deviceProfile";
 
-type Status = { videoWidth: number; id: string; time: number; duration: number; events: string[]; paused: boolean };
+type Status = {
+    videoWidth: number;
+    id: string;
+    time: number;
+    duration: number;
+    cacheSeconds?: number;
+    events: string[];
+    paused: boolean;
+};
 interface Desktop {
     info(): Promise<{ server: string; platform: string; capabilities: string[] }>;
     connect(base: string): Promise<void>;
@@ -21,6 +29,7 @@ export async function changeDesktopServer(message: string) {
     if (!desktop || !confirm(message)) return;
     await desktop.connect("");
     sessionStorage.clear();
+    sessionStorage.setItem("ferelix.launched", "1");
     localStorage.clear();
     location.replace("/");
 }
@@ -73,6 +82,7 @@ export function attachNative(
     let time = Number(source.position),
         videoWidth = 0,
         duration = 0,
+        bufferedEnd = 0,
         ended = false,
         paused = true,
         ready = false;
@@ -83,7 +93,16 @@ export function attachNative(
             set: (next: number) => {
                 if (next < duration) ended = false;
                 time = next;
+                bufferedEnd = 0;
+                emit("progress");
                 void control("seek", next);
+            },
+        },
+        buffered: {
+            get: () => {
+                const start = time;
+                const end = bufferedEnd;
+                return { length: end > start ? 1 : 0, start: () => start, end: () => end };
             },
         },
         videoWidth: { get: () => videoWidth },
@@ -147,6 +166,11 @@ export function attachNative(
         } else if (!ended && time !== state.time) {
             time = state.time;
             emit("timeupdate");
+        }
+        const end = Math.min(duration, time + Math.max(0, state.cacheSeconds ?? 0));
+        if (bufferedEnd !== end || !paused) {
+            bufferedEnd = end;
+            emit("progress");
         }
     });
     let disposed = false;
