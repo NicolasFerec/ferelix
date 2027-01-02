@@ -36,22 +36,31 @@ export async function launch(profile) {
         ...process.env,
         FERELIX_PROFILE: profile,
         TAURI_WEBVIEW_AUTOMATION: "true",
-        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
-          "--remote-debugging-port=" +
-          port +
-          " --lang=en-US --force-device-scale-factor=1",
+        FERELIX_DEBUG_PORT: String(port),
       },
     },
   );
   try {
-    await until(() =>
-      fetch(url + (windows ? "/json/version" : "/status"))
-        .then((r) => r.ok)
-        .catch(() => false),
+    await until(
+      () =>
+        fetch(url + (windows ? "/json/version" : "/status"))
+          .then((r) => r.ok)
+          .catch(() => false),
+      45000,
     );
     if (windows) {
+      const targets = await fetch(url + "/json/list").then((r) => r.json());
+      console.log(
+        "WebView2 targets",
+        targets.map((t) => [t.type, t.url]),
+      );
       const browser = await chromium.connectOverCDP(url);
-      const page = await until(() => browser.contexts()[0]?.pages()[0]);
+      const page = await until(() =>
+        browser
+          .contexts()
+          .flatMap((c) => c.pages())
+          .find((p) => p.url().startsWith("http://tauri.localhost/")),
+      );
       page.on("pageerror", (err) => console.error(err.message));
       return {
         page,

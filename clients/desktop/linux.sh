@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build an independently versioned runtime, native host and UI.
+# Build independently versioned native host and UI packages.
 set -euo pipefail
 arch=$(uname -m)
 case "$arch" in
@@ -57,7 +57,6 @@ CONFIG
     dst: /usr/share/icons/hicolor/scalable/apps/ferelix-desktop.svg
 overrides:
   deb:
-  rpm:
     depends: ["ferelix-desktop-host (>= $host)"]
   rpm:
     depends: ["ferelix-desktop-host >= $host"]

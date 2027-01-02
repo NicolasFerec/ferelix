@@ -40,10 +40,13 @@ pub fn external(u: &Url) -> bool {
         && u.host_str() != Some("tauri.localhost")
 }
 pub fn local(u: &Url) -> bool {
-    matches!(
-        (u.scheme(), u.host_str()),
-        ("tauri", Some("localhost")) | ("http", Some("tauri.localhost"))
-    ) && u.port().is_none()
+    let origin = if cfg!(windows) {
+        ("http", "tauri.localhost")
+    } else {
+        ("tauri", "localhost")
+    };
+    (u.scheme(), u.host_str()) == (origin.0, Some(origin.1))
+        && u.port().is_none()
         && !u.path().starts_with("/api/")
 }
 
@@ -246,6 +249,14 @@ mod tests {
         ] {
             assert!(validated(value).is_err());
         }
+        assert_eq!(
+            local(&Url::parse("http://tauri.localhost/").unwrap()),
+            cfg!(windows)
+        );
+        assert_eq!(
+            local(&Url::parse("tauri://localhost/").unwrap()),
+            !cfg!(windows)
+        );
         assert!(!local(
             &Url::parse("http://tauri.localhost/api/v1/items").unwrap()
         ));

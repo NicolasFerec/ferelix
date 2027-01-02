@@ -222,25 +222,31 @@ fn main() {
                 app,
                 "main",
                 tauri::WebviewUrl::App("index.html".into()),
-            )
-            .title("Ferelix")
-            .inner_size(1280., 800.)
-            .transparent(wid.is_some())
-            .data_directory(profile.join("browser"))
-            .initialization_script(include_str!("bridge.js"))
-            .on_navigation(server::local)
-            .on_new_window(|url, _| {
-                if server::external(&url) {
-                    let _ = open::that_detached(url.as_str());
-                }
-                tauri::webview::NewWindowResponse::Deny
-            })
-            .on_page_load(|w, event| {
-                if matches!(event.event(), tauri::webview::PageLoadEvent::Started) {
-                    stop(w.app_handle(), None)
-                }
-            })
-            .build()?;
+            );
+            #[cfg(all(windows, feature = "visual"))]
+            let win = win.additional_browser_args(&format!(
+                "--remote-debugging-port={} --lang=en-US --force-device-scale-factor=1",
+                std::env::var("FERELIX_DEBUG_PORT")?.parse::<u16>()?
+            ));
+            let win = win
+                .title("Ferelix")
+                .inner_size(1280., 800.)
+                .transparent(wid.is_some())
+                .data_directory(profile.join("browser"))
+                .initialization_script(include_str!("bridge.js"))
+                .on_navigation(server::local)
+                .on_new_window(|url, _| {
+                    if server::external(&url) {
+                        let _ = open::that_detached(url.as_str());
+                    }
+                    tauri::webview::NewWindowResponse::Deny
+                })
+                .on_page_load(|w, event| {
+                    if matches!(event.event(), tauri::webview::PageLoadEvent::Started) {
+                        stop(w.app_handle(), None)
+                    }
+                })
+                .build()?;
             app.manage(Playback {
                 send: player::worker(win.clone()),
                 active: Mutex::new(None),

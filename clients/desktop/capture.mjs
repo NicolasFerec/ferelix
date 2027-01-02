@@ -124,5 +124,10 @@ try {
 } finally {
   await app?.close();
   api.close();
-  await rm(profile, { recursive: true, force: true });
+  await rm(profile, {
+    recursive: true,
+    force: true,
+    maxRetries: 12,
+    retryDelay: 200,
+  });
 }
