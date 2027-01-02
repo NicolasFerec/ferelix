@@ -1,0 +1,10 @@
+#!/bin/sh
+# Never pass client-supplied arguments to systemctl.
+set -eu
+read -r action
+case "$action" in
+    enable) /usr/bin/systemctl enable ferelix.service >&2 ;;
+    disable) /usr/bin/systemctl disable ferelix.service >&2 ;;
+    *) exit 1 ;;
+esac
+printf 1

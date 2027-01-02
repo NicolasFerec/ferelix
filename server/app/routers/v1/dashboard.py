@@ -46,7 +46,7 @@ from app.models.library import LibraryFolder
 from app.models.metadata import ItemCardSchema
 from app.models.refresh_token import DeviceSession
 from app.routers.v1 import recovery
-from app.services import windows_native
+from app.services import native_startup, windows_native
 from app.services.accounts import change_password, commit_account_changes, ensure_identity_available, temporary_expiry
 from app.services.activity import playback_changed
 from app.services.catalogue import recommendation_cards
@@ -82,6 +82,7 @@ router = APIRouter(
     dependencies=[Depends(require_admin)],
 )
 router.include_router(windows_native.router)
+router.include_router(native_startup.router)
 router.include_router(recovery.router)
 
 

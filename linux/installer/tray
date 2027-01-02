@@ -57,6 +57,10 @@ class Tray(Gtk.Application):
         self.remove_label = label("Uninstall Ferelix…", "Désinstaller Ferelix…")
         self.open_item = item(self.open_label, self.open_server)
         self.control = item("", self.toggle)
+        self.autostart = Gtk.CheckMenuItem.new_with_label(
+            label("Start Ferelix at boot", "Démarrer Ferelix avec l’ordinateur"))
+        self.autostart_handler = self.autostart.connect("toggled", self.change_startup)
+        menu.append(self.autostart)
         self.setup = item(label("Installation progress", "Suivre l’installation"), lambda: launch(HERE / "status"))
         menu.append(Gtk.SeparatorMenuItem())
         item(self.remove_label, self.uninstall)
@@ -107,6 +111,12 @@ class Tray(Gtk.Application):
             launch("zenity", "--error", "--text", label("Could not control the service.", "Impossible de modifier l’état du service."))
         self.refresh()
 
+    def change_startup(self, item):
+        action = "enable" if item.get_active() else "disable"
+        if subprocess.call(["systemctl", action, "ferelix.service"]):
+            launch("zenity", "--error", "--text", label("Could not change startup.", "Modification du démarrage impossible."))
+        self.refresh()
+
     def check_notice(self):
         try:
             stamp = Path("/run/ferelix-notices/admin-notice").stat().st_mtime_ns
@@ -137,6 +147,20 @@ class Tray(Gtk.Application):
                 ).unpack()[0]
             except GLib.Error:
                 state = "inactive"
+        mode = None
+        if SERVER.exists():
+            try:
+                mode = Gio.bus_get_sync(Gio.BusType.SYSTEM, None).call_sync(
+                    "org.freedesktop.systemd1", "/org/freedesktop/systemd1",
+                    "org.freedesktop.systemd1.Manager", "GetUnitFileState",
+                    GLib.Variant("(s)", ("ferelix.service",)), GLib.VariantType.new("(s)"),
+                    Gio.DBusCallFlags.NONE, 1000, None,
+                ).unpack()[0]
+            except GLib.Error:
+                pass
+        self.autostart.set_sensitive(mode in ("enabled", "disabled"))
+        with self.autostart.handler_block(self.autostart_handler):
+            self.autostart.set_active(mode == "enabled")
         if state == "active":
             self.check_notice()
         if self.state != state:

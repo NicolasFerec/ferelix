@@ -95,6 +95,10 @@ for name in runtime ffmpeg server; do
     play verify
     play start-again
 done
+if ! jq -e '(.maintenance or .promotion)' cache/plan.json >/dev/null; then
+    play startup
+    play continue
+fi
 play end
 inside grep 'keep me' /etc/ferelix.conf
 channel=$(jq -er '.channel | select(. == "preview" or . == "stable")' cache/plan.json)

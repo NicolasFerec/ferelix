@@ -23,6 +23,11 @@ def main():
         from .install import apply
 
         return apply(int(args[0]), args[1] == "1", args[2:] == ["1"])
+    if action in ("startup-auto", "startup-demand"):
+        from .install import run
+
+        run("sc", "config", host.NAME, "start=", action.removeprefix("startup-"))
+        return 0
     if action == "uninstall":
         from .install import remove
 

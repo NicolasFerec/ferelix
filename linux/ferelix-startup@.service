@@ -1,0 +1,12 @@
+[Unit]
+Description=Apply Ferelix startup preference
+
+[Service]
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+ExecStart=/usr/libexec/ferelix-startup
+RuntimeMaxSec=10
+NoNewPrivileges=true
+ProtectHome=true
+PrivateTmp=true

@@ -63,6 +63,11 @@ def server_args(*args):
     ]
 
 
+def autostart():
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Services\Ferelix") as key:
+        return winreg.QueryValueEx(key, "Start")[0] == win32service.SERVICE_AUTO_START
+
+
 def state():
     try:
         return win32serviceutil.QueryServiceStatus(NAME)[1]

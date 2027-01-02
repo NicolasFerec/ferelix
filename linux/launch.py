@@ -12,6 +12,7 @@ DB = DATA / "ferelix.db"
 SOCKET = Path("/run/ferelix/upgrade.sock")
 sys.path[:0] = [str(SERVER), str(SERVER.parent / "packages")]
 os.environ.update(
+    FERELIX_SYSTEMD="1",
     DATABASE_URL=f"sqlite+aiosqlite:///{DB}",
     FERELIX_GPU_CACHE=str(DATA / "gpu.json"),
     FERELIX_SECRET_KEY_FILE=str(DATA / ".secret_key"),

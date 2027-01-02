@@ -37,6 +37,14 @@ contents:
     dst: /usr/share/icons/hicolor/scalable/apps/io.github.nicolasferec.FerelixServer.svg
   - src: io.github.nicolasferec.FerelixServer.metainfo.xml
     dst: /usr/share/metainfo/io.github.nicolasferec.FerelixServer.metainfo.xml
+  - src: ferelix-startup.socket
+    dst: /usr/lib/systemd/system/ferelix-startup.socket
+  - src: ferelix-startup@.service
+    dst: /usr/lib/systemd/system/ferelix-startup@.service
+  - src: ferelix-startup
+    dst: /usr/libexec/ferelix-startup
+    file_info:
+      mode: 0755
   - src: ferelix.service
     dst: /usr/lib/systemd/system/ferelix.service
   - src: ferelix.conf

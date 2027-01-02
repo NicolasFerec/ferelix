@@ -120,6 +120,11 @@ class Tray:
             gui.AppendMenu(
                 menu, wc.MF_STRING, 1, text("Ouvrir Ferelix", "Open Ferelix")
             )
+            automatic = host.autostart()
+            gui.AppendMenu(
+                menu, wc.MF_STRING | (wc.MF_CHECKED if automatic else 0), 3,
+                text("Démarrer Ferelix avec l’ordinateur", "Start Ferelix at boot"),
+            )
             gui.AppendMenu(menu, wc.MF_SEPARATOR, 0, "")
             gui.AppendMenu(
                 menu, wc.MF_STRING, 2, text("Fermer Ferelix", "Close Ferelix")
@@ -133,6 +138,9 @@ class Tray:
             gui.PostMessage(hwnd, wc.WM_NULL, 0, 0)
             if choice == 1:
                 threading.Thread(target=open_server, daemon=True).start()
+            elif choice == 3:
+                if not elevate("startup-demand" if automatic else "startup-auto"):
+                    gui.MessageBox(hwnd, text("Modification du démarrage impossible.", "Could not change startup."), host.NAME, wc.MB_ICONERROR)
             elif choice == 2:
                 n = count()
                 prompt = (
