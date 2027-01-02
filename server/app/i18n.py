@@ -72,6 +72,8 @@ FRENCH = {
     "Metadata changed; reload before saving": "Les métadonnées ont changé. Rechargez la page avant d'enregistrer",
     "Metadata changed; reload both episodes": "Les métadonnées ont changé. Rechargez les deux épisodes",
     "Metadata item not found": "Élément de métadonnées introuvable",
+    "Native installation required": "Installation native requise",
+    "Service startup policy unavailable": "Réglage du démarrage du service indisponible",
     "Native Windows installation required": "Installation native sous Windows requise",
     "No compatible playback method is enabled": "Aucune méthode de lecture compatible n'est activée",
     "No eligible files or detection disabled": "Aucun fichier admissible ou détection désactivée",
