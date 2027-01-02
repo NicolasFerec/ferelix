@@ -51,6 +51,13 @@ describe("desktop playback", () => {
             receive({ id, events: [], paused: false, time: 15, duration: 20 });
             expect(video.currentTime).toBe(15);
             expect(control).toHaveBeenCalledWith(id, "seek", 14);
+            const close = vi.fn();
+            video.addEventListener("native-close", close);
+            receive({ id, events: ["close"] });
+            expect(close).toHaveBeenCalledOnce();
+            expect(video.currentTime).toBe(15);
+            expect(video.ended).toBe(false);
+            expect(failure).not.toHaveBeenCalled();
             receive({ id, events: ["error"] });
             expect(failure).toHaveBeenCalledOnce();
             native.dispose();

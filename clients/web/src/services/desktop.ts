@@ -112,6 +112,10 @@ export function attachNative(
     document.documentElement.classList.add("native-video");
     const off = desktop.listen((state) => {
         if (state.id !== id) return;
+        if (state.events.includes("close")) {
+            emit("native-close");
+            return;
+        }
         if (state.events.includes("network")) {
             failed(true);
             return;

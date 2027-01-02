@@ -364,6 +364,7 @@ function toggleInfoPanel() {
       @play="playbackActivity(); onPlay()"
       @seeking="playbackActivity()"
       @ended="handleEnded"
+      @native-close="$emit('close')"
       @pause="onPause"
       @volumechange="onVolumeChange"
       @error="playbackActivity(); onError($event)"

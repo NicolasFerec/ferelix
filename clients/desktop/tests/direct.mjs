@@ -5,10 +5,15 @@ export function serve(api, path) {
   api.removeListener("request", fallback);
   const video = readFileSync(path);
   const calls = [];
+  let requestBody = "";
   api.on("request", (req, res) => {
     const url = new URL(req.url, "http://localhost");
     calls.push(url);
     if (url.pathname === "/api/v1/playback-info/9") {
+      req.setEncoding("utf8");
+      req.on("data", (chunk) => {
+        requestBody += chunk;
+      });
       res.setHeader("Content-Type", "application/json");
       return res.end(
         JSON.stringify({
@@ -49,6 +54,13 @@ export function serve(api, path) {
           () => document.querySelector("video").videoWidth,
         )) > 0,
         "Missing native video output",
+      );
+      const { DeviceProfile } = JSON.parse(requestBody);
+      assert.equal(DeviceProfile.Id, "ferelix-" + process.platform);
+      assert(
+        DeviceProfile.DirectPlayProfiles[0].VideoCodec.split(",").includes(
+          "hevc",
+        ),
       );
       const stream = calls.find((u) => u.pathname.endsWith("/stream/9"));
       assert.equal(stream.searchParams.get("media_token"), "offline");

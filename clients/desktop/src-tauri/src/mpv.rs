@@ -203,6 +203,7 @@ impl Player {
                 }
                 7 if !event.data.is_null() && *event.data == 4 => Status::Failed,
                 7 if !event.data.is_null() && *event.data == 0 => Status::Eof,
+                7 if !event.data.is_null() && *event.data == 5 => Status::Restart,
                 7 => Status::Done,
                 21 => Status::Restart,
                 _ => Status::Waiting,

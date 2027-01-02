@@ -62,6 +62,7 @@ struct Session {
     source: Source,
     loaded: bool,
     ended: bool,
+    closed: bool,
     missing: u8,
     start: Instant,
     last: Instant,
@@ -85,6 +86,7 @@ impl Session {
             source,
             loaded: false,
             ended: false,
+            closed: false,
             missing: 0,
             start: Instant::now(),
             last: Instant::now(),
@@ -138,7 +140,12 @@ impl Session {
                     return Ok(Some(json!({"id":self.source.id,"events":["network"]})));
                 }
                 Status::Failed => bail!("decode"),
-                Status::Done | Status::Eof => events.push("ended"),
+                Status::Done => {
+                    // Closing mpv's Wayland window must preserve the resume position.
+                    self.closed = true;
+                    return Ok(Some(json!({"id":self.source.id,"events":["close"]})));
+                }
+                Status::Eof => events.push("ended"),
                 Status::Restart => continue,
                 Status::Waiting => break,
             }
@@ -211,7 +218,12 @@ pub fn worker(win: WebviewWindow) -> Sender<Action> {
             {
                 s.last = Instant::now();
                 match s.tick() {
-                    Ok(Some(v)) => emit(v),
+                    Ok(Some(v)) => {
+                        if s.closed {
+                            current = None;
+                        }
+                        emit(v);
+                    }
                     Ok(None) => {}
                     Err(_) => {
                         let id = s.source.id.clone();
