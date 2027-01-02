@@ -73,6 +73,8 @@ try {
         "node_modules/@fontsource/noto-sans-math/files/noto-sans-math-math-400-normal.woff2",
         "base64",
     );
+    // Full-width punctuation otherwise uses the host CJK font, changing the audio row height.
+    const punctuation = await readFile("tests/visual/DroidSansFallback-symbols.ttf", "base64");
     async function loadSymbolFont() {
         await page.addStyleTag({
             content: `
@@ -86,11 +88,16 @@ try {
                     src: url(data:font/woff2;base64,${trackSymbols});
                     unicode-range: U+25AD, U+25A4;
                 }
-                .rating button, .actions button, .tracks small { font-family: FixtureSymbols, Arial, sans-serif; }
+                @font-face {
+                    font-family: FixtureSymbols;
+                    src: url(data:font/ttf;base64,${punctuation});
+                    unicode-range: U+FE40, U+FF0B;
+                }
+                .rating button, .actions button, .tracks small, .tracks button { font-family: FixtureSymbols, Arial, sans-serif; }
             `,
         });
         await page.evaluate(async () => {
-            await document.fonts.load("36px FixtureSymbols", "★☆↺▶▭▤");
+            await document.fonts.load("36px FixtureSymbols", "★☆↺▶▭▤﹀＋");
         });
     }
     await loadSymbolFont();
