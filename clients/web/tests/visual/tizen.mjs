@@ -69,6 +69,10 @@ try {
         "node_modules/@fontsource/adwaita-sans/files/adwaita-sans-extra-400-normal.woff2",
         "base64",
     );
+    const trackSymbols = await readFile(
+        "node_modules/@fontsource/noto-sans-math/files/noto-sans-math-math-400-normal.woff2",
+        "base64",
+    );
     async function loadSymbolFont() {
         await page.addStyleTag({
             content: `
@@ -77,11 +81,16 @@ try {
                     src: url(data:font/woff2;base64,${symbols});
                     unicode-range: U+21BA, U+25B6, U+2605-2606;
                 }
-                .rating button, .actions button { font-family: FixtureSymbols, Arial, sans-serif; }
+                @font-face {
+                    font-family: FixtureSymbols;
+                    src: url(data:font/woff2;base64,${trackSymbols});
+                    unicode-range: U+25AD, U+25A4;
+                }
+                .rating button, .actions button, .tracks small { font-family: FixtureSymbols, Arial, sans-serif; }
             `,
         });
         await page.evaluate(async () => {
-            await document.fonts.load("36px FixtureSymbols", "★☆↺▶");
+            await document.fonts.load("36px FixtureSymbols", "★☆↺▶▭▤");
         });
     }
     await loadSymbolFont();
