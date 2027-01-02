@@ -74,7 +74,6 @@ def count():
 class Tray:
     def __init__(self):
         self.last_notice = time.time_ns()
-        self.stopped = 0
         self.done = threading.Event()
         cls = gui.WNDCLASS()
         cls.lpszClassName = "Ferelix.Tray"
@@ -142,6 +141,9 @@ class Tray:
                 if not elevate("startup-demand" if automatic else "startup-auto"):
                     gui.MessageBox(hwnd, text("Modification du démarrage impossible.", "Could not change startup."), host.NAME, wc.MB_ICONERROR)
             elif choice == 2:
+                if host.state() == win32service.SERVICE_STOPPED:
+                    gui.DestroyWindow(hwnd)
+                    return 0
                 n = count()
                 prompt = (
                     text(
@@ -190,12 +192,15 @@ class Tray:
         if active and active != str(host.CURRENT):
             subprocess.Popen(host.command(active, "relaunch"))
             gui.DestroyWindow(hwnd)
-        elif host.state() in (None, win32service.SERVICE_STOPPED):
-            self.stopped += 1
-            if self.stopped >= 12:
-                gui.DestroyWindow(hwnd)
+        elif (state := host.state()) is None:
+            gui.DestroyWindow(hwnd)
+        elif state == win32service.SERVICE_STOPPED:
+            # Keep the menu available after boot when startup is manual.
+            status = text("Serveur arrêté", "Server stopped")
+            gui.Shell_NotifyIcon(
+                gui.NIM_MODIFY, (hwnd, 1, gui.NIF_TIP, 0, 0, f"Ferelix · {status}")
+            )
         else:
-            self.stopped = 0
             self.check_notice()
             n = count()
             status = (

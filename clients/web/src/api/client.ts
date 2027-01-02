@@ -2069,6 +2069,19 @@ export const tvPairing = {
     },
 };
 
+export const startupApi = {
+    async read() {
+        const { data, error } = await client.GET("/api/v1/dashboard/startup");
+        if (error) throw new Error(i18n.global.t("startup.error"));
+        return data;
+    },
+    async set(enabled: boolean) {
+        const { data, error } = await client.PUT("/api/v1/dashboard/startup", { body: { enabled } });
+        if (error) throw new Error(i18n.global.t("startup.error"));
+        return data;
+    },
+};
+
 export type WindowsStatus = components["schemas"]["WindowsStatus"];
 export const windowsApi = {
     async status() {

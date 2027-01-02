@@ -17,6 +17,17 @@ def exercise_tray():
     try:
         icon = tray.Tray()
         icon.tick(icon.window)
+        assert not tray.host.autostart()
+        state = tray.host.state
+        try:
+            tray.host.state = lambda: tray.win32service.SERVICE_STOPPED
+            for _ in range(13):
+                icon.tick(icon.window)
+            assert not icon.done.is_set()
+            assert events[2:] == [tray.gui.NIM_MODIFY] * 13
+            del events[2:]
+        finally:
+            tray.host.state = state
         icon.last_notice = 0
         marker = tray.host.DATA / "admin-notice"
         marker.touch()

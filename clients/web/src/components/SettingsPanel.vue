@@ -12,6 +12,7 @@ import { useToast } from "@/composables/useToast";
 import GpuSettings from "./GpuSettings.vue";
 import ImageStorage from "./ImageStorage.vue";
 import ManagerSettings from "./ManagerSettings.vue";
+import NativeStartup from "./NativeStartup.vue";
 import RemoteAccess from "./RemoteAccess.vue";
 import StorageOverview from "./StorageOverview.vue";
 import UnraidNotifications from "./UnraidNotifications.vue";
@@ -248,6 +249,7 @@ onMounted(() => {
                 <StorageOverview>
                     <RouterLink class="text-sm font-medium text-primary-300 hover:underline" to="/dashboard/onboarding">{{ t("onboarding.reopen") }}</RouterLink>
                 </StorageOverview>
+                <NativeStartup />
                 <div class="surface-panel p-5 sm:p-6">
                     <h3 class="text-xl font-semibold text-white mb-2">
                         {{ $t("settings.libraryScanner.title") }}

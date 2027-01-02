@@ -125,6 +125,12 @@
         "approve": "Compte utilisé pour l’association",
         "pair": "Associer un appareil"
     },
+    "startup": {
+        "title": "Démarrage du serveur",
+        "auto": "Démarrer Ferelix avec l’ordinateur",
+        "hint": "Le serveur démarre même si personne n’ouvre de session. Ce réglage ne coupe pas les lectures en cours.",
+        "error": "Impossible de vérifier le réglage de démarrage. Réessayez."
+    },
     "windows": {
         "title": "Mises à jour du serveur",
         "version": "Version installée · {version}",

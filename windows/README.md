@@ -11,6 +11,8 @@ The installer temporarily extracts its own Python distribution under Inno Setup�
 3. Grant the service account read and traverse permissions on media directories. Grant write access only where NFO export is desired. Keep libraries outside the installation and application-data directories. Use UNC paths such as `\\nas\video\Films` instead of mapped drives. To remember credentials, open the library directory browser on the server PC via localhost, enter the UNC path, test the connection and save it. Windows DPAPI protects saved credentials in the service account context. Use the same NAS identity across shares on a single server.
 4. Use **Open Ferelix** to open the browser. **Close Ferelix** stops the service and exits the tray after confirming any active sessions. Service control may require elevation. Reopen from Start to restart it.
 
+Use **Administration → General → Start Ferelix when the computer starts** or **Start Ferelix at boot** in the tray. Both change the service startup type without stopping the server. Windows may request elevation from the tray. Updates preserve this setting. With automatic startup off, use the Start menu to start the server after reboot.
+
 The database, settings, service logs and caches live under `%ProgramData%\Ferelix`. Uninstall keeps them by default. Interactive removal offers a separate purge. Back up these directories before testing pre-release builds. DPAPI-protected passwords are machine and identity specific.
 
 ## Updates

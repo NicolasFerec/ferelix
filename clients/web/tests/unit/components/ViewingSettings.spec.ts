@@ -4,6 +4,7 @@ import { settings } from "@/api/client";
 import SettingsPanel from "@/components/SettingsPanel.vue";
 
 vi.mock("@/api/client", () => ({
+    startupApi: { read: vi.fn().mockResolvedValue(null) },
     settings: {
         getGpuActivity: vi
             .fn()
