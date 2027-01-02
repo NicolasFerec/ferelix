@@ -125,7 +125,8 @@ jobs:
           export FERELIX_TEST_MEDIA="$RUNNER_TEMP/direct.mkv" XDG_SESSION_TYPE=x11
           ffmpeg -loglevel error -f lavfi -i testsrc2=size=480x270:rate=25 -f lavfi -i anullsrc \
             -t 15 -c:v libx265 -preset ultrafast -c:a aac "$FERELIX_TEST_MEDIA"
-          xvfb-run -a -s '-screen 0 1440x960x24' node capture.mjs
+          export GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1440x960x24' node capture.mjs
       - if: runner.os == 'Windows'
         working-directory: clients/desktop
         run: |

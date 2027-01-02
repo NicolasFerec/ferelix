@@ -61,6 +61,7 @@ export async function launch(profile) {
           .flatMap((c) => c.pages())
           .find((p) => p.url().startsWith("http://tauri.localhost/")),
       );
+      await page.setViewportSize({ width: 1280, height: 800 });
       page.on("pageerror", (err) => console.error(err.message));
       return {
         page,
@@ -75,7 +76,9 @@ export async function launch(profile) {
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(30000),
+        signal: AbortSignal.timeout(45000),
+      }).catch((cause) => {
+        throw new Error("WebKitWebDriver " + method + " " + path, { cause });
       });
       const { value } = await response.json();
       if (!response.ok)

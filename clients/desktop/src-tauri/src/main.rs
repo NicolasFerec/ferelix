@@ -218,6 +218,11 @@ fn main() {
                 let _ = video.set_ignore_cursor_events(true);
             }
             let inventory = capabilities();
+            #[cfg(feature = "visual")]
+            eprintln!(
+                "Loaded {} native decoders. Starting WebView",
+                inventory.len()
+            );
             let win = tauri::WebviewWindowBuilder::new(
                 app,
                 "main",
@@ -247,6 +252,8 @@ fn main() {
                     }
                 })
                 .build()?;
+            #[cfg(feature = "visual")]
+            eprintln!("Initialized WebView");
             app.manage(Playback {
                 send: player::worker(win.clone()),
                 active: Mutex::new(None),
