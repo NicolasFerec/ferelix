@@ -1,6 +1,6 @@
 DroidSansFallback-symbols.ttf is a test-only subset of DroidSansFallbackFull.ttf.
-Modified with fonttools to retain only the track chevron and full-width plus.
-uvx --from fonttools pyftsubset DroidSansFallbackFull.ttf --unicodes=U+FE40,U+FF0B --output-file=DroidSansFallback-symbols.ttf
+Modified with fonttools to retain the CJK compatibility forms and halfwidth and fullwidth forms.
+uvx --from fonttools pyftsubset DroidSansFallbackFull.ttf --unicodes=U+FE30-FE4F,U+FF00-FFEF --output-file=DroidSansFallback-symbols.ttf
 
    Copyright (c) 2005-2008, The Android Open Source Project
 
