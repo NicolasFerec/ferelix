@@ -17,6 +17,7 @@ for (const file of [
   "preload.cjs",
   "worker.cjs",
   "mpv.cjs",
+  "windows-decoder.cjs",
   "updates.cjs",
   "package-lock.json",
   "package.json",

@@ -8,7 +8,7 @@ The prototype supports manual sign-in, a small bilingual catalogue, search, resu
 
 ## Run
 
-Use stable Rust and the system graphics drivers. Linux needs libmpv.so.2 with gpu-next and Wayland Vulkan support on Wayland. On Windows place a matching libmpv-2.dll beside the executable. The existing ../windows-mpv.ps1 fetches the pinned build in the current directory. Move the DLL to target/release after building.
+Use stable Rust and the system graphics drivers. Linux needs libmpv.so.2 with gpu-next and Wayland Vulkan support on Wayland. On Windows run `../windows-mpv.ps1 -Destination target/release` after building to install the pinned decoder variants beside the executable.
 
 ```sh
 cargo build --release --locked

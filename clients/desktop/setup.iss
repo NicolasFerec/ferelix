@@ -24,6 +24,9 @@ Source: "node_modules\electron\dist\electron.exe"; DestDir: "{app}"; DestName: "
 Source: "node_modules\electron\dist\*"; Excludes: "electron.exe,default_app.asar"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 Source: "dist\decoder.marker"; Flags: dontcopy nocompression solidbreak
 Source: "libmpv-2.dll"; DestDir: "{app}\resources"; Flags: ignoreversion
+#if Arch == "x64"
+Source: "libmpv-v3.dll"; DestDir: "{app}\resources"; Flags: ignoreversion
+#endif
 Source: "dist\host.marker"; Flags: dontcopy nocompression solidbreak
 Source: "dist\app\*"; DestDir: "{app}\resources\app"; Flags: recursesubdirs ignoreversion
 Source: "dist\ui.marker"; Flags: dontcopy nocompression solidbreak

@@ -13,8 +13,7 @@ Push-Location ..
 node build.mjs
 Pop-Location
 cargo +stable build --release --locked --bins
-../windows-mpv.ps1
-Move-Item -Force libmpv-2.dll target/release/
+../windows-mpv.ps1 -Destination target/release
 ./measure.ps1
 python report.py reports
 ```

@@ -4,7 +4,9 @@ Windows 11 and Linux share the embedded Vue reader. Electron serves local assets
 
 ## Run locally
 
-Install Node and pnpm at the repository versions. Linux needs libmpv.so.2 and Node. Windows uses a pinned libmpv DLL from the [mpv Windows builds](https://github.com/shinchiro/mpv-winbuild-cmake).
+Install Node and pnpm at the repository versions. Linux needs libmpv.so.2 and Node. Windows uses the [stock mpv builds from 20261108](https://github.com/shinchiro/mpv-winbuild-cmake/releases/tag/20261108), matching the [Jellyfin Desktop x64 build](https://github.com/jellyfin/jellyfin-desktop/blob/0870bdcbbb54a0cf9dc6fb1daf52cdbb6c8667ae/.github/workflows/build-windows.yml). The script checks each archive against its pinned SHA-256 digest.
+
+The x64 installer includes both x86_64-v3 and baseline x86_64 in the decoder update block. The Windows host and Rust experiments prefer libmpv-v3.dll when AVX2 is available and fall back to libmpv-2.dll if loading fails. ARM64 uses the native aarch64 DLL from the same release. UI-only updates reuse the decoder block.
 
 ```sh
 nvm use

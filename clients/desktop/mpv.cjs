@@ -1,11 +1,12 @@
 // Keep the C boundary small. Only trusted code constructs commands and options.
 const ffi = require("koffi");
-const path = require("node:path");
-const lib = ffi.load(
+const lib =
   process.platform === "win32"
-    ? path.join(process.env.FERELIX_RESOURCES, "libmpv-2.dll")
-    : "libmpv.so.2",
-);
+    ? require("./windows-decoder.cjs").windowsDecoder(
+        ffi,
+        process.env.FERELIX_RESOURCES,
+      )
+    : ffi.load("libmpv.so.2");
 const create = lib.func("void *mpv_create()");
 const init = lib.func("int mpv_initialize(void *)");
 const destroy = lib.func("void mpv_terminate_destroy(void *)");

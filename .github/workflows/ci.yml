@@ -157,8 +157,7 @@ jobs:
       - run: rustup toolchain install stable --profile minimal
       - run: cargo +stable build --release --locked --bins
       - run: |
-          ../windows-mpv.ps1
-          Move-Item -Force libmpv-2.dll target/release/
+          ../windows-mpv.ps1 -Destination target/release
           ./measure.ps1
       - run: python report.py reports
       - uses: actions/upload-artifact@v6
@@ -191,11 +190,11 @@ jobs:
       - run: cargo +stable test --release --locked
       - if: runner.os == 'Windows'
         run: |
-          ../windows-mpv.ps1
-          Move-Item libmpv-2.dll target/release/
+          ../windows-mpv.ps1 -Destination target/release
           $exe = Get-Item target/release/ferelix-native.exe
-          $dll = Get-Item target/release/libmpv-2.dll
-          "Client bytes $($exe.Length), decoder bytes $($dll.Length)"
+          $dlls = Get-Item target/release/libmpv*.dll
+          $dlls | Select-Object Name,Length
+          "Client bytes $($exe.Length), decoder bytes $(($dlls | Measure-Object Length -Sum).Sum)"
           if ($exe.Length -gt 20000000) { throw 'Client exceeds 20 MB' }
           $check = Start-Process $exe.FullName -ArgumentList '--check-player' -PassThru -Wait
           if ($check.ExitCode -ne 0) { throw 'Native decoder unavailable' }
@@ -233,6 +232,8 @@ jobs:
       - if: runner.os == 'Windows'
         run: |
           ./windows-mpv.ps1
+          node --test tests/windows-decoder.test.cjs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           $env:PATH += ";C:\Program Files (x86)\Inno Setup 6"
           $env:WINDOWS_UPDATE_KEY = [System.Security.Cryptography.RSA]::Create(3072).ExportPkcs8PrivateKeyPem()
           node package.cjs

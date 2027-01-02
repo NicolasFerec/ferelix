@@ -45,12 +45,22 @@ impl Player {
     pub fn new(probe: bool, pq: bool, passthrough: bool) -> Result<Self> {
         #[cfg(windows)]
         let file = std::env::current_exe()?.with_file_name("libmpv-2.dll");
+        #[cfg(all(windows, target_arch = "x86_64"))]
+        let optimized = std::is_x86_feature_detected!("avx2");
         #[cfg(not(windows))]
         let file = "libmpv.so.2";
         // SAFETY: symbols and argument lifetimes follow mpv/client.h. Resolve
         // everything before allocating the handle. No function pointer escapes.
         let (p, opt, init) = unsafe {
-            let lib = Library::new(file).context("libmpv")?;
+            #[cfg(all(windows, target_arch = "x86_64"))]
+            let lib = if optimized {
+                Library::new(file.with_file_name("libmpv-v3.dll")).or_else(|_| Library::new(file))
+            } else {
+                Library::new(file)
+            };
+            #[cfg(not(all(windows, target_arch = "x86_64")))]
+            let lib = Library::new(file);
+            let lib = lib.context("libmpv")?;
             let api =
                 lib.get::<unsafe extern "C" fn() -> std::ffi::c_ulong>(b"mpv_client_api_version")?;
             let version = api();
