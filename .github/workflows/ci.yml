@@ -235,7 +235,8 @@ jobs:
           pattern: desktop-test-*
           merge-multiple: true
           path: packages
-      - run: sudo apt-get update && sudo apt-get install -y rpm apt-utils createrepo-c gnupg
+      - run: sudo apt-get update && sudo apt-get install -y rpm apt-utils createrepo-c gnupg appstream desktop-file-utils rpm2cpio cpio
+      - run: bash clients/desktop/tests/linux.sh packages
       - run: VERSION=0.1.0-alpha.1 bash clients/desktop/tests/indexes.sh
 
   desktop:

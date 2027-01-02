@@ -71,3 +71,9 @@ includepkgs=ferelix-desktop,ferelix-desktop-host
 ```
 
 Replace stable with preview to opt in. APT and DNF resolve the Vue interface and the Tauri host separately. Distribution packages provide libmpv and determine the available codecs.
+
+## Remove the Linux client
+
+Close the player and choose **Uninstall Ferelix Desktop** in the applications menu. Confirm and authenticate to remove the UI and native host. Accounts, preferences and the server are kept. **Uninstall Ferelix Server** is a separate action that leaves the player installed.
+
+From a terminal, use `sudo apt remove ferelix-desktop ferelix-desktop-host` or `sudo dnf remove ferelix-desktop ferelix-desktop-host`.

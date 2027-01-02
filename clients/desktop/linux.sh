@@ -27,6 +27,11 @@ Categories=AudioVideo;Player;
 Terminal=false
 DESKTOP
 for format in deb rpm; do
+ case "$format" in
+   deb) remove="/usr/bin/dpkg --remove" ;;
+   rpm) remove="/usr/bin/rpm -e" ;;
+ esac
+ sed "s|@REMOVE@|$remove|" linux/uninstall >dist/uninstall
  for part in host ui; do
   name=ferelix-desktop-$part
   case $part in
@@ -55,11 +60,19 @@ CONFIG
     dst: /usr/share/applications/ferelix-desktop.desktop
   - src: ui/assets/brand/ferelix-icon.svg
     dst: /usr/share/icons/hicolor/scalable/apps/ferelix-desktop.svg
+  - src: dist/uninstall
+    dst: /usr/libexec/ferelix-desktop/uninstall
+    file_info:
+      mode: 0755
+  - src: linux/io.github.nicolasferec.FerelixDesktopUninstall.desktop
+    dst: /usr/share/applications/io.github.nicolasferec.FerelixDesktopUninstall.desktop
+  - src: linux/io.github.nicolasferec.FerelixDesktop.metainfo.xml
+    dst: /usr/share/metainfo/io.github.nicolasferec.FerelixDesktop.metainfo.xml
 overrides:
   deb:
-    depends: ["ferelix-desktop-host (>= $host)"]
+    depends: ["ferelix-desktop-host (>= $host)", bash, zenity, "pkexec | policykit-1"]
   rpm:
-    depends: ["ferelix-desktop-host >= $host"]
+    depends: ["ferelix-desktop-host >= $host", bash, zenity, polkit]
 CONFIG
   else
     cat >>dist/package.yml <<CONFIG

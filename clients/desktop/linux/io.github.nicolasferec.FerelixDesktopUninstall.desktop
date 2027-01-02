@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Uninstall Ferelix Desktop
+Name[fr]=Désinstaller Ferelix Desktop
+Comment=Remove the player and keep your accounts and preferences
+Comment[fr]=Désinstaller le lecteur en conservant vos comptes et préférences
+Exec=/usr/libexec/ferelix-desktop/uninstall
+Icon=ferelix-desktop
+Terminal=false
+Categories=System;PackageManager;

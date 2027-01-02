@@ -1,0 +1,32 @@
+#!/bin/bash
+# Keep the dialog in the user's session. Only the package manager runs as root.
+set -eu
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}" in
+    fr*)
+        title="Désinstaller Ferelix Desktop"
+        confirm="Désinstaller Ferelix Desktop ? Vos comptes et préférences seront conservés. Ferelix Server et ses données resteront intacts."
+        remove="Désinstaller"
+        cancel="Annuler"
+        failed="Impossible de désinstaller Ferelix Desktop. Fermez la logithèque et vérifiez vos droits administrateur."
+        done_text="Ferelix Desktop a été désinstallé. Vos comptes et préférences sont conservés."
+        ;;
+    *)
+        title="Uninstall Ferelix Desktop"
+        confirm="Uninstall Ferelix Desktop? Your accounts and preferences will be kept. Ferelix Server and its data will remain untouched."
+        remove="Uninstall"
+        cancel="Cancel"
+        failed="Could not uninstall Ferelix Desktop. Close the software center and check your administrator permissions."
+        done_text="Ferelix Desktop has been uninstalled. Your accounts and preferences have been kept."
+        ;;
+esac
+zenity --question --default-cancel --title="$title" --text="$confirm" \
+    --ok-label="$remove" --cancel-label="$cancel" || exit 0
+
+# linux.sh selects the native tool at packaging time. Never autoremove dependencies.
+if pkexec @REMOVE@ ferelix-desktop ferelix-desktop-host; then
+    zenity --info --title="$title" --text="$done_text"
+else
+    if [[ $? == 126 ]]; then exit 0; fi
+    zenity --error --title="$title" --text="$failed"
+    exit 1
+fi
