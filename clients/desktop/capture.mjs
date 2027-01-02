@@ -29,6 +29,7 @@ try {
       ".",
       "--user-data-dir=" + profile,
       "--disable-gpu",
+      "--no-sandbox",
       "--lang=en-US",
       "--force-device-scale-factor=1",
       "--font-render-hinting=none",

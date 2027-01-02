@@ -82,7 +82,7 @@ export function usePlaybackPreload(target: () => Target | undefined, serverOnly?
                         SubtitleStreamIndex: tracks?.subtitle,
                         StartTimeSeconds: position,
                     },
-                    !window.ferelixDesktop,
+                    ...(window.ferelixDesktop ? ([false] as const) : ([] as const)),
                 );
                 if (window.ferelixDesktop || !grant || !owner || signal.aborted) return;
                 warmPlayer?.();

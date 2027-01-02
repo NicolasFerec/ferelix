@@ -29,7 +29,7 @@ onMounted(scan)
 <template>
 <main class="min-h-screen grid place-items-center bg-background p-6">
 <form class="surface-panel w-full max-w-lg p-8 grid gap-5" @submit.prevent="connect">
-<img width="48" src="/assets/brand/ferelix-icon.svg" alt="Ferelix">
+<img width="48" :src="'/assets/brand/ferelix-icon.svg'" alt="Ferelix">
 <h1 class="page-heading">{{t('desktop.title')}}</h1>
 <button type="button" class="button-secondary" v-for="url in servers" :key="url" @click="input=url">{{url}}</button>
 <button type="button" class="button-secondary" :disabled="searching" @click="scan">{{t(searching?'desktop.searching':'desktop.scan')}}</button>

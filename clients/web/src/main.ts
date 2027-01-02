@@ -6,7 +6,7 @@ import { account, startAccount } from "./services/accounts";
 import { configure, runtime, television } from "./tv/runtime";
 
 async function mount() {
-    if (window.ferelixDesktop && !(await window.ferelixDesktop.info()).server) {
+    if (!import.meta.env.VITE_WIDGET && window.ferelixDesktop && !(await window.ferelixDesktop.info()).server) {
         await import("./style.css");
         createApp((await import("./DesktopConnect.vue")).default)
             .use(i18n)
