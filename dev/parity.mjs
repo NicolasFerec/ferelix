@@ -61,7 +61,7 @@ export function checkRoutes(features, vue, kotlin) {
 }
 
 export function validate({features, platforms}, views) {
-    for (const id of ["desktop", "mobile", "phone", "tv", "webtv"]) assert.ok(platforms[id], id);
+    for (const id of ["desktop", "mobile", "phone", "tv", "webtv", "windows", "linux"]) assert.ok(platforms[id], id);
     assert.equal(new Set(features.map(row => row.id)).size, features.length, "Duplicate feature");
     const captures = new Set();
     for (const row of features) {

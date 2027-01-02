@@ -21,7 +21,7 @@ test("early visual failures report only browser captures and the final check sti
         for (const platform of ["Web desktop", "Web mobile", "Web TV / Samsung"]) {
             assert.ok(html.includes(platform));
         }
-        for (const platform of ["Android TV", "Android touch"]) {
+        for (const platform of ["Android TV", "Android touch", "Windows", "Linux"]) {
             assert.equal(html.includes(platform), !early);
             assert.equal(result.stdout.includes(platform), !early);
         }

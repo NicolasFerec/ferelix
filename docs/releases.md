@@ -8,6 +8,7 @@ Merging to main does not publish an application or Docker image. Run **Actions â
 | --- | --- | --- |
 | Ferelix Server | `server/v0.1.0-alpha.1` | `ghcr.io/nicolasferec/ferelix-server:0.1.0-alpha.1` for amd64 and arm64 |
 | Ferelix Android | `android/v0.1.0-alpha.1` | Signed APK, optional [Google Play bundle](google-play.md), checksums and per-release `android.json` manifest |
+| [Ferelix Desktop](../clients/desktop/README.md) | `desktop/v0.1.0-alpha.1` | Windows EXE and Linux DEB/RPM on x64 and ARM64, with component updates |
 | Ferelix Tizen | `tizen/v0.1.0-alpha.1` | ZIP for local signing and installation |
 
 Server releases and pre-releases include both native distributions by default alongside Docker. Clear **linux** or **windows** to skip that distribution. For a native-only server preview, clear **docker** and keep at least one native distribution selected. Stable releases require Docker to promote `latest`. Android ignores all three options.
@@ -31,10 +32,10 @@ For Android, find the newest stable release starting with **Ferelix Android**. V
 
 1. Select **main** and leave **product** on **changed**. The workflow compares the selected commit with each productâ€™s last non-draft publication. Stable compares against the last stable only. Preview compares against the newest stable or preview. A first publication includes the product. If nothing changed, the workflow stops before building. The historical joint public alpha.15 is the initial stable baseline for server and Android.
 2. Keep **preview** to publish pre-releases or choose **stable** for public releases. With **google_play** set to **auto**, Android releases and pre-releases go to the Google Play closed test (`alpha`) until production access is available. Both also publish the APK and bundle to GitHub.
-3. Leave **version** empty. Server, Android and Tizen each advance their own version. Release notes link to the commit and workflow run shared by products published together. Unchanged products keep their version. Previews progress through alpha, beta and RC (30 each). Stable drops the suffix. After a stable release the next cycle starts at the next patch. To change series, specify a preview series such as `0.2.0-beta` or a stable version such as `0.2.0`.
+3. Leave **version** empty. Server, Android, Desktop and Tizen each advance their own version. Release notes link to the commit and workflow run shared by products published together. Unchanged products keep their version. Previews progress through alpha, beta and RC (30 each). Stable drops the suffix. After a stable release the next cycle starts at the next patch. To change series, specify a preview series such as `0.2.0-beta` or a stable version such as `0.2.0`.
 4. Run the workflow. The summary lists the selected products and versions. Each product builds and publishes independently. Releases and previews keep package checks, release lint and signature verification. They rely on PR tests and do not wait for [nightly or manual interface checks](../design/verification.md#nightly-and-manual-interface-checks).
 
-Web changes affect both the server and Tizen. Markdown and test directories are excluded. To force a single build, select **server**, **android** or **tizen**. For a failed upload after GitHub publication, retry the relevant distribution step instead of publishing a new version. See [Google Play retries](google-play.md#subsequent-builds).
+Web changes affect the server, Desktop and Tizen. Markdown and test directories are excluded. To force a single build, select **server**, **android**, **desktop** or **tizen**. For a failed upload after GitHub publication, retry the relevant distribution step instead of publishing a new version. See [Google Play retries](google-play.md#subsequent-builds).
 
 To add signed Linux installers to the existing joint alpha.15 release, follow [Linux promotion](../linux/repository/README.md#promote-an-existing-preview). Do not dispatch another product release for that version.
 

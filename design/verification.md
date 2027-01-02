@@ -48,4 +48,11 @@ Report each affected profile, its changed behavior or reason for no change, actu
 
 [Interface checks](../.github/workflows/visuals.yml) run at 02:17 UTC on the head of `main` unless that commit already passed on `main`. A failed or cancelled run is retried the next night if the commit is still current. Manual runs always capture the selected ref. Releases and pre-releases can proceed independently, even if a visual regression is still under investigation.
 
-The job runs `pnpm visual:report --web-only` for desktop, mobile and Web TV/Samsung before Android setup. If this fails, the job uploads the partial report and stops. Otherwise it runs the phone and TV interaction tests and compares all five profiles. The **ferelix-interfaces** artifact contains the report and available captures even when comparison fails.
+The job runs `pnpm visual:report --web-only` for desktop, mobile and Web TV/Samsung before Android setup. If this fails, the job uploads the partial report and stops. Otherwise it runs the phone and TV interaction tests and compares the five Web and Android profiles. The Windows and Linux jobs use the same capture decision and exercise the real Electron shell with libmpv loaded. They check keyboard and pointer input on the local passthrough setting. The report job combines all seven profiles. The **ferelix-interfaces** artifact contains the report and available captures even when comparison fails.
+
+
+## Native desktop
+
+Run the [desktop fixture harness](../clients/desktop/README.md#verify) on each OS. Inspect the reference gallery in design/references/windows or design/references/linux. Use the same architecture and rendering settings when comparing screenshots. GPU video planes, HDR and receiver output require independent playback checks.
+
+Manual **Test Suite** runs additionally build each desktop target. They use ephemeral keys for the Windows installer reconstruction and Linux repository tests. No package is published. Pull requests keep the fast tests and UI build.
