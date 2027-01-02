@@ -26,7 +26,9 @@ let userGeneration = 0;
 export function useUser(): UseUserReturn {
     // Computed properties for easy access
     const isAuthenticated: ComputedRef<boolean> = computed(() => !!currentUser.value);
-    const isAdmin: ComputedRef<boolean> = computed(() => currentUser.value?.is_admin === true);
+    const isAdmin: ComputedRef<boolean> = computed(
+        () => !window.ferelixDesktop && currentUser.value?.is_admin === true,
+    );
     const user: ComputedRef<User | null> = computed(() => currentUser.value);
 
     /**

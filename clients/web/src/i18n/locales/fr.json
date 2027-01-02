@@ -1,4 +1,15 @@
 {
+    "desktop": {
+        "title": "Connexion à Ferelix",
+        "scan": "Relancer la recherche",
+        "searching": "Recherche sur le réseau…",
+        "address": "Adresse du serveur",
+        "failed": "Serveur indisponible ou non configuré. Vérifiez l’adresse et réessayez.",
+        "connect": "Se connecter",
+        "passthrough": "Transmettre le son à un ampli compatible (passthrough)",
+        "change": "Changer de serveur",
+        "confirm": "Supprimer les comptes enregistrés sur cet ordinateur et changer de serveur ?"
+    },
     "segments": {
         "found": "Analyses avec détection",
         "overrideHint": "Ces choix remplacent les valeurs par défaut lorsque l’analyse locale est activée sur le serveur.",

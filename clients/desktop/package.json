@@ -1,0 +1,14 @@
+{
+  "name": "ferelix-desktop",
+  "version": "0.0.0",
+  "main": "main.cjs",
+  "private": true,
+  "dependencies": {
+    "koffi": "^3.6.0",
+    "semver": "^7.8.6"
+  },
+  "devDependencies": {
+    "electron": "^45.8.3",
+    "prettier": "^3.10.3"
+  }
+}

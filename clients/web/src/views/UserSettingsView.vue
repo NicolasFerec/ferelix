@@ -12,8 +12,18 @@ import PlaybackPreferencesForm from "@/components/PlaybackPreferencesForm.vue";
 import { useToast } from "@/composables/useToast";
 import { useUser } from "@/composables/useUser";
 import {viewer} from "@/services/accounts";
+import {desktop,passthroughKey} from "@/services/desktop";
 import SkipPreferencesPanel from "../components/SkipPreferencesPanel.vue";
 
+const passthrough=ref(localStorage.getItem(passthroughKey)==="1")
+function saveAudio(){localStorage.setItem(passthroughKey,passthrough.value?"1":"0")}
+async function changeServer(){
+  if(!confirm(t("desktop.confirm")))return
+  await desktop.connect("")
+  sessionStorage.clear()
+  localStorage.clear()
+  location.replace("/")
+}
 const { locale, t } = useI18n();
 const router = useRouter();
 const toast = useToast();
@@ -96,7 +106,9 @@ onMounted(load);
       <h1 class="page-heading mb-8">{{ $t('settings.title') }}</h1>
       <div class="surface-panel mb-6 flex flex-wrap items-center justify-between gap-5 p-6">
         <AccountOptions />
-        <a href="/?mode=tv" class="button-secondary">{{ t("settings.tvMode") }}</a>
+        <label v-if="desktop"><input type="checkbox" v-model="passthrough" @change="saveAudio"> {{ t("desktop.passthrough") }}</label>
+        <button type="button" v-if="desktop" class="button-secondary" @click="changeServer">{{t("desktop.change")}}</button>
+        <a v-else href="/?mode=tv" class="button-secondary">{{ t("settings.tvMode") }}</a>
         <RouterLink to="/devices" class="button-secondary">{{ $t("accounts.devices") }}</RouterLink>
       </div>
       <SkipPreferencesPanel class="mb-6" />

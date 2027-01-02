@@ -6,6 +6,13 @@ import { account, startAccount } from "./services/accounts";
 import { configure, runtime, television } from "./tv/runtime";
 
 async function mount() {
+    if (window.ferelixDesktop && !(await window.ferelixDesktop.info()).server) {
+        await import("./style.css");
+        createApp((await import("./DesktopConnect.vue")).default)
+            .use(i18n)
+            .mount("#app");
+        return;
+    }
     if (!runtime?.native) {
         await restoreLegacyAccount();
         startAccount();
@@ -43,7 +50,7 @@ async function mount() {
         await import("./style.css");
         if (import.meta.env.DEV) void import("./services/deviceProfileTest");
     }
-    if (!runtime && "serviceWorker" in navigator && typeof AbortSignal.any === "function")
+    if (!window.ferelixDesktop && !runtime && "serviceWorker" in navigator && typeof AbortSignal.any === "function")
         void navigator.serviceWorker
             .register("/playback-worker.js")
             .catch((error) => console.warn("Native video range recovery unavailable", error));
