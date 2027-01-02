@@ -18,13 +18,6 @@ jobs:
       - uses: ./.github/actions/setup-deps
         with:
           component: web
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-read-only: true
       - name: Capture desktop and mobile
         id: web
         run: |
@@ -34,9 +27,18 @@ jobs:
         run: |
           pnpm --dir clients/tizen install --frozen-lockfile
           pnpm visual:tizen
+      - name: Compare Web and Samsung before starting Android
+        if: '!cancelled()'
+        run: pnpm visual:report --web-only
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
       - name: Install Android emulator and system images
         id: images
-        if: '!cancelled()'
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'emulator' 'system-images;android-36;default;x86_64' 'system-images;android-36;android-tv;x86_64'
       - name: Build app and instrumentation APKs
@@ -57,8 +59,8 @@ jobs:
         run: |
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           bash dev/capture-android.sh tv
-      - name: Compare with checked-in references
-        if: '!cancelled()'
+      - name: Compare all platforms with checked-in references
+        if: "!cancelled() && steps.images.outcome != 'skipped'"
         run: |
           echo 'Capture jobs — Web ${{ steps.web.outcome }}, phone ${{ steps.phone.outcome }}, TV ${{ steps.tv.outcome }}' >> "$GITHUB_STEP_SUMMARY"
           pnpm visual:report
