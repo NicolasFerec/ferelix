@@ -51,6 +51,14 @@ function tizen(version, options = {}) {
     assert.equal(await guide.textContent("#command"), ".\\install.ps1 -Tv 192.168.1.40 -Profile Ferelix");
     await guide.selectOption("#os", "Linux");
     assert.equal(await guide.textContent("#command"), "bash install.sh --tv 192.168.1.40 --profile Ferelix");
+    await guide.fill("#profile", "FerelixTV");
+    assert.equal(await guide.textContent("#command"), "bash install.sh --tv 192.168.1.40 --profile FerelixTV");
+    await guide.selectOption("#os", "Windows");
+    assert.equal(await guide.textContent("#command"), ".\\install.ps1 -Tv 192.168.1.40 -Profile FerelixTV");
+    await guide.fill("#profile", "wrong; echo test");
+    assert.equal(await guide.textContent("#command"), "");
+    assert.ok(await guide.locator("#ready").isHidden());
+    await guide.fill("#profile", "FerelixTV");
     for (const width of [320, 1440]) {
       await guide.setViewportSize({ width, height: 900 });
       for (const lang of ["fr", "en"]) {

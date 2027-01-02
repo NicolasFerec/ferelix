@@ -41,7 +41,7 @@
     <details>
       <summary data-en-text="Install Samsung’s tools">Installez les outils Samsung</summary>
       <div class="translation" lang="fr">
-        <p>Le ZIP contient l’application prête à installer. Pour l’envoyer à votre TV, Samsung demande une autorisation à créer sur votre ordinateur. Si vous mettez Ferelix à jour sur la même TV avec le même ordinateur, reconnectez la TV et passez à l’étape 5.</p>
+        <p>Le ZIP contient l’application prête à installer. Pour l’envoyer à votre TV, Samsung demande une autorisation à créer sur votre ordinateur. Pour une mise à jour sur la même TV avec un profil encore valide, reconnectez la TV et passez à l’étape 5. Gardez le nom du profil utilisé pour cette TV.</p>
         <ol>
           <li>Suivez le <a href="https://developer.samsung.com/smarttv/develop/getting-started/setting-up-sdk/installing-tv-sdk.html">guide illustré de Samsung</a>. Choisissez <b>Tizen Studio avec IDE</b> et conservez le dossier proposé.</li>
           <li>Ouvrez <b>Package Manager</b>. Dans <b>Main SDK</b>, installez les outils Web CLI, SDB, Device Manager et Certificate Manager.</li>
@@ -49,7 +49,7 @@
         </ol>
       </div>
       <div class="translation" lang="en">
-        <p>The ZIP contains the built app. Samsung requires you to authorize your computer to install it on the TV. Updating on the same TV and computer? Reconnect the TV and skip to step 5.</p>
+        <p>The ZIP contains the built app. Samsung requires you to authorize your computer to install it on the TV. Updating the same TV with a valid profile? Reconnect the TV and skip to step 5. Use the same profile name as before.</p>
         <ol>
           <li>Follow <a href="https://developer.samsung.com/smarttv/develop/getting-started/setting-up-sdk/installing-tv-sdk.html">Samsung’s illustrated guide</a>. Choose <b>Tizen Studio with IDE</b> and keep the default folder.</li>
           <li>Open <b>Package Manager</b>. Under <b>Main SDK</b>, install Web CLI, SDB, Device Manager and Certificate Manager.</li>
@@ -84,18 +84,18 @@
       <summary data-en-text="Authorize this TV">Autorisez l’installation sur cette TV</summary>
       <div class="translation" lang="fr">
         <ol>
-          <li>Dans Tizen Studio, ouvrez <b>Tools → Certificate Manager → + → Samsung → TV</b>. Nommez le profil <b>Ferelix</b>.</li>
-          <li>Choisissez <b>Create a new author certificate</b>. Indiquez votre nom, créez un mot de passe et connectez-vous à Samsung. Pour une mise à jour, réutilisez votre certificat existant.</li>
-          <li>Choisissez <b>Create a new distributor certificate</b> puis <b>Public</b>. Cliquez sur <b>+</b> pour ajouter l’identifiant de la TV connectée (DUID). Terminez avec <b>Finish</b> et activez le profil Ferelix.</li>
+          <li>Dans Tizen Studio, ouvrez <b>Tools → Certificate Manager → + → Samsung → TV</b>. Nommez le profil <b>Ferelix</b>. Si ce nom existe déjà pour un émulateur ou une autre TV, choisissez un nouveau nom, par exemple <b>FerelixTV</b>.</li>
+          <li>Pour une première installation, choisissez <b>Create a new author certificate</b>. Indiquez votre nom, créez un mot de passe et connectez-vous à Samsung. Si vous avez déjà un certificat auteur, choisissez plutôt <b>Select an existing author certificate</b> et ouvrez votre fichier <code>author.p12</code> avec son mot de passe. Conservez le même auteur pour les mises à jour.</li>
+          <li>Choisissez <b>Create a new distributor certificate</b> puis <b>Public</b>. Cliquez sur <b>+</b> pour ajouter l’identifiant de la TV connectée (DUID). Un certificat créé pour l’émulateur seul ne couvre pas la TV. Ajoutez chaque appareil à conserver, validez la connexion Samsung si elle est demandée, puis cliquez sur <b>Finish</b> et activez ce profil.</li>
           <li>Dans <b>Device Manager</b>, faites un clic droit sur la TV et choisissez <b>Permit to install applications</b>.</li>
         </ol>
         <p>Gardez votre fichier <code>author.p12</code> et son mot de passe en lieu sûr pour les mises à jour. <a href="https://developer.samsung.com/smarttv/develop/getting-started/setting-up-sdk/creating-certificates.html">Voir les écrans Samsung</a></p>
       </div>
       <div class="translation" lang="en">
         <ol>
-          <li>In Tizen Studio, open <b>Tools → Certificate Manager → + → Samsung → TV</b>. Name the profile <b>Ferelix</b>.</li>
-          <li>Choose <b>Create a new author certificate</b>. Enter your name, create a password and sign in to Samsung. For updates, reuse your existing certificate.</li>
-          <li>Choose <b>Create a new distributor certificate</b> and <b>Public</b>. Click <b>+</b> to add the connected TV’s identifier (DUID). Select <b>Finish</b> and activate the Ferelix profile.</li>
+          <li>In Tizen Studio, open <b>Tools → Certificate Manager → + → Samsung → TV</b>. Name the profile <b>Ferelix</b>. If that name is already in use for an emulator or another TV, choose a new name such as <b>FerelixTV</b>.</li>
+          <li>For a first installation, choose <b>Create a new author certificate</b>. Enter your name, create a password and sign in to Samsung. If you already have an author certificate, choose <b>Select an existing author certificate</b> instead and open <code>author.p12</code> with its password. Keep the same author for updates.</li>
+          <li>Choose <b>Create a new distributor certificate</b> and <b>Public</b>. Click <b>+</b> to add the connected TV’s identifier (DUID). An emulator-only certificate does not cover the TV. Add every device you want to keep, sign in to Samsung if prompted, then select <b>Finish</b> and activate this profile.</li>
           <li>In <b>Device Manager</b>, right-click the TV and choose <b>Permit to install applications</b>.</li>
         </ol>
         <p>Keep <code>author.p12</code> and its password safe for updates. <a href="https://developer.samsung.com/smarttv/develop/getting-started/setting-up-sdk/creating-certificates.html">View Samsung’s screenshots</a></p>
@@ -108,18 +108,23 @@
         <label><span data-en-text="Computer">Ordinateur</span>
           <select id="os"><option>Windows</option><option>Linux</option></select>
         </label>
+        <label><span data-en-text="Profile name from step 4">Nom du profil de l’étape 4</span>
+          <input id="profile" value="Ferelix" autocomplete="off" spellcheck="false">
+        </label>
         <label><span data-en-text="TV IP address">Adresse IP de la TV</span>
           <input id="ip" inputmode="decimal" maxlength="15" placeholder="192.168.1.50" autocomplete="off">
         </label>
       </div>
       <p id="windows" data-en-text="In the folder from step 1, click the address bar, type powershell and press Enter.">Dans le dossier de l’étape 1, cliquez sur la barre d’adresse en haut, tapez powershell puis appuyez sur Entrée.</p>
       <p id="linux" hidden data-en-text="Right-click an empty area of the folder from step 1 and select Open in Terminal.">Dans le dossier de l’étape 1, faites un clic droit dans un espace vide et choisissez Ouvrir dans un terminal.</p>
+      <p id="profile-hint" hidden data-en-text="Use a profile name starting with a letter, followed by letters, numbers, underscores or hyphens.">Utilisez un nom de profil commençant par une lettre, suivi de lettres, de chiffres, de tirets ou de tirets bas.</p>
       <p id="hint" data-en-text="Enter the four numbers separated by dots to see your command.">Saisissez les quatre nombres séparés par des points pour afficher votre commande.</p>
       <div id="ready" hidden>
         <code id="command"></code>
         <button id="copy" data-en-text="Copy command">Copier la commande</button> <span role="status"></span>
         <p data-en-text="Paste the command into the window you opened and press Enter. Leave the TV on. Ferelix will open automatically.">Collez la commande dans la fenêtre ouverte et appuyez sur Entrée. Laissez la TV allumée. Ferelix s’ouvrira automatiquement.</p>
       </div>
+      <p data-en-text="Certificate error 118, -12? Check the profile name above. If the TV was missing from the distributor certificate, repeat step 4 with its DUID, then run the new command.">Erreur de certificat 118, -12 ? Vérifiez le nom du profil ci-dessus. Si la TV manquait dans le certificat distributeur, reprenez l’étape 4 avec son DUID puis relancez la commande mise à jour.</p>
       <a href="https://github.com/NicolasFerec/ferelix/blob/main/docs/tizen/README.md#dépannage" data-en-text="Stuck? Troubleshooting (in French)">Un blocage ? Consulter le dépannage</a>
     </details>
     <details>
@@ -129,6 +134,6 @@
     </details>
   </main>
   <script src="clients.js"></script>
-  <script src="samsung.js"></script>
+  <script src="samsung.js?v=2"></script>
 </body>
 </html>
