@@ -27,7 +27,13 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 // libmpv's wid uses X11 window IDs on Linux (XWayland on Wayland).
-if (process.platform === "linux")
+const waylandProbe =
+  !app.isPackaged &&
+  process.platform === "linux" &&
+  process.argv.includes("--wayland-probe")
+    ? require("./prototype/overlay.cjs")
+    : null;
+if (process.platform === "linux" && !waylandProbe)
   app.commandLine.appendSwitch("ozone-platform", "x11");
 let win,
   screen,
@@ -144,6 +150,24 @@ function start({
   if (!/^\/api\/v1\/stream\/\d+$/.test(new URL(url, root).pathname))
     throw Error("Invalid stream");
   stop();
+  const wid = waylandProbe ? undefined : videoWindow();
+  playing = { id };
+  worker.send({
+    source,
+    wid,
+    id,
+    passthrough,
+    gamma,
+    audio,
+    subtitle,
+    video,
+    volume,
+    muted,
+    position,
+  });
+}
+
+function videoWindow() {
   screen = new BrowserWindow({
     ...win.getContentBounds(),
     show: false,
@@ -156,24 +180,11 @@ function start({
   const handle = screen.getNativeWindowHandle();
   const wid =
     handle.length === 4 ? handle.readUInt32LE() : handle.readBigUInt64LE();
-  playing = { id };
   win.setParentWindow(screen);
   screen.showInactive();
   win.moveTop();
   win.focus();
-  worker.send({
-    source,
-    wid: String(wid),
-    id,
-    passthrough,
-    gamma,
-    audio,
-    subtitle,
-    video,
-    volume,
-    muted,
-    position,
-  });
+  return String(wid);
 }
 function control(id, key, value) {
   if (id !== playing?.id || !playing) return;
@@ -187,23 +198,30 @@ function control(id, key, value) {
 app.whenReady().then(() => {
   file = path.join(app.getPath("userData"), "server.txt");
   if (fs.existsSync(file)) server = fs.readFileSync(file, "utf8");
-  worker = fork(path.join(__dirname, "worker.cjs"), [], {
-    execPath:
-      process.platform === "linux"
-        ? app.isPackaged
-          ? "/usr/bin/node"
-          : "node"
-        : process.execPath,
-    execArgv: [],
-    env: {
-      ...process.env,
-      ELECTRON_RUN_AS_NODE: "1",
-      FERELIX_RESOURCES: app.isPackaged ? process.resourcesPath : __dirname,
+  worker = fork(
+    path.join(__dirname, "worker.cjs"),
+    waylandProbe ? ["--wayland-probe"] : [],
+    {
+      ...waylandProbe?.stdio,
+      execPath:
+        process.platform === "linux"
+          ? app.isPackaged
+            ? "/usr/bin/node"
+            : "node"
+          : process.execPath,
+      execArgv: [],
+      env: {
+        ...process.env,
+        ...(waylandProbe ? { WAYLAND_DEBUG: "client" } : {}),
+        ELECTRON_RUN_AS_NODE: "1",
+        FERELIX_RESOURCES: app.isPackaged ? process.resourcesPath : __dirname,
+      },
     },
-  });
+  );
   capabilities = new Promise((resolve) => {
     worker.on("message", (state) => {
       if (state.capabilities) resolve(state.capabilities);
+      else if (state.probe && waylandProbe) waylandProbe.receive(state);
       else if (playing?.id === state.id) win.webContents.send("state", state);
     });
     worker.on("error", () => resolve([]));
@@ -252,17 +270,20 @@ app.whenReady().then(() => {
   handle("play", start);
   handle("control", control);
   win = new BrowserWindow({
+    show: !waylandProbe,
     width: 1180,
     height: 760,
     transparent: true,
     autoHideMenuBar: true,
     webPreferences: {
+      offscreen: !!waylandProbe,
       preload: path.join(__dirname, "preload.cjs"),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
     },
   });
+  waylandProbe?.attach(win, worker, () => playing?.id);
   win.webContents.setWindowOpenHandler(({ url }) => {
     const link = require("./links.cjs").externalLink(url);
     if (link)

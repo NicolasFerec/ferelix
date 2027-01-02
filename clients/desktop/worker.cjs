@@ -1,15 +1,18 @@
 // Use a separate process to avoid binding libmpv to Chromium's FFmpeg.
 const { player } = require("./mpv.cjs");
+const probe = process.argv.includes("--wayland-probe")
+  ? require("./prototype/render.cjs")
+  : null;
 let playing;
-const probe = player();
+const inventory = player();
 const capabilities = [
   ...new Set(
-    Array.from({ length: Number(probe.get("decoder-list/count")) }, (_, i) =>
-      probe.get("decoder-list/" + i + "/codec"),
+    Array.from({ length: Number(inventory.get("decoder-list/count")) }, (_, i) =>
+      inventory.get("decoder-list/" + i + "/codec"),
     ).filter(Boolean),
   ),
 ];
-probe.close();
+inventory.close();
 process.send({ capabilities });
 // Vue uses an exponent, mpv exposes the inverse on a logarithmic scale.
 function gammaLevel(exponent) {
@@ -31,7 +34,7 @@ function start({
   position,
 }) {
   const mpv = player({
-    wid,
+    ...(probe ? {} : { wid }),
     vo: "gpu-next",
     "gpu-sw": "yes",
     "gpu-context": process.platform === "linux" ? "x11egl" : "d3d11",
@@ -46,14 +49,16 @@ function start({
     "audio-spdif": passthrough ? "ac3,eac3,dts,dts-hd,truehd" : "",
     "demuxer-lavf-o": "protocol_whitelist=[http,https,tcp,tls,crypto]",
     "access-references": "no",
+    ...probe?.options,
   });
   playing = { mpv, id };
+  const render = probe?.setup(mpv, id);
 
   let ready = false;
   let missingVideo = 0;
   let atEnd = false;
   playing.timer = setInterval(() => {
-    const events = mpv.poll();
+    const events = mpv.poll(render?.input);
     if (events.includes("loaded")) {
       ready = true;
       for (const [type, index] of [
@@ -72,6 +77,7 @@ function start({
     const videoWidth = mpv.get("current-vo")
       ? Number(mpv.get("video-out-params/w"))
       : 0;
+    if (videoWidth) render?.tick(time);
     // mpv can keep playing audio after the video output failed to initialize.
     if (ready && !paused && time > 0 && !videoWidth && !events.length) {
       if (++missingVideo === 10) events.push("error");
@@ -112,11 +118,13 @@ function stop() {
   playing = null;
 }
 process.on("message", (data) => {
+  if (probe && data.probe) return probe.command(playing, data);
   if (data.key === "stop") return stop();
   if (data.key) return control(data.id, data.key, data.value);
   try {
     start(data);
-  } catch {
+  } catch (error) {
+    if (probe) console.error(error);
     stop();
     process.send({ id: data.id, events: ["error"] });
   }

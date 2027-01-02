@@ -36,6 +36,8 @@ FERELIX_TEST_MEDIA="$PWD/direct.mkv" node capture.mjs
 
 The harness assumes an independent, non-sensitive test file with video stream 0 and audio stream 1. It checks the playback credential, active video output width, time progression, pause, seek and resume. The fixture supplies a DirectPlay decision. Validate real negotiation separately with the server, including audio changes, subtitles, a quality limit and decoder failure. Check the actual display signal and audio output for HDR and passthrough. XWayland and SDR compositors can limit output to tone-mapped SDR.
 
+See the [Wayland and HDR rendering experiment](prototype/README.md) for a separate, source-only Linux test with stock libmpv.
+
 ## Distribution
 
 Use **Publish release** with product **desktop**. The first release requires the same signing environments as the server and deployment of the updated [repository redirects](../../linux/repository/README.md). Never distribute installers built with disposable test keys.

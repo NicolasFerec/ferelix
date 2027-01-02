@@ -19,6 +19,7 @@ const eventType = ffi.struct({
   userdata: "uint64_t",
   data: "void *",
 });
+const clientMessage = ffi.struct({ count: "int", args: "void *" });
 const wait = lib.func("void *mpv_wait_event(void *, double)");
 
 function player(options = {}) {
@@ -71,11 +72,16 @@ function player(options = {}) {
     }
     return false;
   }
-  function poll() {
+  function poll(onMessage) {
     const events = [];
     for (;;) {
       const event = ffi.decode(wait(ctx, 0), eventType);
       if (!event.id) break;
+      // MPV_EVENT_CLIENT_MESSAGE. Copy the first argument before the next poll.
+      if (event.id === 16 && onMessage) {
+        const { count, args } = ffi.decode(event.data, clientMessage);
+        if (count > 0) onMessage(ffi.decode(args, "str"));
+      }
       if (event.id === 8) events.push("loaded");
       if (event.id === 7) {
         const reason = ffi.decode(event.data, "int");

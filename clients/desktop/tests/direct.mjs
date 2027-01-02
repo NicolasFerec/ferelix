@@ -36,7 +36,7 @@ export function serve(api, path) {
     }
     return fallback(req, res);
   });
-  return async (page) => {
+  return async (page, probe = false) => {
     await page.goto("ferelix://app/play/9");
     try {
       await page.waitForFunction(
@@ -51,7 +51,7 @@ export function serve(api, path) {
       const stream = calls.find((u) => u.pathname.endsWith("/stream/9"));
       assert.equal(stream.searchParams.get("media_token"), "offline");
       assert.equal(stream.searchParams.get("session_id"), "s");
-      await page.keyboard.press("Space");
+      if (!probe) await page.keyboard.press("Space");
       await page.waitForFunction(
         () => document.querySelector("video").paused,
         null,
@@ -60,7 +60,7 @@ export function serve(api, path) {
       await page.evaluate(() => {
         document.querySelector("video").currentTime = 6;
       });
-      await page.keyboard.press("Space");
+      if (!probe) await page.keyboard.press("Space");
       await page.waitForFunction(
         () => document.querySelector("video").currentTime > 6.1,
         null,
