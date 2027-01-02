@@ -6,8 +6,10 @@ import Poster from "@/components/ItemCard.vue";
 import PlaybackPreferencesForm from "@/components/PlaybackPreferencesForm.vue";
 import PlaybackTrackOptions from "@/components/PlaybackTrackOptions.vue";
 import { continueWatching, fileProgress, fileResumePosition, remainingMinutes } from "@/services/cardState";
+import { launchReady } from "@/tv/launch";
 import tracks from "../../../../contracts/fixtures/tracks.json";
 import lists from "../../../../contracts/scenarios/continue.json";
+import launches from "../../../../contracts/scenarios/launch.json";
 import settings from "../../../../contracts/scenarios/preferences.json";
 import preferences from "../../../../contracts/scenarios/tracks.json";
 import viewing from "../../../../contracts/scenarios/viewing.json";
@@ -82,4 +84,8 @@ it.each(settings)("paired playback defaults – $name", async ({ initial, change
         patch.mockRestore();
         form.unmount();
     }
+});
+
+it.each(launches)("reveals the TV interface for $name", ({ login, loaded, failed, ready }) => {
+    expect(launchReady(login, loaded, failed)).toBe(ready);
 });

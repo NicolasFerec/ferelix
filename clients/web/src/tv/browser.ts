@@ -1,3 +1,4 @@
+import "./launch.css";
 import { profile } from "./htmlVideo";
 import type { TvRuntime } from "./runtime";
 export const browser: TvRuntime = {

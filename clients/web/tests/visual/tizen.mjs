@@ -61,8 +61,41 @@ try {
             if (location.hash === "#fr") data.user.language = "fr";
             localStorage.setItem("ferelix.account.1", JSON.stringify(data));
         }, grant);
+    let releaseHome;
+    const pending = new Promise((resolve) => {
+        releaseHome = resolve;
+    });
+    await page.route(
+        "**/homepage/rows*",
+        async (route) => {
+            await pending;
+            await route.continue();
+        },
+        { times: 1 },
+    );
     await page.goto(server.resolvedUrls.local[0] + (packaged ? "" : "?mode=tv"));
+    const launch = page.locator("#launch");
+    await launch.waitFor();
+    await launch.locator("img").evaluate(async (img) => {
+        await img.decode();
+        const [animation] = img.getAnimations();
+        if (!animation) throw Error("Missing launch animation");
+        await animation.finished;
+    });
+    await page.waitForTimeout(250);
+    assert.ok(await launch.isVisible());
+    const logo = await page.screenshot({ path: resolve(dir, "launch.png") });
+    if (packaged) assert.ok(!compare(await readFile(resolve("../../.visual/webtv/launch.png")), logo).changed);
+    await page.keyboard.press("Enter");
+    assert.ok(await launch.isVisible());
+    releaseHome();
+    await launch.waitFor({ state: "detached" });
     await installFonts(page);
+    async function reload() {
+        await page.reload();
+        await launch.waitFor();
+        await launch.waitFor({ state: "detached" });
+    }
     const press = (key) =>
         packaged && key === "Escape"
             ? page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 10009 })))
@@ -408,7 +441,7 @@ try {
     await page.evaluate(() => {
         location.hash = "fr";
     });
-    await page.reload();
+    await reload();
     await installFonts(page);
     await focused(".card:first-child");
     await page.waitForSelector(".preview img");
@@ -427,7 +460,7 @@ try {
         if (url.pathname.endsWith("/auth/refresh")) return route.continue();
         return route.fulfill({ json: url.pathname.endsWith("/followed") ? { titles: [], arrivals: 0 } : [] });
     });
-    await page.reload();
+    await reload();
     await page.getByText("No titles available").waitFor();
     assert.equal(await page.locator(".card").count(), 0);
     await press("ArrowLeft");
@@ -485,7 +518,7 @@ try {
 `;
             return route.fulfill({ response, body: bindings + script });
         });
-        await page.reload();
+        await reload();
         await page.getByRole("button", { name: "Add account" }).click();
         const field = page.locator('input[type="url"]');
         await page.getByText("No servers found on the local network.").waitFor();
@@ -567,7 +600,7 @@ try {
             Object.defineProperty(navigator, "language", { value: "fr-FR" });
             localStorage.clear();
         });
-        await page.reload();
+        await reload();
         await field.waitFor();
         await installFonts(page);
         await page.getByText("Choisir un serveur").waitFor();

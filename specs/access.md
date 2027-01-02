@@ -10,3 +10,7 @@
 - Check empty history, offline retries, permission denied and narrow screens. Reader access must work without admin APIs. Administration including issue triage stays on Web desktop and mobile. Paired clients use the scoped playback endpoint and never get full account access. Enforce permissions on the server.
 
 See [account recovery](../docs/account-recovery.md), [community](../docs/community.md) and [remote access](../docs/remote-access.md).
+
+## Cold start
+
+Android, Web TV and Samsung show the bundled Ferelix wordmark on black while the interface loads in parallel. Reveal the name over 1.05 seconds and fade out over 220 ms. Skip motion when disabled. Reveal the first usable screen, including sign-in, account choice, empty home and errors. Release the cover after about eight seconds even if the server is still pending. Ignore activation during the transition. Do not replay on resume, account changes, refresh or navigation. Regular desktop and mobile browser pages open directly.

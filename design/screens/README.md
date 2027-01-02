@@ -2,6 +2,7 @@
 
 | Screen | Hierarchy and checks | Web | Android |
 | --- | --- | --- | --- |
+| Cold start | On black, center the blue F, slide it left to reveal the wordmark, then hold until the first usable screen. Respect reduced motion. | [Web TV and Samsung](../references/webtv/launch.png) | [Phone](../references/phone/launch.png) · [TV](../references/tv/launch.png) |
 | Accounts and pairing | Verify the server, then show credentials and QR together. Keep recovery and privacy accessible. | [Wide](../references/desktop/login.png) · [Narrow](../references/mobile/login.png) · [Samsung](../references/webtv/login.png) | [Phone](../references/phone/login.png) · [TV](../references/tv/login.png) |
 | Home | Navigation, Continue watching, Watchlist with arrival count in navigation, configured shelves. Omit empty rows. Check no library, cached refresh, one card and long rows. | [Wide](../references/desktop/home.png) · [Narrow](../references/mobile/home.png) | [Phone](../references/phone/home.png) · [TV](../references/tv/home.png) |
 | Libraries | Directory, selected library, recommendations or index, filters, sort and grid. Preserve alphabet position on return. | [Catalogue](../../specs/catalogue.md) | [Grids](../components/poster.md) |

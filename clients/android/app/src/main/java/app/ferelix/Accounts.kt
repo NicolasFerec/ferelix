@@ -136,6 +136,7 @@ fun Accounts(context: Context) {
         }
     }
     val current = active
+    LaunchReady(login = loaded && (adding || users.isEmpty() || current == null))
     when {
         !loaded -> Busy()
         adding || users.isEmpty() ->

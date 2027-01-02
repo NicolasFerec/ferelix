@@ -6,6 +6,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ContractsTest {
+    @Test
+    fun launch() {
+        for (case in cases("launch")) {
+            fun flag(key: String) = case.getValue(key).jsonPrimitive.boolean
+            assertEquals(case.str("name"), flag("ready"), launchReady(flag("login"), flag("loaded"), flag("failed")))
+        }
+    }
+
     private fun load(path: String) =
         Json.parseToJsonElement(File("../../../contracts/$path.json").readText())
 

@@ -45,6 +45,7 @@ internal val FerelixShapes = Shapes(
 @Composable fun tr(id: Int) = stringResource(id)
 
 class MainActivity : ComponentActivity() {
+    private companion object { var firstActivity = true }
     @OptIn(ExperimentalFoundationApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,8 +53,10 @@ class MainActivity : ComponentActivity() {
             val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
             enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         }
+        val cold = coldLaunch(firstActivity, savedInstanceState != null)
+        firstActivity = false
         setContent {
-            FerelixTheme { Accounts(applicationContext) }
+            FerelixTheme { LaunchHost(cold) { Accounts(applicationContext) } }
         }
     }
 }

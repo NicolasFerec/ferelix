@@ -1,8 +1,19 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 export default defineConfig({
-    plugins: [vue()],
+    plugins: [
+        vue(),
+        {
+            name: "ferelix-launch",
+            transformIndexHtml() {
+                // Paint the wordmark before Samsung's SDK or the application bundle executes.
+                const css = readFileSync(new URL("../web/src/tv/launch.css", import.meta.url), "utf8");
+                return [{ tag: "style", children: css, injectTo: "head-prepend" as const }];
+            },
+        },
+    ],
     define: { "import.meta.env.VITE_WIDGET": "true" },
     resolve: {
         alias: {

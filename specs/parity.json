@@ -11,6 +11,14 @@
       "notes":"Verify the selected server before pairing. Web uses its own origin. Show credentials and a QR code together, stacked on narrow screens. Samsung discovery requires worker sockets."
     },
     {
+      "id":"launch","name":"Cold start","spec":"access","status":{"desktop":"outside","mobile":"outside","phone":"native","tv":"native","webtv":"native"},
+      "server":[],
+      "web":["main.ts","tv/TvLayout.vue","tv/launch.ts","tv/launch.css","tv/browser.ts"],
+      "android":["MainActivity.kt","Launch.kt","Accounts.kt","Catalogue.kt"],
+      "scenario":"launch","tests":["web/Launch","unit/Accounts","device/Launch"],"capture":"launch",
+      "notes":"Reveal the local wordmark once at cold start. Keep it until sign-in, account selection, home or retry is ready. Ordinary browser navigation opens directly."
+    },
+    {
       "id":"devices","name":"Devices and sessions","spec":"access","status":{"desktop":"present","mobile":"present","phone":"present","tv":"present","webtv":"present"},
       "routes":{"web": ["devices"], "android": []},
       "server":["routers/v1/users.py"],

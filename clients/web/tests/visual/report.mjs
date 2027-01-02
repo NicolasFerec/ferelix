@@ -43,9 +43,14 @@ dialog::backdrop{background:#000c}dialog img{max-width:none;max-height:none;curs
 <p>Each client is compared with its own reference. Click an image for actual size. Switch to comparison view for previous versions and differences. Controls shows active playback. Player shows the next episode. The TV login is captured from the Samsung widget.</p>
 <nav><button id="mode">Show comparisons</button>${screens.map((name) => `<a href="#${name}">${name}</a>`).join("")}</nav>`;
 for (const screen of screens) {
+    const feature = matrix.features.find((row) => row.capture === screen || row.menus?.includes(screen));
     const results = [];
     html += `<h2 id="${screen}">${screen}</h2><article>`;
     for (const platform of platforms) {
+        if (feature.status[platform] === "outside") {
+            results.push("—");
+            continue;
+        }
         const path = `${platform}/${screen}.png`;
         const ref = `design/references/${path}`;
         const current = resolve(out, platform === "webtv" && screen === "login" ? "tizen/login.png" : path);

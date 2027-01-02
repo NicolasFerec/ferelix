@@ -19,7 +19,7 @@ const icon = new Resvg(readFileSync("../web/public/assets/brand/ferelix-icon.svg
 writeFileSync("dist/icon.png", icon.render().asPng());
 const html = readFileSync("dist/index.html", "utf8").replace(
     '<script type="module" crossorigin',
-    '<script src="$WEBAPIS/webapis/webapis.js"></script><script defer',
+    '<script defer src="$WEBAPIS/webapis/webapis.js"></script><script defer',
 );
 if (!html.includes("$WEBAPIS/") || html.includes('type="module"')) throw Error("Unexpected Vite output");
 writeFileSync("dist/index.html", html);

@@ -46,6 +46,7 @@ import {
 } from "./catalogue";
 import { playbackProfile, rendering } from "./delivery";
 import FileTracks from "./FileTracks.vue";
+import { launchReady } from "./launch";
 import { formatTime, type Schema } from "./media";
 import { controls, focus, keyName, move, restore } from "./navigation";
 import Panel from "./Panel.vue";
@@ -961,6 +962,12 @@ function quit() {
     void restore();
 }
 onMounted(() => {
+    const stop = watch([signing, loading, failed], ([login, busy, error]) => {
+        if (launchReady(login, !busy, error)) {
+            stop();
+            document.dispatchEvent(new Event("ferelix:ready"));
+        }
+    }, { flush: "post" });
     refreshTimer = window.setInterval(refreshIndicators, 60000);
     document.addEventListener("visibilitychange", stopHiddenCountdown);
     window.addEventListener("keydown", key);
