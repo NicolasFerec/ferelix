@@ -166,13 +166,7 @@ class MobileControlsTest {
                 edit = {},
                 hosts = hosts,
                 searching = searching,
-                server = "",
-                code = "",
-                error = false,
-                temporary = false,
-                retry = {},
                 connect = {},
-                back = {},
             )
         }
         val empty = rule.onNodeWithText(context.getString(R.string.no_nearby_servers))
@@ -195,7 +189,7 @@ class MobileControlsTest {
             CompositionLocalProvider(LocalConfiguration provides config) {
                 Box(Modifier.fillMaxWidth().height(240.dp)) {
                     Box(Modifier.fillMaxSize().safeDrawingPadding().testTag("safeArea"))
-                    PasswordLogin("http://127.0.0.1", {}, {}, {}, browser = {})
+                    PasswordLogin("http://127.0.0.1", {}, {}, {})
                 }
             }
         }

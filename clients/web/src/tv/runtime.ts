@@ -7,6 +7,8 @@ export interface Events {
     end(): void;
     error(): void;
     buffering(waiting: boolean): void;
+    bufferProgress?(percent: number): void;
+    bufferedUntil?(seconds: number): void;
 }
 export interface TvRuntime {
     discover?(signal: AbortSignal, found: (server: LocalServer) => void): Promise<boolean>;

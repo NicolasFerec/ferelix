@@ -179,6 +179,36 @@ describe("Samsung TV", () => {
             { start: 60.5, end: 61, text: "Hi" },
         ]);
     });
+    it("recovers a stalled AVPlay start after seeking without overriding pause or close", () => {
+        vi.useFakeTimers();
+        try {
+            const av = mockTV();
+            const getState = vi.fn(() => "READY");
+            Object.assign(av, { getState });
+            const events = { time: vi.fn(), end: vi.fn(), error: vi.fn(), buffering: vi.fn(), bufferProgress: vi.fn() };
+            const device = engine(document.createElement("video"));
+            device.open("a", 15, false, events);
+            expect(av.play).toHaveBeenCalledOnce();
+            const listener = av.setListener.mock.calls[0][0];
+            listener.onbufferingprogress(47);
+            expect(events.bufferProgress).toHaveBeenCalledWith(47);
+            vi.advanceTimersByTime(1100);
+            expect(av.play).toHaveBeenCalledTimes(2);
+            device.open("b", 0, false, events);
+            listener.onbufferingprogress(83);
+            expect(events.bufferProgress).toHaveBeenCalledOnce();
+            device.pause(true);
+            vi.advanceTimersByTime(1100);
+            expect(av.play).toHaveBeenCalledTimes(3);
+            device.open("c", 0, false, events);
+            device.close();
+            vi.advanceTimersByTime(1100);
+            expect(av.play).toHaveBeenCalledTimes(4);
+            expect(getState).toHaveBeenCalledOnce();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
     it("resets a stale AVPlay surface before requesting a transcode", () => {
         const av = mockTV();
         av.open.mockImplementationOnce(() => {

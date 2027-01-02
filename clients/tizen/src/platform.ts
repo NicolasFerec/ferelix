@@ -3,6 +3,7 @@ interface AVPlay {
     open(url: string): void;
     close(): void;
     play(): void;
+    getState?(): string;
     pause(): void;
     setDisplayRect(x: number, y: number, w: number, h: number): void;
     setDisplayMethod(mode: string): void;
@@ -15,6 +16,7 @@ interface AVPlay {
         onerror: () => void;
         onbufferingstart: () => void;
         onbufferingcomplete: () => void;
+        onbufferingprogress: (percent: number) => void;
     }): void;
 }
 declare global {
@@ -68,7 +70,9 @@ export function engine(_video: HTMLVideoElement) {
     if (!av) throw Error("AVPlay unavailable");
     let opened = false;
     let epoch = 0;
+    let startup: ReturnType<typeof setTimeout> | undefined;
     function close() {
+        clearTimeout(startup);
         epoch++;
         if (!opened) return;
         opened = false;
@@ -82,6 +86,7 @@ export function engine(_video: HTMLVideoElement) {
     }
     function pause(value: boolean) {
         if (!opened) return;
+        clearTimeout(startup);
         value ? av!.pause() : av!.play();
     }
     function open(url: string, at: number, paused: boolean, events: Events) {
@@ -116,6 +121,7 @@ export function engine(_video: HTMLVideoElement) {
                 onstreamcompleted: guard(events.end),
                 onerror: fail,
                 onbufferingstart: guard(() => events.buffering(true)),
+                onbufferingprogress: guard((percent) => events.bufferProgress?.(percent)),
                 onbufferingcomplete: guard(() => {
                     // Initial buffering may complete before prepareAsync or the initial seek.
                     if (started) events.buffering(false);
@@ -126,6 +132,17 @@ export function engine(_video: HTMLVideoElement) {
                     av.play();
                     if (paused) av.pause();
                     started = true;
+                    // A successful prepare/seek callback does not guarantee playback started.
+                    if (!paused && av.getState) {
+                        startup = setTimeout(guard(() => {
+                            try {
+                                const state = av.getState?.();
+                                if (state === "READY" || state === "PAUSED") av.play();
+                            } catch {
+                                fail();
+                            }
+                        }), 1000);
+                    }
                     events.buffering(false);
                 } catch {
                     fail();

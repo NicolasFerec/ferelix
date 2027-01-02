@@ -14,7 +14,9 @@ const { t, locale } = useI18n();
 const { updateUser } = useUser();
 const router = useRouter();
 const route = useRoute();
-const qr=ref(false);
+const configured = ref(false);
+const pairing = computed(() => configured.value && mode.value === "login" && !/^\/tv(?:[/?#]|$)/.test(safeReturnTo(route.query.redirect)));
+const qrAttempt = ref(0);
 const mode = ref<"login" | "forgot" | "sent" | "change">("login");
 const replacement = ref("");
 const confirmation = ref("");
@@ -31,6 +33,7 @@ const notice = computed(() => route.query.reason === "expired" ? t("auth.session
 onMounted(async () => {
   try {
     const status = await auth.checkSetupStatus();
+    configured.value = status?.setup_complete === true;
     if (status && !status.setup_complete) await router.replace("/setup");
   } catch { /* A temporary status failure must not prevent login. */ }
 });
@@ -73,8 +76,7 @@ async function handleLogin() {
     :subtitle="mode === 'login' ? t('auth.accountHelp') : mode === 'change' ? t('recovery.choose') : undefined">
     <p v-if="notice" role="status" class="mb-6 rounded-xl border border-primary-400/20 bg-primary-500/10 p-4 text-sm leading-6 text-primary-200">{{ notice }}</p>
     <p v-if="mode === 'login'" class="mb-5 text-sm text-muted">{{ $t('accounts.warning') }}</p>
-    <QrLogin v-if="qr" :destination="safeReturnTo(route.query.redirect)" />
-    <p v-else-if="mode === 'sent'" role="status">{{ $t('recovery.sent') }}</p>
+    <p v-if="mode === 'sent'" role="status">{{ $t('recovery.sent') }}</p>
     <form v-else class="space-y-6" :aria-busy="loading" @submit.prevent="handleLogin">
       <p v-if="error" role="alert" class="form-error">{{ error }}</p>
       <div v-show="mode !== 'change'" class="space-y-2">
@@ -91,8 +93,11 @@ async function handleLogin() {
         {{ $t(mode === 'forgot' ? 'recovery.send' : mode === 'change' ? 'recovery.continue' : loading ? 'login.signingIn' : 'login.signIn') }}
       </button>
     </form>
-    <button v-if="!qr" type="button" class="mt-4 w-full text-sm text-primary-300" :disabled="loading" @click="reset(mode === 'login' ? 'forgot' : 'login')">{{ $t(mode === 'login' ? 'recovery.forgot' : 'recovery.back') }}</button>
-    <button v-if="mode === 'login'" type="button" class="button-secondary mt-4 w-full" :disabled="loading" @click="qr=!qr">{{ $t(qr ? 'login.password' : 'accounts.qr') }}</button>
+    <button type="button" class="mt-4 w-full text-sm text-primary-300" :disabled="loading" @click="reset(mode === 'login' ? 'forgot' : 'login')">{{ $t(mode === 'login' ? 'recovery.forgot' : 'recovery.back') }}</button>
+    <template v-if="pairing" #aside>
+      <h2 class="mb-6 text-center text-xl font-semibold">{{ t('accounts.qr') }}</h2>
+      <QrLogin :key="qrAttempt" :destination="safeReturnTo(route.query.redirect)" :busy="loading" @retry="qrAttempt++" />
+    </template>
     <RouterLink v-if="accounts().length" class="mt-5 block text-center text-primary-300" to="/accounts">{{ $t('accounts.switch') }}</RouterLink>
   </AuthLayout>
 </template>

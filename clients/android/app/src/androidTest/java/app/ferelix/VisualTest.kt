@@ -33,7 +33,9 @@ class VisualTest {
         check(isTelevision(context.resources.configuration.uiMode) == (profile == "tv"))
         val api = Api(context, "http://127.0.0.1:19876")
         val episode = runBlocking { api.get("items/2/continuation").obj("item")!! }
-        var player by mutableStateOf(false)
+        val media = runBlocking { api.get("media/9") }
+        val detail = runBlocking { api.get("items/9") }
+        var screen by mutableStateOf("")
         lateinit var nav: NavHostController
         lateinit var focus: androidx.compose.ui.focus.FocusManager
         rule.setContent {
@@ -42,7 +44,26 @@ class VisualTest {
             FerelixTheme {
                 val window = if (mobile()) Modifier.safeDrawingPadding() else Modifier
                 Box(window.fillMaxSize().testTag("frame")) {
-                    if (player) NextEpisodeScreen(
+                    if (screen == "login") {
+                        val server = "https://media.example.org"
+                        PasswordLogin(server, {}, {}, {}) {
+                            PairingPanel(server, "12345678", false, false) {}
+                        }
+                    } else if (screen == "controls") {
+                        val playback = remember {
+                            createPlayback(api, Options(context), 9, 9, 1197000L, 1, -1, 0, true).apply {
+                                file = media
+                                paused = true
+                            }
+                        }
+                        DisposableEffect(playback) { onDispose { playback.discard() } }
+                        PlayerHeading(detail, playback.file)
+                        PlaybackControls(
+                            playback, 427500L, true, null,
+                            onScrub = {}, onAction = {}, onHeight = {}, onMenuHeight = {},
+                            indicate = {}, next = {}, report = {}, toggleInfo = {},
+                        )
+                    } else if (screen == "player") NextEpisodeScreen(
                         episode, episode.obj("series_preview")!!.str("title"),
                         api.art(episode.str("poster_url")), 7, {}, {}
                     )
@@ -58,13 +79,15 @@ class VisualTest {
                 "series" to "Tidal Lines",
                 "search" to "Midnight City",
                 "player" to "The Last Beacon",
+                "controls" to "Low Water",
+                "login" to "1234 5678",
             )) {
                 rule.runOnIdle {
                     when (name) {
                         "movie" -> nav.navigate("item/1")
                         "series" -> nav.navigate("item/2")
                         "search" -> nav.navigate("search")
-                        "player" -> player = true
+                        "player", "controls", "login" -> screen = name
                     }
                 }
                 if (name == "settings") {

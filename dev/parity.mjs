@@ -23,6 +23,7 @@ function evidence(row) {
             ? ["clients/web/tests/visual/tizen.mjs"] : []),
         ...(["access","library","people","tracks","segments"].includes(row.id) ? ["clients/tizen/tests/tizen.test.ts"] : []),
         ...(row.id === "access" ? ["clients/tizen/src/discovery.ts", "clients/tizen/src/discovery.worker.ts", "clients/tizen/tests/discovery.test.ts", "contracts/fixtures/ferelix-mdns.json"] : []),
+        ...(row.id === "tracks" ? ["clients/web/tests/visual/controls.html"] : []),
         ...(row.id === "player" ? ["clients/web/tests/unit/services/sharedPlayback.spec.ts","clients/tizen/src/samsung.ts", "clients/tizen/src/platform.ts", "clients/tizen/tests/tizen.test.ts"] : []),
         ...(row.tests ?? []).map(test => {
             const [type, name] = test.split("/");
@@ -82,7 +83,7 @@ export function validate({features, platforms}, views) {
         for (const path of evidence(row)) assert.ok(existsSync(path), path);
         if (row.scenario) assert.ok(JSON.parse(readFileSync(`contracts/scenarios/${row.scenario}.json`)).length);
     }
-    for (const screen of ["home", "movie", "series", "search", "settings", "player"]) {
+    for (const screen of ["home", "movie", "series", "search", "settings", "player", "controls", "login"]) {
         assert.ok(captures.has(screen), `Missing capture for ${screen}`);
     }
     for (const view of views) assert.ok(features.some(row => row.web.includes("views/" + view)), `Unmapped view ${view}`);

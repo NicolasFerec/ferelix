@@ -6,15 +6,15 @@ export PATH="${ANDROID_HOME:?}/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HO
 case "${1:-}" in
     phone) target=default; device=pixel_6; port=5582; skin=1080x2400
         test=MobileControlsTest#horizontalShelfDragLocksPageUntilFingerLifts
-        count=3 ;;
-    tv) target=android-tv; device=tv_1080p; port=5584; skin=1920x1080
-        test=RemoteTest#focusBorderEndsAboveWhitePosterCaption,app.ferelix.RemoteTest#openAndClosePreferencesFromAvatar
         count=4 ;;
+    tv) target=android-tv; device=tv_1080p; port=5584; skin=1920x1080
+        test=RemoteTest#passwordLoginMovesDownToConnect,app.ferelix.RemoteTest#focusBorderEndsAboveWhitePosterCaption,app.ferelix.RemoteTest#openAndClosePreferencesFromAvatar
+        count=6 ;;
     *) echo "Usage: $0 phone|tv" >&2; exit 2 ;;
 esac
 out=".visual/$1"
 mkdir -p "$out"
-rm -f "$out"/{home,movie,series,search,settings,player}.png "$out/results.txt"
+rm -f "$out"/{home,movie,series,search,settings,player,controls,login}.png "$out/results.txt"
 export ANDROID_AVD_HOME
 ANDROID_AVD_HOME=$(mktemp -d "$HOME/ferelix-avd.XXXXXXXX")
 cleanup() {
@@ -53,9 +53,9 @@ device_adb shell wm dismiss-keyguard
 apk=clients/android/app/build/outputs/apk
 device_adb install "$apk/debug/app-debug.apk"
 device_adb install "$apk/androidTest/debug/app-debug-androidTest.apk"
-device_adb shell am instrument -w -e visual "$1" -e class "app.ferelix.VisualTest,app.ferelix.$test,app.ferelix.PlayerControlsTest#endScreenSeparatesMetadataFromActionsAndRespectsAutoplay" \
+device_adb shell am instrument -w -e visual "$1" -e class "app.ferelix.VisualTest,app.ferelix.ServerSelectionTest,app.ferelix.$test,app.ferelix.PlayerControlsTest#endScreenSeparatesMetadataFromActionsAndRespectsAutoplay" \
     app.ferelix.test/androidx.test.runner.AndroidJUnitRunner | tee "$out/results.txt"
 grep -Fq "OK ($count tests)" "$out/results.txt"
-for screen in home movie series search settings player; do
+for screen in home movie series search settings player controls login; do
     device_adb exec-out run-as app.ferelix cat "cache/$screen.png" > "$out/$screen.png"
 done

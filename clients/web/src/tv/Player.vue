@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import Icon from "../components/AdminIcon.vue";
+import TrackIcon from "../components/player/TrackIcon.vue";
+import { getAudioTrackLabel, getSubtitleTrackLabel } from "../services/playerUi";
 import Community from "./Community.vue";
 import { rendering } from "./delivery";
 import { formatTime, type Schema } from "./media";
-import { keyName, move, restore } from "./navigation";
+import { focus, keyName, move, restore } from "./navigation";
+import Panel from "./Panel.vue";
 import { playback } from "./playback";
 import { runtime } from "./runtime";
 
@@ -21,7 +25,8 @@ const props = defineProps<{
     preloaded?: Schema["MediaFileSchema"];
 }>();
 const emit = defineEmits<{ finish: [next: boolean] }>();
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const details = ref(false);
 
 const reporting = ref(false);
 function report() {
@@ -40,36 +45,50 @@ let timer: number,
     seekTimer: number,
     ending = false;
 const preview = ref<number>();
+const elapsed = computed(() => preview.value ?? state.value?.position ?? 0);
+function percent(seconds: number) {
+    return Math.max(0, Math.min(100, 100 * seconds / (info.value?.duration || 1))) + "%";
+}
+const playButton = ref<HTMLButtonElement>();
+const timeline = ref<HTMLInputElement>();
+let lastControl: number | undefined;
+function restoreControl() {
+    void nextTick(() => focus(document.querySelectorAll<HTMLButtonElement>(".transport button")[lastControl ?? 0]));
+}
+function openMenu(kind: NonNullable<typeof menu.value>) {
+    lastControl = Array.from(document.querySelectorAll(".transport button")).indexOf(document.activeElement!);
+    menu.value = kind;
+    void restore(Math.max(0, choices.value.findIndex(c => c.id === state.value?.[kind])));
+}
 const menu = ref<"videoIndex" | "audio" | "sub" | "height">();
+const audioChoices = computed(() => (info.value?.audio_tracks ?? []).map(track => ({
+    id: track.stream_index,
+    name: getAudioTrackLabel(track, locale.value, t("audio")),
+})));
+const subtitleChoices = computed(() => [
+    { id: -1, name: t("off") },
+    ...(info.value?.subtitle_tracks ?? []).map(track => ({
+        id: track.stream_index,
+        name: getSubtitleTrackLabel({ ...track, language: track.language ?? undefined, title: track.title ?? undefined }, locale.value, t),
+    })),
+]);
+const selectedAudio = computed(() => audioChoices.value.find(c => c.id === state.value?.audio)?.name ?? audioChoices.value[0]?.name);
+const selectedSub = computed(() => subtitleChoices.value.find(c => c.id === state.value?.sub)?.name ?? t("off"));
 const choices = computed(() => {
     if (menu.value === "height")
         return [0, ...(state.value?.heights || [])].map((n) => ({ id: n, name: n ? n + "p" : t("auto") }));
-    const tracks =
-        (menu.value === "videoIndex"
-            ? info.value?.video_tracks
-            : menu.value === "audio"
-              ? info.value?.audio_tracks
-              : info.value?.subtitle_tracks) || [];
-    return [
-        ...(menu.value === "sub" ? [{ id: -1, name: t("off") }] : []),
-        ...tracks.map((a) => ({
-            id: a.stream_index,
-            name: [
-                a.stream_index,
-                "language" in a ? a.language : undefined,
-                "title" in a ? a.title : undefined,
-                a.codec,
-            ]
-                .filter((v) => v != null)
-                .join(" · "),
-        })),
-    ];
+    if (menu.value === "audio") return audioChoices.value;
+    if (menu.value === "sub") return subtitleChoices.value;
+    return (info.value?.video_tracks ?? []).map(track => ({
+        id: track.stream_index,
+        name: [track.stream_index, track.width && track.height ? track.width + "×" + track.height : "", track.codec].filter(Boolean).join(" · "),
+    }));
 });
 function show() {
     visible.value = true;
     clearTimeout(timer);
     timer = window.setTimeout(() => {
-        if (!menu.value && !state.value?.paused) visible.value = false;
+        if (!menu.value && !details.value && !state.value?.paused) visible.value = false;
     }, 5000);
 }
 async function finish(next = false) {
@@ -84,7 +103,7 @@ function start(at: number) {
     preview.value = undefined;
     session.value?.start(at);
     show();
-    void restore();
+    if (document.activeElement !== timeline.value) restoreControl();
 }
 function seek(delta: number) {
     const pos = preview.value ?? state.value?.position ?? 0;
@@ -95,6 +114,11 @@ function seek(delta: number) {
 }
 function choose(n: number) {
     if (!menu.value || !state.value) return;
+    if (state.value[menu.value] === n) {
+        menu.value = undefined;
+        restoreControl();
+        return;
+    }
     state.value[menu.value] = n;
     menu.value = undefined;
     start(state.value.position);
@@ -110,7 +134,7 @@ function key(e: KeyboardEvent) {
     if (k === "Escape" || k === "Backspace") {
         if (menu.value) {
             menu.value = undefined;
-            void restore();
+            restoreControl();
         } else if (!hidden && !s.failed && !s.paused) visible.value = false;
         else void finish();
     } else if (k === "MediaStop") void finish();
@@ -123,7 +147,11 @@ function key(e: KeyboardEvent) {
             if (s.undo != null || s.skip) start(s.undo ?? s.skip);
             else session.value?.pause();
         }
-        void restore();
+        void nextTick(() => focus(k === "ArrowLeft" || k === "ArrowRight" ? timeline.value : playButton.value));
+    } else if (k === "ArrowUp" && !menu.value && !s.failed && e.target !== timeline.value) {
+        focus(timeline.value);
+    } else if (k === "ArrowDown" && e.target === timeline.value) {
+        focus(playButton.value);
     } else if (e.target instanceof HTMLInputElement && k === "Enter" && !e.repeat) {
         session.value?.pause();
     } else if (e.target instanceof HTMLInputElement && (k === "ArrowLeft" || k === "ArrowRight")) {
@@ -139,7 +167,7 @@ function begin(at = props.position) {
     if (ending) return;
     session.value = playback(video.value!, props.id, props.file, at, () => void finish(true), props.from, props);
     show();
-    void restore();
+    void nextTick(() => focus(playButton.value));
 }
 function suspend() {
     void finish();
@@ -174,7 +202,13 @@ onUnmounted(() => {
         <!-- biome-ignore lint/a11y/useMediaCaption: WebVTT is rendered in the synchronized caption layer for both engines. -->
         <video v-show="!native" ref="video"></video>
         <template v-if="state">
-            <div v-if="state.waiting" class="wait">{{ t("loading") }}</div>
+            <div v-if="state.waiting" class="wait" role="status">
+                {{ t("loading") }}
+                <template v-if="state.bufferProgress != null">
+                    {{ state.bufferProgress }} %
+                    <progress :value="state.bufferProgress" max="100"></progress>
+                </template>
+            </div>
             <div
                 v-if="state.caption"
                 class="caption"
@@ -195,67 +229,47 @@ onUnmounted(() => {
                     {{ state[menu] === c.id ? "✓ " : "" }}{{ c.name }}
                 </button>
             </div>
-            <div v-else-if="visible || state.paused" class="hud" @pointermove="show">
-                <h2>{{ title }}</h2>
-                <input
-                    type="range"
-                    :aria-label="t('seek')"
-                    :value="preview ?? state.position"
-                    min="0"
-                    :max="info?.duration || 1"
-                    @change="start(($event.target as HTMLInputElement).valueAsNumber)"
-                />
-                <p>
-                    {{ formatTime(preview ?? state.position) }} / {{ formatTime(info?.duration || 0) }} ·
-                    {{ state.method }}
-                </p>
-                <button type="button" @click="session?.pause()">
-                    {{ state.paused ? t("watch") : t("pause") }}
-                </button>
-                <button type="button" @click="seek(-10)">−10 s</button
-                ><button type="button" @click="seek(10)">+10 s</button>
-                <button
-                    type="button"
-                    v-if="(info?.video_tracks?.length || 0) > 1"
-                    @click="
-                        menu = 'videoIndex';
-                        restore();
-                    "
-                >
-                    {{ t("video") }}
-                </button>
-                <button
-                    type="button"
-                    v-if="info?.audio_tracks?.length"
-                    @click="
-                        menu = 'audio';
-                        restore();
-                    "
-                >
-                    {{ t("audio") }}
-                </button>
-                <button
-                    type="button"
-                    @click="
-                        menu = 'sub';
-                        restore();
-                    "
-                >
-                    {{ t("subs") }}
-                </button>
-                <button
-                    type="button"
-                    @click="
-                        menu = 'height';
-                        restore();
-                    "
-                >
-                    {{ t("quality") }}
-                </button>
-                <button type="button" v-if="episode" @click="finish(true)">{{ t("nextEpisode") }}</button>
-                <button type="button" v-if="id" @click="report">⚑ {{ t("web.community.report") }}</button
-                ><button type="button" @click="finish()">{{ t("stop") }}</button>
-            </div>
+            <template v-else-if="visible || state.paused">
+                <h2 class="playingTitle">{{ title }}</h2>
+                <div class="hud" @pointermove="show">
+                    <div class="timeline" :style="{ '--played': percent(elapsed), '--loaded': percent(state.buffered) }">
+                        <div class="railTrack"><div class="loaded"></div><div class="played"></div></div>
+                        <input ref="timeline" type="range" :aria-label="t('seek')" :aria-valuetext="formatTime(elapsed)"
+                            :value="elapsed" min="0" :max="info?.duration || 1" step="any"
+                            @change="start(($event.target as HTMLInputElement).valueAsNumber)" />
+                    </div>
+                    <div class="transport">
+                        <button ref="playButton" type="button" :aria-label="state.paused ? t('watch') : t('pause')" @click="session?.pause()">
+                            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path :d="state.paused ? 'M6 3L21 12L6 21Z' : 'M5 4H10V20H5ZM14 4H19V20H14Z'" />
+                            </svg>
+                        </button>
+                        <button v-if="episode" type="button" :aria-label="t('nextEpisode')" @click="finish(true)">
+                            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4L16 12L4 20ZM17 4H20V20H17Z"/></svg>
+                        </button>
+                        <span class="time">{{ formatTime(elapsed) }} / {{ formatTime(info?.duration || 0) }}</span>
+                        <button v-if="(info?.video_tracks?.length || 0) > 1" type="button" @click="openMenu('videoIndex')">
+                            <TrackIcon kind="video" />{{ t("video") }}
+                        </button>
+                        <button type="button" v-if="audioChoices.length" :aria-label="t('audio')" @click="openMenu('audio')">
+                            <TrackIcon kind="audio" /><span>{{ selectedAudio }}</span>
+                        </button>
+                        <button v-if="subtitleChoices.length > 1" type="button" :aria-label="t('subs')" @click="openMenu('sub')"><TrackIcon kind="subtitle" /><span>{{ selectedSub }}</span></button>
+                        <button v-if="state.heights.length || state.height" type="button" @click="openMenu('height')">
+                            <Icon name="settings" />{{ state.height ? state.height + "p" : t("quality") }}
+                        </button>
+                        <button type="button" v-if="id" :aria-label="t('web.community.report')" @click="report"><Icon name="issues" /></button>
+                        <button type="button" :aria-label="t('playbackInfo')" @click="details = true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <circle cx="12" cy="12" r="9"/><path d="M12 11V17M12 7V9"/>
+                            </svg>
+                        </button>
+                        <button type="button" :aria-label="t('stop')" @click="finish()">
+                            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" /></svg>
+                        </button>
+                    </div>
+                </div>
+            </template>
             <button
                 type="button"
                 v-if="(state.skip || state.undo != null) && !menu && !state.failed"
@@ -264,6 +278,13 @@ onUnmounted(() => {
             >
                 {{ t("web.segments." + (state.undo != null ? "undo" : state.skipLabel)) }}
             </button>
+            <Panel v-if="details" @close="details = false; show()">
+                <h2>{{ t("playbackInfo") }}</h2>
+                <p>{{ title }} · {{ state.method }}</p>
+                <p v-if="info?.width && info.height">{{ t("video") }} · {{ info.width }}×{{ info.height }} {{ info.codec?.toUpperCase() }}</p>
+                <p v-if="selectedAudio">{{ t("audio") }} · {{ selectedAudio }}</p>
+                <p>{{ t("subs") }} · {{ selectedSub }}</p>
+            </Panel>
             <Community
                 v-if="reporting"
                 :item="id"

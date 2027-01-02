@@ -40,7 +40,7 @@ body.overview section{min-width:0}body.overview img{max-height:46vh}img{display:
 dialog{background:#0b0e14;border:1px solid #29313e;color:white;max-width:96vw;max-height:92vh;padding:0}
 dialog::backdrop{background:#000c}dialog img{max-width:none;max-height:none;cursor:zoom-out}
 </style><body class="overview"><h1>Ferelix · Interface review</h1>
-<p>Each client is compared with its own reference. Click an image for actual size. Switch to comparison view for previous versions and differences. The player shows the next episode.</p>
+<p>Each client is compared with its own reference. Click an image for actual size. Switch to comparison view for previous versions and differences. Controls shows active playback. Player shows the next episode. The TV login is captured from the Samsung widget.</p>
 <nav><button id="mode">Show comparisons</button>${screens.map((name) => `<a href="#${name}">${name}</a>`).join("")}</nav>`;
 for (const screen of screens) {
     const results = [];
@@ -48,7 +48,7 @@ for (const screen of screens) {
     for (const platform of platforms) {
         const path = `${platform}/${screen}.png`;
         const ref = `design/references/${path}`;
-        const current = resolve(out, path);
+        const current = resolve(out, platform === "webtv" && screen === "login" ? "tizen/login.png" : path);
         const title = matrix.platforms[platform];
         let status = "Missing capture",
             changed = true,

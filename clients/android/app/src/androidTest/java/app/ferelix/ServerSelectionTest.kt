@@ -20,7 +20,7 @@ class ServerSelectionTest {
         if (tv) rule.onNodeWithText(context.getString(R.string.manual)).performClick()
         val field = rule.onNode(hasSetTextAction())
         val connect = rule.onNode(hasClickAction() and hasText(context.getString(R.string.connect)))
-        val next = hasText(context.getString(if (tv) R.string.pair else R.string.add_account))
+        val next = hasText(context.getString(R.string.add_account))
 
         fun awaitLabel(label: SemanticsMatcher) {
             rule.waitUntil(5000) { rule.onAllNodes(label).fetchSemanticsNodes().isNotEmpty() }
@@ -52,6 +52,8 @@ class ServerSelectionTest {
             respond("""{"setup_complete":false}""", hasText(context.getString(R.string.server_not_ready)))
             rule.onNode(next).assertDoesNotExist()
             respond("""{"setup_complete":true}""", next)
+            rule.onNodeWithText(context.getString(R.string.pair)).assertExists()
+            rule.onAllNodes(hasSetTextAction()).assertCountEquals(2)
         }
     }
 }

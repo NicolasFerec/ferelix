@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body><main id="player" class="fixed inset-0 bg-black text-white"></main>
+<script type="module">
+import { createApp, h } from "vue";
+import i18n from "@/i18n";
+import "@/style.css";
+import PlayerControls from "@/components/player/PlayerControls.vue";
+import tracks from "../../../../contracts/fixtures/tracks.json";
+
+createApp({render: () => h(PlayerControls, {
+    visible: true, isPlaying: false, displayCurrentTime: 2520, duration: 6000, volume: 0.6,
+    isMuted: false, isFullscreen: true, progressPercent: 42, hoverTime: null, hoverPercent: 0,
+    bufferedPercentages: [{start: 0, width: 57}],
+    audioTracks: tracks.audio_tracks, subtitleTracks: tracks.subtitle_tracks,
+}, {heading: () => h("h2", {class: "text-xl font-semibold"}, "Night Crossing")})}).use(i18n).mount("#player");
+</script></body></html>

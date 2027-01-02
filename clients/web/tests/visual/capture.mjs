@@ -59,10 +59,23 @@ async function capture() {
                 ["movie", "items/1", "#audio-stream"],
                 ["series", "items/2", ".item-card"],
                 ["search", "search?q=night", ".item-card"],
+                ["controls", "tests/visual/controls.html", ".progress-fill"],
+                ["login", "login", "aside canvas"],
                 ["player", "tests/visual/player.html", "[role=timer]"],
             ]) {
                 console.log(platform, name);
-                await page.goto(origin + path);
+                if (name === "login") {
+                    // A fixed origin keeps the QR payload stable despite Vite's ephemeral port.
+                    await page.route("http://localhost:19876/**", (route) => {
+                        const url = new URL(route.request().url());
+                        if (url.pathname.endsWith("/setup/status"))
+                            return route.fulfill({ json: { setup_complete: true } });
+                        if (url.pathname.endsWith("/pairing/start"))
+                            return route.fulfill({ json: { code: "12345678", secret: "fixture" } });
+                        return route.continue({ url: origin + url.pathname.slice(1) + url.search });
+                    });
+                }
+                await page.goto((name === "login" ? "http://localhost:19876/" : origin) + path);
                 await installFonts(page);
                 await page.addStyleTag({
                     content: `* {animation:none!important;transition:none!important;caret-color:transparent}`,
@@ -85,7 +98,11 @@ async function capture() {
                         );
                     });
                     if (errors.length) throw errors[0];
-                    await page.screenshot({ path: resolve(dir, name + ".png"), animations: "disabled" });
+                    await page.screenshot({
+                        path: resolve(dir, name + ".png"),
+                        animations: "disabled",
+                        fullPage: name === "login",
+                    });
                     if (name === "settings") {
                         const form = page.locator("form").filter({ has: page.locator("#preferred-audio") });
                         await form.locator('input[type="checkbox"]:not(#prefer-sdh)').uncheck();

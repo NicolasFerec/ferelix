@@ -81,3 +81,19 @@ it("requires explicit identity confirmation before generating a temporary passwo
     Reflect.deleteProperty(navigator, "clipboard");
     view.unmount();
 });
+
+it("shows credentials alongside pairing only once the server is ready", async () => {
+    vi.mocked(auth.checkSetupStatus).mockResolvedValueOnce({ setup_complete: true });
+    const view = mount(LoginView, { global });
+    expect(view.find("qr-login-stub").exists()).toBe(false);
+    await flushPromises();
+    expect(view.get("#username").isVisible()).toBe(true);
+    expect(view.get("#password").isVisible()).toBe(true);
+    expect(view.find("qr-login-stub").exists()).toBe(true);
+    await view
+        .findAll("button")
+        .find((b) => b.text() === fr.recovery.forgot)
+        ?.trigger("click");
+    expect(view.find("qr-login-stub").exists()).toBe(false);
+    view.unmount();
+});

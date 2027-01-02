@@ -29,6 +29,8 @@ export function playback(
         position: at,
         paused: false,
         waiting: true,
+        buffered: 0,
+        bufferProgress: undefined as number | undefined,
         failed: false,
         caption: "",
         audio: options.audio ?? -1,
@@ -152,7 +154,15 @@ export function playback(
         clearTimeout(deadline);
         ready = false;
         device.close();
-        Object.assign(state, { position: Math.max(0, at), failed: false, waiting: true, caption: "", skip: 0 });
+        Object.assign(state, {
+            position: Math.max(0, at),
+            failed: false,
+            waiting: true,
+            buffered: 0,
+            bufferProgress: undefined,
+            caption: "",
+            skip: 0,
+        });
         function retry() {
             if (!current()) return;
             if (fallback) fail();
@@ -264,9 +274,16 @@ export function playback(
                                 start(segment.to);
                             }
                         },
+                        bufferedUntil: (seconds) => {
+                            if (current()) state.buffered = offset + seconds;
+                        },
+                        bufferProgress: (percent) => {
+                            if (current()) state.bufferProgress = Math.max(0, Math.min(100, percent));
+                        },
                         buffering: (value) => {
                             if (!current()) return;
                             state.waiting = value;
+                            state.bufferProgress = undefined;
                             clearTimeout(deadline);
                             if (value) deadline = window.setTimeout(retry, 30000);
                             else pause(state.paused);
