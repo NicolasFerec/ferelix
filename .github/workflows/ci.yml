@@ -212,6 +212,11 @@ jobs:
         run: |
           cargo +stable test --manifest-path src-tauri/Cargo.toml --release --locked
           src-tauri/target/release/ferelix-desktop --check-player
+          # GTK must not reset libmpv's decimal separator, even when LC_ALL wins over LC_NUMERIC.
+          sudo apt-get install -y locales xvfb xauth
+          sudo localedef -i fr_FR -f UTF-8 fr_FR.UTF-8
+          test "$(LC_ALL=fr_FR.UTF-8 locale decimal_point)" = ","
+          LC_ALL=fr_FR.UTF-8 xvfb-run -a src-tauri/target/release/ferelix-desktop --check-player
           bash linux.sh
       - uses: actions/upload-artifact@v6
         if: runner.os == 'Linux'

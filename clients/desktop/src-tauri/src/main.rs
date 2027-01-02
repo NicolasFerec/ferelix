@@ -156,8 +156,29 @@ fn control(
         .send(Action::Control(id, key, value.unwrap_or_default()))
         .is_ok()
 }
+#[cfg(target_os = "linux")]
+fn init_locale() {
+    // GTK normally calls setlocale(LC_ALL, "") during init. Do it once here
+    // instead so libmpv always gets a decimal point, even with LC_ALL set.
+    gtk::disable_setlocale();
+    // SAFETY: main is still single-threaded, before GTK or Tauri starts workers.
+    // The strings are static and we never retain the returned locale pointers.
+    unsafe {
+        libc::setlocale(libc::LC_ALL, c"".as_ptr());
+        libc::setlocale(libc::LC_NUMERIC, c"C".as_ptr());
+    }
+}
+
 fn main() {
+    #[cfg(target_os = "linux")]
+    init_locale();
+
     if std::env::args().nth(1).as_deref() == Some("--check-player") {
+        // Exercise the same GTK initialization as Tauri when a display is available.
+        #[cfg(target_os = "linux")]
+        if std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some() {
+            gtk::init().expect("GTK initialization");
+        }
         std::process::exit(if capabilities().iter().any(|c| c == "hevc") {
             0
         } else {
