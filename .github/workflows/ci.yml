@@ -108,6 +108,45 @@ jobs:
       - run: uv run --locked --directory server pytest
       - run: uv run --locked --directory server ty check
 
+  rust-prototype:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm, ubuntu-24.04, ubuntu-24.04-arm]
+    defaults:
+      run:
+        working-directory: clients/desktop/rust
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        if: runner.os == 'Windows'
+        with:
+          node-version-file: .nvmrc
+      - run: rustup toolchain install stable --profile minimal
+      - run: cargo +stable build --release --locked
+      - run: cargo +stable test --release --locked
+      - if: runner.os == 'Windows'
+        run: |
+          ../windows-mpv.ps1
+          Move-Item libmpv-2.dll target/release/
+          $exe = Get-Item target/release/ferelix-native.exe
+          $dll = Get-Item target/release/libmpv-2.dll
+          "Client bytes $($exe.Length), decoder bytes $($dll.Length)"
+          if ($exe.Length -gt 20000000) { throw 'Client exceeds 20 MB' }
+          $check = Start-Process $exe.FullName -ArgumentList '--check-player' -PassThru -Wait
+          if ($check.ExitCode -ne 0) { throw 'Native decoder unavailable' }
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmpv2
+          stat -c 'Client bytes %s' target/release/ferelix-native
+          test "$(stat -c %s target/release/ferelix-native)" -le 20000000
+          target/release/ferelix-native --check-player
+
   desktop-packages:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
