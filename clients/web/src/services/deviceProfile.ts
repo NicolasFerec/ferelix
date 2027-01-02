@@ -210,7 +210,7 @@ function probeCodecSupport(): CodecSupport {
 type Track = NonNullable<MediaFile["video_tracks"]>[number];
 type DecoderInput = Pick<Track, "width" | "height" | "bitrate" | "fps" | "level">;
 
-function hevcType(main10: boolean, input: DecoderInput) {
+export function hevcType(main10: boolean, input: DecoderInput) {
     const level = Number(input.level) || ((input.width ?? 3840) > 1920 || (input.height ?? 2160) > 1080 ? 150 : 120);
     return `video/mp4; codecs="hvc1.${main10 ? "2.4" : "1.6"}.L${level}.${main10 ? "B0" : "90"}"`;
 }
@@ -244,28 +244,35 @@ async function probeVideoDecoder(
     const video = document.createElement("video");
     const mse = typeof MediaSource !== "undefined" && MediaSource.isTypeSupported(contentType);
     if (!mse && !(video.canPlayType("application/vnd.apple.mpegurl") && video.canPlayType(contentType))) return false;
-    if (!navigator.mediaCapabilities?.decodingInfo) return false;
+    return (
+        (await smoothDecoding({
+            type: mse ? "media-source" : "file",
+            video: {
+                contentType,
+                width: input.width || 3840,
+                height: input.height || 2160,
+                bitrate: input.bitrate || 20000000,
+                framerate: input.fps || 24,
+                ...(transferFunction ? { transferFunction, colorGamut: "rec2020" } : {}),
+            },
+        })) ?? false
+    );
+}
+
+// Unknown is distinct from a measured rejection when another native decoder is available.
+export async function smoothDecoding(config: MediaDecodingConfiguration): Promise<boolean | undefined> {
+    if (!navigator.mediaCapabilities?.decodingInfo) return undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
         const answer = await Promise.race([
-            navigator.mediaCapabilities.decodingInfo({
-                type: mse ? "media-source" : "file",
-                video: {
-                    contentType,
-                    width: input.width || 3840,
-                    height: input.height || 2160,
-                    bitrate: input.bitrate || 20000000,
-                    framerate: input.fps || 24,
-                    ...(transferFunction ? { transferFunction, colorGamut: "rec2020" } : {}),
-                },
-            }),
+            navigator.mediaCapabilities.decodingInfo(config),
             new Promise<null>((resolve) => {
                 timer = setTimeout(() => resolve(null), 1500);
             }),
         ]);
-        return !!answer?.supported && answer.smooth !== false;
+        return answer ? answer.supported && answer.smooth !== false : undefined;
     } catch {
-        return false;
+        return undefined;
     } finally {
         clearTimeout(timer);
     }

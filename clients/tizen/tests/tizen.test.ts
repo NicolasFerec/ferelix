@@ -40,6 +40,7 @@ const grant = {
 const file = {
     id: 1,
     duration: 3600,
+    file_extension: ".mkv",
     video_tracks: [
         { codec: "hevc", stream_index: 0, width: 3840, height: 2160, bit_depth: 10, hdr10_plus: true },
     ],
@@ -60,7 +61,7 @@ function mockTV() {
     };
     window.webapis = {
         avplay,
-        productinfo: { isUdPanelSupported: () => true, getRealModel: () => "QE55S95B", getModelCode: () => "" },
+        productinfo: { isUdPanelSupported: () => true },
         avinfo: { isHdrTvSupport: () => true },
     };
     return avplay;
@@ -149,30 +150,98 @@ describe("Samsung TV", () => {
         await expect(items.list({})).rejects.toThrow();
         expect(active.value).toBeUndefined();
     });
-    it("uses the Samsung panel and HDR APIs and forces a compatible retry", () => {
+    it("probes the actual video and audio tracks independently without a model list", async () => {
         mockTV();
-        expect(capabilities()).toEqual({ hdr: true, uhd: true, av1: true });
-        expect(profile(file, 1, -1, 0, false).AllowVideoStreamCopy).toBe(true);
-        const fast = { ...file, video_tracks: file.video_tracks!.map((track) => ({ ...track, fps: 120 })) };
-        const request = profile(fast, 1, -1, 0, false);
-        expect(request.AllowVideoStreamCopy).toBe(false);
-        expect(request.DeviceProfile.CodecProfiles[0].Codec.split(",")).toContain("h264");
-        expect(request.DeviceProfile.CodecProfiles[0].Conditions).toContainEqual({
-            Property: "VideoFramerate", Condition: "LessThanEqual", Value: "60", IsRequired: true,
+        const decodingInfo = vi.fn(async ({video}: MediaDecodingConfiguration) => ({
+            supported: !!video, smooth: (video?.framerate ?? 0) <= 60,
+        }));
+        vi.stubGlobal("navigator", {mediaCapabilities: {decodingInfo}});
+        expect(capabilities()).toEqual({ hdr: true, uhd: true });
+        expect(await profile(file, 1, -1, 0, false)).toMatchObject({
+            AllowVideoStreamCopy: true, AllowAudioStreamCopy: false, EnableDirectPlay: false,
         });
-        expect(profile(file, 1, -1, 0, true)).toMatchObject({
-            AllowVideoStreamCopy: false,
-            AllowAudioStreamCopy: false,
-            RequestedResolution: { height: 1080 },
+        const fast = { ...file, video_tracks: file.video_tracks.map((track) => ({ ...track, fps: 120 })) };
+        expect((await profile(fast, 1, -1, 0, false)).AllowVideoStreamCopy).toBe(false);
+        expect(await profile(file, 1, -1, 0, true)).toMatchObject({
+            AllowVideoStreamCopy: false, AllowAudioStreamCopy: false, RequestedResolution: { height: 1080 },
         });
-        expect(profile(file, 1, -1, 0, false, { hdr: false, av1: false, uhd: true }).AllowVideoStreamCopy).toBe(
-            false,
-        );
-        expect(profile(file, 2, 3, 720, false)).toMatchObject({
-            AudioStreamIndex: 2,
-            SubtitleStreamIndex: 3,
-            RequestedResolution: { width: 1280 },
+        expect((await profile(file, 1, -1, 0, false, { hdr: false, uhd: true })).AllowVideoStreamCopy).toBe(false);
+        expect(await profile(file, 2, 3, 720, false)).toMatchObject({
+            AudioStreamIndex: 2, SubtitleStreamIndex: 3, RequestedResolution: { width: 1280 },
         });
+    });
+    it("keeps the HDR10 base of DV 10.1 only with local AV1 support", async () => {
+        mockTV();
+        const decodingInfo = vi.fn(async () => ({supported: true, smooth: true}));
+        vi.stubGlobal("navigator", {mediaCapabilities: {decodingInfo}});
+        const track = { ...file.video_tracks[0], codec: "av1", dv_profile: 10, dv_compatibility: 1, color_transfer: "smpte2084", fps: 24 };
+        const movie = { ...file, video_tracks: [track], audio_tracks: [{ ...file.audio_tracks[0], codec: "opus", channels: 6 }] };
+        const request = await profile(movie, 1, -1, 0, false);
+        expect(request.AllowVideoStreamCopy).toBe(true);
+        expect(request.RequestedResolution).toBeUndefined();
+        expect(request.DeviceProfile.HlsProfiles).toContainEqual(expect.objectContaining({VideoCodec:"av1",AudioCodec:"aac"}));
+        expect(decodingInfo).toHaveBeenCalledWith(expect.objectContaining({video: expect.objectContaining({
+            width:3840,height:2160,framerate:24,transferFunction:"pq",contentType:expect.stringContaining("av01.0.12M.10"),
+        })}));
+        decodingInfo.mockResolvedValue({supported:false,smooth:false});
+        expect((await profile(movie, 1, -1, 0, false)).AllowVideoStreamCopy).toBe(false);
+        decodingInfo.mockResolvedValue({supported:true,smooth:true});
+        track.dv_compatibility = 0;
+        expect((await profile(movie, 1, -1, 0, false)).AllowVideoStreamCopy).toBe(false);
+    });
+    it("prepares a bundled clip once on an isolated native decoder and never plays it", async () => {
+        const main = mockTV();
+        const probe = {open: vi.fn(), prepareAsync: vi.fn((done: () => void) => done()), close: vi.fn()};
+        window.webapis!.avplaystore = {getPlayer: () => probe};
+        vi.stubGlobal("location", new URL("file:///widget/index.html#/movies"));
+        vi.stubGlobal("navigator", {mediaCapabilities: {decodingInfo: async () => ({supported:false})}});
+        const requests = await Promise.all([1, 2].map(() => profile(file, 1, -1, 0, false)));
+        expect(requests.every((request) => request.AllowVideoStreamCopy)).toBe(true);
+        expect(probe.open).toHaveBeenCalledWith("file:///widget/probes/hevc-10-3840x2160.mp4");
+        expect(probe.prepareAsync).toHaveBeenCalledOnce();
+        expect(probe.close).toHaveBeenCalledOnce();
+        expect(main.open).not.toHaveBeenCalled();
+        expect(main.close).not.toHaveBeenCalled();
+    });
+    it("releases a stalled sample and falls back when no decoder answers", async () => {
+        vi.useFakeTimers();
+        try {
+            mockTV();
+            const probe = {open: vi.fn(), prepareAsync: vi.fn(), close: vi.fn()};
+            window.webapis!.avplaystore = {getPlayer: () => probe};
+            vi.stubGlobal("location", new URL("file:///widget/index.html"));
+            const track = { ...file.video_tracks[0], codec: "av1" };
+            const request = profile({ ...file, video_tracks: [track] }, 1, -1, 0, false);
+            await vi.advanceTimersByTimeAsync(2000);
+            expect((await request).AllowVideoStreamCopy).toBe(false);
+            expect(probe.close).toHaveBeenCalledOnce();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+    it("recovers a late PAUSED state until the HLS clock advances", () => {
+        vi.useFakeTimers();
+        try {
+            const av = mockTV();
+            const getState = vi.fn().mockReturnValueOnce("PLAYING").mockReturnValue("PAUSED");
+            const setBufferingParam = vi.fn();
+            Object.assign(av, {getState, setBufferingParam});
+            const events = { time: vi.fn(), end: vi.fn(), error: vi.fn(), buffering: vi.fn() };
+            const device = engine(document.createElement("video"));
+            device.open("playlist", 0, false, events, true);
+            expect(setBufferingParam).toHaveBeenCalledWith("PLAYER_BUFFER_FOR_RESUME", "PLAYER_BUFFER_SIZE_IN_SECOND", 12);
+            const listener = av.setListener.mock.calls[0][0];
+            listener.oncurrentplaytime(0);
+            vi.advanceTimersByTime(2100);
+            expect(av.play).toHaveBeenCalledTimes(2);
+            listener.oncurrentplaytime(250);
+            vi.advanceTimersByTime(20000);
+            expect(av.play).toHaveBeenCalledTimes(2);
+            expect(events.error).not.toHaveBeenCalled();
+            device.close();
+        } finally {
+            vi.useRealTimers();
+        }
     });
     it("parses timed text without injecting markup", () => {
         expect(parseVtt("WEBVTT\r\n\r\n1\r\n00:01:00.500 --> 00:01:01.000\r\n<b>Hi</b>")).toEqual([
@@ -271,6 +340,7 @@ describe("Samsung TV", () => {
     });
     it("serializes direct playback, HLS fallback, heartbeat and shutdown", async () => {
         const av = mockTV();
+        vi.stubGlobal("navigator", {mediaCapabilities: {decodingInfo: async () => ({supported:true, smooth:true})}});
         accept(server, grant);
         const calls: { path: string; method: string; body: Record<string, unknown> }[] = [];
         vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -357,10 +427,10 @@ describe("TV parity", () => {
         expect(getAccessToken()).toBe("second-token");
         expect(accounts.value.map((a) => a.id)).toEqual(["tv", "second"]);
     });
-    it("keeps absolute track selections distinct from unresolved preferences", () => {
+    it("keeps absolute track selections distinct from unresolved preferences", async () => {
         mockTV();
-        expect(profile(file, -1, -2, 0, false).SubtitleStreamIndex).toBeUndefined();
-        expect(profile(file, 3, -1, 0, false)).toMatchObject({ AudioStreamIndex: 3, SubtitleStreamIndex: -1 });
+        expect((await profile(file, -1, -2, 0, false)).SubtitleStreamIndex).toBeUndefined();
+        expect(await profile(file, 3, -1, 0, false)).toMatchObject({ AudioStreamIndex: 3, SubtitleStreamIndex: -1 });
     });
     it("reserves five seconds for credit undo, suppresses re-entry and honors disabled or manual intro", () => {
         const segments: Schema["MediaSegment"][] = [

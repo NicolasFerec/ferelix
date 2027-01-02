@@ -167,7 +167,14 @@ try {
     await focused(".episodes .card:first-child");
     await press("Enter");
     await focused(".hero .primary");
-    await press("Enter");
+    if (packaged) {
+        await page.keyboard.down("Enter");
+        await focused(".transport button:first-child");
+        await page.locator(".transport button:first-child").dispatchEvent("keydown", { key: "Enter", repeat: false });
+        await page.keyboard.up("Enter");
+        await page.waitForFunction(() => window.started);
+        assert.equal(await page.evaluate(() => !!window.paused), false);
+    } else await press("Enter");
     // Chromium cannot paint Samsung's hardware plane. Compare controls over the same frame.
     await page.addStyleTag({ content: ".player {background: #0b0e14} .player > video {visibility:hidden}" });
     if (packaged) {

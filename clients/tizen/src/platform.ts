@@ -3,6 +3,7 @@ interface AVPlay {
     open(url: string): void;
     close(): void;
     play(): void;
+    setBufferingParam?(option: "PLAYER_BUFFER_FOR_PLAY" | "PLAYER_BUFFER_FOR_RESUME", unit: "PLAYER_BUFFER_SIZE_IN_SECOND", seconds: number): void;
     getState?(): string;
     pause(): void;
     setDisplayRect(x: number, y: number, w: number, h: number): void;
@@ -24,7 +25,8 @@ declare global {
         webapis?: {
             avplay: AVPlay;
             avinfo?: { isHdrTvSupport(): boolean };
-            productinfo?: { isUdPanelSupported(): boolean; getRealModel(): string; getModelCode(): string };
+            productinfo?: { isUdPanelSupported(): boolean };
+            avplaystore?: { getPlayer(): Pick<AVPlay, "open" | "prepareAsync" | "close"> };
         };
         tizen?: {
             application: { getCurrentApplication(): { exit(): void } };
@@ -60,9 +62,6 @@ export function capabilities() {
     return {
         uhd: probe(() => !!info?.isUdPanelSupported(), false),
         hdr: probe(() => !!window.webapis?.avinfo?.isHdrTvSupport(), false),
-        av1:
-            probe(() => /S95B/i.test(info?.getRealModel() || ""), false) ||
-            probe(() => /S95B/i.test(info?.getModelCode() || ""), false),
     };
 }
 export function engine(_video: HTMLVideoElement) {
@@ -89,7 +88,7 @@ export function engine(_video: HTMLVideoElement) {
         clearTimeout(startup);
         value ? av!.pause() : av!.play();
     }
-    function open(url: string, at: number, paused: boolean, events: Events) {
+    function open(url: string, at: number, paused: boolean, events: Events, hls = false) {
         close();
         const id = epoch;
         const guard =
@@ -115,10 +114,28 @@ export function engine(_video: HTMLVideoElement) {
             }
             av.setDisplayRect(0, 0, 1920, 1080);
             av.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX");
+            if (hls) {
+                try {
+                    av.setBufferingParam?.("PLAYER_BUFFER_FOR_PLAY", "PLAYER_BUFFER_SIZE_IN_SECOND", 5);
+                    av.setBufferingParam?.("PLAYER_BUFFER_FOR_RESUME", "PLAYER_BUFFER_SIZE_IN_SECOND", 12);
+                } catch {
+                    // Older firmware can reject custom thresholds. Keep its defaults.
+                }
+            }
             let started = false;
+            let firstTime: number | undefined;
             av.setListener({
-                oncurrentplaytime: guard((ms) => events.time(ms / 1000)),
-                onstreamcompleted: guard(events.end),
+                oncurrentplaytime: guard((ms) => {
+                    if (started) {
+                        firstTime ??= ms;
+                        if (ms > firstTime) clearTimeout(startup);
+                    }
+                    events.time(ms / 1000);
+                }),
+                onstreamcompleted: guard(() => {
+                    clearTimeout(startup);
+                    events.end();
+                }),
                 onerror: fail,
                 onbufferingstart: guard(() => events.buffering(true)),
                 onbufferingprogress: guard((percent) => events.bufferProgress?.(percent)),
@@ -134,14 +151,21 @@ export function engine(_video: HTMLVideoElement) {
                     started = true;
                     // A successful prepare/seek callback does not guarantee playback started.
                     if (!paused && av.getState) {
-                        startup = setTimeout(guard(() => {
+                        // A slow HLS prepare can report PLAYING before settling in PAUSED.
+                        // Watch until the clock advances, a user intervenes or we need fallback.
+                        let checks = 0;
+                        const check = guard(() => {
+                            if (++checks > 15) return fail();
+                            startup = setTimeout(check, 1000);
                             try {
                                 const state = av.getState?.();
                                 if (state === "READY" || state === "PAUSED") av.play();
                             } catch {
+                                clearTimeout(startup);
                                 fail();
                             }
-                        }), 1000);
+                        });
+                        startup = setTimeout(check, 1000);
                     }
                     events.buffering(false);
                 } catch {
