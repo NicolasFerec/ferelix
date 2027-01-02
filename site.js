@@ -42,7 +42,7 @@ all(".platform").forEach((platform) => {
     }
   };
   document.addEventListener("click", (event) => {
-    if (!platform.contains(event.target) || (packages.contains(event.target) && platform.id !== "client-linux"))
+    if (!platform.contains(event.target) || packages.contains(event.target))
       showPackages(false);
   });
   platform.onfocusout = (event) => {
@@ -92,21 +92,10 @@ function renderDesktop({ windows, linux, version }) {
   $("#client-linux").hidden = !linux.length;
   $("#client-installers").replaceChildren(...windows.map(({ arch, file }) =>
     packageLink(file, "Windows " + cpu(arch), version + " · " + sizeOf(file))));
-  const menu = $("#client-packages");
-  const hint = document.createElement("small");
-  hint.textContent = text("Téléchargez et installez les deux paquets de votre système.",
-    "Download and install both packages for your system.");
-  hint.textContent = version + " · " + hint.textContent;
-  menu.replaceChildren(hint);
-  for (const { arch, format, host, ui } of linux) {
-    const row = document.createElement("div");
-    row.className = "package-pair";
-    const title = document.createElement("strong");
-    title.textContent = (format === "deb" ? "DEB · Debian / Ubuntu" : "RPM · Fedora") + " · " + cpu(arch);
-    row.append(title, packageLink(host, text("1. Lecteur", "1. Player"), sizeOf(host)),
-      packageLink(ui, "2. Interface", sizeOf(ui)));
-    menu.append(row);
-  }
+  $("#client-packages").replaceChildren(...linux.map(({ format, file }) =>
+    packageLink(file, format === "deb"
+      ? text("DEB · Debian et Ubuntu", "DEB · Debian and Ubuntu")
+      : "RPM · Fedora", "x64 / ARM64 · " + text("Installation en ligne", "Online setup"))));
 }
 
 let latest, android, tizen, desktop;
@@ -178,11 +167,9 @@ latestServer().then(server => {
   latest = server;
   renderDownloads();
 });
-stableClients(["android", "tizen", "desktop"]).then(async clients => {
-  ({ android, tizen } = clients);
+stableClients(["android", "tizen", "desktop"]).then(clients => {
+  ({ android, tizen, desktop } = clients);
   renderDownloads();
-  desktop = await clients.desktop;
-  if (desktop) renderDownloads();
 });
 all("[data-dialog]").forEach((button) => {
   const modal = document.getElementById(button.dataset.dialog);

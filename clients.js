@@ -23,45 +23,15 @@ async function releaseJSON(url, signal) {
   }
 }
 
-// UI-only releases reuse the host recorded by the stable package repository.
-// The DEB and RPM for a given architecture are always published as a pair.
-async function previousHost(arch, signal) {
-  try {
-    const url = `https://raw.githubusercontent.com/${repository}/linux-repository/apt/desktop/stable/parts/${arch}/ferelix-desktop-host/Packages`;
-    const response = await fetch(url, { cache: "no-store", signal });
-    if (!response.ok) return;
-    const match = (await response.text()).match(/^Filename: (?:\.\/)?ferelix-desktop-host-(\d+\.\d+\.\d+)-(x86_64|aarch64)\.deb$/m);
-    if (!match || match[2] !== arch) return;
-    const version = match[1];
-    const tag = "desktop/v" + version;
-    const release = await releaseJSON(api + "/tags/" + encodeURIComponent(tag), signal);
-    if (published(release) && release.tag_name === tag) return { release, version };
-  } catch {
-    // Missing repository metadata leaves this architecture unavailable.
-  }
-}
-
-async function desktopFiles(release, version, signal) {
+function desktopFiles(release, version) {
   const windows = [], linux = [];
   for (const arch of ["x64", "arm64"]) {
     const file = assetFor(release, `Ferelix-Desktop-${version}-${arch}.exe`);
     if (file) windows.push({ arch, file });
   }
-  for (const arch of ["x86_64", "aarch64"]) {
-    let previous;
-    for (const format of ["deb", "rpm"]) {
-      const suffix = arch + "." + format;
-      const ui = assetFor(release, `ferelix-desktop-${version}-${suffix}`);
-      if (!ui) continue;
-      const hostName = `ferelix-desktop-host-${version}-${suffix}`;
-      let host = assetFor(release, hostName);
-      if (!host && !release.assets.some(asset => asset?.name === hostName)) {
-        previous ??= previousHost(arch, signal);
-        const source = await previous;
-        if (source) host = assetFor(source.release, `ferelix-desktop-host-${source.version}-${suffix}`);
-      }
-      if (host) linux.push({ arch: arch === "x86_64" ? "x64" : "arm64", format, ui, host });
-    }
+  for (const format of ["deb", "rpm"]) {
+    const file = assetFor(release, `ferelix-desktop-installer-stable.${format}`);
+    if (file) linux.push({ format, file });
   }
   return { windows, linux, version };
 }
@@ -80,7 +50,7 @@ async function stableClients(products) {
       const [, product, version] = match;
       if (!products.includes(product) || clients[product]) continue;
       if (product === "desktop") {
-        clients.desktop = desktopFiles(item, version, signal);
+        clients.desktop = desktopFiles(item, version);
         continue;
       }
       const ext = product === "tizen" ? "zip" : "apk";

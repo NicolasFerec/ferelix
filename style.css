@@ -800,26 +800,3 @@ pre {
 .products article:first-child[hidden] + article {
   grid-column: 1 / -1;
 }
-#client-packages {
-  max-height: min(60vh, 440px);
-  overflow-y: auto;
-}
-#client-packages > small {
-  margin: 6px 10px;
-}
-.package-pair {
-  border-top: 1px solid var(--line);
-  padding: 6px 0 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-.package-pair strong {
-  grid-column: 1 / -1;
-  padding-inline: 12px;
-  font-size: 14px;
-}
-.package-pair a {
-  padding: 6px 12px;
-  line-height: 1.3;
-  color: #a7ccff;
-}
