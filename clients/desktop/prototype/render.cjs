@@ -1,9 +1,10 @@
 const path = require("node:path");
+const { width, height } = require("./size.cjs");
 const force = process.env.FERELIX_TEST_PQ === "1";
 exports.options = {
   "gpu-context": "waylandvk",
   "gpu-api": "vulkan",
-  geometry: "1280x720",
+  geometry: width + "x" + height,
   "input-vo-keyboard": "yes",
   ao: "null",
   osc: "no",
@@ -88,6 +89,10 @@ exports.setup = (m, id) => {
         "gpu-context",
         "current-vo",
         "hwdec-current",
+        "frame-drop-count",
+        "decoder-frame-drop-count",
+        "video-params/w",
+        "video-params/h",
         "video-params/gamma",
         "video-target-params/gamma",
         "video-target-params/primaries",

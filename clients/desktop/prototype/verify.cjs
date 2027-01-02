@@ -5,7 +5,8 @@ const path = require("node:path");
 module.exports = (report, dir) => {
   assert(report.frames > 0 && report.capture);
   assert.equal(report.input, "Space");
-  assert.deepEqual(report.click, [640, 360]);
+  const size = require("./size.cjs");
+  assert.deepEqual(report.click, [size.width / 2, size.height / 2]);
   assert.equal(report["current-vo"], "gpu-next");
   assert.equal(report["gpu-context"], "waylandvk");
   assert.equal(report["video-params/gamma"], "pq");
@@ -26,6 +27,8 @@ module.exports = (report, dir) => {
       path.join(dir, report.force ? "wayland-pq.png" : "wayland-auto.png"),
     ),
   );
+  assert.equal(width, size.width);
+  assert.equal(height, size.height);
   let color = 0,
     labels = 0;
   for (let i = 0; i < data.length; i += 4) {

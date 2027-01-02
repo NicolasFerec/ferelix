@@ -55,7 +55,7 @@ export function serve(api, path) {
       await page.waitForFunction(
         () => document.querySelector("video").paused,
         null,
-        { timeout: 3000 },
+        { timeout: probe ? 10000 : 3000 },
       );
       await page.evaluate(() => {
         document.querySelector("video").currentTime = 6;

@@ -24,6 +24,14 @@ exports.attach = (win, worker, active) => {
       if (request && protocol.length < 64) protocol.push(request[1]);
     });
   const view = win.webContents;
+  // The catalogue reserves a scrollbar gutter. The OSD must span the whole frame.
+  view.on(
+    "dom-ready",
+    () =>
+      void view.insertCSS(
+        "html.native-video { scrollbar-gutter: auto !important; }",
+      ),
+  );
   view.setFrameRate(15);
   let previous = Buffer.alloc(0),
     pending;

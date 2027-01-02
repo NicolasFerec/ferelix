@@ -61,9 +61,9 @@ try {
   )
     throw Error("libmpv unavailable");
   await app.evaluate(
-    ({ BrowserWindow }, height) =>
-      BrowserWindow.getAllWindows()[0].setContentSize(1280, height),
-    probe ? 720 : 800,
+    ({ BrowserWindow }, { width, height }) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(width, height),
+    probe ? require("./prototype/size.cjs") : { width: 1280, height: 800 },
   );
   page.on("pageerror", (error) => console.error(error.message));
   await page.evaluate(
