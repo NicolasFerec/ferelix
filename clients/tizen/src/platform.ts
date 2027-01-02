@@ -26,7 +26,6 @@ declare global {
             avplay: AVPlay;
             avinfo?: { isHdrTvSupport(): boolean };
             productinfo?: { isUdPanelSupported(): boolean };
-            avplaystore?: { getPlayer(): Pick<AVPlay, "open" | "prepareAsync" | "close"> };
         };
         tizen?: {
             application: { getCurrentApplication(): { exit(): void } };

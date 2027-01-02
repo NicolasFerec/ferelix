@@ -179,6 +179,10 @@ describe("Samsung TV", () => {
         const request = await profile(movie, 1, -1, 0, false);
         expect(request.AllowVideoStreamCopy).toBe(true);
         expect(request.RequestedResolution).toBeUndefined();
+        expect(request.EnableDirectPlay).toBe(true);
+        expect(request.DeviceProfile.DirectPlayProfiles).toEqual([
+            { Type: "Video", Container: "mkv", VideoCodec: "av1", AudioCodec: "opus" },
+        ]);
         expect(request.DeviceProfile.HlsProfiles).toContainEqual(expect.objectContaining({VideoCodec:"av1",AudioCodec:"aac"}));
         expect(decodingInfo).toHaveBeenCalledWith(expect.objectContaining({video: expect.objectContaining({
             width:3840,height:2160,framerate:24,transferFunction:"pq",contentType:expect.stringContaining("av01.0.12M.10"),
@@ -189,32 +193,17 @@ describe("Samsung TV", () => {
         track.dv_compatibility = 0;
         expect((await profile(movie, 1, -1, 0, false)).AllowVideoStreamCopy).toBe(false);
     });
-    it("prepares a bundled clip once on an isolated native decoder and never plays it", async () => {
-        const main = mockTV();
-        const probe = {open: vi.fn(), prepareAsync: vi.fn((done: () => void) => done()), close: vi.fn()};
-        window.webapis!.avplaystore = {getPlayer: () => probe};
-        vi.stubGlobal("location", new URL("file:///widget/index.html#/movies"));
-        vi.stubGlobal("navigator", {mediaCapabilities: {decodingInfo: async () => ({supported:false})}});
-        const requests = await Promise.all([1, 2].map(() => profile(file, 1, -1, 0, false)));
-        expect(requests.every((request) => request.AllowVideoStreamCopy)).toBe(true);
-        expect(probe.open).toHaveBeenCalledWith("file:///widget/probes/hevc-10-3840x2160.mp4");
-        expect(probe.prepareAsync).toHaveBeenCalledOnce();
-        expect(probe.close).toHaveBeenCalledOnce();
-        expect(main.open).not.toHaveBeenCalled();
-        expect(main.close).not.toHaveBeenCalled();
-    });
-    it("releases a stalled sample and falls back when no decoder answers", async () => {
+    it("bounds unresponsive local decoder queries and preserves a recovery output", async () => {
         vi.useFakeTimers();
         try {
             mockTV();
-            const probe = {open: vi.fn(), prepareAsync: vi.fn(), close: vi.fn()};
-            window.webapis!.avplaystore = {getPlayer: () => probe};
-            vi.stubGlobal("location", new URL("file:///widget/index.html"));
-            const track = { ...file.video_tracks[0], codec: "av1" };
-            const request = profile({ ...file, video_tracks: [track] }, 1, -1, 0, false);
+            vi.stubGlobal("navigator", {mediaCapabilities: {decodingInfo: () => new Promise(() => {})}});
+            const request = profile(file, 1, -1, 0, false);
             await vi.advanceTimersByTimeAsync(2000);
-            expect((await request).AllowVideoStreamCopy).toBe(false);
-            expect(probe.close).toHaveBeenCalledOnce();
+            expect(await request).toMatchObject({
+                EnableDirectPlay: false, AllowVideoStreamCopy: false,
+                DeviceProfile: { HlsProfiles: [{ VideoCodec: "h264", AudioCodec: "aac" }] },
+            });
         } finally {
             vi.useRealTimers();
         }

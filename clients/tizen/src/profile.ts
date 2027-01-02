@@ -34,9 +34,9 @@ export async function profile(
     });
     const audioCodec = copyAudio ? track.codec.toLowerCase() : "aac";
     const container = file.file_extension?.replace(/^\./, "").toLowerCase();
-    // An MP4 Opus probe does not establish support for Matroska or HLS audio.
+    // AVPlay can decode Opus in Matroska without an HLS remux.
     const direct = compatible && copyAudio && ["mp4", "m4v", "mkv", "ts", "m2ts"].includes(container) &&
-        (audioCodec !== "opus" || container === "mp4")
+        (audioCodec !== "opus" || container === "mp4" || container === "mkv")
         ? [pair(container, codec, audioCodec)] : [];
     // The server must retain H.264/AAC for fallback even on a failed source probe.
     const hls = [pair("mp4", "h264", "aac")];

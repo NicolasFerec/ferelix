@@ -1,44 +1,6 @@
 import { hevcType, smoothDecoding } from "../../web/src/services/deviceProfile";
 import type { FileInfo } from "./profile";
 
-const samples = new Map<string, Promise<boolean | undefined>>();
-
-// Only use a separate player. Preloading a detail page must never close the active movie.
-function prepareSample(name: string) {
-    const store = window.webapis?.avplaystore;
-    if (!store || location.protocol !== "file:") return undefined;
-    const existing = samples.get(name);
-    if (existing) return existing;
-    const result = new Promise<boolean | undefined>((resolve) => {
-        let player: ReturnType<typeof store.getPlayer> | undefined;
-        let done = false;
-        const timer = setTimeout(() => finish(undefined), 1800);
-        function finish(value: boolean | undefined) {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
-            try {
-                player?.close();
-            } catch {
-                // A failed open can leave the probe in NONE.
-            }
-            resolve(value);
-        }
-        try {
-            player = store.getPlayer();
-            player.open(new URL("./probes/" + name + ".mp4", location.href).href);
-            player.prepareAsync(() => finish(true), () => finish(false));
-        } catch {
-            finish(undefined);
-        }
-    });
-    samples.set(name, result);
-    void result.then((value) => {
-        if (value === undefined) samples.delete(name);
-    });
-    return result;
-}
-
 export async function videoSupported(file: FileInfo, track: FileInfo["video_tracks"][number]) {
     const codec = track.codec.toLowerCase();
     const depth = track.bit_depth || 8;
@@ -55,21 +17,17 @@ export async function videoSupported(file: FileInfo, track: FileInfo["video_trac
     if (!contentType || ![8, 10].includes(depth) || (codec === "h264" && depth > 8)) return false;
     const transferFunction = track.color_transfer === "arib-std-b67" ? "hlg"
         : track.color_transfer === "smpte2084" || track.hdr10_plus ? "pq" : undefined;
-    const [native, smooth] = await Promise.all([
-        width <= 3840 && height <= 2160 && framerate <= 30
-            ? prepareSample(codec + "-" + depth + "-" + (uhd ? "3840x2160" : "1920x1080"))
-            : undefined,
-        smoothDecoding({
-            type: "file",
-            video: {
-                contentType, width, height, framerate,
-                bitrate: track.bitrate || file.bitrate || 20000000,
-                ...(transferFunction ? { transferFunction, colorGamut: "rec2020" } : {}),
-            },
-        }),
-    ]);
-    // AVPlay can support codecs that Chromium cannot expose to a video element.
-    return native ?? smooth ?? !!document.createElement("video").canPlayType(contentType);
+    // AVPlay can reject file:// widget assets even when the same stream plays
+    // over HTTP. Probe decoding here and let prepareAsync validate the real URL.
+    const smooth = await smoothDecoding({
+        type: "file",
+        video: {
+            contentType, width, height, framerate,
+            bitrate: track.bitrate || file.bitrate || 20000000,
+            ...(transferFunction ? { transferFunction, colorGamut: "rec2020" } : {}),
+        },
+    });
+    return smooth ?? !!document.createElement("video").canPlayType(contentType);
 }
 
 export async function audioSupported(track: FileInfo["audio_tracks"][number]) {
